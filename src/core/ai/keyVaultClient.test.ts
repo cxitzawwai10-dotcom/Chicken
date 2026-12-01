@@ -92,13 +92,22 @@ function makeMockPlugin(overrides: Partial<NativeKeyVaultPlugin> = {}): NativeKe
 test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in, mismatch, and logout', async () => {
   resetNativeBridgeActiveOwnerStateForTests();
 
+  const ownerRequests: Array<Record<string, unknown>> = [];
   const runtime: KeyVaultClientRuntime = {
     nativeAvailable: () => true,
-    nativePlugin: makeMockPlugin(),
+    nativePlugin: makeMockPlugin({
+      async setActiveOwner(options) {
+        ownerRequests.push({ ...options });
+        return { ownerUid: options.ownerUid };
+      },
+    }),
     getIdToken: async (uid) => `firebase-test-token:${uid}`,
   };
 
   await syncNativeVaultActiveOwner('uid_alpha', runtime);
+  assert.equal(ownerRequests[0].idToken, 'firebase-test-token:uid_alpha');
+  assert.equal(typeof ownerRequests[0].firebaseApiKey, 'string');
+  assert.ok(String(ownerRequests[0].firebaseApiKey).length > 10);
   assert.deepEqual(getNativeBridgeActiveOwnerState(), {
     initialized: true,
     ownerUid: 'uid_alpha',
