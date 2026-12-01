@@ -19,7 +19,7 @@ export function createPinnedHttpsFetch(
 
   const lookup: NonNullable<https.RequestOptions['lookup']> = (hostname, options, callback) => {
     if (hostname.replace(/^\[|\]$/g, '').toLowerCase() !== expectedHostname.replace(/^\[|\]$/g, '').toLowerCase()) {
-      callback(new Error('Pinned DNS lookup hostname mismatch.'));
+      callback(new Error('Pinned DNS lookup hostname mismatch.'), '', 0);
       return;
     }
     if (typeof options === 'object' && options.all) {
@@ -29,7 +29,7 @@ export function createPinnedHttpsFetch(
     const requestedFamily = typeof options === 'object' ? options.family ?? 0 : options;
     const selected = addresses.find((entry) => requestedFamily === 0 || entry.family === requestedFamily);
     if (!selected) {
-      callback(new Error('No pinned address matches the requested address family.'));
+      callback(new Error('No pinned address matches the requested address family.'), '', 0);
       return;
     }
     callback(null, selected.address, selected.family);
@@ -64,7 +64,7 @@ export function createPinnedHttpsFetch(
         const responseHeaders = new Headers();
         incoming.headersDistinct
           ? Object.entries(incoming.headersDistinct).forEach(([name, values]) => {
-              for (const value of values) responseHeaders.append(name, value);
+              for (const value of values ?? []) responseHeaders.append(name, value);
             })
           : Object.entries(incoming.headers).forEach(([name, value]) => {
               if (Array.isArray(value)) value.forEach((entry) => responseHeaders.append(name, entry));
