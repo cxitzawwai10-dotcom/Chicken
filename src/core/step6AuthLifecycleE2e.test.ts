@@ -324,6 +324,7 @@ function createStatefulMockEnvironment() {
     keyVaultRuntime: {
       nativeAvailable: () => true,
       nativePlugin: keyVaultPlugin,
+      getIdToken: async (uid) => `firebase-test-token:${uid}`,
     } satisfies KeyVaultClientRuntime,
   };
 }
