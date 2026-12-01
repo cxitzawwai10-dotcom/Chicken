@@ -455,6 +455,69 @@ test('Web AI Gateway preserves image parts, structured response schemas, and thi
   }
 });
 
+test('Web AI Gateway preserves image parts, structured response schemas, and thinking level', async () => {
+  let capturedCall: Record<string, unknown> | null = null;
+  const ctx = await setupGatewayTestHarness({
+    geminiClientFactory: () => ({
+      models: {
+        async generateContent(params) {
+          capturedCall = params;
+          return {
+            text: '{"ok":true}',
+            candidates: [{ finishReason: 'STOP' }],
+            usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 2, totalTokenCount: 5 },
+          } as never;
+        },
+        async generateContentStream() {
+          throw new Error('Unexpected streaming call');
+        },
+      },
+    }),
+  });
+
+  try {
+    const created = await ctx.createKey('token_alice', {
+      provider: 'Gemini',
+      apiKey: 'AIzaSyMultimodalGatewayTest0001',
+      label: 'Multimodal Gemini',
+    });
+
+    const response = await fetch(`${ctx.baseUrl}/api/ai/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token_alice' },
+      body: JSON.stringify({
+        keyId: created.key.keyId,
+        providerId: 'Gemini',
+        modelId: 'gemini-4-hydrogen',
+        prompt: '',
+        contentsParts: [{ inlineData: { mimeType: 'image/png', data: 'AQID' } }],
+        responseFormat: 'json',
+        responseSchema: {
+          type: 'object',
+          properties: { ok: { type: 'boolean' } },
+          required: ['ok'],
+        },
+        thinkingLevel: 'HIGH',
+      }),
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(((await response.json()) as { text: string }).text, '{"ok":true}');
+    assert.ok(capturedCall);
+    const contents = capturedCall.contents as Array<Record<string, unknown>>;
+    assert.deepEqual(contents[0], { inlineData: { mimeType: 'image/png', data: 'AQID' } });
+    const config = capturedCall.config as Record<string, unknown>;
+    assert.deepEqual(config.responseSchema, {
+      type: 'object',
+      properties: { ok: { type: 'boolean' } },
+      required: ['ok'],
+    });
+    assert.deepEqual(config.thinkingConfig, { thinkingLevel: 'HIGH' });
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cleanly via BYOK Gateway while preserving Two-Stage Approval & VisualStyleConfig', async () => {
   const ctx = await setupGatewayTestHarness();
   try {
