@@ -393,23 +393,30 @@ test('POST /api/ai/generate supports SSE streaming over HTTP', async () => {
 });
 
 test('Web AI Gateway preserves image parts, structured response schemas, and thinking level', async () => {
-  let capturedCall: Record<string, unknown> | null = null;
+  let capturedRequest: Record<string, unknown> | null = null;
+  const responseSchema = {
+    type: 'object',
+    properties: { ok: { type: 'boolean' } },
+    required: ['ok'],
+  };
   const ctx = await setupGatewayTestHarness({
-    geminiClientFactory: () => ({
-      models: {
-        async generateContent(params) {
-          capturedCall = params;
+    adapters: {
+      Gemini: {
+        provider: 'Gemini',
+        async generate(_apiKey, request) {
+          capturedRequest = request as unknown as Record<string, unknown>;
           return {
+            provider: 'Gemini',
+            modelId: request.model.modelId,
+            modelDisplayName: request.model.displayName,
             text: '{"ok":true}',
-            candidates: [{ finishReason: 'STOP' }],
-            usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 2, totalTokenCount: 5 },
-          } as never;
-        },
-        async generateContentStream() {
-          throw new Error('Unexpected streaming call');
+            finishReason: 'STOP',
+            usage: { inputTokens: 3, outputTokens: 2, totalTokens: 5 },
+            latencyMs: 1,
+          };
         },
       },
-    }),
+    },
   });
 
   try {
@@ -429,27 +436,19 @@ test('Web AI Gateway preserves image parts, structured response schemas, and thi
         prompt: '',
         contentsParts: [{ inlineData: { mimeType: 'image/png', data: 'AQID' } }],
         responseFormat: 'json',
-        responseSchema: {
-          type: 'object',
-          properties: { ok: { type: 'boolean' } },
-          required: ['ok'],
-        },
+        responseSchema,
         thinkingLevel: 'HIGH',
       }),
     });
 
     assert.equal(response.status, 200);
     assert.equal(((await response.json()) as { text: string }).text, '{"ok":true}');
-    assert.ok(capturedCall);
-    const contents = capturedCall.contents as Array<Record<string, unknown>>;
-    assert.deepEqual(contents[0], { inlineData: { mimeType: 'image/png', data: 'AQID' } });
-    const config = capturedCall.config as Record<string, unknown>;
-    assert.deepEqual(config.responseSchema, {
-      type: 'object',
-      properties: { ok: { type: 'boolean' } },
-      required: ['ok'],
-    });
-    assert.deepEqual(config.thinkingConfig, { thinkingLevel: 'HIGH' });
+    assert.ok(capturedRequest);
+    assert.deepEqual(capturedRequest.contentsParts, [
+      { inlineData: { mimeType: 'image/png', data: 'AQID' } },
+    ]);
+    assert.deepEqual(capturedRequest.responseSchema, responseSchema);
+    assert.equal(capturedRequest.thinkingLevel, 'HIGH');
   } finally {
     await ctx.close();
   }
