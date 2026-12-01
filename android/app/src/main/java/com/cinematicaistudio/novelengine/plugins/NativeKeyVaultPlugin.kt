@@ -52,6 +52,7 @@ class NativeKeyVaultPlugin : Plugin() {
   private val discoveryCacheTtlMs = 5 * 60_000L
 
   private val inFlightDiscoveryCalls = ConcurrentHashMap<String, okhttp3.Call>()
+  private val inFlightOwnerVerificationCalls = ConcurrentHashMap<String, okhttp3.Call>()
 
   private val ownerTransitionListener = ActiveSessionOwnerHolder.TransitionListener { previous, next, _ ->
     if (previous != null && previous != next) {
@@ -93,6 +94,17 @@ class NativeKeyVaultPlugin : Plugin() {
       }
     }
     inFlightDiscoveryCalls.clear()
+    inFlightOwnerVerificationCalls.values.forEach {
+      try {
+        it.cancel()
+      } catch (_: Exception) {
+      }
+    }
+    inFlightOwnerVerificationCalls.clear()
+    synchronized(ownerVerificationLock) {
+      ownerVerificationGeneration += 1L
+      ActiveSessionOwnerHolder.clearActiveOwner()
+    }
     discoveryCache.clear()
     pluginScope.cancel()
     super.handleOnDestroy()
@@ -108,6 +120,13 @@ class NativeKeyVaultPlugin : Plugin() {
       ownerVerificationGeneration += 1L
       generation = ownerVerificationGeneration
       ActiveSessionOwnerHolder.clearActiveOwner()
+      inFlightOwnerVerificationCalls.values.forEach {
+        try {
+          it.cancel()
+        } catch (_: Exception) {
+        }
+      }
+      inFlightOwnerVerificationCalls.clear()
     }
 
     if (requestedOwner == null) {
@@ -128,7 +147,7 @@ class NativeKeyVaultPlugin : Plugin() {
 
     pluginScope.launch {
       try {
-        val verifiedUid = verifyFirebaseIdToken(idToken, firebaseApiKey)
+        val verifiedUid = verifyFirebaseIdToken(idToken, firebaseApiKey, call.callbackId)
         if (verifiedUid != requestedOwner) {
           throw SecurityException("Firebase token UID does not match the requested vault owner.")
         }
@@ -160,7 +179,11 @@ class NativeKeyVaultPlugin : Plugin() {
    * The Firebase Web API key is public project configuration; possession of it does not authenticate
    * a user. The returned localId is the identity used for native owner scoping.
    */
-  private fun verifyFirebaseIdToken(idToken: String, firebaseApiKey: String): String {
+  private fun verifyFirebaseIdToken(
+    idToken: String,
+    firebaseApiKey: String,
+    callId: String
+  ): String {
     val encodedApiKey = URLEncoder.encode(firebaseApiKey, Charsets.UTF_8.name())
     val endpoint = "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$encodedApiKey"
     SsrfGuard.validateOutboundHttpsUrl(endpoint)
@@ -172,10 +195,11 @@ class NativeKeyVaultPlugin : Plugin() {
       .post(requestBody)
       .build()
 
-    return SsrfGuard.createPinnedOkHttpClient(timeoutMs = 10_000L)
+    val verificationCall = SsrfGuard.createPinnedOkHttpClient(timeoutMs = 10_000L)
       .newCall(request)
-      .execute()
-      .use { response ->
+    inFlightOwnerVerificationCalls[callId] = verificationCall
+    try {
+      return verificationCall.execute().use { response ->
         val bodyText = NativeHttpSecurityPolicy.readBoundedBody(
           response.body,
           maxBytes = 256 * 1024
@@ -190,6 +214,9 @@ class NativeKeyVaultPlugin : Plugin() {
         }
         localId
       }
+    } finally {
+      inFlightOwnerVerificationCalls.remove(callId, verificationCall)
+    }
   }
 
   @PluginMethod
