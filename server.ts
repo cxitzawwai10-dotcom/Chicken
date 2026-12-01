@@ -30,6 +30,7 @@ import {
 import { PROCESS_01_STAGES, PROCESS_02_STAGES } from './src/core/notificationStages';
 import { createBagan400DemoProject } from './src/core/mockAiEngine';
 import { requireAuth } from './server/authMiddleware';
+import { createAppCorsMiddleware } from './server/cors';
 import { createAiGatewayRouter } from './server/aiGatewayRouter';
 import { createKeyVaultRouter } from './server/keyVaultRouter';
 import {
@@ -291,6 +292,9 @@ async function startServer() {
   });
   const app = express();
   app.set('trust proxy', 1);
+  // Capacitor's bundled Android origin is cross-origin to the hosted backend.
+  // Allow only known app origins before auth middleware handles API preflights.
+  app.use(createAppCorsMiddleware());
   app.use('/api/keys', createKeyVaultRouter({ requireAuthMiddleware: requireAuth }));
   app.use('/api/ai', createAiGatewayRouter({ requireAuthMiddleware: requireAuth }));
   app.use(express.json({ limit: '100mb' }));
