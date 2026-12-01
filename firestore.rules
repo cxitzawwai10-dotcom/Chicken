@@ -45,6 +45,24 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Validate every genre entry, not only the first element.
+    function isValidGenreList(genres) {
+      return genres is list
+        && genres.size() <= 12
+        && (genres.size() < 1 || genres[0] is string)
+        && (genres.size() < 2 || genres[1] is string)
+        && (genres.size() < 3 || genres[2] is string)
+        && (genres.size() < 4 || genres[3] is string)
+        && (genres.size() < 5 || genres[4] is string)
+        && (genres.size() < 6 || genres[5] is string)
+        && (genres.size() < 7 || genres[6] is string)
+        && (genres.size() < 8 || genres[7] is string)
+        && (genres.size() < 9 || genres[8] is string)
+        && (genres.size() < 10 || genres[9] is string)
+        && (genres.size() < 11 || genres[10] is string)
+        && (genres.size() < 12 || genres[11] is string);
+    }
+
     // Entity validation blueprint: UserProjectMeta
     function isValidUserProjectMeta(data, userId, projectId) {
       return data.keys().hasAll([
@@ -80,9 +98,7 @@ service cloud.firestore {
         && data.ownerUid == request.auth.uid
         && data.title is string
         && data.title.size() <= 300
-        && data.genre is list
-        && data.genre.size() <= 12
-        && (data.genre.size() == 0 || data.genre[0] is string)
+        && isValidGenreList(data.genre)
         && data.workflowStage is string
         && data.workflowStage.size() <= 64
         && data.chaptersCount is int
