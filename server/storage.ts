@@ -519,14 +519,28 @@ function ensureBackupDir(): void {
   }
 }
 
-function pruneOldBackups(): void {
+function pruneOldBackupsForOwner(ownerUid: string | null): void {
   try {
-    const files = fs
+    const ownedFiles = fs
       .readdirSync(backupDir)
-      .filter((f) => f.endsWith('.json'))
+      .filter((file) => file.endsWith('.json'))
+      .filter((file) => {
+        try {
+          const raw = JSON.parse(fs.readFileSync(path.join(backupDir, file), 'utf-8')) as {
+            owner_uid?: string | null;
+          };
+          return (typeof raw.owner_uid === 'string' && raw.owner_uid.trim()
+            ? raw.owner_uid.trim()
+            : null) === ownerUid;
+        } catch {
+          // Never delete an unreadable backup as part of automatic retention.
+          return false;
+        }
+      })
       .sort();
-    while (files.length > MAX_BACKUPS_TO_RETAIN) {
-      const oldest = files.shift();
+
+    while (ownedFiles.length > MAX_BACKUPS_TO_RETAIN) {
+      const oldest = ownedFiles.shift();
       if (oldest) {
         fs.unlinkSync(path.join(backupDir, oldest));
       }
@@ -534,6 +548,11 @@ function pruneOldBackups(): void {
   } catch {
     // Best-effort pruning
   }
+}
+
+function pruneOldBackups(): void {
+  // Unscoped legacy backups must never evict a user's private backups.
+  pruneOldBackupsForOwner(null);
 }
 
 export function createBackupPoint(label = 'manual'): StorageBackupInfo {
@@ -605,7 +624,7 @@ export function createBackupPointForUser(ownerUid: string, label = 'manual'): St
   fs.writeFileSync(tmpPath, serialized, 'utf-8');
   fs.renameSync(tmpPath, targetPath);
 
-  pruneOldBackups();
+  pruneOldBackupsForOwner(cleanUid);
 
   return {
     backup_id: backupId,
