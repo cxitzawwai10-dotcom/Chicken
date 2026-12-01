@@ -14,8 +14,10 @@ import { claudeAdapter } from './aiProviders/claudeAdapter';
 import { customOpenAiAdapter } from './aiProviders/customOpenAiAdapter';
 import { geminiAdapter, type GeminiClientFactory } from './aiProviders/geminiAdapter';
 import { openaiAdapter } from './aiProviders/openaiAdapter';
+import { createPinnedHttpsFetch } from './pinnedHttpsFetch';
 import {
   assertSafeCustomBaseUrlForOutboundFetch,
+  resolveSafeCustomProviderTarget,
   isDisallowedIpAddress,
   validateCustomProviderBaseUrl,
 } from './urlSecurity';
@@ -85,6 +87,39 @@ test('urlSecurity validates HTTPS custom URLs and blocks private/loopback/metada
     async () => [{ address: '93.184.216.34', family: 4 }]
   );
   assert.equal(safeUrl, 'https://public-llm.example.com/v1');
+
+  const pinnedTarget = await resolveSafeCustomProviderTarget(
+    'https://public-llm.example.com/v1',
+    async () => [{ address: '93.184.216.34', family: 4 }]
+  );
+  assert.equal(pinnedTarget.hostname, 'public-llm.example.com');
+  const ipv6Target = await resolveSafeCustomProviderTarget(
+    'https://[2001:4860:4860::8888]/v1'
+  );
+  assert.equal(ipv6Target.hostname, '2001:4860:4860::8888');
+  assert.deepEqual(ipv6Target.addresses, [{ address: '2001:4860:4860::8888', family: 6 }]);
+  assert.deepEqual(pinnedTarget.addresses, [{ address: '93.184.216.34', family: 4 }]);
+
+  await assert.rejects(
+    () => resolveSafeCustomProviderTarget(
+      'https://public-llm.example.com/v1',
+      async () => [{ address: '93.184.216.34', family: 6 }]
+    ),
+    /restricted network address/i
+  );
+
+  const pinnedFetch = createPinnedHttpsFetch(
+    'public-llm.example.com',
+    [{ address: '93.184.216.34', family: 4 }]
+  );
+  await assert.rejects(
+    () => pinnedFetch('https://attacker.example/v1/chat/completions'),
+    /cannot change its HTTPS origin/i
+  );
+  assert.throws(
+    () => createPinnedHttpsFetch('public-llm.example.com', [{ address: '127.0.0.1', family: 4 }]),
+    /valid pinned address set/i
+  );
 });
 
 test('aiModels catalog contains verified active models, separates modelId from displayName, and rejects retired/deprecated/cross-provider models', () => {

@@ -147,13 +147,19 @@ export function validateCustomProviderBaseUrl(
 }
 
 /**
- * Performs runtime SSRF verification on a Custom provider URL, including DNS resolution checks
- * so hostnames resolving to loopback, link-local, or private network IPs are rejected before fetch.
+ * Resolve and validate every address once. The returned address set is also used by
+ * the outbound connector so the socket cannot perform a second, attacker-controlled DNS lookup.
  */
-export async function assertSafeCustomBaseUrlForOutboundFetch(
+export interface SafeCustomProviderTarget {
+  url: string;
+  hostname: string;
+  addresses: Array<{ address: string; family: number }>;
+}
+
+export async function resolveSafeCustomProviderTarget(
   rawUrl: string,
   dnsLookup: DnsLookupFn = defaultDnsLookup
-): Promise<string> {
+): Promise<SafeCustomProviderTarget> {
   const checked = validateCustomProviderBaseUrl(rawUrl);
   if (!checked.ok || !checked.value) {
     throw new Error(checked.ok ? 'Custom provider apiBaseUrl is required.' : checked.error);
@@ -161,12 +167,12 @@ export async function assertSafeCustomBaseUrlForOutboundFetch(
 
   const parsed = new URL(checked.value);
   const host = parsed.hostname.replace(/^\[|\]$/g, '');
-
-  if (isIP(host) !== 0) {
+  const ipVersion = isIP(host);
+  if (ipVersion !== 0) {
     if (isDisallowedIpAddress(host)) {
       throw new Error('Custom provider IP address is not allowed.');
     }
-    return checked.value;
+    return { url: checked.value, hostname: host, addresses: [{ address: host, family: ipVersion }] };
   }
 
   let resolved: Array<{ address: string; family: number }>;
@@ -181,10 +187,22 @@ export async function assertSafeCustomBaseUrlForOutboundFetch(
   }
 
   for (const record of resolved) {
-    if (isDisallowedIpAddress(record.address)) {
+    const actualFamily = isIP(record.address);
+    if (!actualFamily || actualFamily !== record.family || isDisallowedIpAddress(record.address)) {
       throw new Error('Custom provider hostname resolved to a restricted network address.');
     }
   }
 
-  return checked.value;
+  return { url: checked.value, hostname: host, addresses: resolved.map((record) => ({ ...record })) };
+}
+
+/**
+ * Compatibility helper for callers that only need the validated canonical URL.
+ * Production outbound requests should use resolveSafeCustomProviderTarget and its pinned addresses.
+ */
+export async function assertSafeCustomBaseUrlForOutboundFetch(
+  rawUrl: string,
+  dnsLookup: DnsLookupFn = defaultDnsLookup
+): Promise<string> {
+  return (await resolveSafeCustomProviderTarget(rawUrl, dnsLookup)).url;
 }
