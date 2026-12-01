@@ -402,3 +402,28 @@ test('Server Gateway mode uses the backend vault instead of the Android-local Na
     resetNativeBridgeActiveOwnerStateForTests();
   }
 });
+
+
+test('Native vault owner remains synchronized while Server Gateway is enabled so Native Direct can be restored', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  setServerGatewayEnabled(true);
+  let verifiedOwner: string | null = null;
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin({
+      async setActiveOwner(options) {
+        verifiedOwner = options.ownerUid;
+        return { ownerUid: options.ownerUid };
+      },
+    }),
+    getIdToken: async (uid) => `firebase-test-token:${uid}`,
+  };
+
+  try {
+    await syncNativeVaultActiveOwner('uid_gateway_switch', runtime);
+    assert.equal(verifiedOwner, 'uid_gateway_switch');
+  } finally {
+    setServerGatewayEnabled(false);
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
