@@ -8,8 +8,8 @@ This directory contains the Capacitor 8 Android shell for **Cinematic AI Studio*
 |---|---|---|
 | **JDK** | **21** (LTS) | `android/app/build.gradle`, `android/app/capacitor.build.gradle`, `:capacitor-filesystem` (`jvmToolchain(21)`) |
 | **Gradle Wrapper** | **8.14.3** (`./gradlew`) | `android/gradle/wrapper/gradle-wrapper.properties` |
-| **Android Gradle Plugin (AGP)** | **8.13.0** | `android/build.gradle` |
-| **Kotlin Gradle Plugin** | **2.0.21** | `android/build.gradle`, `android/variables.gradle` |
+| **Android Gradle Plugin (AGP)** | **8.13.2** | `android/build.gradle` |
+| **Kotlin Gradle Plugin** | **2.3.0** | `android/build.gradle`, `android/variables.gradle` |
 | **Kotlinx Coroutines** | **1.9.0** | `android/variables.gradle`, `android/app/build.gradle` |
 | **Capacitor Android** | **8.6.3** | `package.json`, `android/capacitor.settings.gradle` |
 | **Android `compileSdkVersion`** | **36** (Android 16) | `android/variables.gradle` |
