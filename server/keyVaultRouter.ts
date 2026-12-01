@@ -126,6 +126,8 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
     next();
   });
   router.use(preAuthLimiter);
+  // Authenticate before parsing request bodies so anonymous clients cannot consume JSON parser resources.
+  router.use(options.requireAuthMiddleware);
   router.use(
     express.json({
       limit: '16kb',
@@ -148,8 +150,6 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
     next(err);
   });
 
-  // Require verified Firebase ID token on all /api/keys routes
-  router.use(options.requireAuthMiddleware);
 
   // POST /api/keys — Validate, encrypt with AES-256-GCM, persist, and return safe masked metadata
   router.post('/', userWriteLimiter, (req, res) => {
@@ -301,7 +301,7 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
       return;
     }
 
-    // Explicitly allow only safe mutable metadata fields
+    // Explicitly allow only approved metadata changes and encrypted key rotation
     const forbiddenFields = [
       'keyId',
       'userId',
