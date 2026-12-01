@@ -3,7 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { configureStoragePaths, listProjects } from './storage';
+import {
+  configureStoragePaths,
+  createBackupPoint,
+  createBackupPointForUser,
+  listBackupPointsForUser,
+  listProjects,
+} from './storage';
 import { configureKeyVaultStorageDir, listApiKeyMetadataForUser } from './keyVaultStore';
 
 test('corrupt project database is rejected without replacing the original file', () => {
@@ -66,6 +72,40 @@ test('API key vault without a keys array is rejected without replacement', () =>
     assert.equal(fs.readFileSync(filePath, 'utf8'), original);
   } finally {
     configureKeyVaultStorageDir(path.resolve(process.cwd(), '.studio_data'));
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+
+test('backup retention never deletes another user\'s backups or user backups during legacy pruning', async () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chicken-backup-retention-'));
+  try {
+    configureStoragePaths(tempDir);
+    const otherUserBackup = createBackupPointForUser('user-b', 'keep-user-b');
+    for (let i = 0; i < 16; i += 1) {
+      createBackupPointForUser('user-a', `user-a-${i}`);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+
+    assert.equal(listBackupPointsForUser('user-a').length, 15);
+    assert.equal(
+      listBackupPointsForUser('user-b').some((backup) => backup.filename === otherUserBackup.filename),
+      true
+    );
+
+    const userBackup = listBackupPointsForUser('user-b')[0];
+    for (let i = 0; i < 16; i += 1) {
+      createBackupPoint(`legacy-${i}`);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+
+    assert.equal(
+      listBackupPointsForUser('user-b').some((backup) => backup.filename === userBackup.filename),
+      true
+    );
+    assert.equal(listBackupPointsForUser('user-a').length, 15);
+  } finally {
+    configureStoragePaths(path.resolve(process.cwd(), '.studio_data'));
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 });
