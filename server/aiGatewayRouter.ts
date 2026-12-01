@@ -39,14 +39,14 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
   });
 
   router.use(preAuthLimiter);
-  router.use(express.json({ limit: '16mb', strict: true }));
+  router.use(express.json({ limit: '24mb', strict: true }));
 
   router.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
     const status = (err as { status?: number; type?: string } | null)?.status;
     const type = (err as { type?: string } | null)?.type;
     if (status === 413 || type === 'entity.too.large') {
       res.status(413).json({
-        error: 'AI request payload exceeds 16MB limit.',
+        error: 'AI request payload exceeds 24MB limit.',
         code: 'INVALID_REQUEST',
       });
       return;
@@ -207,7 +207,7 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
         return;
       }
 
-      let totalInlineDataChars = 0;
+      let totalInlineDataBytes = 0;
       const normalizedParts: AiContentPart[] = [];
       for (const rawPart of body.contentsParts) {
         if (!rawPart || typeof rawPart !== 'object' || Array.isArray(rawPart)) {
@@ -236,15 +236,17 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
           return;
         }
         const image = inlineData as Record<string, unknown>;
-        const mimeType = typeof image.mimeType === 'string' ? image.mimeType.trim().toLowerCase() : '';
+        const rawMimeType = typeof image.mimeType === 'string' ? image.mimeType.trim().toLowerCase() : '';
+        const mimeType = rawMimeType === 'image/jpg' ? 'image/jpeg' : rawMimeType;
         const data = typeof image.data === 'string' ? image.data : '';
         if (!/^image\/(?:jpeg|png|webp|gif)$/.test(mimeType) || !data || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) {
           res.status(400).json({ error: 'inlineData must use a supported image MIME type and valid base64 data.', code: 'INVALID_REQUEST' });
           return;
         }
-        totalInlineDataChars += data.length;
-        if (totalInlineDataChars > 15 * 1024 * 1024) {
-          res.status(413).json({ error: 'Combined inline image data exceeds the 15MB limit.', code: 'INVALID_REQUEST' });
+        const paddingBytes = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+        totalInlineDataBytes += Math.max(0, Math.floor((data.length * 3) / 4) - paddingBytes);
+        if (data.length > 20 * 1024 * 1024 || totalInlineDataBytes > 15 * 1024 * 1024) {
+          res.status(413).json({ error: 'Combined inline image data exceeds the 15MB decoded limit.', code: 'INVALID_REQUEST' });
           return;
         }
         normalizedParts.push({ inlineData: { mimeType, data } });
