@@ -383,13 +383,14 @@ function selectTemplatesForBatch(batchIndex: number, hint?: string): MockIdeaTem
   const cleanHint = (hint || '').trim().toLowerCase();
   const len = MOCK_IDEA_LIBRARY.length;
   const start = ((batchIndex % len) + len) % len;
-  // Return strictly 2 ideas per batch; on batch 0 keep the exact 400-character story surfaced.
-  const ordered =
+  // Exactly one template is selected for each request. Generate Again advances the batch.
+  const ordered = [
     batchIndex === 0 && len >= 4
-      ? [MOCK_IDEA_LIBRARY[0], MOCK_IDEA_LIBRARY[3]]
+      ? MOCK_IDEA_LIBRARY[0]
       : batchIndex === 1 && len >= 4
-      ? [MOCK_IDEA_LIBRARY[1], MOCK_IDEA_LIBRARY[2]]
-      : Array.from({ length: 2 }, (_, idx) => MOCK_IDEA_LIBRARY[(start + idx) % len]);
+      ? MOCK_IDEA_LIBRARY[1]
+      : MOCK_IDEA_LIBRARY[start],
+  ];
 
   if (!cleanHint) return ordered;
 
