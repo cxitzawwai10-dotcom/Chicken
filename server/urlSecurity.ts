@@ -23,8 +23,12 @@ function isPrivateOrReservedIpv4(ip: string): boolean {
   if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
   if (a === 192 && b === 168) return true; // RFC1918
   if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT RFC6598
-  if (a === 192 && b === 0 && (parts[2] === 0 || parts[2] === 2)) return true; // IETF / TEST-NET-1
+  if (a === 192 && b === 0) return true; // IETF protocol assignments (192.0.0.0/24)
+  if (a === 192 && b === 0 && parts[2] === 2) return true; // TEST-NET-1 (covered above)
+  if (a === 192 && b === 88 && parts[2] === 99) return true; // Deprecated 6to4 relay anycast
   if (a === 198 && (b === 18 || b === 19)) return true; // Benchmarking
+  if (a === 198 && b === 51 && parts[2] === 100) return true; // TEST-NET-2
+  if (a === 203 && b === 0 && parts[2] === 113) return true; // TEST-NET-3
   if (a >= 224) return true; // Multicast & Reserved
   return false;
 }
