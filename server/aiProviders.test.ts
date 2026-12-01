@@ -37,6 +37,11 @@ test('urlSecurity validates HTTPS custom URLs and blocks private/loopback/metada
   assert.equal(validateCustomProviderBaseUrl('http://api.together.xyz/v1').ok, false);
   assert.equal(validateCustomProviderBaseUrl('https://localhost:8443/v1').ok, false);
   assert.equal(validateCustomProviderBaseUrl('https://127.0.0.1/v1').ok, false);
+  // WHATWG URL canonicalizes legacy numeric IPv4 forms; validate the parsed host too.
+  assert.equal(validateCustomProviderBaseUrl('https://2130706433/v1').ok, false);
+  assert.equal(validateCustomProviderBaseUrl('https://0x7f000001/v1').ok, false);
+  assert.equal(validateCustomProviderBaseUrl('https://0177.0.0.1/v1').ok, false);
+  assert.equal(validateCustomProviderBaseUrl('https://127.1/v1').ok, false);
   assert.equal(validateCustomProviderBaseUrl('https://169.254.169.254/latest').ok, false);
   assert.equal(validateCustomProviderBaseUrl('https://metadata.google.internal/v1').ok, false);
   assert.equal(validateCustomProviderBaseUrl('https://[::ffff:127.0.0.1]/v1').ok, false);
