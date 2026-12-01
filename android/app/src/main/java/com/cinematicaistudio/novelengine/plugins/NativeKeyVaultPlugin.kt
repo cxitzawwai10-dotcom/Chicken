@@ -133,17 +133,11 @@ class NativeKeyVaultPlugin : Plugin() {
           throw SecurityException("Firebase token UID does not match the requested vault owner.")
         }
 
-        val previousOwner: String?
         synchronized(ownerVerificationLock) {
           if (generation != ownerVerificationGeneration) {
             throw SecurityException("Firebase session changed during native vault verification.")
           }
-          previousOwner = ActiveSessionOwnerHolder.getActiveOwner()
           ActiveSessionOwnerHolder.setActiveOwner(verifiedUid)
-        }
-
-        if (previousOwner != null && previousOwner != verifiedUid) {
-          clearCacheForOwnerPrefix(previousOwner)
         }
         call.resolve(JSObject().put("ownerUid", verifiedUid))
       } catch (_: Exception) {
