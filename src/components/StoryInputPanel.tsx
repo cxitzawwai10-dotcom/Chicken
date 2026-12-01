@@ -571,8 +571,8 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       form.planned_ending.trim() ? `Ending direction: ${form.planned_ending.trim()}` : '',
       form.tone_and_pov.trim() ? `Tone and point of view: ${form.tone_and_pov.trim()}` : '',
       `Requested output language: ${languageLabel}`,
-    ].filter(Boolean).join('\\n');
-    const hint = [baseHint, additionalDirection].filter(Boolean).join('\\n');
+    ].filter(Boolean).join('\n');
+    const hint = [baseHint, additionalDirection].filter(Boolean).join('\n');
     try {
       await onGenerateIdeas(hint, nextBatch, undefined, selectedIdea?.idea_id ?? null);
       setRequestedCardState('results');
