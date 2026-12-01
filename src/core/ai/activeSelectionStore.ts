@@ -11,6 +11,9 @@ import {
 import type { ActiveAiSelection, AiProviderId, ModelDefinition } from './types';
 
 const STORAGE_KEY_PREFIX = 'cinematic_ai_active_byok_v1_';
+const SERVER_GATEWAY_STORAGE_KEY = 'chicken_server_gateway_enabled_v1';
+
+let cachedServerGatewayEnabled: boolean | null = null;
 
 const memorySelections = new Map<string, ActiveAiSelection>();
 const discoveredModelsByKeyId = new Map<string, ModelDefinition[]>();
@@ -24,6 +27,33 @@ function notifyListeners(): void {
   for (const listener of listeners) {
     listener();
   }
+}
+
+/** Server Gateway is opt-in; Android defaults to Native Direct. */
+export function getServerGatewayEnabled(): boolean {
+  if (cachedServerGatewayEnabled !== null) return cachedServerGatewayEnabled;
+  if (!canUseLocalStorage()) {
+    cachedServerGatewayEnabled = false;
+    return false;
+  }
+  try {
+    cachedServerGatewayEnabled = window.localStorage.getItem(SERVER_GATEWAY_STORAGE_KEY) === 'true';
+  } catch {
+    cachedServerGatewayEnabled = false;
+  }
+  return cachedServerGatewayEnabled;
+}
+
+export function setServerGatewayEnabled(enabled: boolean): void {
+  cachedServerGatewayEnabled = Boolean(enabled);
+  if (canUseLocalStorage()) {
+    try {
+      window.localStorage.setItem(SERVER_GATEWAY_STORAGE_KEY, String(cachedServerGatewayEnabled));
+    } catch {
+      // Keep the in-memory preference when persistent storage is unavailable.
+    }
+  }
+  notifyListeners();
 }
 
 function getStorageKey(userId: string): string {

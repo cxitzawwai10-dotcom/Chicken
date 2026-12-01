@@ -10,9 +10,11 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   clearCachedDiscoveredModelsForKey,
   getActiveAiSelection,
+  getServerGatewayEnabled,
   getCachedDiscoveredModelsForKey,
   reconcileActiveAiSelection,
   setActiveAiSelection,
+  setServerGatewayEnabled,
   setActiveModelForCurrentSelection,
   setCachedDiscoveredModelsForKey,
   subscribeActiveAiSelection,
@@ -129,6 +131,9 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
 
   const [activeSelection, setActiveSelectionState] = useState<ActiveAiSelection | null>(() =>
     activeUserId ? getActiveAiSelection(activeUserId) : null
+  );
+  const [serverGatewayEnabled, setServerGatewayEnabledState] = useState<boolean>(() =>
+    getServerGatewayEnabled()
   );
   const [activeProvider, setActiveProvider] = useState<ApiManagerProvider>(
     () => (activeUserId ? getActiveAiSelection(activeUserId)?.provider : null) || 'OpenAI'
@@ -914,6 +919,44 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
           API Manager
         </h1>
       </div>
+
+      {/* AI request transport: Native Direct by default, optional Server Gateway */}
+      <StudioCard
+        variant="surface"
+        as="section"
+        aria-label="AI connection mode"
+        data-testid="api-manager-connection-mode"
+        className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+      >
+        <div className="min-w-0 space-y-1">
+          <div className="text-sm font-semibold text-[#F6F1E7]">Server Gateway</div>
+          <p className="text-xs leading-relaxed text-[#9A9AA4]">
+            {serverGatewayEnabled
+              ? 'ON — AI requests are routed through the Chicken backend.'
+              : 'OFF — Android uses Native Direct to contact AI providers without the gateway.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={serverGatewayEnabled}
+          aria-label="Server Gateway"
+          data-testid="server-gateway-toggle"
+          onClick={() => {
+            const nextEnabled = !serverGatewayEnabled;
+            setServerGatewayEnabled(nextEnabled);
+            setServerGatewayEnabledState(nextEnabled);
+          }}
+          className={`inline-flex min-h-[42px] min-w-[112px] items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A24D] ${
+            serverGatewayEnabled
+              ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
+              : 'border-white/15 bg-white/[0.04] text-[#D6D3D1]'
+          }`}
+        >
+          <span className={`h-2 w-2 rounded-full ${serverGatewayEnabled ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+          {serverGatewayEnabled ? 'ON' : 'OFF'}
+        </button>
+      </StudioCard>
 
       {/* 4 Provider Tabs Horizontally in One Row */}
       <div

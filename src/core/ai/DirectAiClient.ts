@@ -7,7 +7,7 @@ import {
 } from '../productionResultsStore';
 import type { StudioLogPageScope } from '../mockModeStore';
 import { sanitizeStreamPreview } from '../productionWebLogger';
-import { getActiveAiSelection } from './activeSelectionStore';
+import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
 import {
   AiClientError,
   classifyHttpProviderError,
@@ -173,6 +173,11 @@ export class DirectAiClient {
         });
       }
       return requested;
+    }
+    // Explicitly enabling the gateway overrides Android's normal Native Direct route.
+    // With the setting OFF, Android remains Native Direct and still fails closed if its plugin is missing.
+    if (getServerGatewayEnabled()) {
+      return 'web_gateway';
     }
     const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
     if (nativeCheck()) {
