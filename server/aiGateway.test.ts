@@ -472,7 +472,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
       const userMsg = body.messages.find((m) => m.role === 'user')?.content ?? '';
 
       let jsonPayload: unknown = {};
-      if (userMsg.includes('Generate 2 compelling, original Burmese novel concepts')) {
+      if (userMsg.includes('Generate exactly 1 compelling, original Burmese novel concept')) {
         jsonPayload = {
           ideas: [
             {
