@@ -13,7 +13,11 @@ import type { AiProviderId } from '../ai/types';
  *   (+ `ownerUid`) ONLY and resolve secrets inside Kotlin.
  */
 export interface NativeKeyVaultPlugin {
-  setActiveOwner(options: { ownerUid: string | null }): Promise<{ ownerUid: string | null }>;
+  setActiveOwner(options: {
+    ownerUid: string | null;
+    idToken?: string;
+    firebaseApiKey?: string;
+  }): Promise<{ ownerUid: string | null }>;
 
   listKeys(options: { ownerUid: string }): Promise<{ keys: PublicApiKeyMetadata[] }>;
 
