@@ -437,7 +437,7 @@ export async function mockGenerateIdeasStep(
     working.novel_ideas = [
       ...generated,
       ...preservedFavorites.filter((fav) => !generated.some((g) => g.title === fav.title)),
-    ].slice(0, 2);
+    ];
 
     if (working.workflow.current_stage === 'story_input') {
       working.workflow.current_stage = 'story_idea';
