@@ -103,7 +103,7 @@ function evaluateUserProjectWrite(params: {
   if (
     !Array.isArray(incoming.genre) ||
     incoming.genre.length > 12 ||
-    (incoming.genre.length > 0 && typeof incoming.genre[0] !== 'string')
+    !incoming.genre.every((genre) => typeof genre === 'string')
   ) {
     return 'PERMISSION_DENIED';
   }
@@ -160,6 +160,7 @@ test('firestore.rules covers every blueprint path and enforces global default de
   assert.match(rulesText, /rules_version = '2';/);
   assert.match(rulesText, /match \/\{document=\*\*\} \{\s*allow read, write: if false;\s*\}/);
   assert.match(rulesText, /match \/users\/\{userId\}/);
+  assert.match(rulesText, /function isValidGenreList\(genres\)/);
   assert.match(rulesText, /allow list: if false;/);
   assert.match(rulesText, /match \/projects\/\{projectId\}/);
   assert.match(rulesText, /match \/apiKeys\/\{keyId\}/);
@@ -306,6 +307,29 @@ test('Dirty Dozen adversarial payloads return PERMISSION_DENIED', () => {
         ownerUid: 'userA',
         title: 'က'.repeat(101), // 101 Burmese chars = 303 UTF-8 bytes > 300
         genre: [123],
+        workflowStage: 'story_input',
+        chaptersCount: 0,
+        scenesCount: 0,
+        isActive: true,
+        createdAt: SERVER_TIME,
+        updatedAt: SERVER_TIME,
+      },
+    }),
+    'PERMISSION_DENIED'
+  );
+
+  // A valid first entry must not hide a non-string later genre entry.
+  assert.equal(
+    evaluateUserProjectWrite({
+      authUid: 'userA',
+      targetUserId: 'userA',
+      targetProjectId: 'PROJECT_001',
+      parentUserExists: true,
+      incoming: {
+        projectId: 'PROJECT_001',
+        ownerUid: 'userA',
+        title: 'Title',
+        genre: ['Historical', 123],
         workflowStage: 'story_input',
         chaptersCount: 0,
         scenesCount: 0,
