@@ -24,6 +24,12 @@ This directory contains the Capacitor 8 Android shell for **Cinematic AI Studio*
 - **Authentication:** Firebase Authentication preserved (`@capacitor-firebase/authentication` `8.6.0` with `skipNativeAuth: true` in `capacitor.config.ts`). `google-services.json` is optional and applied conditionally in `android/app/build.gradle` only when present.
 - **Device-Local Storage & Direct AI Connectivity:** SQLCipher (`net.zetetic:sqlcipher-android:4.20.0`), AndroidX DataStore (`1.1.1`), and OkHttp (`5.5.1`) run directly on-device with no backend AI proxy or cloud database sync.
 
+## Backend Origin Required for Standalone APK
+
+The APK bundles the frontend on a local Capacitor origin. Before building a device APK, set `VITE_API_BASE_URL` to the deployed Chicken backend HTTPS origin (or provide `APP_URL` at build time). The Vite build embeds this origin and `apiFetch` uses it for authenticated `/api/*` requests. Without it, Firebase sign-in may work but backend-backed project/account APIs and optional Server Gateway requests cannot reach the hosted server. Native Direct provider generation remains device-to-provider, but project persistence and account services still require the backend.
+
+When Server Gateway is ON, API Manager reads/writes keys in the backend encrypted vault. Android-local Keystore keys are a separate store and are not copied automatically; add the key while Gateway is ON to make it available to the server. When OFF, API Manager uses the Android-local Keystore vault and Native Direct transport.
+
 ## Local Verification Commands (Run with JDK 21 + Android SDK Configured)
 
 1. Sync web build assets into Android:
