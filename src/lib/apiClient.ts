@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { auth } from './firebase';
 import {
   executeApiFetch,
@@ -26,7 +27,22 @@ const configuredApiBaseUrl = (() => {
 })();
 
 function resolveApiInput(input: RequestInfo | URL): RequestInfo | URL {
-  if (!configuredApiBaseUrl) return input;
+  const requestUrl =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.pathname
+        : typeof Request !== 'undefined' && input instanceof Request
+          ? new URL(input.url).pathname
+          : '';
+  if (!configuredApiBaseUrl) {
+    if (Capacitor.isNativePlatform() && requestUrl.startsWith('/api/')) {
+      throw new Error(
+        'Chicken backend URL is not configured for this APK. Build with VITE_API_BASE_URL set to the deployed Chicken backend HTTPS origin.'
+      );
+    }
+    return input;
+  }
   if (typeof input === 'string' && input.startsWith('/api/')) {
     return new URL(input, configuredApiBaseUrl);
   }
