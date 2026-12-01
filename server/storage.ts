@@ -61,10 +61,22 @@ function readDb(): StudioDatabase {
     return initialDb;
   }
 
+  let parsed: StudioDatabase;
   try {
     const raw = fs.readFileSync(dbFile, 'utf-8');
-    const parsed = JSON.parse(raw) as StudioDatabase;
-    const rawProjects = Array.isArray(parsed.projects) ? parsed.projects : [];
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || !Array.isArray((value as { projects?: unknown }).projects)) {
+      throw new Error('Project database must be a JSON object containing a projects array.');
+    }
+    parsed = value as StudioDatabase;
+  } catch (err) {
+    throw new Error(
+      `Project database could not be read safely; original data was left untouched. ${err instanceof Error ? err.message : 'Unknown read error.'}`
+    );
+  }
+
+  try {
+    const rawProjects = parsed.projects;
     const nowMs = Date.now();
 
     return {
@@ -100,14 +112,10 @@ function readDb(): StudioDatabase {
         return normalized;
       }),
     };
-  } catch {
-    return {
-      active_project_id: '',
-      active_project_by_user: {},
-      legacy_owner_uid: null,
-      legacy_claimed_at: null,
-      projects: [],
-    };
+  } catch (err) {
+    throw new Error(
+      `Project database contains invalid project data; original data was left untouched. ${err instanceof Error ? err.message : 'Unknown data error.'}`
+    );
   }
 }
 
