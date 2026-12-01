@@ -14,13 +14,16 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.time.Instant
 import java.util.Arrays
 import java.util.UUID
+import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,6 +40,8 @@ import org.json.JSONObject
 @CapacitorPlugin(name = "NativeKeyVault")
 class NativeKeyVaultPlugin : Plugin() {
   private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val ownerVerificationLock = Any()
+  private var ownerVerificationGeneration = 0L
 
   private data class DiscoveryCacheEntry(
     val models: JSONArray,
@@ -95,16 +100,102 @@ class NativeKeyVaultPlugin : Plugin() {
 
   @PluginMethod
   fun setActiveOwner(call: PluginCall) {
-    val previousOwner = ActiveSessionOwnerHolder.getActiveOwner()
     val rawOwner = if (call.data.isNull("ownerUid")) null else call.getString("ownerUid")
-    val normalized = ActiveSessionOwnerHolder.setActiveOwner(rawOwner)
-    if (previousOwner != null && previousOwner != normalized) {
-      clearCacheForOwnerPrefix(previousOwner)
+    val requestedOwner = rawOwner?.trim()?.takeIf { it.isNotEmpty() }
+    val generation: Long
+
+    synchronized(ownerVerificationLock) {
+      ownerVerificationGeneration += 1L
+      generation = ownerVerificationGeneration
+      ActiveSessionOwnerHolder.clearActiveOwner()
     }
-    if (normalized == null) {
+
+    if (requestedOwner == null) {
       discoveryCache.clear()
+      call.resolve(JSObject().put("ownerUid", JSONObject.NULL))
+      return
     }
-    call.resolve(JSObject().put("ownerUid", normalized ?: JSONObject.NULL))
+
+    val idToken = call.getString("idToken")?.trim().orEmpty()
+    val firebaseApiKey = call.getString("firebaseApiKey")?.trim().orEmpty()
+    if (idToken.isEmpty() || idToken.length > 8_192 || firebaseApiKey.isEmpty() || firebaseApiKey.length > 256) {
+      call.reject(
+        "A valid Firebase ID token and project API key are required to unlock the native API Key Vault.",
+        "OWNER_UNAUTHORIZED"
+      )
+      return
+    }
+
+    pluginScope.launch {
+      try {
+        val verifiedUid = verifyFirebaseIdToken(idToken, firebaseApiKey)
+        if (verifiedUid != requestedOwner) {
+          throw SecurityException("Firebase token UID does not match the requested vault owner.")
+        }
+
+        val previousOwner: String?
+        synchronized(ownerVerificationLock) {
+          if (generation != ownerVerificationGeneration) {
+            throw SecurityException("Firebase session changed during native vault verification.")
+          }
+          previousOwner = ActiveSessionOwnerHolder.getActiveOwner()
+          ActiveSessionOwnerHolder.setActiveOwner(verifiedUid)
+        }
+
+        if (previousOwner != null && previousOwner != verifiedUid) {
+          clearCacheForOwnerPrefix(previousOwner)
+        }
+        call.resolve(JSObject().put("ownerUid", verifiedUid))
+      } catch (_: Exception) {
+        synchronized(ownerVerificationLock) {
+          if (generation == ownerVerificationGeneration) {
+            ActiveSessionOwnerHolder.clearActiveOwner()
+            discoveryCache.clear()
+          }
+        }
+        call.reject(
+          "Firebase identity verification failed. The native API Key Vault remains locked.",
+          "OWNER_UNAUTHORIZED"
+        )
+      }
+    }
+  }
+
+  /**
+   * Verify the Firebase ID token with Identity Toolkit before trusting a JavaScript-supplied UID.
+   * The Firebase Web API key is public project configuration; possession of it does not authenticate
+   * a user. The returned localId is the identity used for native owner scoping.
+   */
+  private fun verifyFirebaseIdToken(idToken: String, firebaseApiKey: String): String {
+    val encodedApiKey = URLEncoder.encode(firebaseApiKey, Charsets.UTF_8.name())
+    val endpoint = "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$encodedApiKey"
+    SsrfGuard.validateOutboundHttpsUrl(endpoint)
+
+    val requestBody = JSONObject().put("idToken", idToken).toString()
+      .toRequestBody("application/json; charset=utf-8".toMediaType())
+    val request = Request.Builder()
+      .url(endpoint)
+      .post(requestBody)
+      .build()
+
+    return SsrfGuard.createPinnedOkHttpClient(timeoutMs = 10_000L)
+      .newCall(request)
+      .execute()
+      .use { response ->
+        val bodyText = NativeHttpSecurityPolicy.readBoundedBody(
+          response.body,
+          maxBytes = 256 * 1024
+        )
+        if (!response.isSuccessful) {
+          throw SecurityException("Firebase ID token is invalid, expired, or unavailable.")
+        }
+        val users = JSONObject(bodyText).optJSONArray("users")
+        val localId = users?.optJSONObject(0)?.optString("localId")?.trim().orEmpty()
+        if (localId.isEmpty()) {
+          throw SecurityException("Firebase identity response did not contain a user UID.")
+        }
+        localId
+      }
   }
 
   @PluginMethod
