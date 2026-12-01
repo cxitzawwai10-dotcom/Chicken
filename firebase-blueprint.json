@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Cinematic AI Studio user profile stored under /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address.",
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL (empty string if absent).",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned account profile creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned profile last-updated timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "createdAt", "updatedAt"]
+    },
+    "UserProjectMeta": {
+      "title": "UserProjectMeta",
+      "description": "Lightweight user-scoped project ownership & index record in Firestore.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "description": "Stable studio project ID (e.g., PROJECT_001).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title.",
+          "maxLength": 300
+        },
+        "genre": {
+          "type": "array",
+          "description": "Bounded list of up to 12 genre tags."
+        },
+        "workflowStage": {
+          "type": "string",
+          "description": "Current workflow stage identifier.",
+          "maxLength": 64
+        },
+        "chaptersCount": {
+          "type": "integer",
+          "description": "Count of novel chapters in the project."
+        },
+        "scenesCount": {
+          "type": "integer",
+          "description": "Count of screenplay scenes in the project."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether this project is currently active for the user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned index creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned index update timestamp."
+        }
+      },
+      "required": [
+        "projectId",
+        "ownerUid",
+        "title",
+        "genre",
+        "workflowStage",
+        "chaptersCount",
+        "scenesCount",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserApiKeyVaultRecord": {
+      "title": "UserApiKeyVaultRecord",
+      "description": "Encrypted user-scoped API key vault record metadata under /users/{userId}/apiKeys/{keyId} (raw API keys are never stored).",
+      "type": "object",
+      "properties": {
+        "keyId": {
+          "type": "string",
+          "description": "Stable generated API key record ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider": {
+          "type": "string",
+          "description": "LLM provider identifier.",
+          "enum": ["OpenAI", "Gemini", "Claude", "Custom"],
+          "maxLength": 32
+        },
+        "encryptedApiKey": {
+          "type": "string",
+          "description": "Base64 AES-256-GCM encrypted API key ciphertext.",
+          "maxLength": 4096
+        },
+        "iv": {
+          "type": "string",
+          "description": "Base64 unique 12-byte initialization vector.",
+          "maxLength": 128
+        },
+        "authTag": {
+          "type": "string",
+          "description": "Base64 16-byte AES-GCM authentication tag.",
+          "maxLength": 128
+        },
+        "maskedApiKey": {
+          "type": "string",
+          "description": "Masked representation exposing only safe suffix characters.",
+          "maxLength": 64
+        },
+        "label": {
+          "type": "string",
+          "description": "User-assigned label for the key.",
+          "maxLength": 80
+        },
+        "providerLabel": {
+          "type": "string",
+          "description": "Optional custom provider display label.",
+          "maxLength": 80
+        },
+        "apiBaseUrl": {
+          "type": "string",
+          "description": "Optional HTTPS base URL for Custom provider configurations.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        },
+        "lastTestedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last provider connectivity check (null until tested in Phase 3)."
+        },
+        "connectionStatus": {
+          "type": "string",
+          "description": "Provider key verification status.",
+          "enum": ["untested", "connected", "failed"],
+          "maxLength": 32
+        }
+      },
+      "required": [
+        "keyId",
+        "userId",
+        "provider",
+        "encryptedApiKey",
+        "iv",
+        "authTag",
+        "maskedApiKey",
+        "label",
+        "createdAt",
+        "updatedAt",
+        "connectionStatus"
+      ]
+    },
+    "ConnectionCheck": {
+      "title": "ConnectionCheck",
+      "description": "Read-only startup Firestore connectivity validation document.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "maxLength": 32
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile collection scoped strictly to request.auth.uid == userId."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/UserProjectMeta"
+      },
+      "description": "User-owned project metadata index scoped strictly to the parent /users/{userId} owner."
+    },
+    "/users/{userId}/apiKeys/{keyId}": {
+      "schema": {
+        "$ref": "#/entities/UserApiKeyVaultRecord"
+      },
+      "description": "User-scoped API key vault records locked down from unauthorized or client-direct writes."
+    },
+    "/test/{docId}": {
+      "schema": {
+        "$ref": "#/entities/ConnectionCheck"
+      },
+      "description": "Startup Firestore connection check path (/test/connection)."
+    }
+  }
+}

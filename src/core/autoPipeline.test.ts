@@ -1,0 +1,922 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  NOTIFICATION_STAGES,
+  PROCESS_01_STAGES,
+  PROCESS_02_STAGES,
+  cancelProcessRunInProject,
+  formatShotBox1FirstFrame,
+  formatShotBox2LastFrame,
+  formatShotBox3CompleteCinematic,
+  formatShotThreeBoxes,
+  pauseProcessRunInProject,
+  runCinematicProductionPipeline,
+  runNovelCreationPipeline,
+  runSingleChapterPipeline,
+  validateShotForAutomation,
+} from './autoPipeline';
+import { approveStoryBlueprintTransaction } from './blueprintEngine';
+import { approveSingleChapterTransaction } from './chapterGenerationEngine';
+import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
+import {
+  applyCompleteNovelEditsTransaction,
+  areAllChaptersApproved,
+  approveCompleteNovelTransaction,
+  createCompleteSampleStudioProject,
+  createEmptyProject,
+  normalizeProject,
+  rejectCompleteNovelTransaction,
+} from './studioEngine';
+import {
+  getProcessExecutionState,
+  importStandaloneApprovedNovelIntoProject,
+  isFinalOutputAvailable,
+  validateApprovedNovelSnapshotForProcess02,
+} from './twoStageProcess';
+import { createBagan400DemoProject, generateMockStoryIdeas } from './mockAiEngine';
+import { computeNovelReviewReport } from './novelReviewMetrics';
+import type { WorkflowNotificationEvent } from './types';
+
+test('NOTIFICATION_STAGES defines all 16 required stages partitioned into Process 01 (1–6) and Process 02 (7–16)', () => {
+  const expectedLabels = [
+    'Analyzing User Input',
+    'Developing Story Concept',
+    'Building Story Structure',
+    'Generating Complete Novel',
+    'Checking Story Continuity',
+    'Creating Story Bible',
+    'Converting Novel into Screenplay',
+    'Breaking Down Scenes',
+    'Breaking Down Shots',
+    'Generating First Frame Prompts',
+    'Generating Last Frame Prompts',
+    'Generating Motion & Cinematic Prompts',
+    'Running AI Quality Validation',
+    'Automatically Approving Valid Outputs',
+    'Preparing Final Production Package',
+    'Final Output Ready',
+  ];
+  assert.equal(NOTIFICATION_STAGES.length, 16);
+  assert.deepEqual(
+    NOTIFICATION_STAGES.map((s) => s.label),
+    expectedLabels
+  );
+  assert.equal(PROCESS_01_STAGES.length, 6);
+  assert.equal(PROCESS_02_STAGES.length, 10);
+  assert.deepEqual(
+    [...PROCESS_01_STAGES, ...PROCESS_02_STAGES].map((s) => s.stage_id),
+    NOTIFICATION_STAGES.map((s) => s.stage_id)
+  );
+});
+
+test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 prose, enforces single-chapter gate, and unlocks Process 02 immediately per approved chapter', async () => {
+  const empty = createEmptyProject('PROJECT_TWO_STAGE_1', 'Untitled Story');
+  const p1Events: WorkflowNotificationEvent[] = [];
+  const p2Events: WorkflowNotificationEvent[] = [];
+
+  // 1. Run Process 01 -> MUST stop after Stage 3 Blueprint with 0 chapter prose!
+  const bpRes = await runNovelCreationPipeline(empty, {
+    topicHint: '၁၉၉၅ မန္တလေးမြို့ ရှေးဟောင်းရုပ်သေးရုံ လျှို့ဝှက်ချက်',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onProgress: (ev) => {
+      p1Events.push(ev);
+    },
+  });
+
+  assert.equal(bpRes.completed, false);
+  assert.equal(bpRes.awaitingUserApproval, true);
+  assert.equal(bpRes.awaitingBlueprintApproval, true);
+  assert.ok(
+    bpRes.project.chapters.every(
+      (c) => c.parts.length === 0 && c.chapter_lifecycle_status === 'PLANNED'
+    ),
+    'Blueprint stage must NOT generate chapter prose in bulk'
+  );
+  assert.equal(bpRes.project.story_blueprint?.status, 'under_review');
+  assert.ok((bpRes.project.story_blueprint?.chapter_outlines.length ?? 0) >= 2);
+  assert.equal(getProcessExecutionState(bpRes.project, 'process_01').status, 'AWAITING_USER_APPROVAL');
+  assert.equal(getProcessExecutionState(bpRes.project, 'process_02').status, 'IDLE');
+  assert.equal(bpRes.project.scenes.length, 0);
+  assert.equal(bpRes.project.shots.length, 0);
+  assert.equal(isFinalOutputAvailable(bpRes.project), false);
+  assert.deepEqual(
+    p1Events.filter((e) => e.status === 'completed').map((e) => e.label),
+    PROCESS_01_STAGES.slice(0, 3).map((s) => s.label)
+  );
+
+  // 2. Single-chapter generation MUST refuse until Blueprint is explicitly approved
+  await assert.rejects(
+    () =>
+      runSingleChapterPipeline(bpRes.project, {
+        chapterId: 'CH_001',
+        allowMockFallback: true,
+      }),
+    /Blueprint/i
+  );
+
+  // 3. Explicit Blueprint approval unlocks Chapter 1 ONLY (Chapter 2 stays locked until Ch 1 approved)
+  const bpApproved = approveStoryBlueprintTransaction(bpRes.project, 'Blueprint approved');
+  assert.equal(bpApproved.story_blueprint?.status, 'approved');
+  await assert.rejects(
+    () =>
+      runSingleChapterPipeline(bpApproved, {
+        chapterId: 'CH_002',
+        allowMockFallback: true,
+      }),
+    /Chapter 1 must be approved/i
+  );
+
+  // 4. Generate strictly Chapter 1 ONLY -> stops in REVIEW_REQUIRED (NOT auto-approved!)
+  const ch1DraftRes = await runSingleChapterPipeline(bpApproved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(ch1DraftRes.completed, true);
+  assert.equal(ch1DraftRes.awaitingUserApproval, true);
+  assert.equal(
+    ch1DraftRes.project.chapters.find((c) => c.chapter_id === 'CH_001')?.approval_status,
+    'pending_user_approval'
+  );
+  assert.equal(
+    ch1DraftRes.project.chapters.find((c) => c.chapter_id === 'CH_001')?.chapter_lifecycle_status,
+    'REVIEW_REQUIRED'
+  );
+  assert.ok(
+    ch1DraftRes.project.chapters
+      .filter((c) => c.chapter_id !== 'CH_001')
+      .every((c) => c.parts.length === 0),
+    'Other chapters must remain unwritten when generating CH_001'
+  );
+  assert.equal(ch1DraftRes.project.story_memory.memory_version, 0, 'Memory must NOT commit before chapter approval');
+
+  // Process 02 MUST refuse before Chapter 1 is approved
+  assert.equal(validateApprovedNovelSnapshotForProcess02(ch1DraftRes.project).valid, false);
+  await assert.rejects(
+    () => runCinematicProductionPipeline(ch1DraftRes.project, { chapterId: 'CH_001', stepDelayMs: 0 }),
+    /approved chapter/i
+  );
+
+  // 5. Explicit Chapter 1 Approval commits Continuity Memory AND immediately unlocks Process 02 for CH_001 WITHOUT Complete Novel Approval!
+  const ch1Approved = approveSingleChapterTransaction(
+    ch1DraftRes.project,
+    'CH_001',
+    'Reviewed Chapter 1 Burmese prose & approved.'
+  );
+  assert.equal(ch1Approved.chapters[0].approval_status, 'approved');
+  assert.equal(ch1Approved.chapters[0].chapter_lifecycle_status, 'APPROVED');
+  assert.ok(ch1Approved.story_memory.memory_version >= 1);
+  assert.equal(ch1Approved.complete_novel_review.approval_status !== 'approved', true);
+  assert.equal(validateApprovedNovelSnapshotForProcess02(ch1Approved).valid, true);
+
+  // 6. Explicit trigger of Process 02 works IMMEDIATELY for approved CH_001 and tracks ChapterCinematicJobRecord
+  const p2Res = await runCinematicProductionPipeline(ch1Approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onProgress: (ev) => {
+      p2Events.push(ev);
+    },
+  });
+
+  assert.equal(p2Res.completed, true);
+  const p1Run = getProcessExecutionState(p2Res.project, 'process_01');
+  const p2Run = getProcessExecutionState(p2Res.project, 'process_02');
+  assert.ok(p2Run.run_id);
+  assert.notEqual(p1Run.run_id, p2Run.run_id);
+  assert.equal(p2Run.status, 'COMPLETED');
+  assert.equal(p2Run.selected_chapter_id, 'CH_001');
+  assert.equal(p2Res.project.workflow.screenplay_approval_status, 'approved');
+  assert.ok(p2Res.project.scenes.length >= 1);
+  assert.ok(p2Res.project.scenes.every((sc) => sc.source_chapter_id === 'CH_001'));
+  assert.ok(p2Res.project.shots.length >= 2);
+  assert.ok(
+    p2Res.project.chapter_cinematic_jobs?.some(
+      (j) => j.source_chapter_id === 'CH_001' && j.status === 'completed'
+    )
+  );
+  for (const sc of p2Res.project.scenes) {
+    assert.equal(sc.approval_status, 'approved');
+  }
+  for (const sh of p2Res.project.shots) {
+    assert.equal(sh.approval_status, 'approved');
+    assert.equal(validateShotForAutomation(sh).valid, true);
+  }
+  assert.deepEqual(
+    p2Events.filter((e) => e.status === 'completed').map((e) => e.label),
+    PROCESS_02_STAGES.map((s) => s.label)
+  );
+  assert.equal(isFinalOutputAvailable(p2Res.project, 'CH_001'), true);
+
+  // 7. Complete remaining chapters sequentially and finalize Complete Novel Approval without wiping Process 02 outputs
+  let cur = p2Res.project;
+  const remainingOutlines = (cur.story_blueprint?.chapter_outlines ?? [])
+    .filter((o) => o.chapter_id !== 'CH_001')
+    .sort((a, b) => a.chapter_number - b.chapter_number);
+  for (const out of remainingOutlines) {
+    const chRes = await runSingleChapterPipeline(cur, {
+      chapterId: out.chapter_id,
+      stepDelayMs: 0,
+      allowMockFallback: true,
+    });
+    cur = approveSingleChapterTransaction(chRes.project, out.chapter_id);
+  }
+  assert.equal(areAllChaptersApproved(cur), true);
+  const finalNovel = approveCompleteNovelTransaction(cur, 'All chapters assembled & approved.');
+  assert.equal(finalNovel.complete_novel_review.approval_status, 'approved');
+  assert.equal(getProcessExecutionState(finalNovel, 'process_01').status, 'COMPLETED');
+  assert.ok(finalNovel.shots.length >= 2, 'Existing Process 02 outputs must remain intact after Final Novel Approval');
+});
+
+test('inline novel edit & rejection preserve existing immutable Process 02 snapshot while marking Process 01 needs_revision', async () => {
+  const empty = createEmptyProject('PROJECT_EDIT_IMMUTABLE', 'Untitled Story');
+  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
+    topicHint: '၁၉၉၂ ပုဂံမြို့ ရှေးဟောင်းပေစာ လျှို့ဝှက်ချက်',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  const approvedV1 = approveCompleteNovelTransaction(p1.project, 'Initial approval v1');
+  const v1SnapshotId = approvedV1.process_architecture?.process_02_source_snapshot?.snapshot_id;
+  const v1Text =
+    approvedV1.process_architecture?.process_02_source_snapshot?.chapters[0].compiled_text;
+  assert.ok(v1SnapshotId);
+
+  const firstCh = approvedV1.chapters[0];
+  const firstPart = firstCh.parts[0];
+  const edited = applyCompleteNovelEditsTransaction(approvedV1, {
+    chapterEdits: [
+      {
+        chapter_id: firstCh.chapter_id,
+        part_id: firstPart.part_id,
+        novel_text: `${firstPart.novel_text}\n\n[User edited paragraph awaiting re-approval]`,
+      },
+    ],
+  });
+
+  assert.equal(edited.complete_novel_review.approval_status, 'pending_user_approval');
+  assert.equal(edited.process_architecture?.process_01_status, 'needs_revision');
+  assert.equal(getProcessExecutionState(edited, 'process_01').status, 'AWAITING_USER_APPROVAL');
+  // Immutable Process 02 snapshot MUST remain v1 until user explicitly re-approves
+  assert.equal(edited.process_architecture?.process_02_source_snapshot?.snapshot_id, v1SnapshotId);
+  assert.equal(
+    edited.process_architecture?.process_02_source_snapshot?.chapters[0].compiled_text,
+    v1Text
+  );
+
+  const rejected = rejectCompleteNovelTransaction(edited, 'Request stronger ending pacing');
+  assert.equal(rejected.process_architecture?.process_01_status, 'needs_revision');
+  assert.equal(rejected.process_architecture?.process_02_source_snapshot?.snapshot_id, v1SnapshotId);
+
+  // Re-approving chapters + complete novel mints a fresh snapshot version
+  const reapproved = approveCompleteNovelTransaction(rejected, 'Approved v2');
+  assert.equal(reapproved.complete_novel_review.approval_status, 'approved');
+  assert.notEqual(
+    reapproved.process_architecture?.process_02_source_snapshot?.snapshot_id,
+    v1SnapshotId
+  );
+  assert.ok(
+    reapproved.process_architecture?.process_02_source_snapshot?.chapters[0].compiled_text.includes(
+      '[User edited paragraph awaiting re-approval]'
+    )
+  );
+});
+
+test('two-stage pipeline validates V5 chapters and preserves Process 02 quality gates without silently approving bad data', async () => {
+  const empty = createEmptyProject('PROJECT_AUTO_REPAIR', 'Untitled Story');
+
+  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
+    storyInput: {
+      title: 'မိုးရေစက်ထဲက အိမ်ဟောင်း',
+      raw_idea:
+        '၁၉၈၈ ရန်ကုန်မြို့ရှိ ရှေးဟောင်းအိမ်ကြီးတစ်လုံးတွင် နှစ်ပေါင်းသုံးဆယ်ကြာ ဖုံးကွယ်ထားသော မိသားစုသက်သေစာချုပ်ကို ရှာဖွေသည့် ဝတ္ထု။',
+      genre: 'Mystery Drama',
+      target_chapters: 2,
+    },
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+
+  assert.equal(p1.awaitingUserApproval, true);
+  assert.equal(areAllChaptersApproved(p1.project), true);
+
+  const approved = approveCompleteNovelTransaction(p1.project, 'Approved in V5');
+  const p2 = await runCinematicProductionPipeline(approved, { chapterId: 'CH_001', stepDelayMs: 0, allowMockFallback: true });
+  assert.equal(p2.completed, true);
+  assert.equal(isFinalOutputAvailable(p2.project), true);
+});
+
+test('Process 02 refuses silent approval on unrecoverable validation failure, blocks Final Output, and preserves data', async () => {
+  const empty = createEmptyProject('PROJECT_AUTO_BLOCKED', 'Untitled Story');
+  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
+    topicHint: 'Test Unrecoverable Shot Validation Failure',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  const approved = approveCompleteNovelTransaction(p1.project, 'Approved');
+  const p2Events: WorkflowNotificationEvent[] = [];
+
+  const result = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onProgress: (ev) => {
+      p2Events.push(ev);
+    },
+    faultInjector: {
+      corruptStage: 'running_ai_quality_validation',
+      unrecoverable: true,
+    },
+  });
+
+  assert.equal(result.completed, false);
+  assert.equal(getProcessExecutionState(result.project, 'process_02').status, 'ERROR');
+  assert.equal(result.project.automation_run.status, 'failed');
+  assert.ok(result.blockedReason?.includes('failed quality validation'));
+  assert.ok(
+    p2Events.some((e) => e.status === 'blocked' && e.stage_id === 'running_ai_quality_validation')
+  );
+
+  // Never reaches Final Output Ready and never silently approves the invalid shot
+  assert.equal(
+    p2Events.some((e) => e.stage_id === 'final_output_ready' && e.status === 'completed'),
+    false
+  );
+  assert.equal(isFinalOutputAvailable(result.project), false);
+  const firstShot = result.project.shots[0];
+  assert.equal(firstShot.approval_status, 'needs_revision');
+  assert.ok(result.project.chapters.length >= 2);
+  assert.ok(result.project.scenes.length >= 1);
+});
+
+test('strict 3-box formatter separates Box 1, Box 2, and combines all 8 required sections inside Box 3', () => {
+  const sample = createCompleteSampleStudioProject('PROJECT_3BOX');
+  const firstShot = sample.shots[0];
+  const lastShot = sample.shots[sample.shots.length - 1];
+  const firstScene = sample.scenes.find((s) => s.scene_id === firstShot.scene_id);
+  const lastScene = sample.scenes.find((s) => s.scene_id === lastShot.scene_id);
+
+  const boxes = formatShotThreeBoxes(firstShot, firstScene);
+  assert.equal(boxes.box1FirstFrame, formatShotBox1FirstFrame(firstShot));
+  assert.equal(boxes.box2LastFrame, formatShotBox2LastFrame(firstShot));
+  assert.equal(
+    boxes.box3CompleteMotionAndCinematic,
+    formatShotBox3CompleteCinematic(firstShot, firstScene)
+  );
+
+  // Box 1 only first frame
+  assert.ok(boxes.box1FirstFrame.includes('1998 Yangon colonial secondhand bookstore'));
+  assert.equal(boxes.box1FirstFrame.includes('Negative Prompt'), false);
+  assert.equal(boxes.box1FirstFrame.includes('SHOT TRANSITION & CONTINUITY'), false);
+
+  // Box 2 only last frame
+  assert.ok(boxes.box2LastFrame.includes('now stepped three paces inside'));
+  assert.equal(boxes.box2LastFrame.includes('Camera & Cinematography'), false);
+  assert.equal(boxes.box2LastFrame.includes('SHOT TRANSITION & CONTINUITY'), false);
+
+  // Box 3 contains ALL 8 required sections in one single copyable box, Section 7 before Section 8
+  const b3 = boxes.box3CompleteMotionAndCinematic;
+  assert.ok(b3.includes('1. Motion Prompt (Timed Actions)'));
+  assert.ok(b3.includes('2. Dialogue & Voice Direction'));
+  assert.ok(b3.includes('3. Camera & Cinematography'));
+  assert.ok(b3.includes('4. Lighting & Environment'));
+  assert.ok(b3.includes('5. Sound Effects & Ambient Sound'));
+  assert.ok(b3.includes('6. Background Music'));
+  assert.ok(b3.includes('7. Shot Transition & Continuity'));
+  assert.ok(b3.includes('SHOT TRANSITION & CONTINUITY'));
+  assert.ok(b3.includes('- Incoming Transition:'));
+  assert.ok(b3.includes('- Outgoing Transition:'));
+  assert.ok(b3.includes('- Transition Type:'));
+  assert.ok(b3.includes('- Transition Timing:'));
+  assert.ok(b3.includes('- Visual Continuity:'));
+  assert.ok(b3.includes('- Audio Continuity:'));
+  assert.ok(b3.includes('8. Negative Prompt'));
+  assert.ok(b3.indexOf('7. Shot Transition & Continuity') < b3.indexOf('8. Negative Prompt'));
+
+  // Boundary transitions on opening and ending shots
+  assert.equal(firstShot.transition_continuity?.previous_shot_id, null);
+  assert.ok(firstShot.transition_continuity?.incoming_transition.includes('Fade In'));
+  assert.equal(lastShot.transition_continuity?.next_shot_id, null);
+  const lastBoxes = formatShotThreeBoxes(lastShot, lastScene);
+  assert.ok(lastBoxes.box3CompleteMotionAndCinematic.includes('Fade Out'));
+});
+
+test('two-stage workflow switches cleanly between My Own Story and Generate Ideas modes on the same project', async () => {
+  const proj = createEmptyProject('PROJECT_MODE_SWITCH', 'Untitled Story');
+
+  // 1. Run My Own Story mode -> approve -> Process 02
+  const manualP1 = await runV5BlueprintAndChaptersSequentially(proj, {
+    inputMode: 'manual_story',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    storyInput: {
+      title: 'မန္တလေးညနေခင်း',
+      raw_idea:
+        '၁၉၉၂ မန္တလေးဈေးချိုနာရီစင်အောက်မှ ပျောက်ဆုံးနေသော မှတ်စုစာအုပ်ကို ရှာဖွေသည့် ဇာတ်လမ်း။',
+      genre: 'Mystery',
+      target_chapters: 2,
+    },
+  });
+  assert.equal(manualP1.awaitingUserApproval, true);
+  assert.equal(manualP1.project.project.title, 'မန္တလေးညနေခင်း');
+  const manualP2 = await runCinematicProductionPipeline(
+    approveCompleteNovelTransaction(manualP1.project, 'Manual mode approved'),
+    { chapterId: 'CH_001', stepDelayMs: 0, allowMockFallback: true }
+  );
+  assert.equal(manualP2.completed, true);
+
+  // 2. Switch to Generate Ideas mode with a new topicHint -> approve -> Process 02
+  const ideaP1 = await runV5BlueprintAndChaptersSequentially(manualP2.project, {
+    inputMode: 'generate_ideas',
+    topicHint: 'ပုဂံရှေးဟောင်းဘုရား လျှို့ဝှက်မြေပုံ',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(ideaP1.awaitingUserApproval, true);
+  assert.equal(ideaP1.project.project.title, 'ပုဂံရှေးဟောင်းဘုရား လျှို့ဝှက်မြေပုံ');
+  const ideaP2 = await runCinematicProductionPipeline(
+    approveCompleteNovelTransaction(ideaP1.project, 'Idea mode approved'),
+    { chapterId: 'CH_001', stepDelayMs: 0, allowMockFallback: true }
+  );
+  assert.equal(ideaP2.completed, true);
+  assert.ok(ideaP2.project.shots.every((s) => s.approval_status === 'approved'));
+
+  // 3. Produce directly from a specific selectedIdeaId in Generate Ideas mode
+  const secondIdea = ideaP2.project.novel_ideas[1];
+  assert.ok(secondIdea, 'Expected multiple generated ideas');
+  const chosenP1 = await runV5BlueprintAndChaptersSequentially(ideaP2.project, {
+    inputMode: 'generate_ideas',
+    selectedIdeaId: secondIdea.idea_id,
+    topicHint: secondIdea.title,
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(chosenP1.awaitingUserApproval, true);
+  assert.equal(chosenP1.project.selected_idea_id, secondIdea.idea_id);
+  assert.equal(chosenP1.project.project.title, secondIdea.title);
+});
+
+test('Scenario 1 & 5: Process 02 Pause -> Resume -> Complete without repeating completed tasks or touching Process 01', async () => {
+  const empty = createEmptyProject('PROJECT_PAUSE_RESUME_P2', 'Untitled Story');
+  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
+    topicHint: '၁၉၉၀ ပုဂံမြို့ ရှေးဟောင်းကျောက်စာ လျှို့ဝှက်ချက်',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  const approved = approveCompleteNovelTransaction(p1.project, 'Ready for Process 02');
+  const executedResumeRun: string[] = [];
+  let requestedAction: 'none' | 'pause' | 'cancel' = 'none';
+
+  const pausedResult = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId) => {
+      if (stageId === 'breaking_down_scenes') {
+        requestedAction = 'pause';
+      }
+    },
+    controlSignal: {
+      getRequestedAction: () => requestedAction,
+    },
+  });
+
+  assert.equal(pausedResult.paused, true);
+  assert.equal(pausedResult.completed, false);
+  assert.equal(pausedResult.cancelled, false);
+  const p2Paused = getProcessExecutionState(pausedResult.project, 'process_02');
+  assert.equal(p2Paused.status, 'PAUSED');
+  assert.equal(p2Paused.selected_chapter_id, 'CH_001');
+  assert.ok(p2Paused.paused_at);
+  assert.ok(p2Paused.checkpoint);
+  assert.ok(p2Paused.checkpoint.progress_percent > 0);
+  assert.ok(p2Paused.checkpoint.progress_percent < 100);
+  assert.equal(p2Paused.pause_history.length, 1);
+  // Process 01 stays untouched as COMPLETED
+  assert.equal(getProcessExecutionState(pausedResult.project, 'process_01').status, 'COMPLETED');
+
+  const completedBeforePause = [...p2Paused.checkpoint.completed_stage_ids];
+  assert.ok(completedBeforePause.includes('converting_novel_into_screenplay'));
+
+  requestedAction = 'none';
+  const resumedResult = await runCinematicProductionPipeline(pausedResult.project, {
+    resumeFromCheckpoint: true,
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId) => {
+      executedResumeRun.push(stageId);
+    },
+    controlSignal: {
+      getRequestedAction: () => requestedAction,
+    },
+  });
+
+  assert.equal(resumedResult.completed, true);
+  assert.equal(resumedResult.paused, false);
+  const p2Done = getProcessExecutionState(resumedResult.project, 'process_02');
+  assert.equal(p2Done.status, 'COMPLETED');
+  assert.ok(p2Done.resumed_at);
+  assert.ok(p2Done.pause_history[0]?.resumed_at);
+  assert.ok(resumedResult.project.scenes.length >= 1);
+  assert.ok(resumedResult.project.shots.length >= 2);
+
+  for (const doneStage of completedBeforePause) {
+    assert.equal(
+      executedResumeRun.includes(doneStage),
+      false,
+      `Stage ${doneStage} should not repeat on resume`
+    );
+  }
+  assert.ok(executedResumeRun.includes('final_output_ready'));
+});
+
+test('Scenario 2: Pause Process 02 -> Close App (JSON reload + normalize) -> Reopen -> Resume completes cleanly', async () => {
+  const empty = createEmptyProject('PROJECT_RELOAD_RESUME', 'Untitled Story');
+  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
+    topicHint: '၁၉၈၅ ရန်ကုန်မြို့ စာအုပ်ဆိုင်ဟောင်း လျှို့ဝှက်ချက်',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  const approved = approveCompleteNovelTransaction(p1.project, 'Approved');
+  let requestedAction: 'none' | 'pause' | 'cancel' = 'none';
+
+  const pausedResult = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId) => {
+      if (stageId === 'generating_first_frame_prompts') {
+        requestedAction = 'pause';
+      }
+    },
+    controlSignal: {
+      getRequestedAction: () => requestedAction,
+    },
+  });
+
+  const p2Paused = getProcessExecutionState(pausedResult.project, 'process_02');
+  assert.equal(p2Paused.status, 'PAUSED');
+  const savedCheckpoint = p2Paused.checkpoint!;
+  assert.ok(savedCheckpoint.prompt_snapshots.length >= 0);
+
+  // Simulate closing app & reopening from persisted JSON
+  const serialized = JSON.stringify(pausedResult.project);
+  const reopenedProject = normalizeProject(JSON.parse(serialized));
+  const reopenedP2 = getProcessExecutionState(reopenedProject, 'process_02');
+
+  assert.equal(reopenedP2.status, 'PAUSED');
+  assert.equal(reopenedP2.checkpoint?.checkpoint_id, savedCheckpoint.checkpoint_id);
+  assert.equal(reopenedP2.paused_at, p2Paused.paused_at);
+
+  requestedAction = 'none';
+  const executedOnReopenResume: string[] = [];
+  const completedResult = await runCinematicProductionPipeline(reopenedProject, {
+    resumeFromCheckpoint: true,
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId) => {
+      executedOnReopenResume.push(stageId);
+    },
+  });
+
+  assert.equal(completedResult.completed, true);
+  assert.equal(getProcessExecutionState(completedResult.project, 'process_02').status, 'COMPLETED');
+  assert.equal(executedOnReopenResume.includes('converting_novel_into_screenplay'), false);
+  assert.equal(executedOnReopenResume.includes('breaking_down_shots'), false);
+  assert.ok(completedResult.project.shots.every((s) => s.approval_status === 'approved'));
+});
+
+test('Scenario 3: Cancel is scoped per process, preserves completed data, and rejects resume on cancelled runs', async () => {
+  const empty = createEmptyProject('PROJECT_CANCEL_SCOPED', 'Untitled Story');
+  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
+    topicHint: 'မန္တလေး ညဈေးတန်း လျှို့ဝှက်ဇာတ်လမ်း',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  const approved = approveCompleteNovelTransaction(p1.project, 'Approved');
+  let requestedAction: 'none' | 'pause' | 'cancel' = 'none';
+
+  const cancelledP2 = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId) => {
+      if (stageId === 'breaking_down_shots') {
+        requestedAction = 'cancel';
+      }
+    },
+    controlSignal: {
+      getRequestedAction: () => requestedAction,
+    },
+  });
+
+  assert.equal(cancelledP2.cancelled, true);
+  assert.equal(cancelledP2.completed, false);
+  assert.equal(getProcessExecutionState(cancelledP2.project, 'process_02').status, 'CANCELLED');
+  // Process 01 remains COMPLETED and unaffected by Process 02 cancel
+  assert.equal(getProcessExecutionState(cancelledP2.project, 'process_01').status, 'COMPLETED');
+  assert.ok(getProcessExecutionState(cancelledP2.project, 'process_02').cancelled_at);
+  assert.ok(cancelledP2.project.chapters.length >= 2);
+  assert.ok(cancelledP2.project.scenes.length >= 1);
+  assert.equal(isFinalOutputAvailable(cancelledP2.project), false);
+
+  await assert.rejects(
+    () =>
+      runCinematicProductionPipeline(cancelledP2.project, {
+        resumeFromCheckpoint: true,
+        stepDelayMs: 0,
+      }),
+    /Cancelled/
+  );
+
+  // Also test cancelling a paused Process 01 run via cancelProcessRunInProject cannot be resumed
+  const fresh = createEmptyProject('PROJECT_CANCEL_P1', 'Untitled Story');
+  let p1Action: 'none' | 'pause' | 'cancel' = 'none';
+  const pausedP1 = await runNovelCreationPipeline(fresh, {
+    topicHint: 'တောင်ကြီး ညနေခင်း',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId) => {
+      if (stageId === 'building_story_structure') p1Action = 'pause';
+    },
+    controlSignal: { getRequestedAction: () => p1Action },
+  });
+  assert.equal(getProcessExecutionState(pausedP1.project, 'process_01').status, 'PAUSED');
+  const stoppedP1 = cancelProcessRunInProject(pausedP1.project, 'process_01');
+  assert.equal(getProcessExecutionState(stoppedP1, 'process_01').status, 'CANCELLED');
+  await assert.rejects(
+    () => runNovelCreationPipeline(stoppedP1, { resumeFromCheckpoint: true, stepDelayMs: 0 }),
+    /Cancelled/
+  );
+});
+
+test('Scenario 4: Multiple pauses across Process 01 Blueprint and Process 02 preserve scoped pause histories and complete without duplication', async () => {
+  const empty = createEmptyProject('PROJECT_MULTI_PAUSE', 'Untitled Story');
+  let action: 'none' | 'pause' | 'cancel' = 'none';
+  const executedStageHeaders: string[] = [];
+
+  // Pause Process 01 Blueprint at Stage 2
+  const p1Pause = await runNovelCreationPipeline(empty, {
+    topicHint: 'တောင်ကြီး မီးပုံးပျံပွဲတော် လျှို့ဝှက်ချက်',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId, detailKey) => {
+      if (!detailKey) executedStageHeaders.push(stageId);
+      if (stageId === 'developing_story_concept') {
+        action = 'pause';
+      }
+    },
+    controlSignal: { getRequestedAction: () => action },
+  });
+  assert.equal(getProcessExecutionState(p1Pause.project, 'process_01').status, 'PAUSED');
+  assert.equal(getProcessExecutionState(p1Pause.project, 'process_01').pause_history.length, 1);
+
+  await new Promise((r) => setTimeout(r, 10));
+
+  // Resume Process 01 Blueprint -> AWAITING_USER_APPROVAL (Blueprint review)
+  action = 'none';
+  const p1Bp = await runNovelCreationPipeline(p1Pause.project, {
+    resumeFromCheckpoint: true,
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId, detailKey) => {
+      if (!detailKey) executedStageHeaders.push(stageId);
+    },
+  });
+  assert.equal(p1Bp.awaitingBlueprintApproval, true);
+  assert.equal(getProcessExecutionState(p1Bp.project, 'process_01').status, 'AWAITING_USER_APPROVAL');
+  assert.ok(
+    getProcessExecutionState(p1Bp.project, 'process_01').pause_history[0]?.resumed_at
+  );
+
+  // Approve Blueprint & write all chapters sequentially -> Final Novel Approval
+  let curProj = approveStoryBlueprintTransaction(p1Bp.project, 'Approved blueprint');
+  for (const out of curProj.story_blueprint?.chapter_outlines ?? []) {
+    const chRes = await runSingleChapterPipeline(curProj, {
+      chapterId: out.chapter_id,
+      stepDelayMs: 0,
+      allowMockFallback: true,
+    });
+    curProj = approveSingleChapterTransaction(chRes.project, out.chapter_id);
+  }
+  const approved = approveCompleteNovelTransaction(curProj, 'Approved after P1 pause');
+
+  // Start Process 02 -> Pause at Stage 10
+  action = 'none';
+  const p2Pause = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId, detailKey) => {
+      if (!detailKey) executedStageHeaders.push(stageId);
+      if (stageId === 'generating_first_frame_prompts') {
+        action = 'pause';
+      }
+    },
+    controlSignal: { getRequestedAction: () => action },
+  });
+  assert.equal(getProcessExecutionState(p2Pause.project, 'process_02').status, 'PAUSED');
+  assert.equal(getProcessExecutionState(p2Pause.project, 'process_02').selected_chapter_id, 'CH_001');
+  assert.equal(getProcessExecutionState(p2Pause.project, 'process_02').pause_history.length, 1);
+
+  // Resume Process 02 -> COMPLETED
+  action = 'none';
+  const finalRes = await runCinematicProductionPipeline(p2Pause.project, {
+    resumeFromCheckpoint: true,
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    onStageExecute: (stageId, detailKey) => {
+      if (!detailKey) executedStageHeaders.push(stageId);
+    },
+  });
+
+  assert.equal(finalRes.completed, true);
+  assert.equal(getProcessExecutionState(finalRes.project, 'process_02').status, 'COMPLETED');
+  assert.equal(executedStageHeaders.filter((s) => s === 'analyzing_user_input').length, 1);
+  assert.equal(executedStageHeaders.filter((s) => s === 'building_story_structure').length, 1);
+  assert.equal(
+    executedStageHeaders.filter((s) => s === 'converting_novel_into_screenplay').length,
+    1
+  );
+
+  // Verify direct pauseProcessRunInProject throws when IDLE and pauses RUNNING Process 02 without touching Process 01
+  assert.throws(() => pauseProcessRunInProject(approved, 'process_02'), /IDLE/);
+  const runningP2Seed = structuredClone(approved);
+  runningP2Seed.process_architecture!.process_02_run = {
+    ...getProcessExecutionState(approved, 'process_02'),
+    status: 'RUNNING',
+    run_id: 'P2_MANUAL_TEST',
+  };
+  const standalonePause = pauseProcessRunInProject(runningP2Seed, 'process_02', {
+    currentStageId: 'breaking_down_scenes',
+    currentTask: 'Paused manually',
+  });
+  assert.equal(getProcessExecutionState(standalonePause, 'process_02').status, 'PAUSED');
+  assert.equal(getProcessExecutionState(standalonePause, 'process_01').status, 'COMPLETED');
+});
+
+test('Standalone approved novel import runs Process 02 independently while leaving Process 01 IDLE', async () => {
+  const empty = createEmptyProject('PROJECT_STANDALONE_P2', 'Draft');
+  const withStandalone = importStandaloneApprovedNovelIntoProject(empty, {
+    novelTitle: 'The Mandalay Telegraph',
+    genreText: 'Mystery, Thriller',
+    manuscriptText:
+      'In the monsoon dusk of 1991, telegraph operator Ko Thura receives an unsigned cipher from Bagan.\n\nAt midnight beneath the iron bridge, Ma Hnin brings the torn brass key that unlocks the archive.',
+    approvalNotes: 'External approved novel imported for direct Process 02 run',
+  });
+
+  assert.equal(getProcessExecutionState(withStandalone, 'process_01').status, 'IDLE');
+  assert.equal(validateApprovedNovelSnapshotForProcess02(withStandalone).valid, true);
+
+  const p2Res = await runCinematicProductionPipeline(withStandalone, {
+    chapterId: 'STANDALONE_CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(p2Res.completed, true);
+  assert.equal(getProcessExecutionState(p2Res.project, 'process_01').status, 'IDLE');
+  assert.equal(getProcessExecutionState(p2Res.project, 'process_02').status, 'COMPLETED');
+  assert.equal(getProcessExecutionState(p2Res.project, 'process_02').selected_chapter_id, 'STANDALONE_CH_001');
+  assert.equal(p2Res.project.chapters.length, 0);
+  assert.ok(p2Res.project.scenes.length >= 1);
+  assert.ok(p2Res.project.scenes.every((sc) => sc.source_chapter_id === 'STANDALONE_CH_001'));
+  assert.ok(p2Res.project.shots.length >= 2);
+  assert.equal(isFinalOutputAvailable(p2Res.project), true);
+});
+
+test('Demo/Mock library 400-character complete story (ပုဂံညချမ်း၏ ကြေးမုံဟောင်း) builds and runs end-to-end with exact 400 chars', async () => {
+  const empty = createEmptyProject('PROJECT_DEMO_400', 'Untitled Story');
+  const ideas = generateMockStoryIdeas(empty, '', 0);
+  const baganIdea = ideas.find((i) => i.title === 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
+  assert.ok(baganIdea, 'Expected 400-char Bagan story idea in batch 0 of demo/mock library');
+
+  empty.novel_ideas = ideas;
+  empty.selected_idea_id = baganIdea.idea_id;
+  empty.story_creation_mode = 'generate_ideas';
+
+  const p1Res = await runV5BlueprintAndChaptersSequentially(empty, {
+    inputMode: 'generate_ideas',
+    selectedIdeaId: baganIdea.idea_id,
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+
+  assert.equal(p1Res.awaitingUserApproval, true);
+  assert.equal(p1Res.project.chapters.length, 2);
+  assert.equal(p1Res.project.chapters[0].parts.length, 1);
+  assert.equal(p1Res.project.chapters[1].parts.length, 1);
+
+  const ch1Len = p1Res.project.chapters[0].parts[0].novel_text.trim().length;
+  const ch2Len = p1Res.project.chapters[1].parts[0].novel_text.trim().length;
+  assert.equal(ch1Len, 200);
+  assert.equal(ch2Len, 200);
+
+  const report = computeNovelReviewReport(p1Res.project);
+  assert.equal(report.totalCharCount, 400);
+
+  const approved = approveCompleteNovelTransaction(
+    p1Res.project,
+    'Approved 400-char Bagan demo story'
+  );
+  assert.equal(approved.process_architecture?.process_02_source_snapshot?.char_count, 400);
+
+  const p2Res = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(p2Res.completed, true);
+  assert.ok(p2Res.project.scenes.length >= 1);
+  assert.ok(p2Res.project.scenes.every((sc) => sc.source_chapter_id === 'CH_001'));
+  assert.ok(p2Res.project.shots.length >= 2);
+  assert.equal(isFinalOutputAvailable(p2Res.project), true);
+});
+
+test('createBagan400DemoProject builds complete 400-char demo project synchronously', () => {
+  const demo = createBagan400DemoProject('PROJECT_BAGAN_400_SYNC');
+  assert.equal(demo.project.title, 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
+  assert.equal(demo.chapters.length, 2);
+  assert.equal(demo.chapters[0].parts[0].novel_text.trim().length, 200);
+  assert.equal(demo.chapters[1].parts[0].novel_text.trim().length, 200);
+  const report = computeNovelReviewReport(demo);
+  assert.equal(report.totalCharCount, 400);
+  assert.equal(demo.process_architecture?.process_02_source_snapshot?.char_count, 400);
+  assert.ok(demo.scenes.length >= 2);
+  assert.ok(demo.shots.length >= 2);
+  assert.equal(isFinalOutputAvailable(demo), true);
+});
+
+test('Unified single-chapter Process 02 rejects missing/invalid chapterId, processes only selected chapter, and preserves other chapters', async () => {
+  const empty = createEmptyProject('PROJECT_CH_ISOLATION', 'Untitled Story');
+  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
+    storyInput: {
+      title: 'မန္တလေး မိုးရိပ်',
+      raw_idea: '၁၉၉၀ မန္တလေးမြို့တွင် အတိတ်က ဓာတ်ပုံဟောင်းတစ်ပုံကြောင့် မိသားစုလျှို့ဝှက်ချက် ပေါ်ထွက်လာသည့် ဇာတ်လမ်း။',
+      genre: 'Mystery, Drama',
+      target_chapters: 2,
+    },
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(p1.awaitingUserApproval, true);
+  assert.equal(p1.project.chapters.length, 2);
+
+  const approved = approveCompleteNovelTransaction(p1.project, 'Single novel approval');
+  const ch2OriginalText = approved.chapters[1].parts.map((p) => p.novel_text).join('\n');
+
+  // 1. Missing or invalid chapterId MUST fail
+  await assert.rejects(
+    () => runCinematicProductionPipeline(approved, { stepDelayMs: 0 }),
+    /chapterId is required/i
+  );
+  await assert.rejects(
+    () => runCinematicProductionPipeline(approved, { chapterId: '   ', stepDelayMs: 0 }),
+    /chapterId is required/i
+  );
+  await assert.rejects(
+    () => runCinematicProductionPipeline(approved, { chapterId: 'CH_999', stepDelayMs: 0 }),
+    /not found/i
+  );
+
+  // 2. Run Process 02 ONLY for CH_001
+  const ch1Result = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(ch1Result.completed, true);
+  assert.equal(getProcessExecutionState(ch1Result.project, 'process_02').selected_chapter_id, 'CH_001');
+  assert.ok(ch1Result.project.scenes.length >= 1);
+  assert.ok(ch1Result.project.scenes.every((sc) => sc.source_chapter_id === 'CH_001'));
+  const ch1SceneIds = new Set(ch1Result.project.scenes.map((sc) => sc.scene_id));
+  assert.ok(ch1Result.project.shots.every((sh) => ch1SceneIds.has(sh.scene_id)));
+  assert.equal(isFinalOutputAvailable(ch1Result.project, 'CH_001'), true);
+  assert.equal(isFinalOutputAvailable(ch1Result.project, 'CH_002'), false);
+
+  // 3. Now run Process 02 ONLY for CH_002 -> preserves CH_001 scenes/shots & updates CH_002 cleanly
+  const ch1ShotsSnapshot = JSON.stringify(ch1Result.project.shots);
+  const ch2Result = await runCinematicProductionPipeline(ch1Result.project, {
+    chapterId: 'CH_002',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(ch2Result.completed, true);
+  assert.equal(getProcessExecutionState(ch2Result.project, 'process_02').selected_chapter_id, 'CH_002');
+  const postCh1Scenes = ch2Result.project.scenes.filter((sc) => sc.source_chapter_id === 'CH_001');
+  const postCh2Scenes = ch2Result.project.scenes.filter((sc) => sc.source_chapter_id === 'CH_002');
+  assert.ok(postCh1Scenes.length >= 1, 'CH_001 scenes should remain preserved');
+  assert.ok(postCh2Scenes.length >= 1, 'CH_002 scenes should now be generated');
+
+  // CH_001 shots remain completely untouched
+  const postCh1SceneIdSet = new Set(postCh1Scenes.map((sc) => sc.scene_id));
+  const postCh1Shots = ch2Result.project.shots.filter((sh) => postCh1SceneIdSet.has(sh.scene_id));
+  assert.equal(JSON.stringify(postCh1Shots), ch1ShotsSnapshot);
+
+  // Chapter 2 novel prose remains completely untouched
+  assert.equal(
+    ch2Result.project.chapters[1].parts.map((p) => p.novel_text).join('\n'),
+    ch2OriginalText
+  );
+});
+
+

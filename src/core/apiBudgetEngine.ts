@@ -1,0 +1,637 @@
+import { resolveProviderModel } from './ai/models';
+import { AiClientError } from './ai/errors';
+import { resolveApprovedBlueprintVersion } from './blueprintHash';
+import type { AiProviderId } from './ai/types';
+import type {
+  ChapterOutlineItem,
+  GenerationBudgetSettings,
+  NovelProject,
+} from './types';
+
+export function createDefaultGenerationBudgetSettings(): GenerationBudgetSettings {
+  return {
+    target_chapter_length_words: 1500,
+    output_token_budget: 6144,
+    context_budget_tokens: 18000,
+    streaming_speed: 'fast',
+    retry_policy: 'standard',
+    auto_chunk_long_chapters: true,
+  };
+}
+
+export const DEFAULT_GENERATION_BUDGET_SETTINGS: GenerationBudgetSettings =
+  createDefaultGenerationBudgetSettings();
+
+export function normalizeGenerationBudgetSettings(
+  raw?: Partial<GenerationBudgetSettings> | null
+): GenerationBudgetSettings {
+  const def = createDefaultGenerationBudgetSettings();
+  if (!raw) return def;
+  const words = Number(raw.target_chapter_length_words);
+  const outTokens = Number(raw.output_token_budget);
+  const ctxTokens = Number(raw.context_budget_tokens);
+  return {
+    target_chapter_length_words:
+      Number.isFinite(words) && words >= 300 && words <= 15000
+        ? Math.round(words)
+        : def.target_chapter_length_words,
+    output_token_budget:
+      Number.isFinite(outTokens) && outTokens >= 1024 && outTokens <= 65536
+        ? Math.round(outTokens)
+        : def.output_token_budget,
+    context_budget_tokens:
+      Number.isFinite(ctxTokens) && ctxTokens >= 2000 && ctxTokens <= 200000
+        ? Math.round(ctxTokens)
+        : def.context_budget_tokens,
+    streaming_speed:
+      raw.streaming_speed === 'instant' ||
+      raw.streaming_speed === 'fast' ||
+      raw.streaming_speed === 'normal' ||
+      raw.streaming_speed === 'slow'
+        ? raw.streaming_speed
+        : def.streaming_speed,
+    retry_policy:
+      raw.retry_policy === 'standard' ||
+      raw.retry_policy === 'conservative' ||
+      raw.retry_policy === 'no_retry'
+        ? raw.retry_policy
+        : def.retry_policy,
+    auto_chunk_long_chapters:
+      typeof raw.auto_chunk_long_chapters === 'boolean'
+        ? raw.auto_chunk_long_chapters
+        : def.auto_chunk_long_chapters,
+  };
+}
+
+/**
+ * Estimates tokens conservatively for Burmese Unicode + English/JSON mixed prompts.
+ * Myanmar script has denser character-to-token ratios (~1.5–2 chars/token), while
+ * English/JSON averages ~3.8 chars/token.
+ */
+export function estimateTokensForText(text: string): number {
+  if (!text) return 0;
+  let myanmarChars = 0;
+  let otherChars = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if ((code >= 0x1000 && code <= 0x109f) || (code >= 0xaa60 && code <= 0xaa7f)) {
+      myanmarChars += 1;
+    } else {
+      otherChars += 1;
+    }
+  }
+  return Math.ceil(myanmarChars / 1.45 + otherChars / 3.6);
+}
+
+export interface ProviderBudgetLimits {
+  provider: AiProviderId;
+  modelId: string;
+  contextWindowTokens: number;
+  maxOutputTokensLimit: number;
+  recommendedSingleCallOutputTokens: number;
+}
+
+export function getProviderBudgetLimits(
+  provider: AiProviderId,
+  modelId?: string | null
+): ProviderBudgetLimits {
+  const model = resolveProviderModel(provider, modelId);
+  const maxOutputTokensLimit = model.capabilities.maxOutputTokensLimit || 8192;
+
+  let contextWindowTokens = 128000;
+  if (provider === 'Gemini') {
+    contextWindowTokens = 1000000;
+  } else if (provider === 'Claude') {
+    contextWindowTokens = 200000;
+  } else if (provider === 'OpenAI') {
+    contextWindowTokens = 200000;
+  } else {
+    contextWindowTokens = 32768;
+  }
+
+  return {
+    provider,
+    modelId: model.modelId,
+    contextWindowTokens,
+    maxOutputTokensLimit,
+    recommendedSingleCallOutputTokens: Math.min(maxOutputTokensLimit, 8192),
+  };
+}
+
+export interface ChapterBudgetEvaluation {
+  provider: AiProviderId;
+  modelId: string;
+  estimatedInputTokens: number;
+  estimatedOutputTokens: number;
+  contextBudgetTokens: number;
+  effectiveOutputBudgetTokens: number;
+  contextWindowTokens: number;
+  safetyMarginTokens: number;
+  canFitSingleCall: boolean;
+  shouldSplitIntoChunks: boolean;
+  recommendedChunkCount: number;
+  warnings: string[];
+  actionableSuggestion: string | null;
+}
+
+export function estimateChapterOutputTokens(
+  outline: ChapterOutlineItem | null | undefined,
+  settings: GenerationBudgetSettings
+): number {
+  const targetWords =
+    outline?.estimated_word_length && outline.estimated_word_length >= 300
+      ? outline.estimated_word_length
+      : settings.target_chapter_length_words;
+  // Burmese literary prose + structured JSON wrapper (~2.6 tokens per target word + 700 schema overhead)
+  return Math.round(targetWords * 2.6 + 700);
+}
+
+export function evaluateChapterBudget(params: {
+  promptText: string;
+  outline?: ChapterOutlineItem | null;
+  provider?: AiProviderId;
+  modelId?: string | null;
+  settings?: GenerationBudgetSettings | null;
+}): ChapterBudgetEvaluation {
+  const provider: AiProviderId = params.provider ?? 'Gemini';
+  const settings = normalizeGenerationBudgetSettings(params.settings);
+  const limits = getProviderBudgetLimits(provider, params.modelId);
+  const estimatedInputTokens = estimateTokensForText(params.promptText);
+  const estimatedOutputTokens = estimateChapterOutputTokens(params.outline, settings);
+  const safetyMarginTokens = 1024;
+
+  const effectiveContextCap = Math.min(
+    settings.context_budget_tokens,
+    Math.max(4096, limits.contextWindowTokens - settings.output_token_budget - safetyMarginTokens)
+  );
+  const effectiveOutputBudgetTokens = Math.min(
+    settings.output_token_budget,
+    limits.maxOutputTokensLimit
+  );
+
+  const warnings: string[] = [];
+  if (estimatedInputTokens > effectiveContextCap) {
+    warnings.push(
+      `Estimated input context (${estimatedInputTokens} tokens) exceeds context budget (${effectiveContextCap} tokens). Selective context compression is active.`
+    );
+  }
+
+  const singleCallOutputSoftCap = Math.min(effectiveOutputBudgetTokens, 6500);
+  const exceedsOutputBudget = estimatedOutputTokens > singleCallOutputSoftCap;
+  if (exceedsOutputBudget) {
+    warnings.push(
+      `Target chapter output (~${estimatedOutputTokens} tokens) exceeds single-request output budget (${singleCallOutputSoftCap} tokens).`
+    );
+  }
+
+  const shouldSplitIntoChunks =
+    settings.auto_chunk_long_chapters && exceedsOutputBudget;
+  const recommendedChunkCount = exceedsOutputBudget
+    ? Math.max(2, Math.min(6, Math.ceil(estimatedOutputTokens / 3200)))
+    : 1;
+
+  const canFitSingleCall =
+    estimatedInputTokens <= effectiveContextCap && !exceedsOutputBudget;
+
+  const actionableSuggestion = exceedsOutputBudget
+    ? `Recommended: Split Chapter ${params.outline?.chapter_number ?? ''} into ${recommendedChunkCount} sequential chunks so Burmese prose finishes without token truncation.`
+    : estimatedInputTokens > effectiveContextCap
+    ? 'Trim optional world lore or reduce context budget overhead before executing.'
+    : null;
+
+  return {
+    provider,
+    modelId: limits.modelId,
+    estimatedInputTokens,
+    estimatedOutputTokens,
+    contextBudgetTokens: effectiveContextCap,
+    effectiveOutputBudgetTokens,
+    contextWindowTokens: limits.contextWindowTokens,
+    safetyMarginTokens,
+    canFitSingleCall,
+    shouldSplitIntoChunks,
+    recommendedChunkCount,
+    warnings,
+    actionableSuggestion,
+  };
+}
+
+export interface SelectiveChapterContext {
+  blueprintSummary: {
+    title: string;
+    genre: string[];
+    tone: string;
+    point_of_view: string;
+    writing_style: string;
+    central_conflict: string;
+    planned_ending: string;
+    blueprint_version: number;
+  };
+  chapterOutline: {
+    chapter_id: string;
+    chapter_number: number;
+    title: string;
+    objective: string;
+    key_turning_point: string;
+    purpose_in_story: string;
+    key_events: string[];
+    emotional_arc: string;
+    ending_hook_or_transition: string;
+  };
+  relevantCharacters: Array<{
+    character_id: string;
+    name: string;
+    status: string;
+    current_location: string;
+    emotional_state: string;
+    physical_state: string;
+    known_secrets_facts: string[];
+    possessions: string[];
+    appearance: string;
+    speech_pattern: string;
+  }>;
+  relevantLocations: Array<{
+    location_id: string;
+    name: string;
+    atmosphere: string;
+    visual_details: string;
+  }>;
+  relevantWorldRules: Array<{
+    rule_id: string;
+    title: string;
+    description: string;
+  }>;
+  activePlotThreads: Array<{
+    thread_id: string;
+    title: string;
+    description: string;
+  }>;
+  previousChapterSummary: string | null;
+  previousChapterEnding: string | null;
+  estimatedContextTokens: number;
+}
+
+/**
+ * Selective Context Loader:
+ * Never dumps all previous chapters' full prose! Loads ONLY the approved Blueprint essentials,
+ * target Chapter Outline, Continuity Memory entries relevant to characters/locations in this chapter,
+ * active plot threads, and the immediately preceding approved chapter's summary + ending state.
+ */
+export function buildSelectiveChapterContext(
+  project: NovelProject,
+  chapterId: string,
+  maxContextTokens = 16000,
+  options?: { requireApprovedCanon?: boolean }
+): SelectiveChapterContext {
+  const bp = project.story_blueprint;
+  if (bp?.migration_review_required) {
+    throw new Error(
+      'Migrated Story Blueprint requires user review and explicit approval before AI generation.'
+    );
+  }
+  const approvedVer = bp ? resolveApprovedBlueprintVersion(bp) : null;
+  if (options?.requireApprovedCanon && !approvedVer) {
+    throw new Error(
+      bp
+        ? 'Story Blueprint must be explicitly approved before generating chapters.'
+        : 'Story Blueprint has not been created yet.'
+    );
+  }
+
+  // When an approved Canon version exists, NEVER read unapproved working draft edits on `bp`
+  const canonSource = approvedVer ?? bp ?? null;
+  const outline =
+    canonSource?.chapter_outlines.find((c) => c.chapter_id === chapterId) ??
+    (!approvedVer ? project.chapter_outline.find((c) => c.chapter_id === chapterId) : undefined);
+
+  const chapterNum = outline?.chapter_number ?? 1;
+  const prevApprovedChapter = project.chapters
+    .filter((c) => c.chapter_number < chapterNum && c.approval_status === 'approved')
+    .sort((a, b) => b.chapter_number - a.chapter_number)[0];
+
+  const prevSummaryEntry = project.story_memory.approved_chapter_summaries
+    .filter((s) => s.chapter_number < chapterNum)
+    .sort((a, b) => b.chapter_number - a.chapter_number)[0];
+
+  const charFilterNames = new Set(
+    (outline?.characters_involved ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean)
+  );
+  const charMemoryMap = new Map(
+    (project.story_memory.character_memory ?? []).map((cm) => [cm.character_id, cm])
+  );
+  const canonCharArchMap = new Map(
+    (canonSource?.character_architecture ?? []).map((c) => [c.character_id, c])
+  );
+
+  const selectedChars = (
+    project.story_memory.character_states.length > 0
+      ? project.story_memory.character_states
+      : project.characters
+  )
+    .filter(
+      (c) =>
+        charFilterNames.size === 0 ||
+        charFilterNames.has(c.character_name.trim().toLowerCase()) ||
+        charFilterNames.has(c.character_id.trim().toLowerCase())
+    )
+    .slice(0, 8)
+    .map((c) => {
+      const mem = charMemoryMap.get(c.character_id);
+      const canonChar = canonCharArchMap.get(c.character_id);
+      return {
+        character_id: c.character_id,
+        name: canonChar?.name || c.character_name,
+        status: mem?.status ?? canonChar?.status ?? 'alive',
+        current_location: mem?.current_location || c.current_state.location_name,
+        emotional_state: mem?.emotional_state || c.current_state.emotional_condition,
+        physical_state: mem?.physical_state || c.current_state.physical_condition,
+        known_secrets_facts: (mem?.known_secrets_facts ?? c.current_state.knowledge).slice(-6),
+        possessions: (mem?.possessions ?? c.current_state.possessions).slice(0, 6),
+        appearance: canonChar?.appearance || c.identity.appearance,
+        speech_pattern: canonChar?.speech_pattern || c.identity.speech_pattern,
+      };
+    });
+
+  const locNames = new Set(
+    (outline?.locations_used ?? []).map((l) => l.trim().toLowerCase()).filter(Boolean)
+  );
+  const allLocations = canonSource?.world_building.locations ?? project.world.locations;
+  const selectedLocations = allLocations
+    .filter(
+      (l) =>
+        locNames.size === 0 ||
+        locNames.has(l.name.trim().toLowerCase()) ||
+        locNames.has(l.location_id.trim().toLowerCase())
+    )
+    .slice(0, 5)
+    .map((l) => ({
+      location_id: l.location_id,
+      name: l.name,
+      atmosphere: l.atmosphere,
+      visual_details: l.visual_details,
+    }));
+
+  const worldRules = (canonSource?.world_building.rules_and_constraints ?? project.world.rules)
+    .slice(0, 6)
+    .map((r) => ({
+      rule_id: r.rule_id,
+      title: r.title,
+      description: r.description,
+    }));
+
+  const activeThreads = project.story_memory.active_plot_threads
+    .slice(0, 6)
+    .map((t) => ({
+      thread_id: t.thread_id,
+      title: t.title,
+      description: t.description.slice(0, 260),
+    }));
+
+  const contextObj: Omit<SelectiveChapterContext, 'estimatedContextTokens'> = {
+    blueprintSummary: {
+      title: canonSource?.main_story_info.title || project.project.title,
+      genre: canonSource?.main_story_info.genre || project.project.genre,
+      tone: canonSource?.main_story_info.tone || project.story_bible.tone,
+      point_of_view:
+        canonSource?.main_story_info.point_of_view || project.story_bible.point_of_view,
+      writing_style:
+        canonSource?.main_story_info.writing_style || project.story_bible.writing_style,
+      central_conflict:
+        canonSource?.plot_architecture.central_conflict || project.story_bible.central_conflict,
+      planned_ending:
+        canonSource?.ending_architecture.planned_ending || project.story_bible.planned_ending,
+      blueprint_version:
+        approvedVer?.version_number ?? bp?.approved_version_number ?? bp?.current_version_number ?? 1,
+    },
+    chapterOutline: {
+      chapter_id: outline?.chapter_id ?? chapterId,
+      chapter_number: chapterNum,
+      title: outline?.title || `Chapter ${chapterNum}`,
+      objective: outline?.objective || '',
+      key_turning_point: outline?.key_turning_point || '',
+      purpose_in_story: outline?.purpose_in_story || outline?.objective || '',
+      key_events: outline?.key_events ?? [],
+      emotional_arc: outline?.emotional_arc || '',
+      ending_hook_or_transition: outline?.ending_hook_or_transition || '',
+    },
+    relevantCharacters: selectedChars,
+    relevantLocations: selectedLocations,
+    relevantWorldRules: worldRules,
+    activePlotThreads: activeThreads,
+    previousChapterSummary:
+      prevApprovedChapter?.chapter_summary || prevSummaryEntry?.summary || null,
+    previousChapterEnding:
+      prevApprovedChapter?.chapter_ending || prevSummaryEntry?.chapter_ending || null,
+  };
+
+  let est = estimateTokensForText(JSON.stringify(contextObj));
+  if (est > maxContextTokens && contextObj.activePlotThreads.length > 3) {
+    contextObj.activePlotThreads = contextObj.activePlotThreads.slice(0, 3);
+    est = estimateTokensForText(JSON.stringify(contextObj));
+  }
+  if (est > maxContextTokens && contextObj.relevantWorldRules.length > 3) {
+    contextObj.relevantWorldRules = contextObj.relevantWorldRules.slice(0, 3);
+    est = estimateTokensForText(JSON.stringify(contextObj));
+  }
+
+  return {
+    ...contextObj,
+    estimatedContextTokens: est,
+  };
+}
+
+export type FailureRecoveryKind =
+  | 'rate_limited_retryable'
+  | 'quota_exhausted_halt'
+  | 'transient_retryable'
+  | 'cancelled_user'
+  | 'malformed_or_truncated'
+  | 'terminal_error';
+
+export interface FailureRecoveryDecision {
+  kind: FailureRecoveryKind;
+  shouldRetry: boolean;
+  retryAfterMs: number;
+  userMessage: string;
+  preserveLocalState: boolean;
+  allowsOfflineReadsAndProcess02: boolean;
+}
+
+export const WORKFLOW_TRANSIENT_RETRY_DELAYS_MS: readonly [number, number] = [1000, 2000];
+
+export function classifyApiFailureForRecovery(
+  err: unknown,
+  attempt: number,
+  retryPolicy: GenerationBudgetSettings['retry_policy'] = 'standard'
+): FailureRecoveryDecision {
+  const maxRetries =
+    retryPolicy === 'no_retry' ? 0 : retryPolicy === 'conservative' ? 1 : 2;
+  const canRetryMore = attempt < maxRetries;
+
+  const msg = err instanceof Error ? err.message : String(err);
+  const lower = msg.toLowerCase();
+  const errObj =
+    err && typeof err === 'object'
+      ? (err as { code?: unknown; retryable?: unknown; retryAfterMs?: unknown })
+      : null;
+  const errCode = typeof errObj?.code === 'string' ? errObj.code : '';
+  const errRetryable =
+    err instanceof AiClientError ? err.retryable : Boolean(errObj?.retryable);
+  const errRetryAfterMs =
+    err instanceof AiClientError
+      ? err.retryAfterMs
+      : typeof errObj?.retryAfterMs === 'number'
+      ? errObj.retryAfterMs
+      : undefined;
+
+  if (
+    errCode === 'REQUEST_ABORTED' ||
+    lower.includes('abort') ||
+    lower.includes('cancelled')
+  ) {
+    return {
+      kind: 'cancelled_user',
+      shouldRetry: false,
+      retryAfterMs: 0,
+      userMessage: 'Generation paused or cancelled by user. Partial progress & approved state preserved.',
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (
+    errCode === 'INSUFFICIENT_CREDITS' ||
+    lower.includes('quota') ||
+    lower.includes('insufficient_quota') ||
+    lower.includes('billing') ||
+    lower.includes('credit')
+  ) {
+    return {
+      kind: 'quota_exhausted_halt',
+      shouldRetry: false,
+      retryAfterMs: 0,
+      userMessage:
+        'Provider quota or credits exhausted. Approved chapters, Blueprint, Continuity Memory, and Process 02 outputs remain safely accessible locally.',
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (
+    errCode === 'PROVIDER_RATE_LIMITED' ||
+    lower.includes('429') ||
+    lower.includes('rate limit') ||
+    lower.includes('too many requests')
+  ) {
+    const structuredRetryAfterMs =
+      typeof errRetryAfterMs === 'number' && errRetryAfterMs > 0
+        ? errRetryAfterMs
+        : NaN;
+    const retryAfterMatch = msg.match(/retry[- ]after[:\s]+(\d+)/i);
+    const headerSeconds = retryAfterMatch ? Number(retryAfterMatch[1]) : NaN;
+    const baseMs = Number.isFinite(structuredRetryAfterMs)
+      ? Math.min(30000, structuredRetryAfterMs)
+      : Number.isFinite(headerSeconds) && headerSeconds > 0
+      ? Math.min(30000, headerSeconds * 1000)
+      : Math.min(12000, 1200 * Math.pow(2, attempt));
+    const jitter = Math.round(Math.random() * 450);
+
+    return {
+      kind: 'rate_limited_retryable',
+      shouldRetry: canRetryMore,
+      retryAfterMs: baseMs + jitter,
+      userMessage: canRetryMore
+        ? `Provider rate-limited (HTTP 429). Waiting ${Math.round((baseMs + jitter) / 1000)}s before bounded retry.`
+        : 'Rate limit retry budget exhausted. Please wait briefly and retry manually; all approved data is preserved.',
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (
+    errCode === 'INVALID_PROVIDER_RESPONSE' ||
+    errCode === 'REQUEST_TIMEOUT'
+  ) {
+    const delayMs = 800 * (attempt + 1) + Math.round(Math.random() * 250);
+    return {
+      kind:
+        errCode === 'INVALID_PROVIDER_RESPONSE'
+          ? 'malformed_or_truncated'
+          : 'transient_retryable',
+      shouldRetry: canRetryMore,
+      retryAfterMs: delayMs,
+      userMessage: msg,
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (errRetryable) {
+    const delayMs =
+      WORKFLOW_TRANSIENT_RETRY_DELAYS_MS[attempt] ??
+      WORKFLOW_TRANSIENT_RETRY_DELAYS_MS[WORKFLOW_TRANSIENT_RETRY_DELAYS_MS.length - 1];
+    return {
+      kind: 'transient_retryable',
+      shouldRetry: canRetryMore,
+      retryAfterMs: delayMs,
+      userMessage: msg,
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  return {
+    kind: 'terminal_error',
+    shouldRetry: false,
+    retryAfterMs: 0,
+    userMessage: msg || 'AI generation failed.',
+    preserveLocalState: true,
+    allowsOfflineReadsAndProcess02: true,
+  };
+}
+
+export async function executeWithRetryPolicy<T>(
+  operation: (attempt: number) => Promise<T>,
+  options: {
+    retryPolicy?: GenerationBudgetSettings['retry_policy'];
+    signal?: AbortSignal;
+    onRetryWait?: (decision: FailureRecoveryDecision, attempt: number) => void;
+    sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  } = {}
+): Promise<{ result: T; retryCount: number }> {
+  const retryPolicy = options.retryPolicy ?? 'standard';
+  const sleepFn =
+    options.sleepImpl ??
+    ((ms: number, signal?: AbortSignal) =>
+      new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(new AiClientError({ code: 'REQUEST_ABORTED', statusCode: 499, message: 'Aborted' }));
+          return;
+        }
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, ms);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(new AiClientError({ code: 'REQUEST_ABORTED', statusCode: 499, message: 'Aborted' }));
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+      }));
+
+  let attempt = 0;
+  while (true) {
+    try {
+      const result = await operation(attempt);
+      return { result, retryCount: attempt };
+    } catch (err) {
+      const decision = classifyApiFailureForRecovery(err, attempt, retryPolicy);
+      if (!decision.shouldRetry || options.signal?.aborted) {
+        throw err;
+      }
+      options.onRetryWait?.(decision, attempt + 1);
+      await sleepFn(decision.retryAfterMs, options.signal);
+      attempt += 1;
+    }
+  }
+}

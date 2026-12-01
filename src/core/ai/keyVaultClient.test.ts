@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  deleteVaultKey,
+  discoverVaultKeyModels,
+  listVaultKeys,
+  saveVaultKey,
+  syncNativeVaultActiveOwner,
+  updateVaultKey,
+  type KeyVaultClientRuntime,
+} from './keyVaultClient';
+import {
+  getNativeBridgeActiveOwnerState,
+  resetNativeBridgeActiveOwnerStateForTests,
+} from './NativeAiHttpPlugin';
+import type { NativeKeyVaultPlugin } from './NativeKeyVaultPlugin';
+
+function makeMockPlugin(overrides: Partial<NativeKeyVaultPlugin> = {}): NativeKeyVaultPlugin {
+  return {
+    async setActiveOwner({ ownerUid }) {
+      return { ownerUid };
+    },
+    async listKeys() {
+      return { keys: [] };
+    },
+    async saveKey(opts) {
+      return {
+        key: {
+          keyId: 'KEY_NATIVE_1',
+          userId: opts.ownerUid,
+          provider: opts.provider,
+          maskedApiKey: 'sk-••••9999',
+          label: opts.label || `${opts.provider} Key`,
+          providerLabel: opts.providerLabel ?? null,
+          apiBaseUrl: opts.apiBaseUrl ?? null,
+          createdAt: '2026-11-27T00:00:00.000Z',
+          updatedAt: '2026-11-27T00:00:00.000Z',
+          lastTestedAt: null,
+          connectionStatus: 'untested',
+        },
+      };
+    },
+    async updateKey(opts) {
+      return {
+        key: {
+          keyId: opts.keyId,
+          userId: opts.ownerUid,
+          provider: 'OpenAI',
+          maskedApiKey: 'sk-••••8888',
+          label: opts.label || 'Updated Key',
+          providerLabel: opts.providerLabel ?? null,
+          apiBaseUrl: opts.apiBaseUrl ?? null,
+          createdAt: '2026-11-27T00:00:00.000Z',
+          updatedAt: '2026-11-27T00:05:00.000Z',
+          lastTestedAt: null,
+          connectionStatus: 'untested',
+        },
+      };
+    },
+    async deleteKey() {
+      return { deleted: true };
+    },
+    async testConnectionAndDiscoverModels(opts) {
+      return {
+        result: {
+          provider: 'OpenAI',
+          keyId: opts.keyId,
+          source: 'live',
+          connectionStatus: 'connected',
+          models: [{ provider: 'OpenAI', modelId: 'gpt-6.2-sol', displayName: 'GPT-6.2 Sol', isDefault: true }],
+          discoveredAt: '2026-11-27T00:00:00.000Z',
+        },
+        key: {
+          keyId: opts.keyId,
+          userId: opts.ownerUid,
+          provider: 'OpenAI',
+          maskedApiKey: 'sk-••••9999',
+          label: 'Primary OpenAI',
+          providerLabel: null,
+          apiBaseUrl: null,
+          createdAt: '2026-11-27T00:00:00.000Z',
+          updatedAt: '2026-11-27T00:00:00.000Z',
+          lastTestedAt: '2026-11-27T00:00:00.000Z',
+          connectionStatus: 'connected',
+        },
+      };
+    },
+    ...overrides,
+  };
+}
+
+test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in, mismatch, and logout', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin(),
+  };
+
+  await syncNativeVaultActiveOwner('uid_alpha', runtime);
+  assert.deepEqual(getNativeBridgeActiveOwnerState(), {
+    initialized: true,
+    ownerUid: 'uid_alpha',
+  });
+
+  // Cross-owner vault access must fail closed
+  await assert.rejects(
+    listVaultKeys('uid_beta', runtime),
+    /owner identity mismatch/i
+  );
+
+  // Mismatched native confirmation must fail closed and lock state
+  const lyingPlugin = makeMockPlugin({
+    async setActiveOwner() {
+      return { ownerUid: 'uid_other' };
+    },
+  });
+  await assert.rejects(
+    syncNativeVaultActiveOwner('uid_beta', {
+      nativeAvailable: () => true,
+      nativePlugin: lyingPlugin,
+    }),
+    /mismatched/i
+  );
+  assert.deepEqual(getNativeBridgeActiveOwnerState(), {
+    initialized: true,
+    ownerUid: null,
+  });
+
+  // Logout clears owner state safely even if native teardown throws
+  const failingTeardownPlugin = makeMockPlugin({
+    async setActiveOwner() {
+      throw new Error('Bridge tearing down');
+    },
+  });
+  await syncNativeVaultActiveOwner(null, {
+    nativeAvailable: () => true,
+    nativePlugin: failingTeardownPlugin,
+  });
+  assert.deepEqual(getNativeBridgeActiveOwnerState(), {
+    initialized: true,
+    ownerUid: null,
+  });
+
+  // Signed-out native vault calls fail closed
+  await assert.rejects(
+    listVaultKeys('uid_alpha', runtime),
+    /active user session is required/i
+  );
+
+  resetNativeBridgeActiveOwnerStateForTests();
+});
+
+test('saveVaultKey and updateVaultKey pass rawSecret transiently, strip secrets from returned metadata, and clear input only on success', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+
+  const capturedSavePayloads: Array<Record<string, unknown>> = [];
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin({
+      async saveKey(opts) {
+        capturedSavePayloads.push({ ...opts });
+        return {
+          key: {
+            keyId: 'KEY_1',
+            userId: opts.ownerUid,
+            provider: opts.provider,
+            maskedApiKey: 'sk-••••1234',
+            label: opts.label || 'OpenAI Key',
+            providerLabel: null,
+            apiBaseUrl: null,
+            createdAt: '2026-11-27T00:00:00.000Z',
+            updatedAt: '2026-11-27T00:00:00.000Z',
+            lastTestedAt: null,
+            connectionStatus: 'untested',
+            // Even if buggy native response echoes secret/ciphertext, client sanitizer must strip it
+            rawSecret: opts.rawSecret,
+            ciphertext: 'base64-cipher',
+            iv: 'base64-iv',
+          } as unknown as Awaited<ReturnType<NativeKeyVaultPlugin['saveKey']>>['key'],
+        };
+      },
+    }),
+  };
+
+  let clearedOnSuccess = false;
+  const saved = await saveVaultKey(
+    {
+      ownerUid: 'uid_alpha',
+      provider: 'OpenAI',
+      rawSecret: '  sk-test-secret-123456  ',
+      label: 'Primary Key',
+      onSecretCleared: () => {
+        clearedOnSuccess = true;
+      },
+    },
+    runtime
+  );
+
+  assert.equal(clearedOnSuccess, true);
+  assert.equal(capturedSavePayloads.length, 1);
+  assert.equal(capturedSavePayloads[0].rawSecret, 'sk-test-secret-123456');
+  assert.equal('rawSecret' in saved, false);
+  assert.equal('ciphertext' in saved, false);
+  assert.equal('iv' in saved, false);
+  assert.equal(saved.maskedApiKey, 'sk-••••1234');
+
+  // Failed save MUST NOT trigger onSecretCleared
+  let clearedOnFailure = false;
+  await assert.rejects(
+    saveVaultKey(
+      {
+        ownerUid: 'uid_alpha',
+        provider: 'OpenAI',
+        rawSecret: 'sk-fail-secret-1234',
+        onSecretCleared: () => {
+          clearedOnFailure = true;
+        },
+      },
+      {
+        nativeAvailable: () => true,
+        nativePlugin: makeMockPlugin({
+          async saveKey() {
+            throw new Error('Keystore failure');
+          },
+        }),
+      }
+    ),
+    /Keystore failure/
+  );
+  assert.equal(clearedOnFailure, false);
+
+  // Update with key rotation triggers onSecretCleared on success
+  let clearedOnRotate = false;
+  const updated = await updateVaultKey(
+    {
+      ownerUid: 'uid_alpha',
+      keyId: 'KEY_1',
+      rawSecret: 'sk-rotated-secret-5678',
+      onSecretCleared: () => {
+        clearedOnRotate = true;
+      },
+    },
+    runtime
+  );
+  assert.equal(clearedOnRotate, true);
+  assert.equal(updated.keyId, 'KEY_1');
+  assert.equal('rawSecret' in updated, false);
+});
+
+test('discoverVaultKeyModels passes keyId only and scrubs any secret patterns from fallbackReason', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  const capturedDiscoverOpts: Array<Record<string, unknown>> = [];
+
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin({
+      async testConnectionAndDiscoverModels(opts) {
+        capturedDiscoverOpts.push({ ...opts });
+        return {
+          result: {
+            provider: 'Gemini',
+            keyId: opts.keyId,
+            source: 'curated_fallback',
+            connectionStatus: 'failed',
+            models: [{ provider: 'Gemini', modelId: 'gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen' }],
+            discoveredAt: '2026-11-27T00:00:00.000Z',
+            fallbackReason: 'Rejected key AIzaSySecretGoogleKey123456789012345 at endpoint',
+            rawSecret: 'AIzaSySecretGoogleKey123456789012345',
+          } as unknown as Awaited<ReturnType<NativeKeyVaultPlugin['testConnectionAndDiscoverModels']>>['result'],
+          key: {
+            keyId: opts.keyId,
+            userId: opts.ownerUid,
+            provider: 'Gemini',
+            maskedApiKey: 'AIza••••2345',
+            label: 'Gemini Key',
+            providerLabel: null,
+            apiBaseUrl: null,
+            createdAt: '2026-11-27T00:00:00.000Z',
+            updatedAt: '2026-11-27T00:00:00.000Z',
+            lastTestedAt: '2026-11-27T00:00:00.000Z',
+            connectionStatus: 'failed',
+          },
+        };
+      },
+    }),
+  };
+
+  const result = await discoverVaultKeyModels(
+    { ownerUid: 'uid_alpha', keyId: 'KEY_GEM_1' },
+    runtime
+  );
+
+  assert.equal(capturedDiscoverOpts.length, 1);
+  assert.equal(capturedDiscoverOpts[0].keyId, 'KEY_GEM_1');
+  assert.equal(capturedDiscoverOpts[0].ownerUid, 'uid_alpha');
+  assert.equal('rawSecret' in capturedDiscoverOpts[0], false);
+  assert.equal('rawSecret' in result, false);
+  assert.ok(result.fallbackReason);
+  assert.equal(result.fallbackReason.includes('AIzaSySecretGoogleKey'), false);
+
+  const deleted = await deleteVaultKey({ ownerUid: 'uid_alpha', keyId: 'KEY_GEM_1' }, runtime);
+  assert.equal(deleted, true);
+});

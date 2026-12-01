@@ -1,0 +1,609 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  approveStoryBlueprintTransaction,
+  buildBlueprintFromProjectFields,
+  detectStaleArtifactsAgainstCanon,
+  rejectStoryBlueprintTransaction,
+  restoreBlueprintVersionTransaction,
+  saveCompleteStoryBlueprintDraft,
+  syncBlueprintToProjectCore,
+  updateBlueprintSectionTransaction,
+} from './blueprintEngine';
+import { resolveApprovedBlueprintVersion } from './blueprintHash';
+import { initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
+import {
+  applyCompleteNovelEditsTransaction,
+  buildNovelExport,
+  canGeneratePart,
+  createBlankScene,
+  createBlankShot,
+  createEmptyProject,
+  normalizeProject,
+} from './studioEngine';
+import type { NovelProject } from './types';
+
+function seedReadyBlueprintProject(): NovelProject {
+  const project = createEmptyProject('PROJECT_BP_TEST', 'မိုးနှောင်းရွာသော ရန်ကုန်ည');
+  project.project.genre = ['Mystery', 'Noir'];
+  project.story_input = {
+    ...project.story_input,
+    title: 'မိုးနှောင်းရွာသော ရန်ကုန်ည',
+    raw_idea: '၁၉၉၈ ရန်ကုန်တွင် ၁၉၇၂ ဖလင်လိပ် R-72 ကို ရှာဖွေခြင်း',
+    genre: 'Mystery, Noir',
+    setting_and_era: '၁၉၉၈ ရန်ကုန်',
+    theme: 'အမှန်တရား',
+    central_conflict: 'ဖလင်လိပ်ကို ဖျက်ဆီးလိုသူများနှင့် ထိန်းသိမ်းသူများ၏ ပဋိပက္ခ',
+    planned_ending: 'ရုံဟောင်းတွင် ဖလင်လိပ်ကို ပြသနိုင်ခြင်း',
+    target_chapters: 3,
+  };
+  project.story_bible = {
+    ...project.story_bible,
+    premise: project.story_input.raw_idea,
+    theme: ['အမှန်တရား'],
+    tone: 'Noir Atmospheric',
+    point_of_view: 'Third-person limited',
+    writing_style: 'မြန်မာစာပေဟန်',
+    central_conflict: project.story_input.central_conflict,
+    beginning_arc: 'ဖလင်ဘူးတွေ့ရှိခြင်း',
+    development_arc: 'သဲလွန်စရှာခြင်း',
+    climax_arc: 'ရုံဟောင်းထိပ်တိုက်တွေ့မှု',
+    planned_ending: project.story_input.planned_ending,
+    major_revelations: ['R-72 သည် ၁၉၇၂ ခုနှစ် သက်သေဖြစ်သည်'],
+  };
+  project.characters = [
+    {
+      character_id: 'CHAR_001',
+      character_name: 'ကိုသက်နိုင်',
+      identity: {
+        age: '34',
+        role: 'Protagonist',
+        appearance: 'မျက်မှန်ဘောင်မဲတပ်သူ',
+        personality: 'တည်ငြိမ်စူးစမ်းတတ်သူ',
+        backstory: 'ဖလင်ပြုပြင်သူ',
+        speech_pattern: 'တိုတိုတုတ်တုတ်',
+        arc_goal: 'အမှန်တရားဖော်ထုတ်ရန်',
+      },
+      current_state: {
+        location_id: 'LOC_001',
+        location_name: 'ပန်းဆိုးတန်း စာအုပ်ဆိုင်',
+        physical_condition: 'ကျန်းမာ',
+        emotional_condition: 'သိလိုစိတ်ပြင်းပြ',
+        knowledge: [],
+        relationships: [],
+        possessions: [],
+        clothing: 'မိုးကာအင်္ကျီအညို',
+      },
+      state_history: [],
+    },
+    {
+      character_id: 'CHAR_002',
+      character_name: 'မေသူဇာ',
+      identity: {
+        age: '27',
+        role: 'Deuteragonist',
+        appearance: 'ဆံပင်ဂုတ်ဝဲ',
+        personality: 'ထက်မြက်သူ',
+        backstory: 'သတင်းစာတိုက်သုတေသီ',
+        speech_pattern: 'တိကျပြတ်သားသူ',
+        arc_goal: 'အဘိုး၏ မှတ်တမ်းရှာဖွေရန်',
+      },
+      current_state: {
+        location_id: 'LOC_002',
+        location_name: 'ဗိုလ်တထောင် သတင်းစာတိုက်',
+        physical_condition: 'ကျန်းမာ',
+        emotional_condition: 'သတိဝီရိယရှိ',
+        knowledge: [],
+        relationships: [],
+        possessions: [],
+        clothing: 'နံ့သာရောင် ပိတ်အင်္ကျီ',
+      },
+      state_history: [],
+    },
+  ];
+  project.world = {
+    status: 'draft',
+    era_and_geography: '၁၉၉၈ ရန်ကုန်',
+    social_context: 'မိုးရာသီ ညနေခင်း',
+    rules: [
+      {
+        rule_id: 'RULE_001',
+        title: 'Analog Era',
+        description: 'စမတ်ဖုန်း မရှိသေးပါ',
+        scope: 'technology',
+      },
+    ],
+    locations: [
+      {
+        location_id: 'LOC_001',
+        name: 'ပန်းဆိုးတန်း စာအုပ်ဆိုင်',
+        atmosphere: 'စာရွက်ဟောင်းနံ့',
+        visual_details: 'သစ်သားစင်ဟောင်းများ',
+        story_significance: 'ဖလင်တွေ့ရာနေရာ',
+      },
+      {
+        location_id: 'LOC_002',
+        name: 'ဗိုလ်တထောင် သတင်းစာတိုက်',
+        atmosphere: 'မင်နံ့နှင့် မိုးသံ',
+        visual_details: 'သတင်းစာဖိုင်တွဲစင်များ',
+        story_significance: 'မေသူဇာ အလုပ်ခန်း',
+      },
+    ],
+    important_objects: [
+      {
+        object_id: 'OBJ_001',
+        name: 'Reel R-72',
+        description: '၁၉၇၂ ဖလင်လိပ်',
+        current_owner_id: 'CHAR_001',
+        current_location_id: 'LOC_001',
+        narrative_role: 'အဓိကသက်သေ',
+      },
+    ],
+  };
+  project.chapter_outline = [
+    {
+      chapter_id: 'CH_001',
+      chapter_number: 1,
+      title: 'ဖလင်ဘူးဟောင်း',
+      objective: 'ကိုသက်နိုင် ဖလင်ဘူးကို တွေ့ရှိခြင်း',
+      key_turning_point: 'R-72 ပေါ်က ပုံရိပ်တွေ့ခြင်း',
+      estimated_parts_count: 1,
+      planned_parts: [
+        {
+          part_number: 1,
+          title: 'စာအုပ်ဆိုင်',
+          narrative_objective: 'R-72 ဝယ်ယူခြင်း',
+          expected_characters: ['ကိုသက်နိုင်'],
+          location_id: 'LOC_001',
+        },
+      ],
+      characters_involved: ['ကိုသက်နိုင်'],
+      location: 'ပန်းဆိုးတန်း စာအုပ်ဆိုင်',
+      locations_used: ['ပန်းဆိုးတန်း စာအုပ်ဆိုင်'],
+      status: 'not_started',
+      approval_status: 'not_required',
+    },
+    {
+      chapter_id: 'CH_002',
+      chapter_number: 2,
+      title: 'သတင်းစာတိုက်မှတ်တမ်း',
+      objective: 'မေသူဇာ မှတ်တမ်းဖိုင်များ စစ်ဆေးခြင်း',
+      key_turning_point: 'မေသူဇာ သဲလွန်စရခြင်း',
+      estimated_parts_count: 1,
+      planned_parts: [
+        {
+          part_number: 1,
+          title: 'သုတေသနခန်း',
+          narrative_objective: 'မှတ်တမ်းဟောင်းရှာခြင်း',
+          expected_characters: ['မေသူဇာ'],
+          location_id: 'LOC_002',
+        },
+      ],
+      characters_involved: ['မေသူဇာ'],
+      location: 'ဗိုလ်တထောင် သတင်းစာတိုက်',
+      locations_used: ['ဗိုလ်တထောင် သတင်းစာတိုက်'],
+      status: 'not_started',
+      approval_status: 'not_required',
+    },
+  ];
+  project.story_blueprint = buildBlueprintFromProjectFields(project);
+  return project;
+}
+
+test('Draft isolation preserves approved BVER_001 canon during BVER_002 edits, rejection, and restore', () => {
+  const base = seedReadyBlueprintProject();
+  const approved = approveStoryBlueprintTransaction(base, 'Initial Canon');
+  const v1Id = approved.story_blueprint!.approved_version_id;
+  const v1Hash = approved.story_blueprint!.approved_content_hash;
+  assert.ok(v1Id);
+  assert.ok(v1Hash);
+  assert.equal(resolveApprovedBlueprintVersion(approved.story_blueprint)?.version_id, v1Id);
+
+  // Edit draft v2 premise
+  const editedMain = {
+    ...approved.story_blueprint!.main_story_info,
+    premise: 'UNAPPROVED DRAFT PREMISE v2',
+  };
+  const draft2 = updateBlueprintSectionTransaction(approved, 'main_story_info', editedMain, {
+    reason: 'Testing draft isolation',
+  });
+
+  // Top-level working draft reflects v2, while active canon pointer & story_bible stay pinned to BVER_001!
+  assert.equal(draft2.story_blueprint!.current_version_number, 2);
+  assert.equal(draft2.story_blueprint!.main_story_info.premise, 'UNAPPROVED DRAFT PREMISE v2');
+  assert.equal(draft2.story_blueprint!.approved_version_id, v1Id);
+  assert.equal(draft2.story_blueprint!.approved_content_hash, v1Hash);
+  assert.equal(resolveApprovedBlueprintVersion(draft2.story_blueprint)?.version_id, v1Id);
+  assert.equal(draft2.story_bible.premise, base.story_bible.premise);
+
+  // Rejecting draft v2 preserves BVER_001 canon pointer intact
+  const rejected = rejectStoryBlueprintTransaction(draft2, 'Keep v1 instead');
+  assert.equal(rejected.story_blueprint!.approved_version_id, v1Id);
+  assert.equal(rejected.story_blueprint!.approved_content_hash, v1Hash);
+  assert.equal(resolveApprovedBlueprintVersion(rejected.story_blueprint)?.version_id, v1Id);
+
+  // Restoring BVER_001 creates BVER_003 draft without deleting BVER_001
+  const restored = restoreBlueprintVersionTransaction(rejected, v1Id!);
+  assert.equal(restored.story_blueprint!.current_version_number, 3);
+  assert.equal(restored.story_blueprint!.approved_version_id, v1Id);
+  assert.equal(restored.story_blueprint!.versions.length, 3);
+
+  // Idempotent re-approval with identical hash does NOT create a duplicate version
+  const reapprovedSame = approveStoryBlueprintTransaction(approved, 'Re-approve identical');
+  assert.equal(reapprovedSame.story_blueprint!.versions.length, 1);
+});
+
+test('detectStaleArtifactsAgainstCanon performs visual-only, entity-scoped, and causal stale detection', () => {
+  let proj = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Canon v1');
+  const v1 = resolveApprovedBlueprintVersion(proj.story_blueprint)!;
+
+  // Mark both CH_001 and CH_002 as approved from v1, and attach Scene/Shot provenance from v1
+  proj.chapters = proj.chapters.map((ch) => ({
+    ...ch,
+    approval_status: 'approved',
+    chapter_lifecycle_status: 'APPROVED',
+    source_blueprint_version: v1.version_number,
+    source_blueprint_version_id: v1.version_id,
+    source_blueprint_hash: v1.content_hash,
+    parts: [
+      {
+        part_id: `${ch.chapter_id}_PART_001`,
+        part_number: 1,
+        title: ch.title,
+        narrative_objective: ch.objective,
+        version_id: 'VER_1',
+        version_number: 1,
+        status: 'approved',
+        approval_status: 'approved',
+        novel_text: `${ch.title} prose text`,
+        opening_state: 'start',
+        ending_state: 'end',
+        part_summary: 'summary',
+        estimated_length: '500 words',
+        continuity_report: { status: 'passed', checked_at: null, issues: [] },
+        quality_report: {
+          score: 90,
+          status: 'evaluated',
+          overall_result: 'GOOD',
+          strengths: [],
+          weaknesses: [],
+          required_corrections: [],
+          optional_improvements: [],
+        },
+        memory_update_proposal: {
+          new_facts: [],
+          character_changes: [],
+          timeline_events: [],
+          plot_thread_changes: [],
+          location_changes: [],
+          object_changes: [],
+        },
+        approved_at: v1.created_at,
+        versions: [],
+      },
+    ],
+  }));
+
+  const sc1 = {
+    ...createBlankScene(proj, 'CH_001'),
+    scene_id: 'SCENE_001',
+    location: 'ပန်းဆိုးတန်း စာအုပ်ဆိုင်',
+    characters: ['ကိုသက်နိုင်'],
+    source_blueprint_version: v1.version_number,
+    source_blueprint_version_id: v1.version_id,
+    source_blueprint_hash: v1.content_hash,
+  };
+  const sc2 = {
+    ...createBlankScene(proj, 'CH_002'),
+    scene_id: 'SCENE_002',
+    location: 'ဗိုလ်တထောင် သတင်းစာတိုက်',
+    characters: ['မေသူဇာ'],
+    source_blueprint_version: v1.version_number,
+    source_blueprint_version_id: v1.version_id,
+    source_blueprint_hash: v1.content_hash,
+  };
+  const sh1 = {
+    ...createBlankShot(proj, 'SCENE_001'),
+    shot_id: 'SHOT_001',
+    first_frame_prompt: 'ကိုသက်နိုင် in dark brown raincoat at bookstore',
+    source_blueprint_version: v1.version_number,
+    source_blueprint_version_id: v1.version_id,
+    source_blueprint_hash: v1.content_hash,
+  };
+  const sh2 = {
+    ...createBlankShot(proj, 'SCENE_002'),
+    shot_id: 'SHOT_002',
+    first_frame_prompt: 'မေသူဇာ inside newspaper archive',
+    source_blueprint_version: v1.version_number,
+    source_blueprint_version_id: v1.version_id,
+    source_blueprint_hash: v1.content_hash,
+  };
+  proj.scenes = [sc1, sc2];
+  proj.shots = [sh1, sh2];
+
+  // 1. Visual-only clothing update on CHAR_001 -> ONLY SCENE_001 & SHOT_001 stale, ZERO approved chapters stale!
+  const v2VisualDraft = structuredClone(v1);
+  v2VisualDraft.character_architecture[0].clothing = 'အနက်ရောင် ကုတ်အင်္ကျီရှည်';
+  v2VisualDraft.content_hash = 'bph_visual_edit_test';
+  const visualStale = detectStaleArtifactsAgainstCanon(
+    v1,
+    v2VisualDraft,
+    proj.chapters,
+    proj.scenes,
+    proj.shots
+  );
+  assert.deepEqual(visualStale.affectedChapterIds, []);
+  assert.deepEqual(visualStale.affectedSceneIds, ['SCENE_001']);
+  assert.deepEqual(visualStale.affectedShotIds, ['SHOT_001']);
+
+  // 2. Core identity edit on CHAR_001 -> flags CH_001, SCENE_001, SHOT_001 (NOT CH_002 / SCENE_002 / SHOT_002)
+  const v2CoreCharDraft = structuredClone(v1);
+  v2CoreCharDraft.character_architecture[0].motivation_goal = 'Sell the reel quietly instead';
+  v2CoreCharDraft.content_hash = 'bph_char_core_edit_test';
+  const coreCharStale = detectStaleArtifactsAgainstCanon(
+    v1,
+    v2CoreCharDraft,
+    proj.chapters,
+    proj.scenes,
+    proj.shots
+  );
+  assert.deepEqual(coreCharStale.affectedChapterIds, ['CH_001']);
+  assert.deepEqual(coreCharStale.affectedSceneIds, ['SCENE_001']);
+  assert.deepEqual(coreCharStale.affectedShotIds, ['SHOT_001']);
+
+  // 3. Cosmetic estimated_word_length change on CH_002 -> ZERO stale items
+  const v2Cosmetic = structuredClone(v1);
+  v2Cosmetic.chapter_outlines[1].estimated_word_length = 2800;
+  v2Cosmetic.content_hash = 'bph_cosmetic_wordlen';
+  const cosmeticStale = detectStaleArtifactsAgainstCanon(
+    v1,
+    v2Cosmetic,
+    proj.chapters,
+    proj.scenes,
+    proj.shots
+  );
+  assert.deepEqual(cosmeticStale.affectedChapterIds, []);
+  assert.deepEqual(cosmeticStale.affectedSceneIds, []);
+  assert.deepEqual(cosmeticStale.affectedShotIds, []);
+
+  // 4. Causal turning point change in CH_001 -> flags CH_001 + downstream CH_002
+  const v2Causal = structuredClone(v1);
+  v2Causal.chapter_outlines[0].key_turning_point = 'R-72 burns in a fire';
+  v2Causal.content_hash = 'bph_causal_ch1';
+  const causalStale = detectStaleArtifactsAgainstCanon(
+    v1,
+    v2Causal,
+    proj.chapters,
+    proj.scenes,
+    proj.shots
+  );
+  assert.deepEqual(causalStale.affectedChapterIds.sort(), ['CH_001', 'CH_002']);
+
+  // 5. Draft save applies stale flags without deleting prose or moving canon pointer
+  const draftEdit = saveCompleteStoryBlueprintDraft(proj, {
+    ...proj.story_blueprint!,
+    character_architecture: v2CoreCharDraft.character_architecture,
+  });
+  assert.equal(draftEdit.story_blueprint!.approved_version_id, v1.version_id);
+  assert.equal(draftEdit.chapters[0].stale_against_blueprint, true);
+  assert.equal(draftEdit.chapters[0].parts[0].novel_text, 'ဖလင်ဘူးဟောင်း prose text');
+  assert.equal(draftEdit.chapters[1].stale_against_blueprint, false);
+});
+
+test('initializeContinuityMemoryFromBlueprint merges additively without erasing runtime chapter deltas', () => {
+  const proj = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Canon v1');
+  // Simulate runtime progress in Chapter 1
+  proj.story_memory.character_memory = [
+    {
+      character_id: 'CHAR_001',
+      name: 'ကိုသက်နိုင်',
+      status: 'alive',
+      current_location: 'အလင်းစားပွဲ မှောင်မိုက်ခန်း',
+      emotional_state: 'ထိတ်လန့်တုန်လှုပ်နေ',
+      physical_state: 'မိုးစိုနေပြီး ဒဏ်ရာအနည်းငယ်ရ',
+      known_secrets_facts: ['၁၉၇၂ မီးလောင်မှုသည် မတော်တဆမဟုတ်'],
+      possessions: ['Reel R-72', 'Loupe မှန်ဘီလူး'],
+      relationships_state: [],
+      last_updated_chapter_id: 'CH_001',
+      last_updated_chapter_number: 1,
+    },
+  ];
+
+  // Add a 3rd character in Blueprint v2 and approve
+  const nextChars = [
+    ...proj.story_blueprint!.character_architecture,
+    {
+      character_id: 'CHAR_003',
+      name: 'ဦးဘမြင့်',
+      role: 'Retired Projectionist',
+      age: '68',
+      appearance: 'ဆံပင်ဖြူ',
+      clothing: 'ပင်နီတိုက်ပုံ',
+      personality: 'နှုတ်ဆိတ်သူ',
+      motivation_goal: 'အတိတ်ကို ဖုံးကွယ်ထားချင်',
+      internal_conflict: 'နောင်တ',
+      character_arc: 'ဝန်ခံလာခြင်း',
+      relationships: [],
+      visual_identity_notes: 'ပင်နီတိုက်ပုံ',
+    },
+  ];
+  const updated = updateBlueprintSectionTransaction(proj, 'character_architecture', nextChars);
+  const reapproved = approveStoryBlueprintTransaction(updated, 'Add CHAR_003');
+  const merged = initializeContinuityMemoryFromBlueprint(reapproved);
+
+  const koThet = (merged.story_memory.character_memory ?? []).find(
+    (c) => c.character_id === 'CHAR_001'
+  )!;
+  assert.equal(koThet.current_location, 'အလင်းစားပွဲ မှောင်မိုက်ခန်း');
+  assert.equal(koThet.emotional_state, 'ထိတ်လန့်တုန်လှုပ်နေ');
+  assert.deepEqual(koThet.known_secrets_facts, ['၁၉၇၂ မီးလောင်မှုသည် မတော်တဆမဟုတ်']);
+  assert.equal(
+    (merged.story_memory.character_memory ?? []).some((c) => c.character_id === 'CHAR_003'),
+    true
+  );
+});
+
+test('syncBlueprintToProjectCore preserves orphan written/approved chapters not in chapter_outlines', () => {
+  const proj = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Canon v1');
+  proj.chapters.push({
+    chapter_id: 'CH_LEGACY_EXTRA',
+    chapter_number: 99,
+    title: 'Legacy Epilogue',
+    objective: 'Preserved user prose',
+    status: 'completed',
+    approval_status: 'approved',
+    parts: [
+      {
+        part_id: 'CH_LEGACY_EXTRA_PART_001',
+        part_number: 1,
+        title: 'Part 1',
+        narrative_objective: 'Preserved',
+        version_id: 'VER_LEG_1',
+        version_number: 1,
+        status: 'approved',
+        approval_status: 'approved',
+        novel_text: 'Preserved legacy chapter text',
+        opening_state: '',
+        ending_state: '',
+        part_summary: '',
+        estimated_length: '200 words',
+        continuity_report: { status: 'passed', checked_at: null, issues: [] },
+        quality_report: {
+          score: 85,
+          status: 'evaluated',
+          overall_result: 'GOOD',
+          strengths: [],
+          weaknesses: [],
+          required_corrections: [],
+          optional_improvements: [],
+        },
+        memory_update_proposal: {
+          new_facts: [],
+          character_changes: [],
+          timeline_events: [],
+          plot_thread_changes: [],
+          location_changes: [],
+          object_changes: [],
+        },
+        approved_at: '2026-11-28T00:00:00.000Z',
+        versions: [],
+      },
+    ],
+    chapter_summary: 'Preserved',
+    chapter_ending: '',
+    approved_version_id: 'CHVER_LEG_1',
+    approved_at: '2026-11-28T00:00:00.000Z',
+  });
+
+  const synced = syncBlueprintToProjectCore(proj, proj.story_blueprint!);
+  assert.equal(synced.chapters.some((c) => c.chapter_id === 'CH_LEGACY_EXTRA'), true);
+});
+
+test('normalizeProject legacy migration blocks incomplete story_bible.status=approved while preserving Read/Edit/Export', () => {
+  const incompleteLegacy = createEmptyProject('PROJECT_LEGACY_INC', 'Legacy Novel');
+  incompleteLegacy.story_bible.status = 'approved';
+  incompleteLegacy.story_bible.premise = 'Incomplete legacy premise';
+  incompleteLegacy.story_bible.planned_ending = ''; // Missing planned_ending & characters & outline!
+  incompleteLegacy.workflow.architecture_approved = true;
+  incompleteLegacy.chapters = [
+    {
+      chapter_id: 'CH_001',
+      chapter_number: 1,
+      title: 'Legacy Chapter 1',
+      objective: 'Old objective',
+      status: 'completed',
+      approval_status: 'approved',
+      parts: [
+        {
+          part_id: 'CH_001_PART_001',
+          part_number: 1,
+          title: 'Part 1',
+          narrative_objective: 'Legacy part',
+          version_id: 'VER_001',
+          version_number: 1,
+          status: 'approved',
+          approval_status: 'approved',
+          novel_text: 'မူလ ရေးသားပြီးသား ဝတ္ထုစာသား ဖြစ်ပါသည်။',
+          opening_state: '',
+          ending_state: 'Legacy ending',
+          part_summary: 'Legacy summary',
+          estimated_length: '100 words',
+          continuity_report: { status: 'passed', checked_at: null, issues: [] },
+          quality_report: {
+            score: 80,
+            status: 'evaluated',
+            overall_result: 'GOOD',
+            strengths: [],
+            weaknesses: [],
+            required_corrections: [],
+            optional_improvements: [],
+          },
+          memory_update_proposal: {
+            new_facts: [],
+            character_changes: [],
+            timeline_events: [],
+            plot_thread_changes: [],
+            location_changes: [],
+            object_changes: [],
+          },
+          approved_at: '2026-10-01T00:00:00.000Z',
+          versions: [],
+        },
+      ],
+      chapter_summary: 'Legacy summary',
+      chapter_ending: 'Legacy ending',
+      approved_version_id: 'CHVER_001',
+      approved_at: '2026-10-01T00:00:00.000Z',
+    },
+  ];
+
+  const migrated = normalizeProject(incompleteLegacy);
+  // Must NOT auto-approve incomplete legacy project
+  assert.equal(migrated.story_blueprint?.approved_version_id, null);
+  assert.equal(migrated.story_blueprint?.migration_review_required, true);
+  assert.equal(resolveApprovedBlueprintVersion(migrated.story_blueprint), null);
+  assert.equal(canGeneratePart(migrated, 'CH_002', 1).allowed, false);
+
+  // Read, Manual Edit, and Export MUST remain 100% functional
+  assert.equal(migrated.chapters[0].parts[0].novel_text, 'မူလ ရေးသားပြီးသား ဝတ္ထုစာသား ဖြစ်ပါသည်။');
+  const exported = buildNovelExport(migrated, 'txt');
+  assert.equal(exported.approvedPartsCount, 1);
+  assert.ok(exported.content.includes('မူလ ရေးသားပြီးသား ဝတ္ထုစာသား'));
+
+  const edited = applyCompleteNovelEditsTransaction(migrated, {
+    chapterEdits: [
+      {
+        chapter_id: 'CH_001',
+        part_id: 'CH_001_PART_001',
+        novel_text: 'မူလ စာသားကို လက်ဖြင့် ပြင်ဆင်ထားသော စာသား။',
+      },
+    ],
+  });
+  assert.equal(
+    edited.chapters[0].parts[0].novel_text,
+    'မူလ စာသားကို လက်ဖြင့် ပြင်ဆင်ထားသော စာသား။'
+  );
+});
+
+test('normalizeProject cleanly migrates complete legacy project and fails closed on corrupted pointers', () => {
+  const completeLegacy = seedReadyBlueprintProject();
+  completeLegacy.story_blueprint = null;
+  completeLegacy.story_bible.status = 'approved';
+  completeLegacy.world.status = 'approved';
+  completeLegacy.workflow.architecture_approved = true;
+
+  const migrated = normalizeProject(completeLegacy);
+  assert.equal(migrated.story_blueprint?.status, 'approved');
+  assert.equal(migrated.story_blueprint?.migration_review_required, false);
+  assert.ok(migrated.story_blueprint?.approved_version_id);
+  assert.equal(migrated.story_blueprint?.versions[0]?.migrated_from_legacy, true);
+  assert.ok(resolveApprovedBlueprintVersion(migrated.story_blueprint));
+
+  // Corrupted pointer fails closed
+  const corrupted = structuredClone(migrated);
+  corrupted.story_blueprint!.approved_content_hash = 'bph_tampered_hash';
+  const recovered = normalizeProject(corrupted);
+  assert.equal(recovered.story_blueprint?.approved_version_id, null);
+  assert.equal(recovered.story_blueprint?.migration_review_required, true);
+  assert.equal(resolveApprovedBlueprintVersion(recovered.story_blueprint), null);
+});

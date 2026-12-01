@@ -1,0 +1,133 @@
+package com.cinematicaistudio.novelengine.security
+
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Process-scoped holder tracking the active authenticated Firebase user UID and
+ * a monotonic session epoch to prevent cross-account races during in-flight async operations.
+ */
+object ActiveSessionOwnerHolder {
+  data class SessionSnapshot(
+    val ownerUid: String,
+    val epoch: Long
+  )
+
+  fun interface TransitionListener {
+    fun onOwnerTransition(previousOwner: String?, nextOwner: String?, newEpoch: Long)
+  }
+
+  private val activeOwnerUid = AtomicReference<String?>(null)
+  private val sessionEpoch = AtomicLong(0L)
+  private val transitionLock = Any()
+  private val transitionListeners = CopyOnWriteArraySet<TransitionListener>()
+
+  fun registerTransitionListener(listener: TransitionListener) {
+    transitionListeners.add(listener)
+  }
+
+  fun unregisterTransitionListener(listener: TransitionListener) {
+    transitionListeners.remove(listener)
+  }
+
+  fun getSessionEpoch(): Long = sessionEpoch.get()
+
+  fun setActiveOwner(ownerUid: String?): String? {
+    val clean = ownerUid?.trim()?.takeIf { it.isNotEmpty() }
+    val previous: String?
+    val newEpoch: Long
+    val changed: Boolean
+    synchronized(transitionLock) {
+      previous = activeOwnerUid.getAndSet(clean)
+      changed = previous != clean
+      newEpoch = if (changed) {
+        sessionEpoch.incrementAndGet()
+      } else {
+        sessionEpoch.get()
+      }
+    }
+    if (changed) {
+      for (listener in transitionListeners) {
+        try {
+          listener.onOwnerTransition(previous, clean, newEpoch)
+        } catch (_: Exception) {
+          // Never allow a listener exception to abort fail-closed owner transition
+        }
+      }
+    }
+    return clean
+  }
+
+  fun clearActiveOwner() {
+    setActiveOwner(null)
+  }
+
+  fun getActiveOwner(): String? = activeOwnerUid.get()
+
+  /**
+   * Returns the active authenticated session owner or throws SecurityException
+   * when no session is active (fail-closed).
+   */
+  fun requireSessionOwner(): String {
+    return activeOwnerUid.get()
+      ?: throw SecurityException(
+        "Active authenticated session owner is not initialized or has signed out."
+      )
+  }
+
+  /**
+   * Validates that requestedOwnerUid is present AND matches the initialized
+   * active authenticated session owner (fail-closed when activeOwner is null).
+   */
+  fun requireAuthorizedOwner(requestedOwnerUid: String?): String {
+    val cleanRequested = requestedOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
+      ?: throw SecurityException("Authenticated ownerUid is required.")
+    val active = activeOwnerUid.get()
+      ?: throw SecurityException(
+        "Active authenticated session owner is required; native bridge is locked."
+      )
+    if (active != cleanRequested) {
+      throw SecurityException(
+        "Requested ownerUid does not match the active authenticated session owner."
+      )
+    }
+    return cleanRequested
+  }
+
+  /**
+   * Captures both the validated ownerUid and the current monotonic sessionEpoch
+   * so long-running native operations can abort if an account switch or logout occurs.
+   */
+  fun requireAuthorizedSession(requestedOwnerUid: String?): SessionSnapshot {
+    val cleanRequested = requestedOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
+      ?: throw SecurityException("Authenticated ownerUid is required.")
+    synchronized(transitionLock) {
+      val active = activeOwnerUid.get()
+        ?: throw SecurityException(
+          "Active authenticated session owner is required; native bridge is locked."
+        )
+      if (active != cleanRequested) {
+        throw SecurityException(
+          "Requested ownerUid does not match the active authenticated session owner."
+        )
+      }
+      return SessionSnapshot(ownerUid = active, epoch = sessionEpoch.get())
+    }
+  }
+
+  fun isSessionValid(snapshot: SessionSnapshot?): Boolean {
+    if (snapshot == null) return false
+    synchronized(transitionLock) {
+      return activeOwnerUid.get() == snapshot.ownerUid && sessionEpoch.get() == snapshot.epoch
+    }
+  }
+
+  fun requireSessionStillValid(snapshot: SessionSnapshot) {
+    if (!isSessionValid(snapshot)) {
+      throw SecurityException(
+        "Authenticated session changed or signed out before operation completed."
+      )
+    }
+  }
+}

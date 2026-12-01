@@ -1,0 +1,195 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Entity validation blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() <= 254
+        && data.photoURL is string
+        && data.photoURL.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Entity validation blueprint: UserProjectMeta
+    function isValidUserProjectMeta(data, userId, projectId) {
+      return data.keys().hasAll([
+        'projectId',
+        'ownerUid',
+        'title',
+        'genre',
+        'workflowStage',
+        'chaptersCount',
+        'scenesCount',
+        'isActive',
+        'createdAt',
+        'updatedAt'
+      ])
+        && data.keys().hasOnly([
+          'projectId',
+          'ownerUid',
+          'title',
+          'genre',
+          'workflowStage',
+          'chaptersCount',
+          'scenesCount',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.projectId is string
+        && isValidId(data.projectId)
+        && data.projectId == projectId
+        && data.ownerUid is string
+        && isValidId(data.ownerUid)
+        && data.ownerUid == userId
+        && data.ownerUid == request.auth.uid
+        && data.title is string
+        && data.title.size() <= 300
+        && data.genre is list
+        && data.genre.size() <= 12
+        && (data.genre.size() == 0 || data.genre[0] is string)
+        && data.workflowStage is string
+        && data.workflowStage.size() <= 64
+        && data.chaptersCount is int
+        && data.chaptersCount >= 0
+        && data.scenesCount is int
+        && data.scenesCount >= 0
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // /users/{userId}: PII-isolated private profile documents
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'email',
+          'photoURL',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // /users/{userId}/projects/{projectId}: User-scoped project ownership index
+      match /projects/{projectId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && existing().ownerUid == request.auth.uid;
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && isValidUserProjectMeta(incoming(), userId, projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && isValidUserProjectMeta(incoming(), userId, projectId)
+          && incoming().projectId == existing().projectId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'genre',
+            'workflowStage',
+            'chaptersCount',
+            'scenesCount',
+            'isActive',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId);
+      }
+
+      // /users/{userId}/apiKeys/{keyId}: Backend-managed encrypted API Key Vault
+      // Client SDK writes are forbidden so raw keys or unencrypted fields can never enter Firestore.
+      match /apiKeys/{keyId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(keyId)
+          && isOwner(userId);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        allow create, update, delete: if false;
+      }
+    }
+
+    // /test/{docId}: Startup connectivity validation path
+    match /test/{docId} {
+      allow get: if isSignedIn() && docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}

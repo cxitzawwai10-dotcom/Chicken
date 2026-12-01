@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180">
+  
+      <rect width="320" height="180" fill="#12141E"/>
+      <circle cx="110" cy="84" r="52" fill="hsl(250, 68%, 56%)" opacity="0.55"/>
+      <circle cx="195" cy="76" r="46" fill="hsl(298, 75%, 72%)" opacity="0.45"/>
+      <path d="M24 142 Q125 84 215 128 T298 98" fill="none" stroke="#F5D061" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="160" cy="86" r="22" fill="#F4F4F5" fill-opacity="0.2" stroke="#F5D061" stroke-width="2"/>
+    
+  <rect x="8" y="8" width="304" height="164" rx="10" fill="none" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1.2"/>
+  <rect x="14" y="146" width="138" height="22" rx="6" fill="#090B11" fill-opacity="0.84" stroke="#D4AF37" stroke-opacity="0.55" stroke-width="0.8"/>
+  <text x="24" y="161" fill="#F5D061" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="700">Colored Pencil</text>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180">
+  <rect width="320" height="180" fill="#0B0E16"/>
+  <line x1="24" y1="132" x2="296" y2="132" stroke="#272A36" stroke-width="1.5" stroke-dasharray="4 4"/>
+  
+      <path d="M36 122 C96 22, 184 146, 272 52" fill="none" stroke="#F472B6" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="105" cy="64" rx="20" ry="10" fill="#F472B6" opacity="0.4" transform="rotate(-28 105 64)"/>
+      <ellipse cx="188" cy="108" rx="22" ry="9" fill="#FFFFFF" opacity="0.45" transform="rotate(24 188 108)"/>
+      <polygon points="272,52 246,44 256,74" fill="#F472B6"/>
+      <line x1="34" y1="54" x2="140" y2="38" stroke="#FFFFFF" stroke-width="1.6" stroke-dasharray="6 4"/>
+    
+  <rect x="8" y="8" width="304" height="164" rx="10" fill="none" stroke="#F472B6" stroke-opacity="0.4" stroke-width="1.2"/>
+  <rect x="14" y="146" width="186" height="22" rx="6" fill="#090B11" fill-opacity="0.86" stroke="#F472B6" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="24" y="161" fill="#F472B6" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="700">Dynamic Anime Motion</text>
+</svg>
