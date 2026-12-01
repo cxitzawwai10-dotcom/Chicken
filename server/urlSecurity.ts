@@ -54,13 +54,24 @@ export function isDisallowedIpAddress(rawAddress: string): boolean {
       }
       return true;
     }
+    // Only accept IPv6 global-unicast space (2000::/3). This also blocks
+    // IPv4-compatible, unspecified, loopback, unique-local, link-local,
+    // multicast, and other non-global address ranges.
+    const firstHextet = lower.split(':')[0];
+    const firstGroup = firstHextet ? Number.parseInt(firstHextet, 16) : 0;
+    if (!Number.isFinite(firstGroup) || firstGroup < 0x2000 || firstGroup > 0x3fff) {
+      return true;
+    }
+
+    // Reject special-purpose/documentation and transition ranges even though
+    // they fall inside the broad global-unicast allocation.
+    const groups = lower.split(':');
+    const secondGroup = groups[1] ? Number.parseInt(groups[1], 16) : 0;
     if (
-      lower === '::1' ||
-      lower === '::' ||
-      lower.startsWith('fe80:') ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('ff')
+      (firstGroup === 0x2001 && secondGroup <= 0x01ff) || // IETF special-purpose (2001::/23)
+      (firstGroup === 0x2001 && secondGroup === 0x0db8) || // Documentation (2001:db8::/32)
+      firstGroup === 0x2002 || // 6to4 transition (2002::/16)
+      firstGroup === 0x3fff // Documentation (3fff::/20)
     ) {
       return true;
     }
