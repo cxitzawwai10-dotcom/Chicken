@@ -164,6 +164,16 @@ export async function buildAuthorizedInit(
   };
 }
 
+function cloneRequestInput(input: RequestInfo | URL): RequestInfo | URL {
+  // A Request body is a one-shot stream. Clone the original for each attempt so
+  // an auth-token retry can replay POST/PUT/PATCH bodies without reusing a
+  // consumed Request instance.
+  if (typeof Request !== 'undefined' && input instanceof Request) {
+    return input.clone();
+  }
+  return input;
+}
+
 export async function executeApiFetch(
   input: RequestInfo | URL,
   init: RequestInit | undefined,
@@ -186,7 +196,7 @@ export async function executeApiFetch(
     throw err;
   }
 
-  let res = await fetchImpl(input, firstInit);
+  let res = await fetchImpl(cloneRequestInput(input), firstInit);
   const firstClass = await classifyUnauthorizedResponse(res);
 
   if (firstClass.kind === 'not_401') {
@@ -208,7 +218,7 @@ export async function executeApiFetch(
 
     try {
       const retryInit = await buildAuthorizedInit(init, true, getCurrentUser);
-      res = await fetchImpl(input, retryInit);
+      res = await fetchImpl(cloneRequestInput(input), retryInit);
     } catch (err) {
       const errKind = classifyTokenRefreshError(err);
       if (
@@ -251,7 +261,7 @@ export async function executeApiFetch(
     return res;
   }
 
-  res = await fetchImpl(input, retryInit);
+  res = await fetchImpl(cloneRequestInput(input), retryInit);
   const retryClass = await classifyUnauthorizedResponse(res);
   if (
     retryClass.kind === 'auth_missing_token' ||
