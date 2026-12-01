@@ -217,6 +217,12 @@ export function updateApiKeyMetadataForUser(
     label?: string;
     providerLabel?: string | null;
     apiBaseUrl?: string | null;
+    secret?: {
+      encryptedApiKey: string;
+      iv: string;
+      authTag: string;
+      maskedApiKey: string;
+    };
   }
 ):
   | { status: 'ok'; metadata: PublicApiKeyMetadata }
@@ -239,6 +245,16 @@ export function updateApiKeyMetadataForUser(
     ...(patch.label !== undefined ? { label: patch.label } : {}),
     ...(patch.providerLabel !== undefined ? { providerLabel: patch.providerLabel } : {}),
     ...(patch.apiBaseUrl !== undefined ? { apiBaseUrl: patch.apiBaseUrl } : {}),
+    ...(patch.secret
+      ? {
+          encryptedApiKey: patch.secret.encryptedApiKey,
+          iv: patch.secret.iv,
+          authTag: patch.secret.authTag,
+          maskedApiKey: patch.secret.maskedApiKey,
+          connectionStatus: 'untested' as const,
+          lastTestedAt: null,
+        }
+      : {}),
     updatedAt: new Date().toISOString(),
   };
 
