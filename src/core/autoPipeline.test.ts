@@ -441,9 +441,11 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
   assert.equal(ideaP2.completed, true);
   assert.ok(ideaP2.project.shots.every((s) => s.approval_status === 'approved'));
 
-  // 3. Produce directly from a specific selectedIdeaId in Generate Ideas mode
-  const secondIdea = ideaP2.project.novel_ideas[1];
-  assert.ok(secondIdea, 'Expected multiple generated ideas');
+  // 3. Produce directly from the single generated idea in Generate Ideas mode
+  const generatedIdeas = ideaP2.project.novel_ideas;
+  assert.equal(generatedIdeas.length, 1, 'Generate Ideas must create exactly one new idea');
+  const secondIdea = generatedIdeas[0];
+  assert.ok(secondIdea, 'Expected one generated idea');
   const chosenP1 = await runV5BlueprintAndChaptersSequentially(ideaP2.project, {
     inputMode: 'generate_ideas',
     selectedIdeaId: secondIdea.idea_id,
