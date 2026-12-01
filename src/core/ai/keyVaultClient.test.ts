@@ -95,6 +95,7 @@ test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in
   const runtime: KeyVaultClientRuntime = {
     nativeAvailable: () => true,
     nativePlugin: makeMockPlugin(),
+    getIdToken: async (uid) => `firebase-test-token:${uid}`,
   };
 
   await syncNativeVaultActiveOwner('uid_alpha', runtime);
@@ -119,6 +120,7 @@ test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in
     syncNativeVaultActiveOwner('uid_beta', {
       nativeAvailable: () => true,
       nativePlugin: lyingPlugin,
+      getIdToken: async (uid) => `firebase-test-token:${uid}`,
     }),
     /mismatched/i
   );
