@@ -4,9 +4,11 @@ import {
   clearActiveAiSelection,
   clearCachedDiscoveredModelsForKey,
   getActiveAiSelection,
+  getServerGatewayEnabled,
   getCachedDiscoveredModelsForKey,
   reconcileActiveAiSelection,
   setActiveAiSelection,
+  setServerGatewayEnabled,
   setActiveModelForCurrentSelection,
   setCachedDiscoveredModelsForKey,
   subscribeActiveAiSelection,
@@ -1259,7 +1261,31 @@ test('DirectAiClient classifies internal response-start timeout as REQUEST_TIMEO
       err.timedOutPhase === 'response_start'
   );
 
-  // 2. Android native runtime MUST refuse web_gateway / Render forwarding fallback
+  // 2. Gateway preference is opt-in; ON routes auto mode through the gateway,
+  // OFF keeps Android on Native Direct.
+  setServerGatewayEnabled(false);
+  assert.equal(getServerGatewayEnabled(), false);
+  assert.equal(
+    client.resolveTransportMode({
+      transportMode: 'auto',
+      isNativePlatform: () => true,
+      nativeAvailable: () => true,
+    }),
+    'native'
+  );
+  setServerGatewayEnabled(true);
+  assert.equal(getServerGatewayEnabled(), true);
+  assert.equal(
+    client.resolveTransportMode({
+      transportMode: 'auto',
+      isNativePlatform: () => true,
+      nativeAvailable: () => true,
+    }),
+    'web_gateway'
+  );
+  setServerGatewayEnabled(false);
+
+  // 3. Android native runtime MUST refuse an explicit web_gateway override
   assert.throws(
     () =>
       client.resolveTransportMode({
@@ -1278,7 +1304,7 @@ test('DirectAiClient classifies internal response-start timeout as REQUEST_TIMEO
     (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
   );
 
-  // 3. Native Android streaming delivers SSE chunks across bridge without exposing secrets
+  // 4. Native Android streaming delivers SSE chunks across bridge without exposing secrets
   let registeredListener: ((ev: {
     requestId: string;
     type: 'headers' | 'chunk' | 'done' | 'error';
