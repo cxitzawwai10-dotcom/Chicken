@@ -12,6 +12,7 @@ import {
   type GeminiClientFactory,
 } from './aiProviders/geminiAdapter';
 import { createTimeoutAbortControl } from './aiProviders/httpUtils';
+import { createPinnedHttpsFetch } from './pinnedHttpsFetch';
 import { decryptApiKey, VaultCryptoError } from './cryptoVault';
 import {
   buildKeyEncryptionAad,
@@ -19,7 +20,7 @@ import {
   updateApiKeyConnectionStatusForUser,
   type ApiKeyProvider,
 } from './keyVaultStore';
-import { assertSafeCustomBaseUrlForOutboundFetch, type DnsLookupFn } from './urlSecurity';
+import { resolveSafeCustomProviderTarget, type DnsLookupFn } from './urlSecurity';
 
 const OPENAI_MODELS_URL = 'https://api.openai.com/v1/models';
 const GEMINI_MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -438,13 +439,14 @@ async function discoverCustomModels(
     });
   }
 
-  const safeBaseUrl = await assertSafeCustomBaseUrlForOutboundFetch(
+  const safeTarget = await resolveSafeCustomProviderTarget(
     apiBaseUrl,
     runtimeOptions.dnsLookup
   );
-  const normalized = safeBaseUrl.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+  const normalized = safeTarget.url.replace(/\\/+$/, '').replace(/\\/chat\\/completions$/, '');
   const modelsUrl = `${normalized}/models`;
-  const fetchImpl = runtimeOptions.fetchImpl ?? fetch;
+  const fetchImpl = runtimeOptions.fetchImpl
+    ?? createPinnedHttpsFetch(safeTarget.hostname, safeTarget.addresses);
 
   const res = await fetchImpl(modelsUrl, {
     method: 'GET',
