@@ -51,7 +51,9 @@ test('urlSecurity validates HTTPS custom URLs and blocks private/loopback/metada
   assert.equal(isDisallowedIpAddress('2002::1'), true);
   assert.equal(isDisallowedIpAddress('3fff::1'), true);
   assert.equal(isDisallowedIpAddress('2001:4860:4860::8888'), false);
-  assert.equal(isDisallowedIpAddress('192.0.1.10'), true);
+  assert.equal(isDisallowedIpAddress('192.0.0.10'), true);
+  assert.equal(isDisallowedIpAddress('192.0.2.10'), true);
+  assert.equal(isDisallowedIpAddress('192.0.1.10'), false);
   assert.equal(isDisallowedIpAddress('192.88.99.1'), true);
   assert.equal(isDisallowedIpAddress('198.51.100.7'), true);
   assert.equal(isDisallowedIpAddress('203.0.113.9'), true);
