@@ -61,6 +61,12 @@ function ensureVaultDir(): void {
   if (!fs.existsSync(vaultDataDir)) {
     fs.mkdirSync(vaultDataDir, { recursive: true, mode: 0o700 });
   }
+  if (process.platform !== 'win32') {
+    fs.chmodSync(vaultDataDir, 0o700);
+    if (fs.existsSync(vaultDbFile)) {
+      fs.chmodSync(vaultDbFile, 0o600);
+    }
+  }
 }
 
 function readVaultDb(): KeyVaultDatabase {
@@ -93,6 +99,9 @@ function writeVaultDb(db: KeyVaultDatabase): void {
   ensureVaultDir();
   const tmpFile = `${vaultDbFile}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), { encoding: 'utf-8', mode: 0o600 });
+  if (process.platform !== 'win32') {
+    fs.chmodSync(tmpFile, 0o600);
+  }
   fs.renameSync(tmpFile, vaultDbFile);
 }
 
