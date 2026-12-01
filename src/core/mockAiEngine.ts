@@ -403,7 +403,7 @@ function selectTemplatesForBatch(batchIndex: number, hint?: string): MockIdeaTem
     first.unique_hook = `${first.unique_hook} (${cleanDisplayHint} ကို အဓိကဦးတည်ဖော်ပြထားသည်)`;
     first.short_synopsis = `${first.short_synopsis} — ${cleanDisplayHint} အကြောင်းအရာကို အထူးပေါ်လွင်စေရန် ဖန်တီးထားသည်။`;
   }
-  return [first, ordered[1]];
+  return [first];
 }
 
 export function generateMockStoryIdeas(
