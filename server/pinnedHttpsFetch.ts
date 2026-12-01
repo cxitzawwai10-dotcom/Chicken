@@ -18,7 +18,7 @@ export function createPinnedHttpsFetch(
   }
 
   const lookup: NonNullable<https.RequestOptions['lookup']> = (hostname, options, callback) => {
-    if (hostname.replace(/^\\[|\\]$/g, '').toLowerCase() !== expectedHostname.replace(/^\\[|\\]$/g, '').toLowerCase()) {
+    if (hostname.replace(/^\[|\]$/g, '').toLowerCase() !== expectedHostname.replace(/^\[|\]$/g, '').toLowerCase()) {
       callback(new Error('Pinned DNS lookup hostname mismatch.'));
       return;
     }
@@ -38,8 +38,8 @@ export function createPinnedHttpsFetch(
   const pinnedFetch: typeof fetch = async (input, init = {}) => {
     const inputUrl = input instanceof Request ? input.url : String(input);
     const url = new URL(inputUrl);
-    const normalizedExpected = expectedHostname.replace(/^\\[|\\]$/g, '').toLowerCase();
-    const normalizedActual = url.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+    const normalizedExpected = expectedHostname.replace(/^\[|\]$/g, '').toLowerCase();
+    const normalizedActual = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     if (url.protocol !== 'https:' || normalizedActual !== normalizedExpected) {
       throw new Error('Pinned Custom provider fetch cannot change its HTTPS origin.');
     }
