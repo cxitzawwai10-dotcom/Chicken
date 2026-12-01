@@ -3,6 +3,8 @@ export const STORY_IDEAS_SCHEMA: Record<string, unknown> = {
   properties: {
     ideas: {
       type: 'ARRAY',
+      minItems: 1,
+      maxItems: 1,
       items: {
         type: 'OBJECT',
         properties: {
