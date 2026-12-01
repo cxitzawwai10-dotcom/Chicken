@@ -6,7 +6,19 @@ import {defineConfig, loadEnv} from 'vite';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const apiBaseUrl = (env.VITE_API_BASE_URL || env.APP_URL || process.env.VITE_API_BASE_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  const rawApiBaseUrl = (env.VITE_API_BASE_URL || env.APP_URL || process.env.VITE_API_BASE_URL || process.env.APP_URL || '').trim();
+  let apiBaseUrl = '';
+  try {
+    const parsed = new URL(rawApiBaseUrl);
+    const isSecure = parsed.protocol === 'https:';
+    const isLocalDev =
+      parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname);
+    if ((isSecure || isLocalDev) && !parsed.username && !parsed.password) {
+      apiBaseUrl = parsed.origin;
+    }
+  } catch {
+    // Keep the base URL empty; native builds then require an explicit valid backend origin.
+  }
   return {
     define: {
       'import.meta.env.VITE_API_BASE_URL': JSON.stringify(apiBaseUrl),
