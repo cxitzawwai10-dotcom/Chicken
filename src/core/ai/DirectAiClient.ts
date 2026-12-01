@@ -8,6 +8,7 @@ import {
 import type { StudioLogPageScope } from '../mockModeStore';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
+import { apiFetch } from '../../lib/apiClient';
 import {
   AiClientError,
   classifyHttpProviderError,
@@ -576,7 +577,9 @@ export class DirectAiClient {
     runtime: DirectAiClientRuntimeOptions;
   }): Promise<AiGenerationResult> {
     const { request, resolved, runtime } = params;
-    const fetchImpl = runtime.fetchImpl ?? fetch;
+    // Use the authenticated API client by default: it attaches/refreshes Firebase ID tokens
+    // and applies the configured backend origin for native APK builds.
+    const fetchImpl = runtime.fetchImpl ?? apiFetch;
     const endpoint = runtime.webGatewayUrl || '/api/ai/generate';
     const authHeaders = runtime.getAuthHeaders ? await runtime.getAuthHeaders() : {};
     const startedAt = Date.now();
