@@ -424,7 +424,7 @@ Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleCo
   });
 
   const item = raw.ideas?.[0];
-  if (!item || ![item.title, item.core_premise, item.main_character_concept, item.central_conflict, item.planned_ending].every((value) => typeof value === 'string' && value.trim().length > 0)) {
+  if (!item || ![item.title, item.genre, item.core_premise, item.setting_and_era, item.main_theme, item.main_character_concept, item.central_conflict, item.planned_ending].every((value) => typeof value === 'string' && value.trim().length > 0)) {
     throw new Error('AI_EMPTY_IDEA_OUTPUT: AI did not return one complete, usable story idea. Please try Generate Again.');
   }
   const ts = nowIso();
