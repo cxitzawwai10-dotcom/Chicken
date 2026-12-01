@@ -110,21 +110,22 @@ export async function syncNativeVaultActiveOwner(
 ): Promise<void> {
   const cleanUid = typeof ownerUid === 'string' ? ownerUid.trim() || null : null;
 
-  if (!resolveUseNative(runtime)) {
-    if (cleanUid === null && getNativeBridgeActiveOwnerState().initialized) {
-      setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+  if (cleanUid === null) {
+    // Logout must lock the Android Keystore even when Server Gateway is selected.
+    // Clear the JS-side owner immediately, then best-effort clear the native owner.
+    const nativeAvailable = (runtime?.nativeAvailable ?? isNativeKeyVaultAvailable)();
+    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    if (nativeAvailable) {
+      try {
+        await getNativePlugin(runtime).setActiveOwner({ ownerUid: null });
+      } catch {
+        // Non-fatal if the native bridge is already tearing down.
+      }
     }
     return;
   }
 
-  if (cleanUid === null) {
-    // Fail closed immediately on logout/teardown before calling native teardown
-    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
-    try {
-      await getNativePlugin(runtime).setActiveOwner({ ownerUid: null });
-    } catch {
-      // Non-fatal if plugin is unavailable during teardown
-    }
+  if (!resolveUseNative(runtime)) {
     return;
   }
 
