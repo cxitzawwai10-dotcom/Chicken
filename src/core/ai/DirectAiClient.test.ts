@@ -509,6 +509,58 @@ test('DirectAiClient web_gateway transport propagates providerId, modelId, keyId
   assert.equal(res.text, 'Part 1 Complete');
 });
 
+test('DirectAiClient web gateway forwards multimodal parts and structured generation options intact', async () => {
+  const client = new DirectAiClient();
+  let capturedBody: Record<string, unknown> = {};
+  const schema = {
+    type: 'object',
+    properties: { description: { type: 'string' } },
+    required: ['description'],
+  };
+
+  await client.generate(
+    {
+      userPrompt: 'Describe this reference',
+      contentsParts: [
+        { text: 'Use the image as visual reference.' },
+        { inlineData: { mimeType: 'image/png', data: 'AQID' } },
+      ],
+      responseFormat: 'json',
+      responseSchema: schema,
+      thinkingLevel: 'HIGH',
+    },
+    { keyId: 'key_gemini_web_1', provider: 'Gemini', modelId: 'gemini-4-hydrogen' },
+    {
+      transportMode: 'web_gateway',
+      getAuthHeaders: () => ({ Authorization: 'Bearer firebase-id-token' }),
+      fetchImpl: async (_url, init) => {
+        capturedBody = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            provider: 'Gemini',
+            modelId: 'gemini-4-hydrogen',
+            modelDisplayName: 'Gemini 4 Hydrogen',
+            text: '{"description":"test"}',
+            finishReason: 'STOP',
+            usage: { inputTokens: 2, outputTokens: 2, totalTokens: 4 },
+            latencyMs: 10,
+            keyId: 'key_gemini_web_1',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      },
+    }
+  );
+
+  assert.equal(capturedBody.prompt, 'Describe this reference');
+  assert.deepEqual(capturedBody.contentsParts, [
+    { text: 'Use the image as visual reference.' },
+    { inlineData: { mimeType: 'image/png', data: 'AQID' } },
+  ]);
+  assert.deepEqual(capturedBody.responseSchema, schema);
+  assert.equal(capturedBody.thinkingLevel, 'HIGH');
+});
+
 test('activeSelectionStore manages active selection, discovered models, reconciliation, and listener notifications', () => {
   clearActiveAiSelection(null);
   clearCachedDiscoveredModelsForKey(null);
