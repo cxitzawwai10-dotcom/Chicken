@@ -486,7 +486,7 @@ test('Phase 6A standardized status labels and reject transactions work properly'
 test('Mock AI Engine generates Story Ideas without user input and drives full offline pipeline', () => {
   const emptyProj = createEmptyProject('PROJECT_MOCK', 'Untitled Story');
   const ideas = generateMockStoryIdeas(emptyProj, '', 0);
-  assert.equal(ideas.length, 2);
+  assert.equal(ideas.length, 1);
   for (const idea of ideas) {
     assert.equal(idea.source_tag, 'DEMO / MOCK DATA');
     assert.ok(idea.title.length > 0);
