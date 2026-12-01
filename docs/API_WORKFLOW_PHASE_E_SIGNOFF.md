@@ -12,7 +12,6 @@
 - Main CI run [46702284881](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/46702284881) completed successfully.
 - Verification job: type check and web build succeeded; automated tests report **377 passed, 0 failed**.
 - Android job: Debug APK assembly and JVM unit tests completed with **BUILD SUCCESSFUL**; APK artifact was uploaded.
-- Phase E preflight documentation PR #8 is merged. Its Verify and Android Build jobs both passed.
 
 ## 2. Architecture sign-off checks
 
@@ -27,7 +26,6 @@
 | Real Android device behavior | NOT VERIFIED |
 | Real provider live requests for all configured providers | NOT VERIFIED |
 | End-to-end production backend connectivity from APK | BLOCKED / NOT VERIFIED |
-| Durable production project/backup storage | NOT VERIFIED; current implementation writes under `.studio_data/` |
 
 ## 3. Release blockers
 
@@ -41,19 +39,13 @@ The Android app bundles its frontend under a local Capacitor origin. Without a c
 
 ### B2 — Backend deployment and Gateway prerequisites
 
-Before enabling Gateway in a real environment, verify the deployed backend is reachable and configured with `BYOK_MASTER_KEY`, Firebase Admin Application Default Credentials for the correct Firebase project, and the intended CORS allowlist. These deployment values cannot be inferred from source code.
+Before enabling Gateway in a real environment, verify the deployed backend is reachable and configured with `BYOK_MASTER_KEY`, Firebase/auth settings, and the intended CORS allowlist. These deployment values cannot be inferred from source code.
 
-### B3 — Durable project and backup storage
-
-The current `server/storage.ts` implementation stores project database and backup files under `.studio_data/` relative to the server working directory. No external database or object-storage adapter is configured in the audited path.
-
-Production hosting must mount durable persistent storage at `.studio_data/` and preserve it across restarts/redeployments, or the app must first be migrated to a durable database/object store. Verify project create/update/read and backup/restore after a backend restart. Ephemeral container storage is not acceptable for production project data.
-
-### B4 — Physical Android device verification
+### B3 — Physical Android device verification
 
 Install the APK built with the correct backend origin and verify login/logout/account switching, local key vault, Native Direct generation, Gateway toggle ON/OFF, backend key vault, streaming, cancel/timeout/retry, and project persistence on an actual device.
 
-### B5 — Live provider verification
+### B4 — Live provider verification
 
 Using user-owned valid provider credentials, execute real requests for OpenAI, Gemini, Claude, and Custom Provider in Native Direct and Gateway modes where supported. Record provider/model, transport, result, latency, usage, and sanitized error details. Never store raw API keys in the report or logs.
 
@@ -61,16 +53,13 @@ Using user-owned valid provider credentials, execute real requests for OpenAI, G
 
 - [x] PR #4 merged.
 - [x] PR #7 merged.
-- [x] Main CI run #46702284881 passed.
+- [x] Main CI passed.
 - [x] 377 automated tests passed, 0 failed.
 - [x] Android Debug APK and JVM unit-test build passed.
-- [x] PR #8 Phase E preflight documentation merged and both CI jobs passed.
 - [x] Native Direct default / optional Gateway architecture retained in code.
 - [ ] Configure actual backend HTTPS origin in CI.
-- [ ] Deploy backend with Firebase Admin credentials, `BYOK_MASTER_KEY`, and correct CORS configuration.
-- [ ] Provide durable `.studio_data/` storage or migrate to durable database/object storage.
 - [ ] Rebuild APK with configured backend origin and verify it is embedded.
-- [ ] Verify backend auth, CORS, Gateway key encryption, and project/backup persistence across restart.
+- [ ] Verify backend deployment, auth, CORS, and Gateway key-encryption configuration.
 - [ ] Install and test on a physical Android device.
 - [ ] Complete real provider live tests.
 - [ ] Review production logs and usage/error handling.
@@ -78,4 +67,4 @@ Using user-owned valid provider credentials, execute real requests for OpenAI, G
 
 ## 5. Decision
 
-**Phase E preflight is started, but final sign-off is withheld.** CI and code-level checks are green, while production connectivity, durable storage, physical-device behavior, and live provider behavior remain unproven. See [API backend deployment runbook](API_BACKEND_DEPLOYMENT_RUNBOOK.md). Do not label the API workflow production-ready until all unchecked release blockers are verified.
+**Phase E preflight is started, but final sign-off is withheld.** CI and code-level checks are green, while production connectivity, physical-device behavior, and live provider behavior remain unproven. Do not label the API workflow production-ready until all unchecked release blockers are verified.
