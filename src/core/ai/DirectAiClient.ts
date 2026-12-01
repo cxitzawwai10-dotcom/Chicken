@@ -580,30 +580,16 @@ export class DirectAiClient {
       throw createAbortedRequestError(resolved.provider);
     }
 
-    const schemaHint =
-      request.responseFormat === 'json' && request.responseSchema
-        ? `\n\nJSON OUTPUT REQUIREMENT: Respond with strictly valid JSON matching this schema structure:\n${JSON.stringify(
-            request.responseSchema
-          )}`
-        : '';
-
-    const combinedPartsText = (request.contentsParts ?? [])
-      .map((part) => (part.text ? part.text : ''))
-      .filter(Boolean)
-      .join('\n\n');
-
-    const promptText = [combinedPartsText, request.userPrompt].filter(Boolean).join('\n\n');
-    const systemInstruction = request.systemInstruction
-      ? `${request.systemInstruction}${schemaHint}`
-      : schemaHint.trim() || undefined;
-
     const payload = {
       keyId: resolved.keyId,
       provider: resolved.provider,
       providerId: resolved.provider,
       modelId: resolved.model.modelId,
-      systemInstruction,
-      prompt: promptText,
+      systemInstruction: request.systemInstruction,
+      prompt: request.userPrompt,
+      contentsParts: request.contentsParts,
+      responseSchema: request.responseSchema,
+      thinkingLevel: request.thinkingLevel,
       temperature: request.temperature,
       maxTokens: request.maxTokens,
       responseFormat: request.responseFormat ?? 'text',
