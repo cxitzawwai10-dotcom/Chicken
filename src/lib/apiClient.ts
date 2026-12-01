@@ -11,7 +11,7 @@ export { subscribeUnauthorized };
 // hosted Chicken backend with VITE_API_BASE_URL (or APP_URL at build time) so
 // authenticated account/project and optional Gateway calls reach the real server.
 const configuredApiBaseUrl = (() => {
-  const raw = (import.meta.env.VITE_API_BASE_URL || '').trim();
+  const raw = (import.meta.env?.VITE_API_BASE_URL || '').trim();
   if (!raw) return '';
   try {
     const parsed = new URL(raw);
