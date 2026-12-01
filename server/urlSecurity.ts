@@ -166,7 +166,7 @@ export async function resolveSafeCustomProviderTarget(
   }
 
   const parsed = new URL(checked.value);
-  const host = parsed.hostname.replace(/^\\[|\\]$/g, '');
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
   const ipVersion = isIP(host);
   if (ipVersion !== 0) {
     if (isDisallowedIpAddress(host)) {
