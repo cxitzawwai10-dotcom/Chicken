@@ -1,6 +1,7 @@
 import https from 'node:https';
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
+import { isDisallowedIpAddress } from './urlSecurity';
 
 type ResolvedAddress = { address: string; family: number };
 
@@ -13,7 +14,7 @@ export function createPinnedHttpsFetch(
   expectedHostname: string,
   addresses: readonly ResolvedAddress[]
 ): typeof fetch {
-  if (!addresses.length || addresses.some((entry) => !isIP(entry.address) || isIP(entry.address) !== entry.family)) {
+  if (!addresses.length || addresses.some((entry) => !isIP(entry.address) || isIP(entry.address) !== entry.family || isDisallowedIpAddress(entry.address))) {
     throw new Error('A valid pinned address set is required for Custom provider requests.');
   }
 
