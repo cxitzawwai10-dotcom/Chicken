@@ -469,7 +469,7 @@ Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleCo
   const ts = nowIso();
   return [({
     idea_id: allocateId(project, 'IDEA'),
-    title: item.title || `Burmese Story Idea ${idx + 1}`,
+    title: item.title,
     genre: item.genre || 'Drama',
     core_premise: item.core_premise || '',
     setting_and_era: item.setting_and_era || '',
