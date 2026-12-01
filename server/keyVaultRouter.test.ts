@@ -100,6 +100,34 @@ test('API Key Vault endpoints enforce authentication and reject unauthenticated 
   }
 });
 
+test('API Key Vault directory and encrypted vault file use owner-only POSIX permissions', async () => {
+  const ctx = await startTestVaultServer({ masterKeyOverride: TEST_MASTER_KEY });
+  try {
+    const response = await fetch(`${ctx.baseUrl}/api/keys`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer token_alice',
+      },
+      body: JSON.stringify({
+        provider: 'OpenAI',
+        apiKey: 'sk-permission-test-key-1234',
+        label: 'Permission Test',
+      }),
+    });
+    assert.equal(response.status, 201);
+
+    if (process.platform !== 'win32') {
+      const directoryMode = fs.statSync(ctx.tempDir).mode & 0o777;
+      const vaultMode = fs.statSync(path.join(ctx.tempDir, 'api_keys_vault.json')).mode & 0o777;
+      assert.equal(directoryMode, 0o700);
+      assert.equal(vaultMode, 0o600);
+    }
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('POST, GET, PATCH, DELETE /api/keys support multiple keys per user & provider, encryption on disk, and strict ownership isolation', async () => {
   const ctx = await startTestVaultServer({ masterKeyOverride: TEST_MASTER_KEY });
 
