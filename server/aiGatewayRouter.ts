@@ -39,6 +39,7 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
   });
 
   router.use(preAuthLimiter);
+  router.use(options.requireAuthMiddleware);
   router.use(express.json({ limit: '24mb', strict: true }));
 
   router.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -61,7 +62,6 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
     next(err);
   });
 
-  router.use(options.requireAuthMiddleware);
 
   // GET /api/ai/models — Provider-aware model catalog & capabilities (plus optional live discovery via ?keyId=)
   router.get('/models', async (req, res) => {
@@ -372,7 +372,7 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
             preserveVaultStatus,
             signal: requestAbortController.signal,
             onChunk: (delta) => {
-              if (!res.writableEnded) {
+              if (!res.destroyed && !res.writableEnded) {
                 res.write(`data: ${JSON.stringify({ type: 'delta', text: delta })}\n\n`);
               }
             },
@@ -380,7 +380,7 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
           options.runtimeOverrides
         );
 
-        if (!res.writableEnded) {
+        if (!res.destroyed && !res.writableEnded) {
           res.write(`data: ${JSON.stringify({ type: 'done', result })}\n\n`);
           res.end();
         }
@@ -393,7 +393,7 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
                 statusCode: 502,
                 message: 'AI generation stream failed.',
               });
-        if (!res.writableEnded) {
+        if (!res.destroyed && !res.writableEnded) {
           res.write(
             `data: ${JSON.stringify({
               type: 'error',
