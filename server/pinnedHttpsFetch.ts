@@ -17,7 +17,11 @@ export function createPinnedHttpsFetch(
     throw new Error('A valid pinned address set is required for Custom provider requests.');
   }
 
-  const lookup: NonNullable<https.RequestOptions['lookup']> = (_hostname, options, callback) => {
+  const lookup: NonNullable<https.RequestOptions['lookup']> = (hostname, options, callback) => {
+    if (hostname.replace(/^\\[|\\]$/g, '').toLowerCase() !== expectedHostname.replace(/^\\[|\\]$/g, '').toLowerCase()) {
+      callback(new Error('Pinned DNS lookup hostname mismatch.'));
+      return;
+    }
     if (typeof options === 'object' && options.all) {
       callback(null, addresses.map((entry) => ({ address: entry.address, family: entry.family })));
       return;
@@ -76,7 +80,9 @@ export function createPinnedHttpsFetch(
           headers: responseHeaders,
         });
         incoming.once('end', () => agent.destroy());
+        incoming.once('close', () => agent.destroy());
         incoming.once('error', () => agent.destroy());
+        if (!responseBody) incoming.resume();
         resolve(response);
       });
 
