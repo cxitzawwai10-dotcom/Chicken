@@ -1967,7 +1967,7 @@ export default function App() {
           nextProject.novel_ideas = [
             ...generated,
             ...preservedFavorites.filter((fav) => !generated.some((g) => g.title === fav.title)),
-          ].slice(0, 2);
+          ];
           if (nextProject.workflow.current_stage === 'story_input') {
             nextProject.workflow.current_stage = 'story_idea';
           }
