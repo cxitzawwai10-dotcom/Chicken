@@ -5,6 +5,7 @@ import { discoverModelsForUserKey } from './aiModelDiscovery';
 import { getProviderModelsCatalog } from './aiModels';
 import { SUPPORTED_API_KEY_PROVIDERS, type ApiKeyProvider } from './keyVaultStore';
 import { createRateLimiter } from './rateLimiter';
+import type { AiContentPart } from './aiProviders/types';
 
 const KEY_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -38,14 +39,14 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
   });
 
   router.use(preAuthLimiter);
-  router.use(express.json({ limit: '256kb', strict: true }));
+  router.use(express.json({ limit: '16mb', strict: true }));
 
   router.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
     const status = (err as { status?: number; type?: string } | null)?.status;
     const type = (err as { type?: string } | null)?.type;
     if (status === 413 || type === 'entity.too.large') {
       res.status(413).json({
-        error: 'AI request payload exceeds 256KB limit.',
+        error: 'AI request payload exceeds 16MB limit.',
         code: 'INVALID_REQUEST',
       });
       return;
@@ -188,12 +189,102 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
     }
 
     const prompt = typeof body.prompt === 'string' ? body.prompt : '';
-    if (!prompt.trim() || prompt.length > 100_000) {
+    if (prompt.length > 100_000) {
       res.status(400).json({
-        error: 'prompt is required and must not exceed 100,000 characters.',
+        error: 'prompt must not exceed 100,000 characters.',
         code: 'INVALID_REQUEST',
       });
       return;
+    }
+
+    let contentsParts: AiContentPart[] | undefined;
+    if (body.contentsParts !== undefined) {
+      if (!Array.isArray(body.contentsParts) || body.contentsParts.length > 32) {
+        res.status(400).json({
+          error: 'contentsParts must be an array containing no more than 32 items.',
+          code: 'INVALID_REQUEST',
+        });
+        return;
+      }
+
+      let totalInlineDataChars = 0;
+      const normalizedParts: AiContentPart[] = [];
+      for (const rawPart of body.contentsParts) {
+        if (!rawPart || typeof rawPart !== 'object' || Array.isArray(rawPart)) {
+          res.status(400).json({ error: 'Each contentsParts item must be an object.', code: 'INVALID_REQUEST' });
+          return;
+        }
+        const part = rawPart as Record<string, unknown>;
+        const hasText = Object.prototype.hasOwnProperty.call(part, 'text');
+        const hasInlineData = Object.prototype.hasOwnProperty.call(part, 'inlineData');
+        if (hasText === hasInlineData) {
+          res.status(400).json({ error: 'Each content part must contain exactly one of text or inlineData.', code: 'INVALID_REQUEST' });
+          return;
+        }
+        if (hasText) {
+          if (typeof part.text !== 'string' || part.text.length === 0 || part.text.length > 100_000) {
+            res.status(400).json({ error: 'Content text must be a non-empty string of at most 100,000 characters.', code: 'INVALID_REQUEST' });
+            return;
+          }
+          normalizedParts.push({ text: part.text });
+          continue;
+        }
+
+        const inlineData = part.inlineData;
+        if (!inlineData || typeof inlineData !== 'object' || Array.isArray(inlineData)) {
+          res.status(400).json({ error: 'inlineData must contain an image mimeType and base64 data.', code: 'INVALID_REQUEST' });
+          return;
+        }
+        const image = inlineData as Record<string, unknown>;
+        const mimeType = typeof image.mimeType === 'string' ? image.mimeType.trim().toLowerCase() : '';
+        const data = typeof image.data === 'string' ? image.data : '';
+        if (!/^image\/(?:jpeg|png|webp|gif)$/.test(mimeType) || !data || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) {
+          res.status(400).json({ error: 'inlineData must use a supported image MIME type and valid base64 data.', code: 'INVALID_REQUEST' });
+          return;
+        }
+        totalInlineDataChars += data.length;
+        if (totalInlineDataChars > 15 * 1024 * 1024) {
+          res.status(413).json({ error: 'Combined inline image data exceeds the 15MB limit.', code: 'INVALID_REQUEST' });
+          return;
+        }
+        normalizedParts.push({ inlineData: { mimeType, data } });
+      }
+      contentsParts = normalizedParts;
+    }
+
+    if (!prompt.trim() && (!contentsParts || contentsParts.length === 0)) {
+      res.status(400).json({
+        error: 'A prompt or multimodal content input is required.',
+        code: 'INVALID_REQUEST',
+      });
+      return;
+    }
+
+    const responseFormat =
+      body.responseFormat === undefined || body.responseFormat === null
+        ? 'text'
+        : body.responseFormat;
+    if (responseFormat !== 'text' && responseFormat !== 'json') {
+      res.status(400).json({ error: 'responseFormat must be text or json.', code: 'INVALID_REQUEST' });
+      return;
+    }
+
+    let responseSchema: Record<string, unknown> | undefined;
+    if (body.responseSchema !== undefined && body.responseSchema !== null) {
+      if (typeof body.responseSchema !== 'object' || Array.isArray(body.responseSchema)) {
+        res.status(400).json({ error: 'responseSchema must be a JSON object.', code: 'INVALID_REQUEST' });
+        return;
+      }
+      responseSchema = body.responseSchema as Record<string, unknown>;
+    }
+
+    let thinkingLevel: 'LOW' | 'MEDIUM' | 'HIGH' | undefined;
+    if (body.thinkingLevel !== undefined && body.thinkingLevel !== null) {
+      if (body.thinkingLevel !== 'LOW' && body.thinkingLevel !== 'MEDIUM' && body.thinkingLevel !== 'HIGH') {
+        res.status(400).json({ error: 'thinkingLevel must be LOW, MEDIUM, or HIGH.', code: 'INVALID_REQUEST' });
+        return;
+      }
+      thinkingLevel = body.thinkingLevel;
     }
 
     let provider: ApiKeyProvider | undefined;
@@ -229,7 +320,6 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
       typeof body.maxTokens === 'number' && Number.isInteger(body.maxTokens) && body.maxTokens > 0
         ? body.maxTokens
         : undefined;
-    const responseFormat = body.responseFormat === 'json' ? 'json' : 'text';
     const wantsStream = body.stream === true;
     const timeoutMs =
       typeof body.timeoutMs === 'number' && Number.isFinite(body.timeoutMs)
@@ -246,8 +336,8 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
     const preserveVaultStatus = body.preserveVaultStatus === true;
 
     const requestAbortController = new AbortController();
-    req.on('close', () => {
-      if (!res.writableEnded) {
+    res.on('close', () => {
+      if (!res.writableEnded && !requestAbortController.signal.aborted) {
         requestAbortController.abort(new Error('Client disconnected'));
       }
     });
@@ -267,6 +357,9 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
             modelId,
             systemInstruction,
             userPrompt: prompt,
+            contentsParts,
+            responseSchema,
+            thinkingLevel,
             temperature,
             maxTokens,
             responseFormat,
@@ -329,6 +422,9 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
           modelId,
           systemInstruction,
           userPrompt: prompt,
+          contentsParts,
+          responseSchema,
+          thinkingLevel,
           temperature,
           maxTokens,
           responseFormat,
