@@ -125,10 +125,19 @@ export async function syncNativeVaultActiveOwner(
     return;
   }
 
-  if (!resolveUseNative(runtime)) {
+  const nativeAvailable = (runtime?.nativeAvailable ?? isNativeKeyVaultAvailable)();
+  if (!nativeAvailable) {
+    // A Gateway-only Android build may not include the Native KeyVault plugin. Do not
+    // block Gateway sign-in; if the user later switches OFF, Native mode will fail closed.
+    if (getServerGatewayEnabled()) return;
+    if (isRunningOnNativePlatform(runtime)) {
+      throw new Error('Native Android KeyVault plugin (NativeKeyVault) is unavailable.');
+    }
     return;
   }
 
+  // Keep the device-local vault owner synchronized even while Gateway mode is selected,
+  // so switching back to Native Direct does not leave the native vault locked.
   const nativePlugin = getNativePlugin(runtime);
   try {
     const idToken = await getFirebaseIdTokenForOwner(cleanUid, runtime);
