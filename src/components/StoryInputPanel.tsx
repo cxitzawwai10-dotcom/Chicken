@@ -551,11 +551,28 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     const shouldAdvanceBatch = incrementBatch || project.novel_ideas.length > 0;
     const nextBatch = shouldAdvanceBatch ? ideaBatch + 1 : ideaBatch;
     setIdeaBatch(nextBatch);
-    const hint = combineCreativeDirectionHint(
+    const baseHint = combineCreativeDirectionHint(
       '',
       form.genre.trim(),
       themeConstraint.trim()
     );
+    const languageLabel =
+      form.language === 'english'
+        ? 'English'
+        : form.language === 'myanmar_english'
+        ? 'Myanmar + English'
+        : 'Myanmar';
+    const additionalDirection = [
+      form.title.trim() ? `Working title / title direction: ${form.title.trim()}` : '',
+      form.raw_idea.trim() ? `User's initial story idea: ${form.raw_idea.trim()}` : '',
+      form.setting_and_era.trim() ? `Preferred setting and era: ${form.setting_and_era.trim()}` : '',
+      form.main_characters.trim() ? `Character direction: ${form.main_characters.trim()}` : '',
+      form.central_conflict.trim() ? `Conflict direction: ${form.central_conflict.trim()}` : '',
+      form.planned_ending.trim() ? `Ending direction: ${form.planned_ending.trim()}` : '',
+      form.tone_and_pov.trim() ? `Tone and point of view: ${form.tone_and_pov.trim()}` : '',
+      `Requested output language: ${languageLabel}`,
+    ].filter(Boolean).join('\\n');
+    const hint = [baseHint, additionalDirection].filter(Boolean).join('\\n');
     try {
       await onGenerateIdeas(hint, nextBatch, undefined, selectedIdea?.idea_id ?? null);
       setRequestedCardState('results');
