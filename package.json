@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test $(find src server -type f -name '*.test.ts' -print)"
+    "test": "tsx --test $(find . -type f -name '*.test.ts' -not -path './node_modules/*' -print)"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "8.6.0",
