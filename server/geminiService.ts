@@ -386,10 +386,22 @@ export async function generateStoryIdeas(
     required: ['ideas'],
   };
 
-  const prompt = `Generate exactly 1 compelling, original Burmese novel concept for Cinematic AI Studio (batch #${batchIndex + 1}).
-Topic focus / hint from user: ${hint?.trim() || 'Original Myanmar literary cinema drama or mystery'}.
-Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
-Write every field in rich, literary Burmese.`;
+  const prompt = `Generate exactly ONE strongest, fully developed novel concept for Cinematic AI Studio (batch #${batchIndex + 1}). Do not return alternatives, lists, or multiple concepts.
+
+USER CREATIVE DIRECTION:
+${hint?.trim() || 'Create a fresh Myanmar literary drama or mystery with a distinctive premise.'}
+
+QUALITY REQUIREMENTS (all are mandatory):
+1. FRESHNESS: Use a distinctive central mechanism, premise, or perspective; avoid familiar clichés and obvious copies. Do not claim guaranteed worldwide uniqueness.
+2. INTRIGUE: Create an immediately compelling question, mystery, dilemma, or emotional stake that makes a reader want to continue.
+3. LOGIC: Make the premise, character motivations, conflict, cause-and-effect, and planned resolution internally consistent. Avoid coincidences that solve the main conflict.
+4. NOVEL-SCALE DEPTH: Provide enough character change, escalating complications, subplots, revelations, and thematic depth to sustain a complete novel, not merely a short story.
+5. CHARACTER & CONFLICT: Give the protagonist a concrete goal, personal stakes, credible motivation, and meaningful opposition.
+6. ENDING: Describe a satisfying, earned ending that follows from earlier choices and consequences; do not contradict the premise.
+7. COHERENCE: Every field must describe the same story world and the same causal storyline. Avoid vague filler and repeated wording.
+
+Before answering, silently compare possible approaches and output only the strongest one. Complete every required field with specific, mutually consistent details. Output language: follow the language requested in USER CREATIVE DIRECTION; if none is specified, use rich, literary Burmese.
+Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
 
   const raw = await generateStructuredJson<{
     ideas: Array<{
@@ -411,8 +423,12 @@ Write every field in rich, literary Burmese.`;
     gatewayContext,
   });
 
+  const item = raw.ideas?.[0];
+  if (!item || ![item.title, item.core_premise, item.main_character_concept, item.central_conflict, item.planned_ending].every((value) => typeof value === 'string' && value.trim().length > 0)) {
+    throw new Error('AI_EMPTY_IDEA_OUTPUT: AI did not return one complete, usable story idea. Please try Generate Again.');
+  }
   const ts = nowIso();
-  return (raw.ideas ?? []).slice(0, 1).map((item, idx) => ({
+  return [({
     idea_id: allocateId(project, 'IDEA'),
     title: item.title || `Burmese Story Idea ${idx + 1}`,
     genre: item.genre || 'Drama',
@@ -430,7 +446,7 @@ Write every field in rich, literary Burmese.`;
     source_tag: 'USER INPUT',
     created_at: ts,
     updated_at: ts,
-  }));
+  })];
 }
 
 // STAGE 2 — STORY CONCEPT GENERATOR (CENTRALIZED GATEWAY)
