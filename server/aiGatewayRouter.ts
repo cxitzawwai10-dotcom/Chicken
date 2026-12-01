@@ -441,6 +441,9 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
 
       res.json(result);
     } catch (err) {
+      if (res.destroyed || res.writableEnded) {
+        return;
+      }
       if (err instanceof AiGatewayError) {
         if (typeof err.retryAfterMs === 'number' && err.retryAfterMs > 0) {
           res.setHeader(
