@@ -443,7 +443,7 @@ async function discoverCustomModels(
     apiBaseUrl,
     runtimeOptions.dnsLookup
   );
-  const normalized = safeTarget.url.replace(/\\/+$/, '').replace(/\\/chat\\/completions$/, '');
+  const normalized = safeTarget.url.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
   const modelsUrl = `${normalized}/models`;
   const fetchImpl = runtimeOptions.fetchImpl
     ?? createPinnedHttpsFetch(safeTarget.hostname, safeTarget.addresses);
