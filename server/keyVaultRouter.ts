@@ -277,7 +277,7 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
     res.json({ key: toPublicApiKeyMetadata(access.record) });
   });
 
-  // PATCH /api/keys/:keyId — Update safe metadata (label, and Custom providerLabel/apiBaseUrl)
+  // PATCH /api/keys/:keyId — Update safe metadata and optionally rotate the encrypted API key
   router.patch('/:keyId', userWriteLimiter, (req, res) => {
     const keyId = String(req.params.keyId || '').trim();
     if (!KEY_ID_REGEX.test(keyId)) {
@@ -306,7 +306,6 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
       'keyId',
       'userId',
       'provider',
-      'apiKey',
       'encryptedApiKey',
       'iv',
       'authTag',
@@ -317,7 +316,7 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
     ];
     if (forbiddenFields.some((f) => f in body)) {
       res.status(400).json({
-        error: 'Only safe metadata fields (label, providerLabel, apiBaseUrl) can be updated.',
+        error: 'Only label, Custom provider metadata, and apiKey rotation are supported.',
       });
       return;
     }
@@ -326,6 +325,12 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
       label?: string;
       providerLabel?: string | null;
       apiBaseUrl?: string | null;
+      secret?: {
+        encryptedApiKey: string;
+        iv: string;
+        authTag: string;
+        maskedApiKey: string;
+      };
     } = {};
 
     if ('label' in body) {
@@ -340,6 +345,41 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
       }
       patch.label = labelCheck.value;
     }
+
+    if ('apiKey' in body) {
+      const keyCheck = validateRawApiKeyInput(body.apiKey);
+      if (!keyCheck.ok) {
+        res.status(400).json({ error: keyCheck.error });
+        return;
+      }
+      try {
+        const encrypted = encryptApiKey(keyCheck.value, {
+          aad: buildKeyEncryptionAad(req.authUser!.uid, keyId),
+          masterKeyOverride: options.masterKeyOverride,
+        });
+        patch.secret = {
+          encryptedApiKey: encrypted.encryptedApiKey,
+          iv: encrypted.iv,
+          authTag: encrypted.authTag,
+          maskedApiKey: maskApiKey(keyCheck.value),
+        };
+      } catch (err) {
+        if (err instanceof VaultCryptoError) {
+          if (err.code === 'VAULT_MASTER_KEY_MISSING' || err.code === 'VAULT_MASTER_KEY_INVALID') {
+            res.status(503).json({
+              error: 'API Key Vault encryption is not configured on the server.',
+              code: err.code,
+            });
+            return;
+          }
+          res.status(400).json({ error: 'Invalid API key payload.', code: err.code });
+          return;
+        }
+        res.status(500).json({ error: 'Failed to rotate API key securely.' });
+        return;
+      }
+    }
+
 
     if ('providerLabel' in body) {
       if (access.record.provider !== 'Custom') {
