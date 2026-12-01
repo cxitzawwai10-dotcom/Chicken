@@ -14,7 +14,7 @@ import {
   type PublicApiKeyMetadata,
 } from '../apiManager';
 import { assignSequentialKeyNames } from '../apiKeyNaming';
-import { getCachedVaultKeysForUser, setCachedVaultKeysForUser } from './activeSelectionStore';
+import { getCachedVaultKeysForUser, getServerGatewayEnabled, setCachedVaultKeysForUser } from './activeSelectionStore';
 import { scrubSecretsFromText } from './errors';
 import { getProviderModelsCatalog } from './models';
 import {
@@ -52,6 +52,10 @@ function isRunningOnNativePlatform(runtime?: KeyVaultClientRuntime): boolean {
 }
 
 function resolveUseNative(runtime?: KeyVaultClientRuntime): boolean {
+  // Gateway mode uses the authenticated server-side encrypted vault. Android's local
+  // Keystore records are intentionally not assumed to exist in the server vault.
+  if (getServerGatewayEnabled()) return false;
+
   const nativeAvail = (runtime?.nativeAvailable ?? isNativeKeyVaultAvailable)();
   if (nativeAvail) return true;
   if (isRunningOnNativePlatform(runtime)) {
