@@ -609,7 +609,7 @@ async function startServer() {
         ...preservedFavorites.filter(
           (fav) => !generated.some((g) => g.title === fav.title)
         ),
-      ].slice(0, 2);
+      ];
 
       project.novel_ideas = nextIdeas;
       if (project.workflow.current_stage === 'story_input') {
