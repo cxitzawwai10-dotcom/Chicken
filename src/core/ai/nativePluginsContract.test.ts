@@ -126,6 +126,12 @@ test('Stage 3 Step 3: MainActivity registers all three native plugins without du
     assert.ok(src.includes('handleOnDestroy()'), `${label} must clean up resources in handleOnDestroy()`);
   }
 
+  // Native KeyVault owner binding must verify a Firebase ID token before unlocking.
+  assert.ok(keyVaultKt.includes('verifyFirebaseIdToken'));
+  assert.ok(keyVaultKt.includes('accounts:lookup'));
+  assert.ok(keyVaultKt.includes('Firebase token UID does not match'));
+  assert.ok(keyVaultKt.includes('ownerVerificationGeneration'));
+
   // NativeAiHttpPlugin must enforce SsrfGuard, redirect checks, provider key matching, and byte wiping
   assert.ok(aiHttpKt.includes('SsrfGuard.validateProviderRequestUrl'));
   assert.ok(aiHttpKt.includes('SsrfGuard.ensureNoRedirectStatus'));
