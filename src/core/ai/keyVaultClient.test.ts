@@ -113,6 +113,12 @@ test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in
     ownerUid: 'uid_alpha',
   });
 
+  // Cross-owner vault access must fail closed
+  await assert.rejects(
+    listVaultKeys('uid_beta', runtime),
+    /owner identity mismatch/i
+  );
+
   // Missing Firebase proof must fail closed before the native owner is trusted.
   await assert.rejects(
     syncNativeVaultActiveOwner('uid_beta', {
@@ -126,12 +132,6 @@ test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in
     initialized: true,
     ownerUid: null,
   });
-
-  // Cross-owner vault access must fail closed
-  await assert.rejects(
-    listVaultKeys('uid_beta', runtime),
-    /owner identity mismatch/i
-  );
 
   // Mismatched native confirmation must fail closed and lock state
   const lyingPlugin = makeMockPlugin({
