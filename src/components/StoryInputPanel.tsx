@@ -570,6 +570,10 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       form.central_conflict.trim() ? `Conflict direction: ${form.central_conflict.trim()}` : '',
       form.planned_ending.trim() ? `Ending direction: ${form.planned_ending.trim()}` : '',
       form.tone_and_pov.trim() ? `Tone and point of view: ${form.tone_and_pov.trim()}` : '',
+      form.target_audience.trim() ? `Intended target audience and content suitability: ${form.target_audience.trim()}` : '',
+      Number.isFinite(form.target_chapters) && form.target_chapters > 0
+        ? `Desired novel scale: approximately ${form.target_chapters} chapters; make the premise expandable to this scale without padding.`
+        : '',
       `Requested output language: ${languageLabel}`,
     ].filter(Boolean).join('\n');
     const hint = [baseHint, additionalDirection].filter(Boolean).join('\n');
