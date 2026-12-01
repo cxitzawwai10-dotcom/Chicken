@@ -1,5 +1,6 @@
 import { AiGatewayError } from '../aiErrors';
-import { assertSafeCustomBaseUrlForOutboundFetch } from '../urlSecurity';
+import { createPinnedHttpsFetch } from '../pinnedHttpsFetch';
+import { resolveSafeCustomProviderTarget } from '../urlSecurity';
 import { executeOpenAiCompatibleChat } from './openaiAdapter';
 import type {
   AiGenerationRequest,
@@ -33,9 +34,9 @@ export const customOpenAiAdapter: AiProviderAdapter = {
       });
     }
 
-    let safeBaseUrl: string;
+    let safeTarget: Awaited<ReturnType<typeof resolveSafeCustomProviderTarget>>;
     try {
-      safeBaseUrl = await assertSafeCustomBaseUrlForOutboundFetch(
+      safeTarget = await resolveSafeCustomProviderTarget(
         rawBaseUrl,
         runtimeOptions?.dnsLookup
       );
@@ -50,10 +51,11 @@ export const customOpenAiAdapter: AiProviderAdapter = {
 
     return executeOpenAiCompatibleChat({
       provider: 'Custom',
-      endpointUrl: resolveChatCompletionsEndpoint(safeBaseUrl),
+      endpointUrl: resolveChatCompletionsEndpoint(safeTarget.url),
       apiKey,
       request,
-      fetchImpl: runtimeOptions?.fetchImpl,
+      // Injected fetches are test-only; production pins the validated DNS result at socket connect.
+      fetchImpl: runtimeOptions?.fetchImpl ?? createPinnedHttpsFetch(safeTarget.hostname, safeTarget.addresses),
     });
   },
 };
