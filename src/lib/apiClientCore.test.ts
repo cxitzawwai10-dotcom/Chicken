@@ -22,6 +22,44 @@ function makeJsonResponse(
   });
 }
 
+test('AUTH_INVALID_TOKEN retry replays a Request object body without reusing a consumed stream', async () => {
+  const requestBody = JSON.stringify({ prompt: 'replay me', chapter: 3 });
+  const seenBodies: string[] = [];
+  const tokenCalls: boolean[] = [];
+  const user: ApiFetchUserLike = {
+    async getIdToken(forceRefresh = false) {
+      tokenCalls.push(forceRefresh);
+      return forceRefresh ? 'fresh-token' : 'stale-token';
+    },
+  };
+
+  const originalRequest = new Request('https://example.test/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: requestBody,
+  });
+
+  const response = await executeApiFetch(originalRequest, undefined, {
+    getCurrentUser: () => user,
+    fetchImpl: async (input, init) => {
+      const replayableRequest = new Request(input, init);
+      seenBodies.push(await replayableRequest.text());
+      if (seenBodies.length === 1) {
+        return makeJsonResponse(401, {
+          error: 'Invalid authentication token.',
+          code: 'AUTH_INVALID_TOKEN',
+        });
+      }
+      return makeJsonResponse(200, { ok: true });
+    },
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(seenBodies, [requestBody, requestBody]);
+  assert.deepEqual(tokenCalls, [false, true]);
+  assert.equal(originalRequest.bodyUsed, false);
+});
+
 test('Test 3: BYOK INVALID_API_KEY (401) never refreshes Firebase token, never signs out, and preserves body', async () => {
   let tokenCalls: boolean[] = [];
   let fetchCalls = 0;
