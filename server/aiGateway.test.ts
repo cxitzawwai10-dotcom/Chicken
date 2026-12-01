@@ -393,7 +393,7 @@ test('POST /api/ai/generate supports SSE streaming over HTTP', async () => {
 });
 
 test('Web AI Gateway preserves image parts, structured response schemas, and thinking level', async () => {
-  let capturedRequest: Record<string, unknown> | null = null;
+  let capturedRequest: Record<string, unknown> = {};
   const responseSchema = {
     type: 'object',
     properties: { ok: { type: 'boolean' } },
@@ -443,7 +443,7 @@ test('Web AI Gateway preserves image parts, structured response schemas, and thi
 
     assert.equal(response.status, 200);
     assert.equal(((await response.json()) as { text: string }).text, '{"ok":true}');
-    assert.ok(capturedRequest);
+    assert.ok(Object.keys(capturedRequest).length > 0);
     assert.deepEqual(capturedRequest.contentsParts, [
       { inlineData: { mimeType: 'image/png', data: 'AQID' } },
     ]);
