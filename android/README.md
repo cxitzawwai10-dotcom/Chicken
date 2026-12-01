@@ -26,7 +26,7 @@ This directory contains the Capacitor 8 Android shell for **Cinematic AI Studio*
 
 ## Backend Origin Required for Standalone APK
 
-The APK bundles the frontend on a local Capacitor origin. Before building a device APK, set `VITE_API_BASE_URL` to the deployed Chicken backend HTTPS origin (or provide `APP_URL` at build time). The Vite build embeds this origin and `apiFetch` uses it for authenticated `/api/*` requests. Without it, Firebase sign-in may work but backend-backed project/account APIs and optional Server Gateway requests cannot reach the hosted server. Native Direct provider generation remains device-to-provider, but project persistence and account services still require the backend.
+The APK bundles the frontend on a local Capacitor origin. Before building a device APK, set `VITE_API_BASE_URL` to the deployed Chicken backend HTTPS origin (or provide `APP_URL` at build time). The Vite build embeds this origin and `apiFetch` uses it for authenticated `/api/*` requests. The backend allowlists Capacitor localhost origins and `APP_URL`; add any extra web origins to `CORS_ALLOWED_ORIGINS`. Without it, Firebase sign-in may work but backend-backed project/account APIs and optional Server Gateway requests cannot reach the hosted server. Native Direct provider generation remains device-to-provider, but project persistence and account services still require the backend.
 
 When Server Gateway is ON, API Manager reads/writes keys in the backend encrypted vault. Android-local Keystore keys are a separate store and are not copied automatically; add the key while Gateway is ON to make it available to the server. When OFF, API Manager uses the Android-local Keystore vault and Native Direct transport.
 
