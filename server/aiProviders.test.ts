@@ -93,6 +93,11 @@ test('urlSecurity validates HTTPS custom URLs and blocks private/loopback/metada
     async () => [{ address: '93.184.216.34', family: 4 }]
   );
   assert.equal(pinnedTarget.hostname, 'public-llm.example.com');
+  const ipv6Target = await resolveSafeCustomProviderTarget(
+    'https://[2001:4860:4860::8888]/v1'
+  );
+  assert.equal(ipv6Target.hostname, '2001:4860:4860::8888');
+  assert.deepEqual(ipv6Target.addresses, [{ address: '2001:4860:4860::8888', family: 6 }]);
   assert.deepEqual(pinnedTarget.addresses, [{ address: '93.184.216.34', family: 4 }]);
 
   await assert.rejects(
