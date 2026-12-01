@@ -73,13 +73,19 @@ function readVaultDb(): KeyVaultDatabase {
 
   try {
     const raw = fs.readFileSync(vaultDbFile, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<KeyVaultDatabase>;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || !Array.isArray((value as { keys?: unknown }).keys)) {
+      throw new Error('API key vault must be a JSON object containing a keys array.');
+    }
+    const parsed = value as Partial<KeyVaultDatabase>;
     return {
       schema_version: '1.0',
-      keys: Array.isArray(parsed.keys) ? parsed.keys : [],
+      keys: parsed.keys as StoredApiKeyRecord[],
     };
-  } catch {
-    return { schema_version: '1.0', keys: [] };
+  } catch (err) {
+    throw new Error(
+      `API key vault could not be read safely; original encrypted records were left untouched. ${err instanceof Error ? err.message : 'Unknown read error.'}`
+    );
   }
 }
 
