@@ -139,12 +139,9 @@ export async function syncNativeVaultActiveOwner(
     }
     setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: cleanUid });
   } catch (err) {
+    // The native plugin clears the owner before verification and uses a generation guard;
+    // do not issue a second teardown here because it could cancel a newer account transition.
     setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
-    try {
-      await nativePlugin.setActiveOwner({ ownerUid: null });
-    } catch {
-      // Keep the native bridge locked even when teardown cannot be confirmed.
-    }
     throw err instanceof Error ? err : new Error('Failed to verify and synchronize native KeyVault owner.');
   }
 }
