@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import firebaseConfig from '../../../firebase-applet-config.json';
 import type { apiFetch } from '../../lib/apiClient';
 import {
   sanitizeModelDiscoveryResult,
@@ -31,6 +32,7 @@ export interface KeyVaultClientRuntime {
   nativeAvailable?: () => boolean;
   isNativePlatform?: () => boolean;
   fetchImpl?: typeof apiFetch;
+  getIdToken?: (ownerUid: string) => Promise<string>;
 }
 
 async function getFetchImpl(runtime?: KeyVaultClientRuntime): Promise<typeof apiFetch> {
@@ -63,6 +65,29 @@ function resolveUseNative(runtime?: KeyVaultClientRuntime): boolean {
 function getNativePlugin(runtime?: KeyVaultClientRuntime): NativeKeyVaultPlugin {
   return runtime?.nativePlugin ?? NativeKeyVault;
 }
+
+async function getFirebaseIdTokenForOwner(
+  ownerUid: string,
+  runtime?: KeyVaultClientRuntime
+): Promise<string> {
+  if (runtime?.getIdToken) {
+    const token = await runtime.getIdToken(ownerUid);
+    if (typeof token === 'string' && token.trim()) return token.trim();
+    throw new Error('A valid Firebase ID token is required to unlock the native API Key Vault.');
+  }
+
+  const { auth } = await import('../../lib/firebase');
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.uid !== ownerUid) {
+    throw new Error('The active Firebase account does not match the requested native vault owner.');
+  }
+  const token = await currentUser.getIdToken(true);
+  if (!token.trim()) {
+    throw new Error('Firebase did not provide an ID token for native vault verification.');
+  }
+  return token;
+}
+
 
 function assertNativeVaultOwnerAuthorized(requestedUid: string): void {
   const state = getNativeBridgeActiveOwnerState();
@@ -99,17 +124,28 @@ export async function syncNativeVaultActiveOwner(
     return;
   }
 
+  const nativePlugin = getNativePlugin(runtime);
   try {
-    const res = await getNativePlugin(runtime).setActiveOwner({ ownerUid: cleanUid });
+    const idToken = await getFirebaseIdTokenForOwner(cleanUid, runtime);
+    const res = await nativePlugin.setActiveOwner({
+      ownerUid: cleanUid,
+      idToken,
+      firebaseApiKey: firebaseConfig.apiKey,
+    });
     const confirmedUid = typeof res?.ownerUid === 'string' ? res.ownerUid.trim() || null : null;
     if (confirmedUid !== cleanUid) {
       setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
-      throw new Error('Native KeyVault active owner confirmation mismatched requested user.');
+      throw new Error('Native KeyVault active owner confirmation mismatched verified Firebase user.');
     }
     setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: cleanUid });
   } catch (err) {
     setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
-    throw err instanceof Error ? err : new Error('Failed to synchronize native KeyVault owner.');
+    try {
+      await nativePlugin.setActiveOwner({ ownerUid: null });
+    } catch {
+      // Keep the native bridge locked even when teardown cannot be confirmed.
+    }
+    throw err instanceof Error ? err : new Error('Failed to verify and synchronize native KeyVault owner.');
   }
 }
 
