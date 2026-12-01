@@ -576,7 +576,10 @@ export class DirectAiClient {
     runtime: DirectAiClientRuntimeOptions;
   }): Promise<AiGenerationResult> {
     const { request, resolved, runtime } = params;
-    const fetchImpl = runtime.fetchImpl ?? fetch;
+    // Use the authenticated API client by default: it attaches/refreshes Firebase ID tokens
+    // and applies the configured backend origin for native APK builds.
+    const fetchImpl =
+      runtime.fetchImpl ?? (await import('../../lib/apiClient')).apiFetch;
     const endpoint = runtime.webGatewayUrl || '/api/ai/generate';
     const authHeaders = runtime.getAuthHeaders ? await runtime.getAuthHeaders() : {};
     const startedAt = Date.now();

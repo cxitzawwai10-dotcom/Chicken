@@ -16,6 +16,9 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.APP_URL || secrets.APP_URL }}
+      APP_URL: ${{ vars.APP_URL || secrets.APP_URL }}
     timeout-minutes: 20
     steps:
       - name: Checkout repository
@@ -40,6 +43,9 @@ jobs:
 
   android-build:
     runs-on: ubuntu-latest
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.APP_URL || secrets.APP_URL }}
+      APP_URL: ${{ vars.APP_URL || secrets.APP_URL }}
     timeout-minutes: 30
     steps:
       - name: Checkout repository

@@ -14,7 +14,7 @@ import {
   type PublicApiKeyMetadata,
 } from '../apiManager';
 import { assignSequentialKeyNames } from '../apiKeyNaming';
-import { getCachedVaultKeysForUser, setCachedVaultKeysForUser } from './activeSelectionStore';
+import { getCachedVaultKeysForUser, getServerGatewayEnabled, setCachedVaultKeysForUser } from './activeSelectionStore';
 import { scrubSecretsFromText } from './errors';
 import { getProviderModelsCatalog } from './models';
 import {
@@ -52,6 +52,10 @@ function isRunningOnNativePlatform(runtime?: KeyVaultClientRuntime): boolean {
 }
 
 function resolveUseNative(runtime?: KeyVaultClientRuntime): boolean {
+  // Gateway mode uses the authenticated server-side encrypted vault. Android's local
+  // Keystore records are intentionally not assumed to exist in the server vault.
+  if (getServerGatewayEnabled()) return false;
+
   const nativeAvail = (runtime?.nativeAvailable ?? isNativeKeyVaultAvailable)();
   if (nativeAvail) return true;
   if (isRunningOnNativePlatform(runtime)) {
@@ -106,24 +110,34 @@ export async function syncNativeVaultActiveOwner(
 ): Promise<void> {
   const cleanUid = typeof ownerUid === 'string' ? ownerUid.trim() || null : null;
 
-  if (!resolveUseNative(runtime)) {
-    if (cleanUid === null && getNativeBridgeActiveOwnerState().initialized) {
-      setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
-    }
-    return;
-  }
-
   if (cleanUid === null) {
-    // Fail closed immediately on logout/teardown before calling native teardown
+    // Logout must lock the Android Keystore even when Server Gateway is selected.
+    // Clear the JS-side owner immediately, then best-effort clear the native owner.
+    const nativeAvailable = (runtime?.nativeAvailable ?? isNativeKeyVaultAvailable)();
     setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
-    try {
-      await getNativePlugin(runtime).setActiveOwner({ ownerUid: null });
-    } catch {
-      // Non-fatal if plugin is unavailable during teardown
+    if (nativeAvailable) {
+      try {
+        await getNativePlugin(runtime).setActiveOwner({ ownerUid: null });
+      } catch {
+        // Non-fatal if the native bridge is already tearing down.
+      }
     }
     return;
   }
 
+  const nativeAvailable = (runtime?.nativeAvailable ?? isNativeKeyVaultAvailable)();
+  if (!nativeAvailable) {
+    // A Gateway-only Android build may not include the Native KeyVault plugin. Do not
+    // block Gateway sign-in; if the user later switches OFF, Native mode will fail closed.
+    if (getServerGatewayEnabled()) return;
+    if (isRunningOnNativePlatform(runtime)) {
+      throw new Error('Native Android KeyVault plugin (NativeKeyVault) is unavailable.');
+    }
+    return;
+  }
+
+  // Keep the device-local vault owner synchronized even while Gateway mode is selected,
+  // so switching back to Native Direct does not leave the native vault locked.
   const nativePlugin = getNativePlugin(runtime);
   try {
     const idToken = await getFirebaseIdTokenForOwner(cleanUid, runtime);

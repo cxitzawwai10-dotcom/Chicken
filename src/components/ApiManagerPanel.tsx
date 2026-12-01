@@ -441,9 +441,10 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
     return () => {
       active = false;
     };
-    // Reload when authenticated user changes
+    // Reload when the account or transport changes: Native Direct uses the device-local
+    // Android Keystore vault, while Server Gateway uses the authenticated backend vault.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeUserId]);
+  }, [activeUserId, serverGatewayEnabled]);
 
   const handleSelectProviderTab = (nextProvider: ApiManagerProvider) => {
     if (nextProvider === activeProvider) return;
@@ -932,8 +933,8 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
           <div className="text-sm font-semibold text-[#F6F1E7]">Server Gateway</div>
           <p className="text-xs leading-relaxed text-[#9A9AA4]">
             {serverGatewayEnabled
-              ? 'ON — AI requests are routed through the Chicken backend.'
-              : 'OFF — Android uses Native Direct to contact AI providers without the gateway.'}
+              ? 'ON — AI requests and API keys use the Chicken backend encrypted vault. Device-local keys are not copied automatically; add/select a key while Gateway is ON.'
+              : 'OFF — Android uses Native Direct with the device-local Android Keystore vault. Server-vault keys remain separate.'}
           </p>
         </div>
         <button

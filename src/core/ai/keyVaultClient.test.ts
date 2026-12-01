@@ -14,6 +14,7 @@ import {
   resetNativeBridgeActiveOwnerStateForTests,
 } from './NativeAiHttpPlugin';
 import type { NativeKeyVaultPlugin } from './NativeKeyVaultPlugin';
+import { setServerGatewayEnabled } from './activeSelectionStore';
 
 function makeMockPlugin(overrides: Partial<NativeKeyVaultPlugin> = {}): NativeKeyVaultPlugin {
   return {
@@ -326,4 +327,103 @@ test('discoverVaultKeyModels passes keyId only and scrubs any secret patterns fr
 
   const deleted = await deleteVaultKey({ ownerUid: 'uid_alpha', keyId: 'KEY_GEM_1' }, runtime);
   assert.equal(deleted, true);
+});
+
+
+test('Server Gateway mode uses the backend vault instead of the Android-local Native KeyVault', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  setServerGatewayEnabled(true);
+  let nativeCalls = 0;
+  const serverCalls: Array<{ url: string; method: string; body?: Record<string, unknown> }> = [];
+  const keyMetadata = {
+    keyId: 'KEY_SERVER_1',
+    userId: 'uid_gateway',
+    provider: 'OpenAI',
+    maskedApiKey: 'sk-••••1234',
+    label: 'Gateway OpenAI',
+    providerLabel: null,
+    apiBaseUrl: null,
+    createdAt: '2026-11-30T00:00:00.000Z',
+    updatedAt: '2026-11-30T00:00:00.000Z',
+    lastTestedAt: null,
+    connectionStatus: 'untested',
+  };
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin({
+      async listKeys() {
+        nativeCalls += 1;
+        return { keys: [] };
+      },
+      async saveKey() {
+        nativeCalls += 1;
+        throw new Error('Native vault must not be used while Gateway is ON.');
+      },
+    }),
+    fetchImpl: (async (input, init) => {
+      const url = String(input);
+      const method = init?.method || 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined;
+      serverCalls.push({ url, method, body });
+      if (method === 'POST' && url === '/api/keys') {
+        return new Response(JSON.stringify({ key: keyMetadata }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ keys: [keyMetadata] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof import('../../lib/apiClient').apiFetch,
+  };
+
+  try {
+    const listed = await listVaultKeys('uid_gateway', runtime);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].keyId, 'KEY_SERVER_1');
+
+    const saved = await saveVaultKey(
+      {
+        ownerUid: 'uid_gateway',
+        provider: 'OpenAI',
+        rawSecret: 'sk-gateway-server-secret-1234',
+        label: 'Gateway OpenAI',
+      },
+      runtime
+    );
+    assert.equal(saved.keyId, 'KEY_SERVER_1');
+    assert.equal(nativeCalls, 0);
+    assert.equal(serverCalls.some((call) => call.url === '/api/keys' && call.method === 'GET'), true);
+    const post = serverCalls.find((call) => call.url === '/api/keys' && call.method === 'POST');
+    assert.equal(post?.body?.apiKey, 'sk-gateway-server-secret-1234');
+  } finally {
+    setServerGatewayEnabled(false);
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
+
+
+test('Native vault owner remains synchronized while Server Gateway is enabled so Native Direct can be restored', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  setServerGatewayEnabled(true);
+  let verifiedOwner: string | null = null;
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin({
+      async setActiveOwner(options) {
+        verifiedOwner = options.ownerUid;
+        return { ownerUid: options.ownerUid };
+      },
+    }),
+    getIdToken: async (uid) => `firebase-test-token:${uid}`,
+  };
+
+  try {
+    await syncNativeVaultActiveOwner('uid_gateway_switch', runtime);
+    assert.equal(verifiedOwner, 'uid_gateway_switch');
+  } finally {
+    setServerGatewayEnabled(false);
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
 });
