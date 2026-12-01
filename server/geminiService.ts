@@ -417,7 +417,7 @@ Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleCo
       short_synopsis?: string;
       cinematic_appeal?: string;
     }>;
-  }>(CORE_SYSTEM_IDENTITY, prompt, schema, {
+  }>(`${CORE_SYSTEM_IDENTITY}\nFor this Story Idea generation request, honor the explicit output language specified by the user even when it differs from the default Burmese language.`, prompt, schema, {
     timeoutMs: 25000,
     thinkingLevel: 'LOW',
     gatewayContext,
