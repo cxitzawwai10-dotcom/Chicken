@@ -353,6 +353,8 @@ export async function generateStoryIdeas(
     properties: {
       ideas: {
         type: Type.ARRAY,
+        minItems: 1,
+        maxItems: 1,
         items: {
           type: Type.OBJECT,
           properties: {
@@ -384,7 +386,7 @@ export async function generateStoryIdeas(
     required: ['ideas'],
   };
 
-  const prompt = `Generate 2 compelling, original Burmese novel concepts for Cinematic AI Studio (batch #${batchIndex + 1}).
+  const prompt = `Generate exactly 1 compelling, original Burmese novel concept for Cinematic AI Studio (batch #${batchIndex + 1}).
 Topic focus / hint from user: ${hint?.trim() || 'Original Myanmar literary cinema drama or mystery'}.
 Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
 Write every field in rich, literary Burmese.`;
@@ -410,7 +412,7 @@ Write every field in rich, literary Burmese.`;
   });
 
   const ts = nowIso();
-  return (raw.ideas ?? []).slice(0, 2).map((item, idx) => ({
+  return (raw.ideas ?? []).slice(0, 1).map((item, idx) => ({
     idea_id: allocateId(project, 'IDEA'),
     title: item.title || `Burmese Story Idea ${idx + 1}`,
     genre: item.genre || 'Drama',
