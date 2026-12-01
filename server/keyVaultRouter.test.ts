@@ -316,6 +316,36 @@ test('POST, GET, PATCH, DELETE /api/keys support multiple keys per user & provid
     const patchedBody = (await alicePatchLabel.json()) as { key: Record<string, unknown> };
     assert.equal(patchedBody.key.label, 'Updated Primary OpenAI');
 
+    const rotatedSecret = 'sk-proj-alice-rotated-secret-6789';
+    const rotateRes = await fetch(`${ctx.baseUrl}/api/keys/${keyId1}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer token_alice',
+      },
+      body: JSON.stringify({ apiKey: rotatedSecret }),
+    });
+    assert.equal(rotateRes.status, 200);
+    const rotatedBody = (await rotateRes.json()) as { key: Record<string, unknown> };
+    assert.equal(rotatedBody.key.maskedApiKey, '••••••••6789');
+    assert.equal(rotatedBody.key.connectionStatus, 'untested');
+    assert.equal(rotatedBody.key.lastTestedAt, null);
+    assert.equal('apiKey' in rotatedBody.key, false);
+    assert.equal('encryptedApiKey' in rotatedBody.key, false);
+    const rotatedAccess = getApiKeyAccessForUser(keyId1, 'uid_alice');
+    assert.equal(rotatedAccess.status, 'ok');
+    if (rotatedAccess.status === 'ok') {
+      assert.equal(
+        decryptApiKey(
+          rotatedAccess.record,
+          { aad: buildKeyEncryptionAad('uid_alice', keyId1), masterKeyOverride: TEST_MASTER_KEY }
+        ),
+        rotatedSecret
+      );
+    }
+    const rotatedVaultText = fs.readFileSync(path.join(ctx.tempDir, 'api_keys_vault.json'), 'utf8');
+    assert.equal(rotatedVaultText.includes(rotatedSecret), false);
+
     const customKeyId = String(customBody.key.keyId);
     const patchCustomGood = await fetch(`${ctx.baseUrl}/api/keys/${customKeyId}`, {
       method: 'PATCH',
@@ -358,7 +388,7 @@ test('POST, GET, PATCH, DELETE /api/keys support multiple keys per user & provid
 
     // 8. Verify no raw API key ever appeared in console logs
     const joinedLogs = capturedLogs.join('\n');
-    for (const secret of [aliceRawKey1, aliceRawKey2, aliceCustomKey, bobRawKey]) {
+    for (const secret of [aliceRawKey1, aliceRawKey2, aliceCustomKey, bobRawKey, rotatedSecret]) {
       assert.equal(joinedLogs.includes(secret), false);
     }
   } finally {
