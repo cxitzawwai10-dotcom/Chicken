@@ -10,7 +10,7 @@ export { subscribeUnauthorized };
 // Android APKs bundle the web app under a local Capacitor origin. Configure the
 // hosted Chicken backend with VITE_API_BASE_URL (or APP_URL at build time) so
 // authenticated account/project and optional Gateway calls reach the real server.
-const configuredApiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\\/+$/, '');
+const configuredApiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 
 function resolveApiInput(input: RequestInfo | URL): RequestInfo | URL {
   if (!configuredApiBaseUrl) return input;
