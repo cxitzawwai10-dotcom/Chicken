@@ -22,7 +22,7 @@ This directory contains the Capacitor 8 Android shell for **Cinematic AI Studio*
 - **Application ID & Namespace:** `com.cinematicaistudio.novelengine`
 - **Permissions:** `android.permission.INTERNET` only (`android:allowBackup="false"`, `android:usesCleartextTraffic="false"`).
 - **Authentication:** Firebase Authentication preserved (`@capacitor-firebase/authentication` `8.6.0` with `skipNativeAuth: true` in `capacitor.config.ts`). `google-services.json` is optional and applied conditionally in `android/app/build.gradle` only when present.
-- **Device-Local Storage & Direct AI Connectivity:** SQLCipher (`net.zetetic:sqlcipher-android:4.20.0`), AndroidX DataStore (`1.1.1`), and OkHttp (`5.5.1`) run directly on-device with no backend AI proxy or cloud database sync.
+- **Native Direct by default:** SQLCipher (`net.zetetic:sqlcipher-android:4.20.0`), AndroidX DataStore (`1.1.1`), Android Keystore, and OkHttp (`5.5.1`) keep API keys device-local and send AI requests directly to providers. **Optional Server Gateway:** when explicitly enabled in API Manager, API keys are stored in the backend encrypted vault and AI generation is routed through the Chicken backend; this requires a configured backend origin and `BYOK_MASTER_KEY`.
 
 ## Backend Origin Required for Standalone APK
 
