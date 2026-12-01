@@ -113,6 +113,20 @@ test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in
     ownerUid: 'uid_alpha',
   });
 
+  // Missing Firebase proof must fail closed before the native owner is trusted.
+  await assert.rejects(
+    syncNativeVaultActiveOwner('uid_beta', {
+      nativeAvailable: () => true,
+      nativePlugin: makeMockPlugin(),
+      getIdToken: async () => '',
+    }),
+    /valid Firebase ID token/i
+  );
+  assert.deepEqual(getNativeBridgeActiveOwnerState(), {
+    initialized: true,
+    ownerUid: null,
+  });
+
   // Cross-owner vault access must fail closed
   await assert.rejects(
     listVaultKeys('uid_beta', runtime),
