@@ -1647,6 +1647,7 @@ export async function convertChapterToScenes(
         interior_or_exterior: { type: Type.STRING },
         day_or_night: { type: Type.STRING },
         characters: { type: Type.ARRAY, items: { type: Type.STRING } },
+        character_ids: { type: Type.ARRAY, items: { type: Type.STRING } },
         action: { type: Type.STRING },
         dialogue: {
           type: Type.ARRAY,
@@ -1654,10 +1655,11 @@ export async function convertChapterToScenes(
             type: Type.OBJECT,
             properties: {
               character: { type: Type.STRING },
+              character_id: { type: Type.STRING },
               parenthetical: { type: Type.STRING },
               line: { type: Type.STRING },
             },
-            required: ['character', 'line'],
+            required: ['character', 'character_id', 'line'],
           },
         },
         emotional_tone: { type: Type.STRING },
@@ -1670,6 +1672,7 @@ export async function convertChapterToScenes(
         'interior_or_exterior',
         'day_or_night',
         'characters',
+        'character_ids',
         'action',
         'dialogue',
         'emotional_tone',
@@ -1677,6 +1680,17 @@ export async function convertChapterToScenes(
       ],
     },
   };
+
+  const directVideoSource = project.production_mode === 'direct_video' && project.story_blueprint
+    ? {
+        chapter_outline: project.story_blueprint.chapter_outlines.find((chapter) => chapter.chapter_id === chapterId) ?? null,
+        story_structure: project.story_blueprint.story_structure,
+        character_architecture: project.story_blueprint.character_architecture,
+        world_building: project.story_blueprint.world_building,
+        plot_architecture: project.story_blueprint.plot_architecture,
+        ending_architecture: project.story_blueprint.ending_architecture,
+      }
+    : null;
 
   const prompt = `Convert this APPROVED Burmese novel chapter into distinct film Screenplay Scenes.
 Create a new scene whenever location, time of day, or dramatic character grouping changes.
