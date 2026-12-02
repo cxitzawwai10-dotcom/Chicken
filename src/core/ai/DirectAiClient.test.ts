@@ -731,6 +731,9 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   const makeCapturingFetch = (payload: unknown): typeof fetch => {
     return async (_url, init) => {
       const parsed = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      const responsePayload = String(parsed.systemInstruction ?? '').includes('strict story continuity and semantic compliance auditor')
+        ? { status: 'pass', findings: [] }
+        : payload;
       seenContexts.push({
         providerId: parsed.providerId,
         modelId: parsed.modelId,
@@ -740,7 +743,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         provider: 'Claude',
         modelId: 'claude-sonnet-5-5',
         modelDisplayName: 'Claude Sonnet 5.5',
-        text: JSON.stringify(payload),
+        text: JSON.stringify(responsePayload),
         finishReason: 'end_turn',
         usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
         latencyMs: 5,
