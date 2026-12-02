@@ -1,4 +1,4 @@
-import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds } from '../characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from '../characterIdentity';
 import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
@@ -1520,10 +1520,10 @@ ${JSON.stringify(
     });
   }
 
-  const shotIdentityIssues = rawShots.flatMap((shot, index) =>
-    validateShotCharacterIds(shot.character_ids, normalizedScene.character_ids ?? [], project.characters)
-      .map((issue) => `Shot ${index + 1}: ${issue.message}`)
-  );
+  const shotIdentityIssues = rawShots.flatMap((shot, index) => [
+    ...validateShotCharacterIds(shot.character_ids, normalizedScene.character_ids ?? [], project.characters),
+    ...validateShotDialogueSpeakerIds(shot.dialogue, normalizedScene, shot.character_ids),
+  ].map((issue) => `Shot ${index + 1}: ${issue.message}`));
   if (shotIdentityIssues.length > 0) {
     throw new Error(`Shot character identity validation failed. ${shotIdentityIssues.join(' ')}`);
   }
