@@ -306,6 +306,23 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
   if (firstFrame.length >= 20 && !firstFrame.includes('FRAME TIMING: this image is the exact first instant')) {
     reasons.push(`Shot ${shot.shot_id} First Frame does not explicitly describe the shot's true starting instant/state.`);
   }
+  const requiredOpeningStateSections = [
+    'COMPLETE OPENING SCENE STATE:',
+    'OPENING STATE — CHARACTER IDENTITY:',
+    'OPENING STATE — INITIAL POSE & POSITION:',
+    'OPENING STATE — FACIAL EXPRESSION & GAZE:',
+    'OPENING STATE — ENVIRONMENT & BACKGROUND:',
+    'OPENING STATE — PROPS & OBJECT STATES:',
+    'OPENING STATE — CAMERA & COMPOSITION:',
+    'OPENING STATE — LIGHTING & COLOR:',
+    'OPENING STATE — VISUAL STYLE:',
+    'OPENING STATE — EXACT MOMENT:',
+  ];
+  for (const section of requiredOpeningStateSections) {
+    if (firstFrame.length >= 20 && !firstFrame.includes(section)) {
+      reasons.push(`Shot ${shot.shot_id} First Frame is missing required Complete Opening Scene State section: ${section}`);
+    }
+  }
   if (lastFrame.length >= 20 && !lastFrame.includes('FRAME TIMING: this image is the exact final instant')) {
     reasons.push(`Shot ${shot.shot_id} Last Frame does not explicitly describe the shot's true ending instant/state.`);
   }
