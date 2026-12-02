@@ -1,4 +1,4 @@
-import { normalizeSceneCharacterReferences } from '../characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds } from '../characterIdentity';
 import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
@@ -1505,6 +1505,14 @@ ${JSON.stringify(
     });
   }
 
+  const shotIdentityIssues = rawShots.flatMap((shot, index) =>
+    validateShotCharacterIds(shot.character_ids, normalizedScene.character_ids ?? [], project.characters)
+      .map((issue) => `Shot ${index + 1}: ${issue.message}`)
+  );
+  if (shotIdentityIssues.length > 0) {
+    throw new Error(`Shot character identity validation failed. ${shotIdentityIssues.join(' ')}`);
+  }
+
   const ts = nowIso();
   const existingForScene = project.shots.filter((s) => s.scene_id === scene.scene_id).length;
 
@@ -1515,7 +1523,8 @@ ${JSON.stringify(
           ...rs,
           shot_id: allocateId(project, 'SHOT'),
           scene_id: scene.scene_id,
-          character_ids: Array.isArray(rs.character_ids) ? rs.character_ids : normalizedScene.character_ids,
+          character_ids: rs.character_ids ?? [],
+          character_identity_lock: buildCharacterIdentityLock(project.characters, rs.character_ids ?? []),
           shot_number: existingForScene + idx + 1,
           updated_at: ts,
         },
