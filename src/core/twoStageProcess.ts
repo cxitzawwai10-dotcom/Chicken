@@ -1,4 +1,4 @@
-import { formatShotBox3CompleteCinematic } from './autoPipeline';
+import { formatShotBox1FirstFrame, formatShotBox2LastFrame, formatShotBox3CompleteCinematic } from './autoPipeline';
 import {
   buildApprovedChaptersOnlySnapshot,
   buildCompleteNovelAssemblyReport,
@@ -159,8 +159,8 @@ export function extractThreePromptBoxes(
   shot: ShotRecord,
   scene?: SceneRecord
 ): ThreePromptBoxesTuple {
-  const firstFrame = (shot.first_frame_prompt || '').trim();
-  const lastFrame = (shot.last_frame_prompt || '').trim();
+  const firstFrame = formatShotBox1FirstFrame(shot);
+  const lastFrame = formatShotBox2LastFrame(shot);
   const motionPromptRaw = (shot.motion_prompt || '').trim();
   const compiledBox3 = formatShotBox3CompleteCinematic(shot, scene);
 
