@@ -647,6 +647,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
           if (
             discovery &&
             discovery.source === 'live' &&
+            discovery.connectionStatus === 'connected' &&
             Array.isArray(discovery.models) &&
             discovery.models.length > 0
           ) {
