@@ -1200,7 +1200,7 @@ test('Shot automation validation rejects a First Frame missing the Complete Open
     transition_continuity: {
       incoming_transition: 'Cut',
       outgoing_transition: 'Cut',
-      transition_type: 'Match cut',
+      transition_type: 'Match Cut',
       transition_timing: 'At shot end',
       visual_continuity: 'Maintain position',
       audio_continuity: 'Continue ambience',
