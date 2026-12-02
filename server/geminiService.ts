@@ -1,4 +1,4 @@
-import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities } from '../src/core/storyInputCompliance';
+import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../src/core/storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../src/core/storyStudioConfig';
 import { Type } from '@google/genai';
 import {
@@ -343,6 +343,57 @@ RULES:
 - Never write novel prose during Input Interpretation or Story Architecture stages.
 - During Part Generation, write rich, literary Burmese prose (dialogue, sensory atmosphere, pacing, emotional truth) — NEVER a synopsis or summary in place of novel text.`;
 
+
+const STORY_SEMANTIC_REVIEW_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    status: { type: Type.STRING, enum: ['pass', 'fail', 'uncertain'] },
+    findings: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          severity: { type: Type.STRING, enum: ['critical', 'major', 'minor'] },
+          description: { type: Type.STRING },
+          evidence: { type: Type.STRING },
+          violated_constraint_ids: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: ['severity', 'description', 'evidence', 'violated_constraint_ids'],
+      },
+    },
+  },
+  required: ['status', 'findings'],
+};
+
+async function reviewStoryStageGateway(
+  upstreamStage: string,
+  downstreamStage: string,
+  authoritativeSource: unknown,
+  generatedOutput: unknown,
+  gatewayContext?: GatewayExecutionContext
+): Promise<SemanticReviewResult> {
+  const review = await generateStructuredJson<SemanticReviewResult>(
+    'You are a strict story continuity and semantic compliance auditor. Do not rewrite story content. Compare only the supplied authoritative source and generated output. Treat explicit approved facts as canon. Report demonstrable contradictions or missing required facts; distinguish uncertainty from failure.',
+    `Audit this AI stage handoff: ${upstreamStage} → ${downstreamStage}.
+Return status pass, fail, or uncertain, and findings with severity, description, exact evidence, and violated_constraint_ids.
+Check premise, character identity/attributes/roles, relationships, setting/era, world rules, conflict, causal events, timeline, locations, plot threads, and ending direction. Detect omissions and contradictions. Do not invent facts.
+
+AUTHORITATIVE UPSTREAM SOURCE:
+${JSON.stringify(authoritativeSource, null, 2)}
+
+GENERATED DOWNSTREAM OUTPUT:
+${JSON.stringify(generatedOutput, null, 2)}`,
+    STORY_SEMANTIC_REVIEW_SCHEMA,
+    { thinkingLevel: 'LOW', maxRetries: 0, gatewayContext }
+  );
+  const validated = validateSemanticReviewResult(review);
+  const blocking = validated.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'major');
+  if (validated.status === 'fail' || blocking.length > 0) {
+    throw new Error(`STORY_SEMANTIC_REVIEW_FAILED: ${downstreamStage} conflicts with approved ${upstreamStage}: ${blocking.map((finding) => finding.description).join('; ') || validated.findings.map((finding) => finding.description).join('; ')}`);
+  }
+  return validated;
+}
+
 // STAGE 1 — AI STORY IDEA GENERATOR (CENTRALIZED GATEWAY)
 export async function generateStoryIdeas(
   project: NovelProject,
@@ -430,6 +481,7 @@ Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleCo
   });
 
   validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.ideas ?? []), 'idea');
+  await reviewStoryStageGateway('Author Story Input', 'Generate Idea', { storyInput: project.story_input, authorConstraints }, raw.ideas ?? [], gatewayContext);
   const item = raw.ideas?.[0];
   if (!item || ![item.title, item.genre, item.core_premise, item.setting_and_era, item.main_theme, item.main_character_concept, item.central_conflict, item.planned_ending].every((value) => typeof value === 'string' && value.trim().length > 0)) {
     throw new Error('AI_EMPTY_IDEA_OUTPUT: AI did not return one complete, usable story idea. Please try Generate Again.');
@@ -509,6 +561,7 @@ Write concept_summary, logline, target_tone, and visual_direction in the request
   });
 
   validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'story_concept');
+  await reviewStoryStageGateway('Approved Story Idea', 'Story Concept', { selectedIdea, authorConstraints, storyInput: project.story_input }, raw, gatewayContext);
 
   return {
     concept_summary: raw.concept_summary,
@@ -2218,6 +2271,7 @@ ${notes || 'None'}`;
       ).result;
 
   validateChapterSequence(raw.chapters ?? [], targetChapters, 'outline');
+  await reviewStoryStageGateway('Approved Idea + Story Concept', 'Story Outline', { selectedIdea, storyConcept: promptContext.storyConcept, confirmedCanon: promptContext.confirmedCanon, targetChapters }, raw, gatewayContext);
   validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.chapters), 'outline');
 
   if (!Array.isArray(raw.chapters) || raw.chapters.length !== targetChapters) {
@@ -2471,6 +2525,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
       ).result;
 
   validateChapterSequence(raw.chapter_outlines ?? [], targetChapters, 'blueprint');
+  await reviewStoryStageGateway('Reviewed Story Outline', 'Story Blueprint', { approvedOutline: project.chapter_outline, selectedIdea, storyConcept: promptContext.storyConcept, confirmedCanon: promptContext.confirmedCanon }, raw, gatewayContext);
   validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'blueprint');
 
   if (!Array.isArray(raw.chapter_outlines) || raw.chapter_outlines.length !== targetChapters) {
