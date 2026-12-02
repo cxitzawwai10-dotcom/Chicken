@@ -317,3 +317,40 @@ test('buildProductionSceneGroups and computeProductionQualityBreakdown return ac
   assert.equal(mapPipelineStageToSection('final_output_ready'), 'export');
 });
 
+
+
+test('shot quality audit blocks canonical identity/voice gaps and wrong character assignments', () => {
+  const project = createEmptyProject('PROD_IDENTITY_AUDIT', 'Identity Audit');
+  project.characters = [{
+    character_id: 'CHAR_001', character_name: 'Su',
+    identity: { age: '28', role: 'lead', appearance: 'short black hair', personality: 'quiet', backstory: '', speech_pattern: 'soft measured voice', arc_goal: 'find truth' },
+    current_state: { location_id: null, location_name: 'Office', physical_condition: 'healthy', emotional_condition: 'calm', knowledge: [], relationships: [], possessions: [], clothing: 'blue coat' },
+    state_history: [],
+  }];
+  project.scenes = [{
+    scene_id: 'SC_ID', scene_number: 1, source_chapter_id: 'CH_001', source_part_id: null,
+    scene_title: 'Office', location: 'Office', interior_or_exterior: 'INT', day_or_night: 'NIGHT',
+    characters: ['Su'], character_ids: ['CHAR_001'], action: 'Waits', dialogue: [], emotional_tone: 'Tense',
+    scene_description: 'A quiet office', approval_status: 'approved', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
+  }];
+  const shot = {
+    shot_id: 'SH_ID', scene_id: 'SC_ID', character_ids: ['CHAR_001'], shot_number: 1, shot_duration: '5s',
+    shot_type: 'Medium Shot', camera_angle: 'Eye Level', camera_movement: 'Static', lens: '50mm', composition: 'Centered',
+    character_position: 'Center', character_action: 'Waits', facial_expression: 'Concerned', environment: 'Office', lighting: 'Soft lamp',
+    color_palette: 'Warm', first_frame_prompt: 'A detailed opening frame showing Su in the office.',
+    last_frame_prompt: 'A detailed closing frame showing Su turning toward the door.',
+    motion_prompt: '0s-2s: Su waits. 2s-5s: Su turns toward the door.', dialogue: '', voice_direction: 'Soft measured voice',
+    sound_effects: 'Clock tick', ambient_sound: 'Quiet room tone', background_music: 'Low strings', negative_prompt: 'No face changes',
+    continuity_notes: 'Maintain blue coat', approval_status: 'approved', updated_at: '2026-01-01T00:00:00.000Z',
+  };
+  project.shots = [shot];
+  const missingLock = buildShotQualityAndContinuitySummary(shot, project);
+  assert.equal(missingLock.qualityStatus, 'warning');
+  assert.ok(missingLock.identityWarnings.some((warning) => warning.includes('identity/voice lock')));
+
+  shot.character_ids = ['CHAR_999'];
+  shot.character_identity_lock = '[CHAR_999] Unknown';
+  const wrongId = buildShotQualityAndContinuitySummary(shot, project);
+  assert.equal(wrongId.qualityStatus, 'warning');
+  assert.ok(wrongId.identityWarnings.some((warning) => warning.includes('unknown character ID')));
+});
