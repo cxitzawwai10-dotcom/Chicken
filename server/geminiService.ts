@@ -1692,7 +1692,7 @@ export async function convertChapterToScenes(
       }
     : null;
 
-  const prompt = `Convert this APPROVED Burmese novel chapter into distinct film Screenplay Scenes.
+  const prompt = `Convert this approved story source into distinct film Screenplay Scenes.
 Create a new scene whenever location, time of day, or dramatic character grouping changes.
 Keep action, dialogue, and scene titles in rich Burmese (with concise English cinematic descriptors in scene_description).
 Preserve all Story Bible and Visual Continuity rules.
