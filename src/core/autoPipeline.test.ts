@@ -36,6 +36,7 @@ import {
 } from './twoStageProcess';
 import { validateSelectedChapterForProcess02 } from './studioEngine';
 import { createBagan400DemoProject, generateMockShotsForScene, generateMockStoryIdeas } from './mockAiEngine';
+import { validateShotDialogueSpeakerIds } from './characterIdentity';
 import { computeNovelReviewReport } from './novelReviewMetrics';
 import type { WorkflowNotificationEvent } from './types';
 
