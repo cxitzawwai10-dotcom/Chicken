@@ -281,16 +281,19 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
 }
 
 function buildVisualContinuityDescriptor(project: NovelProject, scene?: SceneRecord): string {
-  const charPool = scene
-    ? project.characters.filter((c) =>
-        scene.characters.some((name) => name.includes(c.character_name))
-      )
+  const byId = new Map(project.characters.map((c) => [c.character_id, c]));
+  const activeChars = scene
+    ? (scene.character_ids ?? []).map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => Boolean(c))
     : project.characters;
-  const activeChars = charPool.length > 0 ? charPool : project.characters.slice(0, 2);
-  if (activeChars.length === 0) return 'Consistent Burmese lead character and period costume';
-  return activeChars
-    .map((c) => `${c.character_name} (${c.identity.appearance}; wearing ${c.current_state.clothing})`)
-    .join('; ');
+  if (scene && activeChars.length === 0) return 'No canonical character is assigned to this scene; do not insert or substitute a character.';
+  if (activeChars.length === 0) return 'No canonical character profile is available.';
+  return activeChars.map((c) => {
+    const v = c.identity.voice_profile;
+    const voice = v
+      ? `Voice [${c.character_id}]: ${v.pitch}; ${v.timbre}; ${v.resonance}; ${v.speaking_pace}; ${v.accent_and_dialect}; ${v.articulation}; signature ${v.vocal_signature}; maintain constraints: ${v.consistency_constraints.join(', ')}.`
+      : `Voice [${c.character_id}]: maintain existing speech pattern ${c.identity.speech_pattern || 'not specified'}.`;
+    return `[${c.character_id}] ${c.character_name} (visual: ${c.identity.appearance || 'not specified'}; wardrobe: ${c.current_state.clothing || 'not specified'}; speech: ${c.identity.speech_pattern || 'not specified'}). ${voice}`;
+  }).join('; ');
 }
 
 function ensureFirstFramePrompt(project: NovelProject, shot: ShotRecord, scene?: SceneRecord): ShotRecord {
