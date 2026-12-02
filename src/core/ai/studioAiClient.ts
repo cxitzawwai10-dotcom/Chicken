@@ -1,4 +1,4 @@
-import { buildAuthorConstraintProfile, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities } from '../storyInputCompliance';
+import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities } from '../storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
   ANIMATION_TYPE_RUBRICS,
@@ -511,7 +511,7 @@ export async function generateStoryConceptDirect(
       : 'Myanmar';
   const authorConstraints = buildAuthorConstraintProfile(project);
   const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
-  const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
+  const handoffInstruction = selectedIdea ? buildStageHandoffInstruction('Selected Story Idea', 'Story Concept', 'the selected idea approved by the author') : '';\n  const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.\n${handoffInstruction}
 AUTHOR-ENTERED STORY INPUT:
 ${JSON.stringify(promptContext.authorInput, null, 2)}
 SELECTED IDEA SOURCE:
