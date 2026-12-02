@@ -473,6 +473,32 @@ test('all three video prompt boxes carry the same canonical visual and voice ide
     assert.ok(prompt.includes('VOICE LOCK'));
     assert.ok(prompt.includes('Mandalay accent'));
   }
+
+  const speakerScene = {
+    scene_id: locked.scene_id,
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Speaker Lock Test',
+    location: 'Interior',
+    interior_or_exterior: 'INT' as const,
+    day_or_night: 'NIGHT' as const,
+    characters: ['Ko Htun'],
+    character_ids: ['CHAR_001'],
+    action: 'Speaks calmly',
+    dialogue: [{ character: 'Ko Htun', character_id: 'CHAR_001', line: 'ဒီည မိုးရွာမယ်။' }],
+    emotional_tone: 'Calm',
+    scene_description: 'A quiet room',
+    approval_status: 'approved' as const,
+    created_at: '2026-12-02T00:00:00.000Z',
+    updated_at: '2026-12-02T00:00:00.000Z',
+  };
+  const speakerPrompt = formatShotBox3CompleteCinematic(
+    { ...locked, dialogue: 'ဒီည မိုးရွာမယ်။' },
+    speakerScene
+  );
+  assert.ok(speakerPrompt.includes('Dialogue Speaker: [CHAR_001] Ko Htun'));
+  assert.ok(speakerPrompt.includes("use this character's locked voice only"));
 });
 
 test('two-stage workflow switches cleanly between My Own Story and Generate Ideas modes on the same project', async () => {
