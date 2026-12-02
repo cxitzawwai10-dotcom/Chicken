@@ -18,6 +18,7 @@ import {
   syncProcess01ApprovalSnapshotToProcess02,
 } from './twoStageProcess';
 import type { ChapterRecord, PartRecord, SceneRecord, ShotRecord } from './types';
+import { buildCharacterIdentityLock } from './characterIdentity';
 
 function makeApprovedPart(partNumber = 1, text = 'မိုးသည်းထန်သော ညတစ်ညတွင် ဇာတ်လမ်းစတင်သည်။'): PartRecord {
   return {
@@ -347,5 +348,20 @@ test('isFinalOutputAvailable keeps completed Chapter 1 Final Output available ev
   project.process_architecture!.process_02_run!.status = 'RUNNING';
   project.process_architecture!.process_02_run!.selected_chapter_id = 'CH_002';
 
+  assert.equal(isFinalOutputAvailable(project, 'CH_001'), true);
+
+  // Canonical scenes cannot report final output ready when their shot identity lock is missing.
+  project.characters = [{
+    character_id: 'CHAR_HERO', character_name: 'Hero',
+    identity: { age: '30', role: 'lead', appearance: 'short black hair', personality: 'focused', backstory: '', speech_pattern: 'low measured voice', arc_goal: 'survive' },
+    current_state: { location_id: null, location_name: 'Yangon', physical_condition: 'healthy', emotional_condition: 'alert', knowledge: [], relationships: [], possessions: [], clothing: 'dark coat' },
+    state_history: [],
+  }];
+  project.scenes[0].character_ids = ['CHAR_HERO'];
+  project.shots[0].character_ids = ['CHAR_HERO'];
+  project.shots[0].dialogue = '';
+  project.shots[0].character_identity_lock = '';
+  assert.equal(isFinalOutputAvailable(project, 'CH_001'), false);
+  project.shots[0].character_identity_lock = buildCharacterIdentityLock(project.characters, ['CHAR_HERO']);
   assert.equal(isFinalOutputAvailable(project, 'CH_001'), true);
 });
