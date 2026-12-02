@@ -313,7 +313,7 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
     reasons.push(`Shot ${shot.shot_id} Motion Prompt does not connect the exact First Frame state to the exact Last Frame state.`);
   }
   if (firstFrame.length >= 20 && lastFrame.length >= 20 &&
-      firstFrame.replace(/\\s+/g, ' ').toLowerCase() === lastFrame.replace(/\\s+/g, ' ').toLowerCase()) {
+      firstFrame.replace(/\s+/g, ' ').toLowerCase() === lastFrame.replace(/\s+/g, ' ').toLowerCase()) {
     reasons.push(`Shot ${shot.shot_id} First Frame and Last Frame are identical; distinct opening and ending states are required.`);
   }
   if ((shot.character_ids?.length ?? 0) > 0 && !shot.character_identity_lock?.trim()) {
