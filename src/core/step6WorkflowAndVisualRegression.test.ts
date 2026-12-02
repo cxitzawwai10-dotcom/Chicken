@@ -360,6 +360,7 @@ test('Step 6 Novel Workflow Regression [Mocked Integration]: Phase 1-4 full life
     stepDelayMs: 0,
     aiGenerators: p2Generators,
   });
+  assert.equal(p2Result.completed, true, p2Result.blockedReason || 'Step 6 Process 02 did not complete.');
   proj = await repo.saveProjectAtomic(uid, p2Result.project);
 
   // CRITICAL ASSERTION: Only CH_001 converted, CH_002 untouched
