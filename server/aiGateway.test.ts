@@ -721,7 +721,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
             final_character_states: [],
             final_emotional_resonance: 'တည်ငြိမ်အေးချမ်း',
           },
-          chapter_outlines: Array.from({ length: 2 }, (_, index) => ({
+          chapter_outlines: Array.from({ length: 4 }, (_, index) => ({
             chapter_id: `CH_${String(index + 1).padStart(3, '0')}`,
             chapter_number: index + 1,
             title: `အခန်း (${index + 1}) — ${['လရောင်အောက်က ဘုရားပျက်', 'ကြေးမုံနောက်ကျောမှ စာတမ်း', 'ပျောက်ဆုံးသဲလွန်စ၏ နောက်ကွယ်', 'အမှန်တရား၏ အလင်း'][index]}`,
@@ -844,7 +844,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
       tone_and_pov: 'Mysterious · Third-person limited',
       target_audience: 'Adult',
       language: 'Burmese',
-      target_chapters: 1,
+      target_chapters: 4,
     };
     project.visualStyleConfig = {
       ...project.visualStyleConfig!,
