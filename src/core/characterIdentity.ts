@@ -105,3 +105,55 @@ export function validateShotCharacterIds(
   }
   return issues;
 }
+
+
+/** Ensure every spoken line is attributed to a canonical scene speaker included in the shot. */
+export function validateShotDialogueSpeakerIds(
+  shotDialogue: string,
+  scene: Pick<SceneRecord, 'characters' | 'character_ids' | 'dialogue'>,
+  shotCharacterIds: string[] | undefined
+): CharacterReferenceIssue[] {
+  if (!shotDialogue.trim()) return [];
+  const normalize = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  const normalizedDialogue = normalize(shotDialogue);
+  let matched = scene.dialogue.filter((line) => {
+    const normalizedLine = normalize(line.line);
+    return normalizedLine.length > 0 &&
+      (normalizedDialogue.includes(normalizedLine) || normalizedLine.includes(normalizedDialogue));
+  });
+  if (matched.length === 0) {
+    const uniqueSpeakers = new Map(scene.dialogue.map((line) => [
+      line.character_id || normalize(line.character),
+      line,
+    ]));
+    if (uniqueSpeakers.size === 1) matched = [...uniqueSpeakers.values()];
+  }
+  if (matched.length === 0) {
+    return [{
+      code: 'UNKNOWN_DIALOGUE_SPEAKER',
+      value: shotDialogue,
+      message: 'Shot contains dialogue but its canonical scene speaker cannot be resolved unambiguously.',
+    }];
+  }
+
+  const shotIds = new Set(shotCharacterIds ?? []);
+  const issues: CharacterReferenceIssue[] = [];
+  for (const line of matched) {
+    const characterIndex = scene.characters.findIndex((name) => normalize(name) === normalize(line.character));
+    const speakerId = line.character_id || (characterIndex >= 0 ? scene.character_ids?.[characterIndex] : undefined);
+    if (!speakerId) {
+      issues.push({
+        code: 'UNKNOWN_DIALOGUE_SPEAKER',
+        value: line.character,
+        message: `Dialogue speaker "${line.character}" has no canonical character ID.`,
+      });
+    } else if (!shotIds.has(speakerId)) {
+      issues.push({
+        code: 'UNKNOWN_DIALOGUE_SPEAKER',
+        value: speakerId,
+        message: `Dialogue speaker "${line.character}" (${speakerId}) is missing from this shot's character_ids.`,
+      });
+    }
+  }
+  return issues;
+}
