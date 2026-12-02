@@ -1,4 +1,4 @@
-import { buildAuthorConstraintProfile, validateChapterSequence, validateRequiredAuthorEntities } from '../storyInputCompliance';
+import { buildAuthorConstraintProfile, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities } from '../storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
   ANIMATION_TYPE_RUBRICS,
@@ -1753,6 +1753,18 @@ ${notes || 'None'}`;
       planned_parts: plannedParts,
     };
   });
+
+  const preservedChapterCount = extractContinuationChapterCount(notes);
+  if (preservedChapterCount !== null) {
+    const existingChapters = (project.chapter_outline ?? []).slice(0, preservedChapterCount);
+    if (existingChapters.length !== preservedChapterCount) {
+      throw new Error('AUTHOR_INPUT_COMPLIANCE_CONTINUATION_SOURCE_MISSING: The saved outline does not contain the complete chapter range requested for preservation.');
+    }
+    validateContinuationPreservation(
+      existingChapters,
+      normalizedChapters.slice(0, preservedChapterCount)
+    );
+  }
 
   return {
     title: raw.title?.trim() || project.story_input.title || project.project.title,
