@@ -127,6 +127,8 @@ export interface ScreenplaySceneContext {
     appearance: string;
     clothing: string;
     visual_identity_notes: string;
+    speech_pattern: string;
+    voice_profile: CharacterRecord['identity']['voice_profile'] | null;
   }>;
   locations: LocationRecord[];
   important_objects: ImportantObject[];
