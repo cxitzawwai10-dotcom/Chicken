@@ -590,6 +590,8 @@ test('mock shot generation does not invent unattributed dialogue and includes a 
   };
   const shots = generateMockShotsForScene(project, threeCharacterScene, 3);
   assert.ok(shots[1].character_ids?.includes('CHAR_003'));
+  assert.ok(shots[1].first_frame_prompt.includes('ဦးဘသိန်း [CHAR_003]'));
+  assert.ok(shots[1].last_frame_prompt.includes('ဦးဘသိန်း [CHAR_003]'));
   assert.deepEqual(shots[1].dialogue_character_ids, ['CHAR_003']);
   assert.equal(validateShotDialogueSpeakerIds(shots[1].dialogue, threeCharacterScene, shots[1].character_ids).length, 0);
   assert.deepEqual(shots[2].dialogue_character_ids, ['CHAR_002']);
