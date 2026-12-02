@@ -815,7 +815,7 @@ Create a complete, cohesive Story Architecture BEFORE any novel writing begins:
 - Story Bible (in Burmese)
 - Character Bible with stable IDs (CHAR_001, CHAR_002...) and rich visual/speech/backstory details
 - World Bible & Location Bible (RULE_001..., LOC_001..., OBJ_001...)
-- ${targetChapters} structured chapters (CH_001..CH_00${targetChapters}), where each chapter is divided into 2 to 3 meaningful narrative parts (planned_parts) with clear objectives.
+- ${targetChapters} structured chapters (CH_001..CH_${String(targetChapters).padStart(3, '0')}), where each chapter is divided into 2 to 3 meaningful narrative parts (planned_parts) with clear objectives.
 - Plot Thread Registry (THREAD_001...).
 
 DO NOT write the novel chapters yet. Build the complete blueprint only.
