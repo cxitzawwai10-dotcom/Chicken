@@ -2137,7 +2137,7 @@ ${notes || 'None'}`;
             generateStructuredJson<NovelOutlineDraft>(
               CORE_SYSTEM_IDENTITY,
               prompt,
-              MACRO_OUTLINE_SCHEMA,
+              macroOutlineSchema,
               {
                 timeoutMs: 45_000,
                 thinkingLevel: 'LOW',
@@ -2345,7 +2345,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
             generateStructuredJson<RawBlueprintOutput>(
               CORE_SYSTEM_IDENTITY,
               prompt,
-              FULL_STORY_BLUEPRINT_SCHEMA,
+              blueprintSchema,
               {
                 timeoutMs: 75_000,
                 thinkingLevel: 'MEDIUM',
