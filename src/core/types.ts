@@ -462,6 +462,18 @@ export interface CharacterIdentity {
   personality: string;
   backstory: string;
   speech_pattern: string;
+  /** Stable acoustic identity used by voice/video generation; optional for legacy projects. */
+  voice_profile?: {
+    pitch: string;
+    timbre: string;
+    resonance: string;
+    speaking_pace: string;
+    accent_and_dialect: string;
+    articulation: string;
+    emotional_baseline: string;
+    vocal_signature: string;
+    consistency_constraints: string[];
+  };
   arc_goal: string;
 }
 
@@ -1171,6 +1183,8 @@ export interface ChapterCinematicJobRecord {
 // PHASE 4 & 6A — SCREENPLAY, SCENE MANAGER, SHOT WORKSPACE & FLOW AI EXPORT
 export interface SceneDialogueLine {
   character: string;
+  /** Canonical speaker reference; character remains as a legacy display label. */
+  character_id?: string | null;
   parenthetical?: string;
   line: string;
 }
@@ -1185,6 +1199,8 @@ export interface SceneRecord {
   interior_or_exterior: 'INT' | 'EXT' | 'INT/EXT';
   day_or_night: 'DAY' | 'NIGHT' | 'DUSK' | 'DAWN';
   characters: string[];
+  /** Canonical IDs corresponding to characters; optional for legacy saved scenes. */
+  character_ids?: string[];
   action: string;
   dialogue: SceneDialogueLine[];
   emotional_tone: string;
@@ -1228,6 +1244,8 @@ export interface ShotTransitionContinuity {
 export interface ShotRecord {
   shot_id: string;
   scene_id: string;
+  /** Canonical character IDs actually visible/audible in this shot. */
+  character_ids?: string[];
   shot_number: number;
   shot_duration: string;
   shot_type: string;
