@@ -1042,14 +1042,17 @@ export function upsertChapterCinematicJobRecord(
   const snapCh = next.process_architecture?.process_02_source_snapshot?.chapters.find(
     (c) => c.chapter_id === params.chapterId
   );
+  const blueprintChapter = next.story_blueprint?.chapter_outlines.find(
+    (c) => c.chapter_id === params.chapterId
+  );
 
   const approvedBp = resolveApprovedBlueprintVersion(next.story_blueprint);
   const jobId = `P2JOB_${params.chapterId}_V${chapter?.approved_version_number ?? 1}_${Date.now().toString(36).slice(-4)}`;
   const record: ChapterCinematicJobRecord = {
     cinematic_job_id: jobId,
     source_chapter_id: params.chapterId,
-    source_chapter_number: chapter?.chapter_number ?? snapCh?.chapter_number ?? 1,
-    source_chapter_title: chapter?.title ?? snapCh?.title ?? params.chapterId,
+    source_chapter_number: chapter?.chapter_number ?? snapCh?.chapter_number ?? blueprintChapter?.chapter_number ?? 1,
+    source_chapter_title: chapter?.title ?? snapCh?.title ?? blueprintChapter?.title ?? params.chapterId,
     approved_chapter_version: chapter?.approved_version_number ?? chapter?.current_version_number ?? 1,
     approved_chapter_version_id: chapter?.approved_version_id ?? null,
     source_blueprint_version:
