@@ -1714,7 +1714,7 @@ export interface ApprovedNovelSnapshot {
   draft_revision?: number;
   content_digest?: string;
   source_project_id: string;
-  source_mode: 'process_01_approval' | 'standalone_approved_import';
+  source_mode: 'process_01_approval' | 'standalone_approved_import' | 'direct_blueprint';
   novel_title: string;
   genre: string[];
   approved_at: string;
@@ -1733,7 +1733,7 @@ export interface ApprovedNovelSnapshot {
 export interface TwoStageProcessRecord {
   process_01_status: 'in_progress' | 'awaiting_approval' | 'user_approved' | 'needs_revision';
   process_01_approved_at: string | null;
-  process_02_entry_mode: 'awaiting_approved_novel' | 'linked_process_01' | 'standalone_import';
+  process_02_entry_mode: 'awaiting_approved_novel' | 'linked_process_01' | 'standalone_import' | 'direct_blueprint';
   process_02_source_snapshot: ApprovedNovelSnapshot | null;
   process_02_unlocked_at: string | null;
   last_synced_at: string | null;
@@ -1851,12 +1851,16 @@ export interface ChatGptImportRecord {
   warnings: string[];
 }
 
+export type ProductionMode = 'novel' | 'direct_video';
+
 export interface NovelProject {
   schema_version: '1.0';
   project: ProjectMeta;
   configuration: ProjectConfiguration;
   demo_mode: boolean;
   story_creation_mode?: StoryCreationMode;
+  /** Selects whether Process 01 generates novel prose or Process 02 starts from approved Blueprint only. */
+  production_mode?: ProductionMode;
   chatgpt_assistant_animation_type?: string | null;
   chatgpt_import?: ChatGptImportRecord | null;
   novel_ideas: StoryIdeaItem[];
