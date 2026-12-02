@@ -4,6 +4,7 @@ import {
   buildCompleteNovelAssemblyReport,
 } from './chapterGenerationEngine';
 import type { DashboardTargetSection } from './dashboardMetrics';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import {
   createDefaultProcessExecutionState,
   mapLegacyRunStatusToCanonical,
@@ -759,12 +760,37 @@ export function isFinalOutputAvailable(
     : project.shots;
 
   if (scopedShots.length === 0) return false;
-  return scopedShots.every(
-    (sh) =>
-      sh.first_frame_prompt.trim().length > 0 &&
-      sh.last_frame_prompt.trim().length > 0 &&
-      sh.motion_prompt.trim().length > 0
-  );
+  return scopedShots.every((sh) => {
+    if (
+      !sh.first_frame_prompt.trim() ||
+      !sh.last_frame_prompt.trim() ||
+      !sh.motion_prompt.trim()
+    ) return false;
+
+    const scene = project.scenes.find((candidate) => candidate.scene_id === sh.scene_id);
+    if (!scene) return false;
+    // Legacy projects without canonical IDs remain readable; canonical projects must pass identity gates.
+    if (!scene.character_ids?.length && !sh.character_ids?.length) return true;
+
+    const normalizedScene = normalizeSceneCharacterReferences({
+      characters: scene.characters,
+      character_ids: scene.character_ids,
+      dialogue: scene.dialogue,
+    }, project.characters);
+    if (normalizedScene.issues.length > 0) return false;
+    if (validateShotCharacterIds(sh.character_ids, normalizedScene.character_ids, project.characters).length > 0) return false;
+    if (validateShotDialogueSpeakerIds(
+      sh.dialogue,
+      { ...scene, character_ids: normalizedScene.character_ids, dialogue: normalizedScene.dialogue },
+      sh.character_ids
+    ).length > 0) return false;
+
+    if ((sh.character_ids?.length ?? 0) > 0) {
+      const expectedLock = buildCharacterIdentityLock(project.characters, sh.character_ids ?? []);
+      if (!sh.character_identity_lock?.trim() || sh.character_identity_lock.trim() !== expectedLock.trim()) return false;
+    }
+    return true;
+  });
 }
 
 export function importStandaloneApprovedNovelIntoProject(
