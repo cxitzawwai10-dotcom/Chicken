@@ -1769,8 +1769,8 @@ ${notes || 'None'}`;
       ending_hook_or_transition: ch.ending_hook_or_transition?.trim() || '',
       planned_parts: plannedParts,
       estimated_parts_count: plannedParts.length,
-      status: 'not_started',
-      approval_status: 'not_required',
+      status: 'not_started' as const,
+      approval_status: 'not_required' as const,
     };
   });
 
