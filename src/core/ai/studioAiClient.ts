@@ -505,13 +505,13 @@ export async function generateStoryConceptDirect(
       : 'Myanmar';
   const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
   const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
-STORY INPUT:
+AUTHOR-ENTERED STORY INPUT:
 ${JSON.stringify(promptContext.authorInput, null, 2)}
-SELECTED IDEA:
+SELECTED IDEA SOURCE:
 ${JSON.stringify(promptContext.selectedIdea, null, 2)}
-WRITING PREFERENCES:
+NORMALIZED WRITING PREFERENCES:
 ${JSON.stringify(promptContext.writingPreferences, null, 2)}
-ADVANCED AUTHOR CONFIGURATION:
+ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
 ${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
 VISUAL STYLE DIRECTION:
 ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
@@ -1641,28 +1641,28 @@ QUALITY BAR (do not trade coherence for complexity):
 - Track protagonist and key supporting-character emotional changes; do not let characters act only to deliver information.
 - Write all narrative fields in the requested output language: ${outputLanguage}.
 
-STORY INPUT:
+AUTHOR-ENTERED STORY INPUT:
 ${JSON.stringify(promptContext.authorInput, null, 2)}
 
-INPUT PROFILE & USER ANSWERS:
+USER FACTS, AI SUGGESTIONS & OPEN QUESTIONS:
 ${JSON.stringify(promptContext.inputProfile, null, 2)}
 
-SELECTED APPROVED IDEA:
+SELECTED APPROVED IDEA SOURCE:
 ${JSON.stringify(promptContext.selectedIdea, null, 2)}
 
-STORY CONCEPT:
+STORY CONCEPT SUMMARY:
 ${JSON.stringify(promptContext.storyConcept, null, 2)}
 
-EXISTING STORY BIBLE / REVIEWED STORY CONTEXT:
+CONFIRMED STORY CANON FACTS:
 ${JSON.stringify(promptContext.confirmedCanon, null, 2)}
 
 CURRENT PAGE 1.5 OUTLINE DRAFT (preserve user-edited beats and chapter order):
 ${JSON.stringify(project.chapter_outline ?? [], null, 2)}
 
-WRITING PREFERENCES:
+NORMALIZED WRITING PREFERENCES:
 ${JSON.stringify(promptContext.writingPreferences, null, 2)}
 
-FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
+ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
 ${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
 
 ADDITIONAL NOTES:
@@ -1801,31 +1801,31 @@ QUALITY BAR (complete-novel architecture, not an encyclopedia):
 - Make chapter-to-chapter cause and effect explicit, with rising stakes, emotional progression, continuity dependencies, and purposeful transitions.
 
 
-STORY INPUT:
+AUTHOR-ENTERED STORY INPUT:
 ${JSON.stringify(promptContext.authorInput, null, 2)}
 
-SELECTED APPROVED IDEA:
+SELECTED APPROVED IDEA SOURCE:
 ${JSON.stringify(promptContext.selectedIdea, null, 2)}
 
-STORY CONCEPT:
+STORY CONCEPT SUMMARY:
 ${JSON.stringify(promptContext.storyConcept, null, 2)}
 
-INPUT PROFILE & USER ANSWERS:
+USER FACTS, AI SUGGESTIONS & OPEN QUESTIONS:
 ${JSON.stringify(promptContext.inputProfile, null, 2)}
 
 PAGE 1.5 REVIEWED STORY OUTLINE:
 ${JSON.stringify(project.chapter_outline ?? [], null, 2)}
 
-PAGE 1.5 STORY BIBLE / REVIEWED OUTLINE CONTEXT:
+CONFIRMED STORY CANON FACTS:
 ${JSON.stringify(promptContext.confirmedCanon, null, 2)}
 
 EXISTING PAGE 1.6 BLUEPRINT WORKSPACE (preserve explicit user edits):
 ${JSON.stringify(project.story_blueprint ?? null, null, 2)}
 
-WRITING PREFERENCES:
+NORMALIZED WRITING PREFERENCES:
 ${JSON.stringify(promptContext.writingPreferences, null, 2)}
 
-FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
+ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
 ${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
 
 GENERATION BUDGET / TARGET CHAPTER LENGTH:
