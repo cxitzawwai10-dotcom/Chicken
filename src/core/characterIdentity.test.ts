@@ -214,11 +214,11 @@ test('dialogue speaker IDs preserve spoken line order and reject partial or ambi
     ],
   } as unknown as SceneRecord;
   assert.deepEqual(
-    resolveShotDialogueSpeakerIds('ဒုတိယစကား။\\nပထမစကား။\\nတတိယစကား။', scene),
+    resolveShotDialogueSpeakerIds('ဒုတိယစကား။\nပထမစကား။\nတတိယစကား။', scene),
     ['CHAR_002', 'CHAR_001', 'CHAR_001']
   );
   assert.equal(
-    validateShotDialogueSpeakerIds('ပထမစကား။\\nမရှိသောစကား။', scene, ['CHAR_001']).length,
+    validateShotDialogueSpeakerIds('ပထမစကား။\nမရှိသောစကား။', scene, ['CHAR_001']).length,
     1
   );
 
