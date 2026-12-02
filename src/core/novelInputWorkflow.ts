@@ -25,7 +25,7 @@ export const WIZARD_STEPS: Record<WizardStepNumber, WizardStepMeta> = {
     shortLabel: 'Method',
     title: 'Choose Story Creation Method',
     instruction:
-      'Pick one of the three ways below to start your Burmese novel. You can return here anytime without losing saved work.',
+      'Choose one of the two ways below to start your Burmese novel. You can return here anytime without losing saved work.',
     whatHappensNext:
       'Opens the dedicated input workspace for the creation method you selected.',
   },
@@ -97,6 +97,22 @@ export const NOVEL_INPUT_MODES: Record<StoryCreationMode, NovelInputModeInfo> = 
     whatHappensAfter:
       'Creates selectable story idea cards, seeds a Story Concept, and advances directly into Complete Novel Generation.',
     flowSummary: ['Direction & Preferences', 'Pick Story Idea', 'Generate Complete Novel'],
+  },
+  ai_novel_creation: {
+    id: 'ai_novel_creation',
+    optionLetter: 'B',
+    title: 'Create a Novel with AI',
+    burmeseTitle: 'AI ကို ဝတ္ထုတစ်ပုဒ်လုံး ဖန်တီးခိုင်းမယ်',
+    englishLabel: 'AI Novel Creation Mode',
+    shortExplanation:
+      'Leave every preference blank or add a few optional preferences; AI creates the story idea and develops the shared story data.',
+    whatItDoes:
+      'AI creates a fresh story idea from optional preferences, then carries the generated story data through Outline, Blueprint, and Novel Generation.',
+    whatUserProvides:
+      'Nothing is required. Genre, mood, setting, length, and content boundaries are optional.',
+    whatHappensAfter:
+      'AI generates and selects a story idea, then continues through the shared Story Outline, Story Blueprint, and Novel Generation workflow.',
+    flowSummary: ['Optional Preferences', 'AI Creates Story Idea', 'Continue to Novel'],
   },
   manual_story: {
     id: 'manual_story',
@@ -199,7 +215,7 @@ export function validateWizardStepAdvance(params: {
   }
 
   if (step === 2) {
-    if (mode === 'generate_ideas') {
+    if (mode === 'generate_ideas' || mode === 'ai_novel_creation') {
       const hasIdeas = project.novel_ideas.length > 0;
       const conceptSummary = project.story_concept.concept_summary.trim();
       const hasLegacyOrManualArch = Boolean(project.story_bible.premise.trim());
@@ -344,17 +360,19 @@ export function deriveStepContext(params: {
   const base = WIZARD_STEPS[params.step];
   if (params.step !== 2) return base;
 
-  if (params.mode === 'generate_ideas') {
+  if (params.mode === 'generate_ideas' || params.mode === 'ai_novel_creation') {
     const hasIdeas = params.project.novel_ideas.length > 0;
     const hasConcept = Boolean(params.project.story_concept.concept_summary.trim());
     return {
       ...base,
-      title: 'Generate a New Story with AI',
+      title: params.mode === 'ai_novel_creation' ? 'Create a Novel with AI' : 'Generate a New Story with AI',
       instruction: hasConcept
         ? 'Your Story Concept is ready. Review or refine it below, then continue to optional Story Configuration.'
         : hasIdeas
         ? 'Select an idea card to seed your Story Concept, then continue into Complete Novel Generation.'
-        : 'Optionally add creative direction, genre, or theme hints, then generate AI story ideas.',
+        : params.mode === 'ai_novel_creation'
+        ? 'Optionally add preferences, or leave everything blank and let AI create a fresh story idea.'
+        : 'Enter a genre and creative direction, then generate a new AI story idea.',
       whatHappensNext:
         'Step 03 lets you configure optional visual and writing styles before Process 01 generates the complete novel for your single approval.',
     };
@@ -424,6 +442,7 @@ export function filterNovelWritingInputs(
   const storyInput: StoryInputForm = {
     title,
     raw_idea: rawIdea,
+    creative_direction: cleanStr(rawInput.creative_direction),
     genre,
     setting_and_era: settingAndEra,
     main_characters: mainCharacters,
