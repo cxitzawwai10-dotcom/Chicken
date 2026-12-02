@@ -83,7 +83,7 @@ test('Direct Video Mode creates a Blueprint-only Process 02 source without novel
   const direct = structuredClone(approved);
   direct.production_mode = 'direct_video';
   direct.chapters = [];
-  direct.complete_novel_review.approval_status = 'not_started';
+  direct.complete_novel_review.approval_status = 'not_required';
   if (direct.process_architecture) direct.process_architecture.process_02_source_snapshot = null;
 
   const snapshotGate = validateApprovedNovelSnapshotForProcess02(direct);
