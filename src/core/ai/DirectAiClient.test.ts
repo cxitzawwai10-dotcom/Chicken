@@ -653,7 +653,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   const client = new DirectAiClient();
   const project = createEmptyProject('PROJ_PROP', 'Test Studio');
   project.story_input.raw_idea = 'ရန်ကုန်မြို့ဟောင်းထဲက မိုးညလျှို့ဝှက်ချက်';
-  project.story_input.target_chapters = 1;
+  project.story_input.target_chapters = 2;
   project.story_bible.premise = 'A noir mystery in monsoon Yangon';
   project.chapter_outline = [
     {
@@ -1177,6 +1177,22 @@ test('Cancellation prevents partial or incomplete generation from committing and
                part_number: 1,
                title: 'Part 1',
                narrative_objective: 'Open the story',
+               expected_characters: [],
+               location_id: null,
+             },
+           ],
+         },
+         {
+           chapter_id: 'CH_002',
+           chapter_number: 2,
+           title: 'Chapter 2',
+           objective: 'Investigate the clue',
+           key_turning_point: 'A second lead is found',
+           planned_parts: [
+             {
+               part_number: 1,
+               title: 'Part 1',
+               narrative_objective: 'Follow the new lead',
                expected_characters: [],
                location_id: null,
              },
