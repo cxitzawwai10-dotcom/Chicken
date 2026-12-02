@@ -73,7 +73,7 @@ export function buildAuthorConstraintProfile(project: NovelProject): AuthorConst
   }
 
   const inputCharacterNames = input.main_characters
-    .split(/[,၊;\n]+|\\s+(?:and|နှင့်)\\s+/i)
+    .split(/[,၊;\n]+|\s+(?:and|နှင့်)\s+/i)
     .map((name) => name.trim())
     .filter(Boolean);
   const userDefinedCharacterNames = unique(
