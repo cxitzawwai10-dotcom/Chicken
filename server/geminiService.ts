@@ -1713,7 +1713,7 @@ ${JSON.stringify(
 )}
 
 VISUAL STYLE DIRECTION:
-${ctx.visual_style_direction}`;
+${ctx.visual_style_direction}\nDIRECT VIDEO BLUEPRINT SOURCE (authoritative when present; do not require or invent novel prose):\n${directVideoSource ? JSON.stringify(directVideoSource, null, 2) : 'Novel Mode: use approved parts.'}\n`;
 
   interface RawScene {
     scene_title: string;
