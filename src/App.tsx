@@ -5556,6 +5556,10 @@ export default function App() {
   }) => {
     const targetProject = options?.projectOverride ?? activeProject;
     if (!targetProject) return;
+    if (targetProject.production_mode === 'direct_video') {
+      setErrorMsg('Direct Video Mode skips Novel Generation. Approve the Story Blueprint, then start Process 02 from the selected Blueprint chapter.');
+      return;
+    }
     if (getProcessExecutionState(targetProject, 'process_01').status === 'RUNNING') return;
 
     const controller = new AbortController();
