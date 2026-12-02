@@ -126,25 +126,21 @@ export function sortShotsChronologically(
 }
 
 function getCharacterAnchors(project: NovelProject, scene?: SceneRecord): string {
-  const matchedChars = scene
-    ? project.characters.filter((c) =>
-        scene.characters.some(
-          (name) => name.includes(c.character_name) || c.character_name.includes(name)
-        )
-      )
+  const byId = new Map(project.characters.map((c) => [c.character_id, c]));
+  const active = scene
+    ? (scene.character_ids ?? []).map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => Boolean(c))
     : project.characters;
-  const active = matchedChars.length > 0 ? matchedChars : project.characters.slice(0, 2);
-  if (active.length === 0) {
-    return 'consistent Burmese lead identity, unchanged hairstyle, accessories, and period wardrobe';
+  if (scene && active.length === 0) {
+    return 'No canonical character identity is assigned to this scene; do not invent or substitute a character.';
   }
-  return active
-    .map(
-      (c) =>
-        `${c.character_name} (${c.identity.appearance || 'consistent facial features'}; wearing ${
-          c.current_state.clothing || 'consistent attire'
-        })`
-    )
-    .join('; ');
+  if (active.length === 0) return 'No canonical character profile is available; do not invent identity details.';
+  return active.map((c) => {
+    const voice = c.identity.voice_profile;
+    const voiceText = voice
+      ? ` Voice ID: pitch=${voice.pitch}; timbre=${voice.timbre}; resonance=${voice.resonance}; pace=${voice.speaking_pace}; accent=${voice.accent_and_dialect}; articulation=${voice.articulation}; emotional baseline=${voice.emotional_baseline}; signature=${voice.vocal_signature}; constraints=${voice.consistency_constraints.join(', ')}.`
+      : ` Voice ID: preserve established voice pattern: ${c.identity.speech_pattern || 'not yet specified'}; do not arbitrarily change voice.`;
+    return `[${c.character_id}] ${c.character_name} (visual identity: ${c.identity.appearance || 'not yet specified'}; current clothing: ${c.current_state.clothing || 'not yet specified'}; stable personality: ${c.identity.personality || 'not yet specified'}; speech: ${c.identity.speech_pattern || 'not yet specified'}).${voiceText}`;
+  }).join('; ');
 }
 
 function isHistoricalProject(project: NovelProject): boolean {
