@@ -125,10 +125,10 @@ test('literal public IP targets are validated without a second DNS lookup', asyn
 });
 
 test('pinned HTTPS fetch rejects empty/unsafe address sets and refuses origin changes', async () => {
-  assert.throws(() => createPinnedHttpsFetch('api.example.com', []), /pinned address set/);
+  assert.throws(() => createPinnedHttpsFetch('api.example.com', []), /valid pinned address set/);
   assert.throws(
     () => createPinnedHttpsFetch('api.example.com', [{ address: '127.0.0.1', family: 4 }]),
-    /pinned address set/
+    /valid pinned address set/
   );
 
   const pinnedFetch = createPinnedHttpsFetch('api.example.com', [
