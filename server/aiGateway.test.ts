@@ -919,11 +919,27 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
     });
     assert.equal(ch2Draft.blockedReason, undefined);
     assert.equal(ch2Draft.awaitingUserApproval, true);
-    const ch2Approved = approveSingleChapterTransaction(ch2Draft.project, 'CH_002', 'Approved Ch 2');
+    let allChaptersApproved = approveSingleChapterTransaction(ch2Draft.project, 'CH_002', 'Approved Ch 2');
+    for (const remainingChapter of allChaptersApproved.chapters.filter((chapter) =>
+      !chapter.parts.length || chapter.parts.some((part) => part.approval_status !== 'approved')
+    )) {
+      const remainingDraft = await runSingleChapterPipeline(allChaptersApproved, {
+        chapterId: remainingChapter.chapter_id,
+        stepDelayMs: 0,
+        aiGenerators,
+      });
+      assert.equal(remainingDraft.blockedReason, undefined);
+      assert.equal(remainingDraft.awaitingUserApproval, true);
+      allChaptersApproved = approveSingleChapterTransaction(
+        remainingDraft.project,
+        remainingChapter.chapter_id,
+        `Approved ${remainingChapter.chapter_id}`
+      );
+    }
 
-    // Complete Novel Approval also remains valid as final review step.
+    // Complete Novel Approval requires every planned chapter to have approved prose.
     const finalApproved = approveCompleteNovelTransaction(
-      ch2Approved,
+      allChaptersApproved,
       'Approved complete novel via gateway test'
     );
     assert.equal(finalApproved.complete_novel_review.approval_status, 'approved');
