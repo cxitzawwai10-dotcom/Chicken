@@ -1213,7 +1213,7 @@ export function syncConfigToStoryInput(
     target_chapters: Math.max(
       2,
       Math.min(
-        12,
+        200,
         typeof prev.target_chapters === 'number' &&
           Number.isFinite(prev.target_chapters) &&
           prev.target_chapters >= 2
