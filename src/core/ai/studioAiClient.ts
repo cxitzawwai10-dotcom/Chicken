@@ -621,7 +621,8 @@ export async function buildStoryArchitectureDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<ArchitectureBuildResult> {
-  const targetChapters = Math.max(2, Math.min(200, project.story_input.target_chapters || 4));
+  const authorConstraints = buildAuthorConstraintProfile(project);
+  const targetChapters = authorConstraints.targetChapterCount;
   const prompt = `Execute MODULE 02 (STORY ARCHITECT) for this Burmese novel project.
 Create a complete, cohesive Story Architecture BEFORE any novel writing begins:
 - Story Bible (in Burmese)
@@ -637,6 +638,9 @@ ${JSON.stringify(project.story_input, null, 2)}
 
 INPUT PROFILE & USER ANSWERS:
 ${JSON.stringify(project.input_profile, null, 2)}
+
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${architectNotes || 'None'}
@@ -705,6 +709,9 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     client,
     runtimeOverrides
   );
+
+  validateChapterSequence(raw.chapter_outline ?? [], targetChapters, 'blueprint');
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'story_architecture');
 
   const characters: CharacterRecord[] = (raw.characters ?? []).map((c, idx) => ({
     character_id: c.character_id || `CHAR_${String(idx + 1).padStart(3, '0')}`,
