@@ -1,3 +1,4 @@
+import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
   ANIMATION_TYPE_RUBRICS,
   buildReferenceStyleOnlyInstruction,
@@ -502,6 +503,7 @@ export async function generateStoryConceptDirect(
       : project.story_input.language === 'myanmar_english'
       ? 'Myanmar + English (bilingual)'
       : 'Myanmar';
+  const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
   const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
 STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
