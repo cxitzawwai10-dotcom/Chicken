@@ -159,36 +159,51 @@ export function resolveShotDialogueSpeakerIds(
   scene: Pick<SceneRecord, 'characters' | 'character_ids' | 'dialogue'>
 ): string[] {
   if (!shotDialogue.trim()) return [];
-  const parts = shotDialogue.split(/\r?\n/).map(normalizeDialogueText).filter(Boolean);
-  const matched = scene.dialogue.filter((line) => parts.includes(normalizeDialogueText(line.line)));
-  const ids = matched.map((line) => {
+  const parts = shotDialogue.split(/\\r?\\n/).map(normalizeDialogueText).filter(Boolean);
+  const ids: string[] = [];
+  for (const part of parts) {
+    const matches = scene.dialogue.filter((line) => normalizeDialogueText(line.line) === part);
+    // An unknown or duplicate line is ambiguous: do not manufacture a speaker mapping.
+    if (matches.length !== 1) return [];
+    const line = matches[0];
     const index = scene.characters.findIndex((name) =>
       normalizeDialogueText(name) === normalizeDialogueText(line.character)
     );
-    return line.character_id || (index >= 0 ? scene.character_ids?.[index] : undefined) || null;
-  });
-  return [...new Set(ids.filter((id): id is string => Boolean(id)))];
+    const id = line.character_id || (index >= 0 ? scene.character_ids?.[index] : undefined);
+    if (!id) return [];
+    ids.push(id);
+  }
+  return ids;
 }
 
-/** Ensure every spoken line is attributed to a canonical scene speaker included in the shot. */
+/** Ensure every spoken line maps one-to-one to a canonical scene speaker included in the shot. */
 export function validateShotDialogueSpeakerIds(
   shotDialogue: string,
   scene: Pick<SceneRecord, 'characters' | 'character_ids' | 'dialogue'>,
   shotCharacterIds: string[] | undefined
 ): CharacterReferenceIssue[] {
   if (!shotDialogue.trim()) return [];
-  const parts = shotDialogue.split(/\r?\n/).map(normalizeDialogueText).filter(Boolean);
-  const matched = scene.dialogue.filter((line) => parts.includes(normalizeDialogueText(line.line)));
-  const speakerIds = resolveShotDialogueSpeakerIds(shotDialogue, scene);
-  if (matched.length === 0) {
-    return [{
-      code: 'UNKNOWN_DIALOGUE_SPEAKER',
-      value: shotDialogue,
-      message: 'Shot dialogue does not exactly match a canonical scene dialogue line; speaker identity cannot be guessed.',
-    }];
-  }
+  const parts = shotDialogue.split(/\\r?\\n/).map(normalizeDialogueText).filter(Boolean);
   const issues: CharacterReferenceIssue[] = [];
-  for (const line of matched) {
+  for (const part of parts) {
+    const matches = scene.dialogue.filter((line) => normalizeDialogueText(line.line) === part);
+    if (matches.length === 0) {
+      issues.push({
+        code: 'UNKNOWN_DIALOGUE_SPEAKER',
+        value: part,
+        message: 'Shot dialogue contains a line that does not exactly match a canonical scene dialogue line; speaker identity cannot be guessed.',
+      });
+      continue;
+    }
+    if (matches.length > 1) {
+      issues.push({
+        code: 'UNKNOWN_DIALOGUE_SPEAKER',
+        value: part,
+        message: 'Shot dialogue line matches multiple canonical speakers; resolve the duplicate line before generating video prompts.',
+      });
+      continue;
+    }
+    const line = matches[0];
     const index = scene.characters.findIndex((name) =>
       normalizeDialogueText(name) === normalizeDialogueText(line.character)
     );
