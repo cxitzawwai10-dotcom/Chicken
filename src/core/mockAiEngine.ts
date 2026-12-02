@@ -1726,8 +1726,10 @@ export function generateMockShotsForScene(
     .filter((id): id is string => typeof id === 'string' && id.length > 0 && sceneCharacterIds.includes(id));
   const shotCharacterIds = [
     leadChar ? [leadChar.character_id] : [],
-    sceneCharacters.length > 1 ? sceneCharacters.slice(0, 2).map((character) => character.character_id) : dialogueSpeakerIds.slice(0, 1),
-    dialogueSpeakerIds.length > 0 ? [dialogueSpeakerIds[1] ?? dialogueSpeakerIds[0]] : leadChar ? [leadChar.character_id] : [],
+    dialogueSpeakerIds[0]
+      ? [...new Set([leadChar?.character_id, dialogueSpeakerIds[0]].filter((id): id is string => Boolean(id)))]
+      : sceneCharacters.slice(0, 2).map((character) => character.character_id),
+    dialogueSpeakerIds[1] ? [dialogueSpeakerIds[1]] : leadChar ? [leadChar.character_id] : [],
   ];
   const identityLocks = shotCharacterIds.map((ids) => buildCharacterIdentityLock(project.characters, ids));
   const propName = project.world.important_objects[0]?.name || 'aged key story artifact';
@@ -1761,10 +1763,10 @@ export function generateMockShotsForScene(
       lens: '50mm prime f/1.8',
       comp: 'Foreground silhouette framing subject interacting with key prop on desk',
       pos: 'Standing beside central table',
-      action: leadChar ? `Inspects ${propName} closely while exchanging tense dialogue` : `Camera studies ${propName} closely in a quiet clue-focused beat`,
+      action: leadChar ? `Inspects ${propName} closely${scene.dialogue[0]?.line ? ' while delivering the scene dialogue' : ' in a quiet clue-focused beat'}` : `Camera studies ${propName} closely in a quiet clue-focused beat`,
       expr: leadChar ? 'Focused intensity, subtle eyebrow tension' : 'No face shown; object detail only',
-      dialogue: scene.dialogue[0]?.line || (leadChar ? 'ဒီသဲလွန်စကို မပျက်စီးခင် ကျွန်တော်တို့ အတည်ပြုရမယ်။' : ''),
-      voiceDir: scene.dialogue[0]?.parenthetical || (leadChar ? 'Low, measured Burmese delivery' : 'Silent clue-focused beat; no assigned speaker'),
+      dialogue: scene.dialogue[0]?.line || '',
+      voiceDir: scene.dialogue[0]?.parenthetical || (scene.dialogue[0]?.line ? 'Low, measured Burmese delivery' : 'Silent clue-focused beat; no assigned speaker'),
       sfx: 'Paper rustle, soft metallic click of prop handling',
       motion: leadChar ? `0.0s-1.8s: Camera tracks laterally as hands lift ${propName} into the warm lamp pool. 1.8s-3.6s: Subject speaks quietly without taking eyes off the clue. 3.6s-5.0s: Subtle glance toward the shadowed doorway.` : `0.0s-1.8s: Camera tracks laterally across ${propName} in the warm lamp pool. 1.8s-3.6s: Hold on its surface details. 3.6s-5.0s: Rack focus toward the shadowed doorway`,
     },
