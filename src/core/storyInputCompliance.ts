@@ -116,6 +116,18 @@ export function buildAuthorConstraintProfile(project: NovelProject): AuthorConst
     userDefinedCharacterNames,
     userDefinedLocations,
     strongPreferences: {
+      // Pass the complete advanced configuration into Stage 01 idea generation,
+      // retaining field_sources so AI can distinguish user facts from suggestions.
+      advancedAuthorContext: config
+        ? {
+            foundation: config.foundation,
+            world_building: config.world_building,
+            characters_config: config.characters_config,
+            writing_structure: config.writing_structure,
+            story_control: config.story_control,
+            field_sources: config.field_sources,
+          }
+        : null,
       writingPreferences: project.writing_preferences ?? null,
       characterDevelopmentFocus: config?.characters_config.development_focus ?? [],
       continuityRules: config?.story_control.continuity_rules ?? [],
