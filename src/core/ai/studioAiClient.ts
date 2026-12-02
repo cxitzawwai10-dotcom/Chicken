@@ -1771,7 +1771,7 @@ EXISTING PAGE 1.6 BLUEPRINT WORKSPACE (preserve explicit user edits):
 ${JSON.stringify(project.story_blueprint ?? null, null, 2)}
 
 WRITING PREFERENCES:
-${JSON.stringify(project.writing_preferences ?? null, 2)}
+${JSON.stringify(project.writing_preferences ?? null, null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
