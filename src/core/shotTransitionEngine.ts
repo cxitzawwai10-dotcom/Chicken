@@ -787,6 +787,30 @@ export function validateShotSequenceContinuity(
       'Audio Bridge',
     ]);
 
+    if (!tc.validated) {
+      pushIssue(
+        'CRITICAL',
+        shot.shot_id,
+        prev?.shot_id ?? null,
+        'section_7_incomplete',
+        `Shot ${shot.shot_id} Section 7 is explicitly marked unvalidated.`,
+        false
+      );
+    }
+
+    if ((tc.continuity_warnings ?? []).length > 0) {
+      for (const warning of tc.continuity_warnings ?? []) {
+        pushIssue(
+          'MAJOR',
+          shot.shot_id,
+          prev?.shot_id ?? null,
+          'transition_logic',
+          `Shot ${shot.shot_id} has unresolved transition warning: ${warning}`,
+          false
+        );
+      }
+    }
+
     if (!tc.transition_type || !validTransitionTypes.has(tc.transition_type.trim())) {
       pushIssue(
         'MAJOR',
