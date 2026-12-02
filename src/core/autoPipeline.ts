@@ -134,7 +134,11 @@ export function formatShotBox3CompleteCinematic(
   scene?: SceneRecord
 ): string {
   const dialogueLine = shot.dialogue?.trim() || '(No spoken dialogue)';
-  const voiceDir = shot.voice_direction?.trim() || 'Natural dramatic Burmese delivery';
+  const voiceDir = shot.voice_direction?.trim() || (
+    dialogueLine === '(No spoken dialogue)'
+      ? 'No spoken voice; do not generate speech or lip-sync.'
+      : 'Natural dramatic Burmese delivery'
+  );
   const characterIdentityLine = shot.character_identity_lock?.trim()
     ? `CANONICAL CHARACTER IDENTITY & VOICE LOCK:\n${shot.character_identity_lock}`
     : shot.character_ids?.length
