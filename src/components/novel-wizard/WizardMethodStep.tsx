@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, Sparkles, Wand2 } from 'lucide-react';
-import { NOVEL_INPUT_MODES } from '../../core/novelInputWorkflow';
+import { ACTIVE_NOVEL_INPUT_MODE_IDS, NOVEL_INPUT_MODES } from '../../core/novelInputWorkflow';
 import type { StoryCreationMode } from '../../core/types';
 
 interface WizardMethodStepProps {
@@ -8,10 +8,7 @@ interface WizardMethodStepProps {
   onSelectMode: (mode: StoryCreationMode) => void;
 }
 
-const MODE_ORDER: Array<'generate_ideas' | 'ai_novel_creation'> = [
-  'generate_ideas',
-  'ai_novel_creation',
-];
+const MODE_ORDER = ACTIVE_NOVEL_INPUT_MODE_IDS;
 
 const MODE_VISUAL_ICONS: Record<'generate_ideas' | 'ai_novel_creation', React.ReactNode> = {
   generate_ideas: <Wand2 className="w-5 h-5" strokeWidth={1.75} />,
