@@ -350,6 +350,7 @@ export async function generateStoryIdeas(
   batchIndex = 0,
   gatewayContext?: GatewayExecutionContext
 ): Promise<StoryIdeaItem[]> {
+  const authorConstraints = buildAuthorConstraintProfile(project);
   const schema = {
     type: Type.OBJECT,
     properties: {
@@ -393,6 +394,9 @@ export async function generateStoryIdeas(
 USER CREATIVE DIRECTION:
 ${hint?.trim() || 'Create a fresh Myanmar literary drama or mystery with a distinctive premise.'}
 
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
+
 QUALITY REQUIREMENTS (all are mandatory):
 1. FRESHNESS: Use a distinctive central mechanism, premise, or perspective; avoid familiar clichés and obvious copies. Do not claim guaranteed worldwide uniqueness.
 2. INTRIGUE: Create an immediately compelling question, mystery, dilemma, or emotional stake that makes a reader want to continue.
@@ -425,6 +429,7 @@ Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleCo
     gatewayContext,
   });
 
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.ideas ?? []), 'idea');
   const item = raw.ideas?.[0];
   if (!item || ![item.title, item.genre, item.core_premise, item.setting_and_era, item.main_theme, item.main_character_concept, item.central_conflict, item.planned_ending].every((value) => typeof value === 'string' && value.trim().length > 0)) {
     throw new Error('AI_EMPTY_IDEA_OUTPUT: AI did not return one complete, usable story idea. Please try Generate Again.');
@@ -474,6 +479,7 @@ export async function generateStoryConcept(
       : project.story_input.language === 'myanmar_english'
       ? 'Myanmar + English (bilingual)'
       : 'Myanmar';
+  const authorConstraints = buildAuthorConstraintProfile(project);
   const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
   const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
 AUTHOR-ENTERED STORY INPUT:
@@ -484,6 +490,8 @@ NORMALIZED WRITING PREFERENCES:
 ${JSON.stringify(promptContext.writingPreferences, null, 2)}
 ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
 ${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
 VISUAL STYLE DIRECTION:
 ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
 Write concept_summary, logline, target_tone, and visual_direction in the requested output language: ${outputLanguage}. Preserve all explicit user facts and the selected idea's premise.`;
@@ -498,6 +506,8 @@ Write concept_summary, logline, target_tone, and visual_direction in the request
     thinkingLevel: 'MEDIUM',
     gatewayContext,
   });
+
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'story_concept');
 
   return {
     concept_summary: raw.concept_summary,
