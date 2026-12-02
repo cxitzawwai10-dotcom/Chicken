@@ -47,6 +47,20 @@ test('chapter sequence validator rejects missing, reordered, and incomplete chap
   );
 });
 
+test('character names with generated age annotations are normalized before compliance checks', () => {
+  const project = createEmptyProject('PROJECT_AGED_ENTITIES', 'Test Novel');
+  project.story_input = {
+    ...project.story_input,
+    main_characters: 'ကိုထွန်း (32) နှင့် မေသူဇာ (၂၇)',
+  };
+
+  const profile = buildAuthorConstraintProfile(project);
+  assert.deepEqual(profile.userDefinedCharacterNames, ['ကိုထွန်း', 'မေသူဇာ']);
+  assert.doesNotThrow(() =>
+    validateRequiredAuthorEntities(profile, 'ကိုထွန်း နှင့် မေသူဇာတို့သည် ပုဂံသို့ ရောက်လာကြသည်။', 'blueprint')
+  );
+});
+
 test('required author-defined characters and locations must appear in generated output', () => {
   const project = createEmptyProject('PROJECT_ENTITIES', 'Test Novel');
   project.story_input = {
