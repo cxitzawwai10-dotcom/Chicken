@@ -418,8 +418,8 @@ Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleCo
       cinematic_appeal?: string;
     }>;
   }>(`${CORE_SYSTEM_IDENTITY}\nFor this Story Idea generation request, honor the explicit output language specified by the user even when it differs from the default Burmese language.`, prompt, schema, {
-    timeoutMs: 25000,
-    thinkingLevel: 'LOW',
+    timeoutMs: 45000,
+    thinkingLevel: 'MEDIUM',
     gatewayContext,
   });
 
@@ -491,8 +491,8 @@ Write concept_summary, logline, target_tone, and visual_direction in the request
     target_tone: string;
     visual_direction: string;
   }>(CORE_SYSTEM_IDENTITY + '\nFor this Story Concept generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.', prompt, schema, {
-    timeoutMs: 25000,
-    thinkingLevel: 'LOW',
+    timeoutMs: 35000,
+    thinkingLevel: 'MEDIUM',
     gatewayContext,
   });
 
@@ -2151,7 +2151,7 @@ ${notes || 'None'}`;
         macroOutlineSchema,
         {
           timeoutMs: 45_000,
-          thinkingLevel: 'LOW',
+          thinkingLevel: 'MEDIUM',
           maxRetries: 1,
           gatewayContext,
         }
@@ -2165,7 +2165,7 @@ ${notes || 'None'}`;
               macroOutlineSchema,
               {
                 timeoutMs: 45_000,
-                thinkingLevel: 'LOW',
+                thinkingLevel: 'MEDIUM',
                 maxRetries: 0,
               }
             ),
