@@ -2121,7 +2121,7 @@ ${JSON.stringify(selectedIdea, null, 2)}
 STORY CONCEPT:
 ${JSON.stringify(project.story_concept ?? null, null, 2)}
 
-EXISTING STORY BIBLE / APPROVED FACTS:
+EXISTING STORY BIBLE / REVIEWED STORY CONTEXT:
 ${JSON.stringify(project.story_bible, null, 2)}
 
 CURRENT PAGE 1.5 OUTLINE DRAFT (preserve user-edited beats and chapter order):
