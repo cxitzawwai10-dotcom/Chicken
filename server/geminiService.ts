@@ -1,4 +1,4 @@
-import { normalizeSceneCharacterReferences } from '../characterIdentity';
+import { normalizeSceneCharacterReferences } from '../src/core/characterIdentity';
 import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../src/core/storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../src/core/storyStudioConfig';
 import { Type } from '@google/genai';
@@ -739,6 +739,21 @@ export async function buildStoryArchitecture(
             personality: { type: Type.STRING },
             backstory: { type: Type.STRING },
             speech_pattern: { type: Type.STRING },
+            voice_profile: {
+              type: Type.OBJECT,
+              properties: {
+                pitch: { type: Type.STRING },
+                timbre: { type: Type.STRING },
+                resonance: { type: Type.STRING },
+                speaking_pace: { type: Type.STRING },
+                accent_and_dialect: { type: Type.STRING },
+                articulation: { type: Type.STRING },
+                emotional_baseline: { type: Type.STRING },
+                vocal_signature: { type: Type.STRING },
+                consistency_constraints: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ['pitch', 'timbre', 'resonance', 'speaking_pace', 'accent_and_dialect', 'articulation', 'emotional_baseline', 'vocal_signature', 'consistency_constraints'],
+            },
             arc_goal: { type: Type.STRING },
             initial_location_id: { type: Type.STRING },
             initial_location_name: { type: Type.STRING },
@@ -755,6 +770,7 @@ export async function buildStoryArchitecture(
             'personality',
             'backstory',
             'speech_pattern',
+            'voice_profile',
             'arc_goal',
             'initial_location_id',
             'initial_location_name',
