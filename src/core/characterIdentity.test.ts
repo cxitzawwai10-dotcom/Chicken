@@ -61,7 +61,7 @@ test('scene and dialogue references retain exact canonical character IDs', () =>
     characters: ['Ko Htun', 'Ma Thida'],
     character_ids: ['CHAR_001', 'CHAR_002'],
     dialogue: [{ character: 'Ma Thida', character_id: 'CHAR_002', line: 'မင်္ဂလာပါ' }],
-  } as SceneRecord;
+  } as unknown as SceneRecord;
   const result = normalizeSceneCharacterReferences(scene, chars);
   assert.deepEqual(result.character_ids, ['CHAR_001', 'CHAR_002']);
   assert.equal(result.dialogue[0].character_id, 'CHAR_002');
