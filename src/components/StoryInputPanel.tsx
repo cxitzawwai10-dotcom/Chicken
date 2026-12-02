@@ -632,7 +632,12 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     ].filter(Boolean).join('\n');
     const hint = [baseHint, additionalDirection].filter(Boolean).join('\n');
     try {
-      await onGenerateIdeas(hint, nextBatch, undefined, selectedIdea?.idea_id ?? null);
+      await onGenerateIdeas(
+        hint,
+        nextBatch,
+        undefined,
+        creationMode === 'ai_novel_creation' ? null : selectedIdea?.idea_id ?? null
+      );
       setRequestedCardState('results');
     } catch (error) {
       pendingAutoSelectRef.current = null;
@@ -1195,10 +1200,15 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
               {/* Compact Main Story Summary */}
               <div className="flex flex-col min-w-0">
                 <label
-                  htmlFor="raw-idea"
+                  htmlFor="creative-direction"
                   className="block text-[11px] sm:text-xs font-medium text-[#E4E4E7] mb-0.5 sm:mb-1"
                 >
                   Creative Direction (ဇာတ်လမ်းဖန်တီးမှု ဦးတည်ချက်)
+                  {creationMode === 'generate_ideas' ? (
+                    <span className="ml-1 text-[#FCA5A5]">*</span>
+                  ) : (
+                    <span className="ml-1 text-[#A1A1AA]">(Optional)</span>
+                  )}
                 </label>
                 <StudioTextarea
                   id="creative-direction"
@@ -1208,7 +1218,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
                   disabled={isBusy}
                   value={form.creative_direction ?? ''}
                   onChange={(e) => updateField('creative_direction', e.target.value)}
-                  placeholder="ဘယ်လိုဇာတ်လမ်းမျိုး ဖန်တီးစေချင်လဲ။ ဥပမာ - မှောင်မိုက်တဲ့ Fantasy ကမ္ဘာထဲက သစ္စာဖောက်မှုနဲ့ ရင်ဆိုင်ရတဲ့ ဇာတ်လမ်း..."
+                  placeholder={creationMode === "generate_ideas" ? "ဘယ်လိုဇာတ်လမ်းမျိုး ဖန်တီးစေချင်လဲ။ ဥပမာ - မှောင်မိုက်တဲ့ Fantasy ကမ္ဘာထဲက သစ္စာဖောက်မှုနဲ့ ရင်ဆိုင်ရတဲ့ ဇာတ်လမ်း..." : "မဖြည့်လည်းရပါတယ်။ လိုချင်တဲ့ ဇာတ်လမ်းဦးတည်ချက်ရှိရင်သာ ရေးပါ။"}
                   className="prose-burmese !py-1.5 sm:!py-2.5 !px-2.5 sm:!px-3.5 text-[12px] sm:text-[13.5px] leading-[1.48] sm:leading-[1.68] resize-none overflow-hidden min-h-[52px] sm:min-h-[114px]"
                 />
               </div>
