@@ -462,6 +462,7 @@ export function applyStoryBlueprintDraftToProject(
         personality: c.personality.trim() || prev?.identity.personality || '',
         backstory: c.backstory.trim() || prev?.identity.backstory || '',
         speech_pattern: prev?.identity.speech_pattern || 'Natural Burmese literary dialogue',
+        voice_profile: c.voice_profile || prev?.identity.voice_profile || undefined,
         arc_goal: c.motivation_goal.trim() || prev?.identity.arc_goal || '',
       },
       current_state: {
