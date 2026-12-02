@@ -817,6 +817,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
             background_music: 'Low tense Burmese string drone',
             negative_prompt: 'modern clothes, blurry, watermark',
             continuity_notes: 'Ko Htun wears brown paso and white shirt, holding brass lantern.',
+            character_ids: ['CHAR_001'],
           },
         ];
       } else {
