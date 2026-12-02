@@ -611,7 +611,7 @@ export function buildMockStoryArchitecture(
   const targetChapters = Math.max(
     2,
     Math.min(
-      12,
+      200,
       Number(project.story_input.target_chapters) ||
         cfg.writing_structure.custom_chapter_count ||
         3
@@ -894,7 +894,7 @@ export function buildMockStoryArchitecture(
       .filter(Boolean);
     const importChaptersCount = Math.max(
       2,
-      Math.min(12, parsed.chapters.length || Number(ed.target_chapters) || targetChapters || 3)
+      Math.min(200, parsed.chapters.length || Number(ed.target_chapters) || targetChapters || 3)
     );
 
     const importedLocations: LocationRecord[] =
@@ -1863,7 +1863,7 @@ export function regenerateMockSingleShot(
 export function createBagan400DemoProject(projectId = 'PROJECT_DEMO_400'): NovelProject {
   const ts = nowIso();
   const empty = createEmptyProject(projectId, 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
-  const ideas = generateMockStoryIdeas(empty, '', 6);
+  const ideas = generateMockStoryIdeas(empty, '', 0);
   const baganIdea =
     ideas.find((i) => i.title === 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း') ?? ideas[0];
 
