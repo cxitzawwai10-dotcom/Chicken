@@ -456,6 +456,34 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
   assert.equal(chosenP1.awaitingUserApproval, true);
   assert.equal(chosenP1.project.selected_idea_id, secondIdea.idea_id);
   assert.equal(chosenP1.project.project.title, secondIdea.title);
+
+  // 4. AI Novel Creation uses the same selected-idea handoff without requiring user-entered premise data
+  const aiCreatedSeed = structuredClone(ideaP2.project);
+  aiCreatedSeed.selected_idea_id = null;
+  aiCreatedSeed.story_input = {
+    ...aiCreatedSeed.story_input,
+    title: '',
+    raw_idea: '',
+    genre: '',
+    theme: '',
+    setting_and_era: '',
+    main_characters: '',
+    central_conflict: '',
+    planned_ending: '',
+  };
+  const aiNovelP1 = await runV5BlueprintAndChaptersSequentially(aiCreatedSeed, {
+    inputMode: 'ai_novel_creation',
+    selectedIdeaId: secondIdea.idea_id,
+    topicHint: secondIdea.title,
+    storyInput: aiCreatedSeed.story_input,
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(aiNovelP1.awaitingUserApproval, true);
+  assert.equal(aiNovelP1.project.story_creation_mode, 'ai_novel_creation');
+  assert.equal(aiNovelP1.project.selected_idea_id, secondIdea.idea_id);
+  assert.equal(aiNovelP1.project.story_input.title, secondIdea.title);
+  assert.equal(aiNovelP1.project.story_input.raw_idea, secondIdea.core_premise);
 });
 
 test('Scenario 1 & 5: Process 02 Pause -> Resume -> Complete without repeating completed tasks or touching Process 01', async () => {
