@@ -1,6 +1,8 @@
 import type {
   CharactersStudioConfig,
   MyOwnStoryConfig,
+  NovelProject,
+  StoryIdeaItem,
   StoryControlConfig,
   StoryFoundationConfig,
   StoryInputForm,
@@ -1055,6 +1057,79 @@ export function extractWritingPreferences(
     custom_content_boundaries: config.story_control.custom_content_boundaries || '',
     continuity_rules: [...(config.story_control.continuity_rules ?? [])],
     special_instructions: config.story_control.custom_instructions || '',
+  };
+}
+
+/**
+ * Builds a compact, de-duplicated source context for Page 01 concept,
+ * Page 1.5 outline, and Page 1.6 blueprint prompts.
+ *
+ * StoryInput is the author brief; WritingPreferences is the normalized
+ * preference summary; authorSpecificDetails contains only the extra cast,
+ * world, chapter-setting, and source metadata not repeated in that summary.
+ */
+export function buildStoryAuthoringPromptContext(
+  project: NovelProject,
+  selectedIdea?: StoryIdeaItem | null
+) {
+  const config = project.my_own_story_config;
+  const idea =
+    selectedIdea ??
+    project.novel_ideas.find((item) => item.idea_id === project.selected_idea_id) ??
+    null;
+  const profile = project.input_profile;
+  const bible = project.story_bible;
+
+  return {
+    authorInput: project.story_input,
+    selectedIdea: idea
+      ? {
+          title: idea.title,
+          genre: idea.genre,
+          main_theme: idea.main_theme,
+          core_premise: idea.core_premise,
+          main_character_concept: idea.main_character_concept,
+          central_conflict: idea.central_conflict,
+          unique_hook: idea.unique_hook,
+          short_synopsis: idea.short_synopsis,
+          setting_and_era: idea.setting_and_era,
+          planned_ending: idea.planned_ending,
+        }
+      : null,
+    storyConcept: {
+      concept_summary: project.story_concept?.concept_summary ?? '',
+      logline: project.story_concept?.logline ?? '',
+      target_tone: project.story_concept?.target_tone ?? '',
+      approval_status: project.story_concept?.approval_status ?? 'pending_user_approval',
+    },
+    inputProfile: profile
+      ? {
+          user_defined_facts: profile.user_defined_facts ?? [],
+          ai_suggestions: profile.ai_suggestions ?? [],
+          contradictions_detected: profile.contradictions_detected ?? [],
+          missing_information_report: profile.missing_information_report ?? [],
+        }
+      : null,
+    confirmedCanon: {
+      status: bible.status,
+      confirmed_facts: bible.confirmed_facts ?? [],
+      major_revelations: bible.major_revelations ?? [],
+    },
+    writingPreferences: config
+      ? extractWritingPreferences(config, project.story_input)
+      : project.writing_preferences ?? null,
+    authorSpecificDetails: config
+      ? {
+          character_configuration: config.characters_config,
+          world_building: config.world_building,
+          chapter_settings: {
+            custom_chapter_count: config.writing_structure.custom_chapter_count,
+            custom_chapter_length: config.writing_structure.custom_chapter_length,
+            chapter_word_count: config.writing_structure.chapter_word_count ?? null,
+          },
+          field_sources: config.field_sources,
+        }
+      : null,
   };
 }
 
