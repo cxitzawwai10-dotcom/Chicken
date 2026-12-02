@@ -1,4 +1,4 @@
-import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, resolveShotDialogueSpeakerIds, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import {
   allocateId,
   canApproveArchitecture,
@@ -140,38 +140,32 @@ export function formatShotBox3CompleteCinematic(
     : shot.character_ids?.length
     ? `Canonical Character IDs (never substitute or merge): ${shot.character_ids.join(', ')}`
     : 'Canonical Character IDs: not assigned; do not infer or substitute character identities.';
-  const normalizeDialogue = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   let dialogueSpeakerLine = 'Dialogue Speaker: none (no spoken dialogue).';
   if (dialogueLine !== '(No spoken dialogue)') {
-    const sceneLines = scene?.dialogue ?? [];
-    const normalizedShotDialogue = normalizeDialogue(dialogueLine);
-    let matchedLines = sceneLines.filter((line) => {
-      const normalizedLine = normalizeDialogue(line.line);
-      return normalizedLine.length > 0 &&
-        (normalizedShotDialogue.includes(normalizedLine) || normalizedLine.includes(normalizedShotDialogue));
-    });
-    if (matchedLines.length === 0) {
-      const distinctSceneSpeakers = new Map(sceneLines.map((line) => [
-        line.character_id || line.character,
-        line,
-      ]));
-      if (distinctSceneSpeakers.size === 1) matchedLines = [...distinctSceneSpeakers.values()];
-    }
-    const speakers = new Map<string, { id: string | null; name: string }>();
-    for (const line of matchedLines) {
-      const characterIndex = scene?.characters.findIndex((name) =>
-        normalizeDialogue(name) === normalizeDialogue(line.character)
+    const explicitIds = [...new Set(shot.dialogue_character_ids ?? [])];
+    const matchedLines = (scene?.dialogue ?? []).filter((line) => {
+      const index = scene?.characters.findIndex((name) =>
+        name.normalize('NFKC').trim().toLocaleLowerCase() === line.character.normalize('NFKC').trim().toLocaleLowerCase()
       ) ?? -1;
-      const id = line.character_id || (characterIndex >= 0 ? scene?.character_ids?.[characterIndex] : null) || null;
-      const key = id || normalizeDialogue(line.character);
-      speakers.set(key, { id, name: line.character });
-    }
-    const speakerList = [...speakers.values()];
-    if (speakerList.length === 1) {
-      const speaker = speakerList[0];
-      dialogueSpeakerLine = `Dialogue Speaker: ${speaker.id ? `[${speaker.id}] ` : ''}${speaker.name}; use this character's locked voice only.`;
-    } else if (speakerList.length > 1) {
-      dialogueSpeakerLine = `Dialogue Speakers: ${speakerList.map((speaker) => `${speaker.id ? `[${speaker.id}] ` : ''}${speaker.name}`).join('; ')}; match each line to its named character's locked voice only.`;
+      const id = line.character_id || (index >= 0 ? scene?.character_ids?.[index] : undefined);
+      return Boolean(id && explicitIds.includes(id));
+    });
+    const speakers = matchedLines.map((line) => {
+      const index = scene?.characters.findIndex((name) =>
+        name.normalize('NFKC').trim().toLocaleLowerCase() === line.character.normalize('NFKC').trim().toLocaleLowerCase()
+      ) ?? -1;
+      return {
+        id: line.character_id || (index >= 0 ? scene?.character_ids?.[index] : undefined) || null,
+        name: line.character,
+      };
+    }).filter((speaker, index, all) =>
+      all.findIndex((candidate) => candidate.id === speaker.id) === index
+    );
+    if (speakers.length === 1) {
+      const speaker = speakers[0];
+      dialogueSpeakerLine = `Dialogue Speaker: [${speaker.id}] ${speaker.name}; use this character's locked voice only.`;
+    } else if (speakers.length > 1) {
+      dialogueSpeakerLine = `Dialogue Speakers: ${speakers.map((speaker) => `[${speaker.id}] ${speaker.name}`).join('; ')}; match each line to its named character's locked voice only.`;
     } else {
       dialogueSpeakerLine = 'Dialogue Speaker: unresolved canonical speaker; do not guess, substitute, or use another character voice.';
     }
@@ -3344,6 +3338,7 @@ export async function runCinematicProductionPipeline(
           stampShotCanonProvenance(
             {
               ...sh,
+              dialogue_character_ids: resolveShotDialogueSpeakerIds(sh.dialogue, sc),
               character_identity_lock: sh.character_identity_lock ||
                 buildCharacterIdentityLock(project.characters, sh.character_ids ?? []),
               source_tag: (hasRawIdea ? 'USER INPUT' : 'DEMO / MOCK DATA') as
