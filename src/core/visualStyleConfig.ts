@@ -2385,6 +2385,19 @@ export function applyVisualStyleToShotRecord(
   const motionBridgeRule =
     'FRAME-TO-MOTION CONTINUITY: begin from the exact state shown in the First Frame, animate the described actions in chronological order with physically plausible intermediate movement, and finish at the exact state shown in the Last Frame. No teleporting, skipped state changes, unexplained pose/prop changes, or unrelated cut.';
 
+  const motionExecutionBlock = [
+    'MOTION EXECUTION BREAKDOWN:',
+    'MOTION STARTING STATE: Begin on the exact opening pose, character placement, expression, gaze, environment, and prop states shown in the First Frame. Do not begin an action before this instant.',
+    `CHARACTER MOVEMENT: ${shot.character_action?.trim() || 'Animate only the character actions explicitly established by the shot description; do not invent additional actions.'} Preserve every assigned canonical Character ID and its visual identity.`,
+    `FACIAL EXPRESSION & GAZE MOVEMENT: ${shot.facial_expression?.trim() || 'Animate facial expression and eye direction only when supported by the established action and emotional context; otherwise keep them naturally consistent.'}`,
+    `BODY & GESTURE MOVEMENT: ${shot.character_position?.trim() || 'Maintain anatomically plausible body posture, balance, weight shift, and gestures consistent with the stated action; do not invent gestures.'}`,
+    'PROP & OBJECT MOVEMENT: Animate only props explicitly established by the First Frame, shot action, or approved scene context. Preserve exact object identity, ownership, grip, orientation, and state; describe intermediate changes in order and do not create new props.',
+    `ENVIRONMENT MOVEMENT: ${shot.environment?.trim() || 'Keep the established environment stable; animate environmental elements only when the shot context explicitly requires it.'} Preserve spatial and lighting continuity.`,
+    `CAMERA MOVEMENT & FRAMING: ${shot.camera_movement?.trim() || 'Use a static camera unless movement is specified.'} Keep the stated shot type, angle, lens, and composition coherent throughout; no unintended reframing or cuts.`,
+    `TIMING & ACTION ORDER: Fit all actions within the stated ${shot.shot_duration || 'shot duration'}. Describe a clear chronological progression with readable intermediate states, natural acceleration/deceleration, and no simultaneous actions unless physically plausible. Do not add events to fill time.`,
+    'MOTION ENDING STATE: Complete every described action and settle on the exact final pose, position, expression, gaze, and prop state shown in the Last Frame. Hold that final state through the final instant.',
+  ].join('\\n');
+
   let nextFirst = shot.first_frame_prompt.trim();
   if (nextFirst && !nextFirst.includes('[Visual Style:')) {
     nextFirst = `${nextFirst} ${styleMarker} ${animStyleTag} ${frameStyleClause}.`;
@@ -2425,6 +2438,9 @@ export function applyVisualStyleToShotRecord(
   }
   if (nextMotion && !nextMotion.includes('FRAME-TO-MOTION CONTINUITY:')) {
     nextMotion = `${nextMotion} ${motionBridgeRule}`;
+  }
+  if (nextMotion && !nextMotion.includes('MOTION EXECUTION BREAKDOWN:')) {
+    nextMotion = `${nextMotion}\\n\\n${motionExecutionBlock}`;
   }
 
   const nextLighting = eff.lightingPrompt
