@@ -1,4 +1,4 @@
-import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds } from './characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import {
   allocateId,
   canApproveArchitecture,
@@ -3318,10 +3318,10 @@ export async function runCinematicProductionPipeline(
           currentChShots.length > 0 ? currentChShots.length : 1
         );
         if (afterShotsCheck) return afterShotsCheck;
-        const shotIdentityIssues = rawGeneratedShots.flatMap((shot) =>
-          validateShotCharacterIds(shot.character_ids, sc.character_ids ?? [], project.characters)
-            .map((issue) => `Shot ${shot.shot_id}: ${issue.message}`)
-        );
+        const shotIdentityIssues = rawGeneratedShots.flatMap((shot) => [
+          ...validateShotCharacterIds(shot.character_ids, sc.character_ids ?? [], project.characters),
+          ...validateShotDialogueSpeakerIds(shot.dialogue, sc, shot.character_ids),
+        ].map((issue) => `Shot ${shot.shot_id}: ${issue.message}`));
         if (shotIdentityIssues.length > 0) {
           return await failStage(
             'breaking_down_shots',
