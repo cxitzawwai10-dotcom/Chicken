@@ -98,6 +98,16 @@ class NativePluginsPolicyTest {
     assertFalse(geminiIds.contains("gemini-3.5-flash-lite"))
     assertFalse(geminiIds.contains("imagen-3.0"))
 
+    try {
+      NativeModelCatalog.parseDiscoveredModels(
+        "Gemini",
+        """{"models":[{"name":"models/gemini-3.5-flash-lite","supportedGenerationMethods":["generateContent"]}]}"""
+      )
+      fail("Expected discovery to reject when Gemini Hydrogen is not available")
+    } catch (_: IllegalStateException) {
+      // expected: a different Gemini model must not verify Hydrogen availability
+    }
+
     val claudeJson = """
       {
         "data": [
