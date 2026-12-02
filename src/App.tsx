@@ -2579,7 +2579,10 @@ export default function App() {
     return result === true;
   };
 
-  const handleAiGenerateOutline = async (currentDraft: NovelOutlineDraft) => {
+  const handleAiGenerateOutline = async (
+    currentDraft: NovelOutlineDraft,
+    continuation?: { existingChapterCount: number }
+  ) => {
     if (!activeProject) return;
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
@@ -2590,6 +2593,9 @@ export default function App() {
           approve: false,
           sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
         });
+        const outlineNotes = continuation
+          ? `CONTINUE THE EXISTING NOVEL. Preserve chapters CH_001 through CH_${String(continuation.existingChapterCount).padStart(3, '0')} exactly in their established order and causal events. Do not rewrite or summarize them. Develop only the newly added chapters CH_${String(continuation.existingChapterCount + 1).padStart(3, '0')} through CH_${String(currentDraft.chapters.length).padStart(3, '0')}, continuing directly from the last existing chapter's ending hook. Escalate the existing conflict and advance character arcs; do not introduce an unrelated new premise.`
+          : '';
 
         if (isMockMode) {
           if (
@@ -2603,7 +2609,7 @@ export default function App() {
               createBurmeseSampleInput().raw_idea;
           }
           const signal = createSingleStepSignal();
-          const generated = await mockGenerateMacroOutlineStep(working, '', undefined, signal);
+          const generated = await mockGenerateMacroOutlineStep(working, outlineNotes, undefined, signal);
           upsertMockProjectInStore(generated);
           upsertLocalProject(generated);
           setSectionDirty('story_outline', false);
@@ -2628,7 +2634,7 @@ export default function App() {
         }
 
         if (isNativeAiHttpAvailable()) {
-          const macroDraft = await generateMacroOutlineDirect(working, '', byok);
+          const macroDraft = await generateMacroOutlineDirect(working, outlineNotes, byok);
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
             throw createAbortedRequestError(byok.providerId);
           }
@@ -2670,7 +2676,7 @@ export default function App() {
                 body: JSON.stringify(
                   attachByokPayload(
                     {
-                      notes: '',
+                      notes: outlineNotes,
                       visual_style_config: savedDraft.visualStyleConfig,
                     },
                     byok
