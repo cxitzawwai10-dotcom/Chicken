@@ -81,7 +81,7 @@ export const ShotThreeBoxCard: React.FC<ShotThreeBoxCardProps> = ({
         </div>
       </div>
 
-      {(shot.character_ids?.length || shot.character_identity_lock) && (
+      {(shot.character_ids?.length || shot.character_identity_lock || shot.dialogue_character_ids?.length || shot.dialogue?.trim()) && (
         <details className="rounded-lg border border-[#C9A24D]/20 bg-[#130C08] p-3">
           <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 min-h-[32px]">
             <span className="text-xs font-semibold text-[#E6C775]">
@@ -101,6 +101,24 @@ export const ShotThreeBoxCard: React.FC<ShotThreeBoxCardProps> = ({
                   {characterId}
                 </span>
               ))}
+            </div>
+          )}
+          {shot.dialogue?.trim() && (
+            <div className="mt-3">
+              <p className="text-[10px] uppercase tracking-wide text-[#A1A1AA]">Dialogue Voice ID(s)</p>
+              {shot.dialogue_character_ids?.length ? (
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {shot.dialogue_character_ids.map((speakerId) => (
+                    <span key={speakerId} className="rounded-md border border-sky-400/25 px-2 py-1 text-[10px] font-mono text-sky-200">
+                      {speakerId}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-[11px] text-amber-200">
+                  Dialogue Speaker ID မသတ်မှတ်ရသေးပါ။ အသံကို အလိုအလျောက် ခန့်မှန်းမည်မဟုတ်ပါ။
+                </p>
+              )}
             </div>
           )}
           {shot.character_identity_lock ? (
