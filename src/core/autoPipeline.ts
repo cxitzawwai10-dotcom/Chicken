@@ -143,29 +143,31 @@ export function formatShotBox3CompleteCinematic(
   let dialogueSpeakerLine = 'Dialogue Speaker: none (no spoken dialogue).';
   if (dialogueLine !== '(No spoken dialogue)') {
     const explicitIds = [...new Set(shot.dialogue_character_ids ?? [])];
+    const dialogueParts = dialogueLine.split(/\r?\n/).map((value) =>
+      value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+    ).filter(Boolean);
     const matchedLines = (scene?.dialogue ?? []).filter((line) => {
+      const normalizedLine = line.line.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
       const index = scene?.characters.findIndex((name) =>
         name.normalize('NFKC').trim().toLocaleLowerCase() === line.character.normalize('NFKC').trim().toLocaleLowerCase()
       ) ?? -1;
       const id = line.character_id || (index >= 0 ? scene?.character_ids?.[index] : undefined);
-      return Boolean(id && explicitIds.includes(id));
+      return Boolean(id && explicitIds.includes(id) && dialogueParts.includes(normalizedLine));
     });
-    const speakers = matchedLines.map((line) => {
+    const attributions = matchedLines.map((line) => {
       const index = scene?.characters.findIndex((name) =>
         name.normalize('NFKC').trim().toLocaleLowerCase() === line.character.normalize('NFKC').trim().toLocaleLowerCase()
       ) ?? -1;
-      return {
-        id: line.character_id || (index >= 0 ? scene?.character_ids?.[index] : undefined) || null,
-        name: line.character,
-      };
-    }).filter((speaker, index, all) =>
-      all.findIndex((candidate) => candidate.id === speaker.id) === index
+      const id = line.character_id || (index >= 0 ? scene?.character_ids?.[index] : undefined) || 'UNKNOWN_ID';
+      return { id, name: line.character, line: line.line };
+    }).filter((item, index, all) =>
+      all.findIndex((candidate) => candidate.id === item.id && candidate.line === item.line) === index
     );
-    if (speakers.length === 1) {
-      const speaker = speakers[0];
-      dialogueSpeakerLine = `Dialogue Speaker: [${speaker.id}] ${speaker.name}; use this character's locked voice only.`;
-    } else if (speakers.length > 1) {
-      dialogueSpeakerLine = `Dialogue Speakers: ${speakers.map((speaker) => `[${speaker.id}] ${speaker.name}`).join('; ')}; match each line to its named character's locked voice only.`;
+    if (attributions.length === 1) {
+      const speaker = attributions[0];
+      dialogueSpeakerLine = `Dialogue Speaker: [${speaker.id}] ${speaker.name}; exact line: "${speaker.line}"; use this character's locked voice only.`;
+    } else if (attributions.length > 1) {
+      dialogueSpeakerLine = `Dialogue Speakers (exact line-to-voice mapping): ${attributions.map((speaker) => `[${speaker.id}] ${speaker.name}: "${speaker.line}"`).join(' | ')}; never swap voices between lines.`;
     } else {
       dialogueSpeakerLine = 'Dialogue Speaker: unresolved canonical speaker; do not guess, substitute, or use another character voice.';
     }
