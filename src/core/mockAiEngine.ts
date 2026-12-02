@@ -1648,24 +1648,24 @@ export function convertMockChapterToScenes(
       location: loc?.name || 'ရန်ကုန်မြို့ တည်နေရာဟောင်း',
       interior_or_exterior: idx % 2 === 0 ? 'INT' : 'EXT',
       day_or_night: idx % 2 === 0 ? 'DUSK' : 'NIGHT',
-      characters: charNames.length > 0 ? charNames : ['ကိုသက်နိုင်'],
-      action: `${part.part_summary} — ဇာတ်ကောင်များသည် ${loc?.name || 'တည်နေရာ'} အတွင်း တင်းမာသော အမူအရာဖြင့် လှုပ်ရှားကြသည်။`,
-      dialogue: [
-        {
-          character: charNames[0] || 'ကိုသက်နိုင်',
-          parenthetical: 'တည်ငြိမ်သော်လည်း စူးရှစွာ',
-          line: 'ဒီသဲလွန်စကို မပျက်စီးခင် ကျွန်တော်တို့ အတည်ပြုရမယ်။',
-        },
-        ...(charNames[1]
-          ? [
-              {
-                character: charNames[1],
-                parenthetical: 'သတိဝီရိယဖြင့်',
-                line: 'အပြင်ဘက်မှာ တစ်ယောက်ယောက် စောင့်ကြည့်နေသလား ကြည့်ပါဦး။',
-              },
-            ]
-          : []),
-      ],
+      characters: charNames,
+      action: `${part.part_summary} — ${charNames.length > 0 ? 'ဇာတ်ကောင်များသည် ' + (loc?.name || 'တည်နေရာ') + ' အတွင်း တင်းမာသော အမူအရာဖြင့် လှုပ်ရှားကြသည်။' : (loc?.name || 'တည်နေရာ') + ' ၏ ပတ်ဝန်းကျင်နှင့် သဲလွန်စများကို အာရုံစိုက်ပြသသည်။'}`,
+      dialogue: charNames.length > 0
+        ? [
+            {
+              character: charNames[0],
+              parenthetical: 'တည်ငြိမ်သော်လည်း စူးရှစွာ',
+              line: 'ဒီသဲလွန်စကို မပျက်စီးခင် ကျွန်တော်တို့ အတည်ပြုရမယ်။',
+            },
+            ...(charNames[1]
+              ? [{
+                  character: charNames[1],
+                  parenthetical: 'သတိဝီရိယဖြင့်',
+                  line: 'အပြင်ဘက်မှာ တစ်ယောက်ယောက် စောင့်ကြည့်နေသလား ကြည့်ပါဦး။',
+                }]
+              : []),
+          ]
+        : [],
       emotional_tone: 'Atmospheric suspense, literary drama',
       scene_description: `${loc?.visual_details || 'Colonial-era Burmese interior'} Visual style: ${effVisual.animationTypeLabel} (${effVisual.artStyleLabel})${effVisual.lightingPrompt ? `, lighting: ${effVisual.lightingPrompt}` : ''}. [DEMO / MOCK DATA]`,
       approval_status: 'pending_user_approval',
@@ -1708,7 +1708,7 @@ export function generateMockShotsForScene(
   const leadChar = project.characters[0];
   const leadVisual = leadChar
     ? `${leadChar.character_name} (${leadChar.identity.appearance}, wearing ${leadChar.current_state.clothing})`
-    : scene.characters[0] || 'Burmese protagonist';
+    : 'Environment-only framing; no canonical character assigned';
   const propName = project.world.important_objects[0]?.name || 'aged key story artifact';
   const era = project.world.era_and_geography || 'Period Myanmar setting';
   const locObj = project.world.locations.find((l) => l.name === scene.location);
@@ -1724,13 +1724,13 @@ export function generateMockShotsForScene(
       movement: 'Slow dolly push-in along central axis',
       lens: '35mm anamorphic f/2.0',
       comp: 'Symmetrical architectural framing, protagonist entering lower-left rule of thirds',
-      pos: 'Entering threshold of location',
-      action: `${leadChar?.character_name || 'Protagonist'} steps inside and scans the dimly lit space`,
-      expr: 'Observant caution, steady breath',
+      pos: leadChar ? 'Entering threshold of location' : 'Environment establishing frame; no character assigned',
+      action: leadChar ? `${leadChar.character_name} steps inside and scans the dimly lit space` : `Camera reveals the empty ${scene.location} and its central clue`,
+      expr: leadChar ? 'Observant caution, steady breath' : 'No face shown; atmospheric environment only',
       dialogue: '',
       voiceDir: 'Silent atmospheric opening beat',
       sfx: 'Wooden door creak, soft footsteps on aged timber floor',
-      motion: `0.0s-2.0s: Slow dolly push-in as ${leadChar?.character_name || 'the protagonist'} crosses the doorway into ${scene.location}. 2.0s-3.8s: Head turns slowly surveying the surroundings in warm practical light. 3.8s-5.0s: Eyes lock onto ${propName}.`,
+      motion: leadChar ? `0.0s-2.0s: Slow dolly push-in as ${leadChar.character_name} crosses the doorway into ${scene.location}. 2.0s-3.8s: Head turns slowly surveying the surroundings in warm practical light. 3.8s-5.0s: Eyes lock onto ${propName}.` : `0.0s-2.0s: Slow dolly push-in through the empty ${scene.location}. 2.0s-3.8s: Camera surveys the room layout and practical light. 3.8s-5.0s: Focus settles on ${propName}.`,
     },
     {
       duration: '5s',
@@ -1740,12 +1740,12 @@ export function generateMockShotsForScene(
       lens: '50mm prime f/1.8',
       comp: 'Foreground silhouette framing subject interacting with key prop on desk',
       pos: 'Standing beside central table',
-      action: `Inspects ${propName} closely while exchanging tense dialogue`,
-      expr: 'Focused intensity, subtle eyebrow tension',
-      dialogue: scene.dialogue[0]?.line || 'ဒီသဲလွန်စကို မပျက်စီးခင် ကျွန်တော်တို့ အတည်ပြုရမယ်။',
-      voiceDir: scene.dialogue[0]?.parenthetical || 'Low, measured Burmese delivery',
+      action: leadChar ? `Inspects ${propName} closely while exchanging tense dialogue` : `Camera studies ${propName} closely in a quiet clue-focused beat`,
+      expr: leadChar ? 'Focused intensity, subtle eyebrow tension' : 'No face shown; object detail only',
+      dialogue: scene.dialogue[0]?.line || (leadChar ? 'ဒီသဲလွန်စကို မပျက်စီးခင် ကျွန်တော်တို့ အတည်ပြုရမယ်။' : ''),
+      voiceDir: scene.dialogue[0]?.parenthetical || (leadChar ? 'Low, measured Burmese delivery' : 'Silent clue-focused beat; no assigned speaker'),
       sfx: 'Paper rustle, soft metallic click of prop handling',
-      motion: `0.0s-1.8s: Camera tracks laterally as hands lift ${propName} into the warm lamp pool. 1.8s-3.6s: Subject speaks quietly without taking eyes off the clue. 3.6s-5.0s: Subtle glance toward the shadowed doorway.`,
+      motion: leadChar ? `0.0s-1.8s: Camera tracks laterally as hands lift ${propName} into the warm lamp pool. 1.8s-3.6s: Subject speaks quietly without taking eyes off the clue. 3.6s-5.0s: Subtle glance toward the shadowed doorway.` : `0.0s-1.8s: Camera tracks laterally across ${propName} in the warm lamp pool. 1.8s-3.6s: Hold on its surface details. 3.6s-5.0s: Rack focus toward the shadowed doorway`,
     },
     {
       duration: '4s',
