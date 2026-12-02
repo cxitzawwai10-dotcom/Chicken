@@ -73,7 +73,7 @@ test('mismatched name and ID are rejected rather than silently reassigned', () =
     characters: ['Ko Htun'],
     character_ids: ['CHAR_002'],
     dialogue: [],
-  } as SceneRecord;
+  } as unknown as SceneRecord;
   const result = normalizeSceneCharacterReferences(scene, [
     character('CHAR_001', 'Ko Htun'),
     character('CHAR_002', 'Ma Thida'),
