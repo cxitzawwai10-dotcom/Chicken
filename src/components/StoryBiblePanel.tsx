@@ -481,7 +481,7 @@ export const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
                           <label className="block text-xs text-[#A1A1AA] mb-1">Voice Consistency Constraints (အသံမပြောင်းလဲစေရန် စည်းကမ်းများ — တစ်ကြောင်းလျှင် တစ်ခု)</label>
                           <textarea
                             rows={2}
-                            value={(ch.identity.voice_profile?.consistency_constraints ?? []).join('\\n')}
+                            value={(ch.identity.voice_profile?.consistency_constraints ?? []).join('\n')}
                             onChange={(e) => updateCharacterVoiceProfile(idx, 'consistency_constraints', e.target.value)}
                             className="w-full rounded-lg bg-[#130C08] border border-white/[0.1] px-3 py-2 text-sm text-[#F4F4F5] focus:outline-none focus:border-[#C9A24D]"
                           />
