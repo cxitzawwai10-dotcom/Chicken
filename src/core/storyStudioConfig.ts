@@ -1074,9 +1074,9 @@ export function buildStoryAuthoringPromptContext(
 ) {
   const config = project.my_own_story_config;
   const idea =
-    selectedIdea ??
-    project.novel_ideas.find((item) => item.idea_id === project.selected_idea_id) ??
-    null;
+    selectedIdea !== undefined
+      ? selectedIdea
+      : project.novel_ideas.find((item) => item.idea_id === project.selected_idea_id) ?? null;
   const profile = project.input_profile;
   const bible = project.story_bible;
 
