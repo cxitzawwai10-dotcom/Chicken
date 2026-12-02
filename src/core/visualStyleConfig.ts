@@ -2375,35 +2375,35 @@ export function applyVisualStyleToShotRecord(
 
   let nextFirst = shot.first_frame_prompt.trim();
   if (nextFirst && !nextFirst.includes('[Visual Style:')) {
-    nextFirst = \`\${nextFirst} \${styleMarker} \${animStyleTag} \${frameStyleClause}.\`;
+    nextFirst = `${nextFirst} ${styleMarker} ${animStyleTag} ${frameStyleClause}.`;
   } else if (nextFirst && !nextFirst.includes('[Animation Style:')) {
-    nextFirst = \`\${nextFirst} \${animStyleTag} \${frameStyleClause}.\`;
+    nextFirst = `${nextFirst} ${animStyleTag} ${frameStyleClause}.`;
   }
   if (nextFirst && !nextFirst.includes('FRAME TIMING: this image is the exact first instant')) {
-    nextFirst = \`\${nextFirst} \${firstFrameStateRule}\`;
+    nextFirst = `${nextFirst} ${firstFrameStateRule}`;
   }
 
   let nextLast = shot.last_frame_prompt.trim();
   if (nextLast && !nextLast.includes('[Visual Style:')) {
-    nextLast = \`\${nextLast} \${styleMarker} \${animStyleTag} \${frameStyleClause}.\`;
+    nextLast = `${nextLast} ${styleMarker} ${animStyleTag} ${frameStyleClause}.`;
   } else if (nextLast && !nextLast.includes('[Animation Style:')) {
-    nextLast = \`\${nextLast} \${animStyleTag} \${frameStyleClause}.\`;
+    nextLast = `${nextLast} ${animStyleTag} ${frameStyleClause}.`;
   }
   if (nextLast && !nextLast.includes('FRAME TIMING: this image is the exact final instant')) {
-    nextLast = \`\${nextLast} \${lastFrameStateRule}\`;
+    nextLast = `${nextLast} ${lastFrameStateRule}`;
   }
 
   let nextMotion = shot.motion_prompt.trim();
   if (nextMotion && !nextMotion.includes('[Animation Motion:')) {
     const animTypeMotionClause =
       eff.animationTypeLabel && eff.animationTypeLabel !== 'Auto'
-        ? \` Visual medium: \${eff.animationTypeLabel}.\`
+        ? ` Visual medium: ${eff.animationTypeLabel}.`
         : '';
-    const extraCustom = eff.customInstructions ? \` Style notes: \${eff.customInstructions}.\` : '';
-    nextMotion = \`\${nextMotion} \${motionMarker} Movement & visual timing: \${eff.motionGuidance}.\${animTypeMotionClause}\${extraCustom}\`;
+    const extraCustom = eff.customInstructions ? ` Style notes: ${eff.customInstructions}.` : '';
+    nextMotion = `${nextMotion} ${motionMarker} Movement & visual timing: ${eff.motionGuidance}.${animTypeMotionClause}${extraCustom}`;
   }
   if (nextMotion && !nextMotion.includes('FRAME-TO-MOTION CONTINUITY:')) {
-    nextMotion = \`\${nextMotion} \${motionBridgeRule}\`;
+    nextMotion = `${nextMotion} ${motionBridgeRule}`;
   }
 
   const nextLighting = eff.lightingPrompt
