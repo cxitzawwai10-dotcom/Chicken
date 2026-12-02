@@ -343,6 +343,7 @@ test('Step 6 Novel Workflow Regression [Mocked Integration]: Phase 1-4 full life
         background_music: 'Subtle cello drone',
         negative_prompt: 'blurry, extra limbs, watermark',
         continuity_notes: 'Damp trench coat',
+        character_ids: scene.character_ids ?? [],
         first_frame_prompt: 'Wide still of wet detective at bookstore threshold in Yangon',
         last_frame_prompt: 'Close still of detective lifting brass lantern toward dusty shelves',
         motion_prompt: '0.0s-2.0s: Enters doorway slowly. 2.0s-4.0s: Raises lantern.',
