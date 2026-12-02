@@ -1724,7 +1724,11 @@ export function generateMockShotsForScene(
   const shotCharacterIds = [
     leadChar ? [leadChar.character_id] : [],
     dialogueSpeakerIds[0]
-      ? [...new Set([leadChar?.character_id, dialogueSpeakerIds[0]].filter((id): id is string => Boolean(id)))]
+      ? [...new Set([
+          leadChar?.character_id,
+          dialogueSpeakerIds[0],
+          dialogueSpeakerIds[0] === leadChar?.character_id ? sceneCharacters[1]?.character_id : undefined,
+        ].filter((id): id is string => Boolean(id)))]
       : sceneCharacters.slice(0, 2).map((character) => character.character_id),
     dialogueSpeakerIds[1] ? [dialogueSpeakerIds[1]] : leadChar ? [leadChar.character_id] : [],
   ];
