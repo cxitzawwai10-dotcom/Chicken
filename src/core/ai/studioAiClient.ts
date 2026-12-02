@@ -739,6 +739,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}\nCHARACTER ID & V
       personality: string;
       backstory: string;
       speech_pattern: string;
+      voice_profile?: CharacterRecord['identity']['voice_profile'];
       arc_goal: string;
       initial_location_id: string;
       initial_location_name: string;
@@ -1229,11 +1230,21 @@ export async function generateScreenplayBridgeDirect(
 ): Promise<ScreenplaySceneBridge[]> {
   const ctx = resolveScreenplaySceneContext(project, chapterId);
   const approvedParts = ctx.approved_parts.filter((p) => p.approval_status === 'approved');
-  if (approvedParts.length === 0) {
+  const directVideoSource = project.production_mode === 'direct_video' && project.story_blueprint
+    ? {
+        chapter_outline: project.story_blueprint.chapter_outlines.find((chapter) => chapter.chapter_id === chapterId) ?? null,
+        story_structure: project.story_blueprint.story_structure,
+        character_architecture: project.story_blueprint.character_architecture,
+        world_building: project.story_blueprint.world_building,
+        plot_architecture: project.story_blueprint.plot_architecture,
+        ending_architecture: project.story_blueprint.ending_architecture,
+      }
+    : null;
+  if (!directVideoSource && approvedParts.length === 0) {
     throw new Error('Only approved novel parts can be prepared for Screenplay & Shot Breakdown.');
   }
 
-  const prompt = `Convert the APPROVED Burmese novel parts of Chapter ${ctx.chapter_number} into a structured Cinematic Screenplay & Shot Readiness Breakdown (Scene -> Shot -> Visual Continuity -> Dialogue -> SFX/BGM cues).
+  const prompt = `Convert the approved story source for Chapter ${ctx.chapter_number} into a structured Cinematic Screenplay & Shot Readiness Breakdown (Scene -> Shot -> Visual Continuity -> Dialogue -> SFX/BGM cues).\n\nDIRECT VIDEO BLUEPRINT SOURCE:\n${directVideoSource ? JSON.stringify(directVideoSource, null, 2) : '(Novel Mode: use approved novel parts.)'}.
 
 APPROVED PARTS:
 ${directVideoSource ? 'Not used in Direct Video Mode; use the approved Blueprint source above.' : JSON.stringify(
