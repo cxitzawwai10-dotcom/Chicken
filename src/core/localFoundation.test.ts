@@ -176,6 +176,8 @@ test('PromptAssemblyEngine supports editable templates, preserves version histor
   const syntheticShot = {
     shot_id: 'SHOT_001',
     scene_id: 'SCENE_001',
+    character_ids: ['CHAR_AUNG_MIN'],
+    character_identity_lock: '[CHAR_AUNG_MIN] Aung Min: fixed face, short hair, dark jacket; VOICE LOCK: low pitch, warm timbre, measured pace.',
     shot_number: 1,
     shot_duration: '5s',
     shot_type: 'Medium Close-Up',
@@ -222,6 +224,10 @@ test('PromptAssemblyEngine supports editable templates, preserves version histor
 
   const firstBuild = engine.assembleShotThreeBoxes(project, syntheticShot, syntheticScene);
   assert.ok(firstBuild.box1FirstFrame.includes('Opening shot in rainy shophouse'));
+  assert.ok(firstBuild.box1FirstFrame.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(firstBuild.box1FirstFrame.includes('[CHAR_AUNG_MIN] Aung Min'));
+  assert.ok(firstBuild.box2LastFrame.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(firstBuild.box2LastFrame.includes('VOICE LOCK'));
 
   // Edit template -> version increments -> prior version preserved in history
   const updatedTpl = engine.updateTemplate(
