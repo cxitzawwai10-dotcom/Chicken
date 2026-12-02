@@ -1129,6 +1129,11 @@ export function buildStoryAuthoringPromptContext(
           },
           field_sources: config.field_sources,
         }
+      : project.characters.length > 0 || project.world.locations.length > 0
+      ? {
+          existing_project_characters: project.characters,
+          existing_project_world: project.world,
+        }
       : null,
     blueprintWorkspace: project.story_blueprint
       ? {
