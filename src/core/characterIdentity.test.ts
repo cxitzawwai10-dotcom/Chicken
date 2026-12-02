@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildCharacterIdentityLock,
   normalizeSceneCharacterReferences,
   resolveCharacterIdByExactName,
   validateShotCharacterIds,
@@ -88,4 +89,32 @@ test('shot character IDs must be known and belong to the parent scene', () => {
   assert.equal(validateShotCharacterIds(['CHAR_999'], ['CHAR_001'], chars)[0]?.code, 'UNKNOWN_CHARACTER_ID');
   assert.equal(validateShotCharacterIds(['CHAR_002'], ['CHAR_001'], chars)[0]?.code, 'NAME_ID_MISMATCH');
   assert.equal(validateShotCharacterIds(undefined, ['CHAR_001'], chars)[0]?.code, 'UNKNOWN_CHARACTER_ID');
+});
+
+test('identity lock includes canonical character ID and complete stable voice profile', () => {
+  const speaker = character('CHAR_010', 'Ma Thida');
+  speaker.identity.voice_profile = {
+    pitch: 'medium-low',
+    timbre: 'warm and slightly husky',
+    resonance: 'chest-forward',
+    speaking_pace: 'measured, 110 words per minute',
+    accent_and_dialect: 'standard Yangon Burmese',
+    articulation: 'clear consonants, soft sentence endings',
+    emotional_baseline: 'composed and observant',
+    vocal_signature: 'gentle breath texture with a slight downward cadence',
+    consistency_constraints: ['never switch to a high-pitched voice', 'retain the same Yangon accent'],
+  };
+
+  const lock = buildCharacterIdentityLock([speaker], ['CHAR_010']);
+  assert.match(lock, /CHAR_010/);
+  assert.match(lock, /VOICE LOCK/);
+  assert.match(lock, /medium-low/);
+  assert.match(lock, /standard Yangon Burmese/);
+  assert.match(lock, /never switch to a high-pitched voice/);
+});
+
+test('identity lock retains a deterministic speech-pattern fallback for legacy characters', () => {
+  const lock = buildCharacterIdentityLock([character('CHAR_011', 'Ko Htun')], ['CHAR_011']);
+  assert.match(lock, /CHAR_011/);
+  assert.match(lock, /voice remains consistent with speech pattern: short, calm sentences/);
 });
