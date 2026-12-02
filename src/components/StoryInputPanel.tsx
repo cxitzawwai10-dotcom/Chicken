@@ -391,7 +391,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     setValidationError(null);
     setForm((prev) => ({ ...prev, [key]: value }));
     if (key === 'target_chapters') {
-      const clampedChapters = Math.max(2, Math.min(12, Number(value) || 4));
+      const clampedChapters = Math.max(2, Math.min(200, Number(value) || 4));
       setStudioConfig((prevCfg) => ({
         ...prevCfg,
         writing_structure: {
@@ -680,7 +680,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     }
     if (val === '__custom__') {
       setChapterCountCustomMode(true);
-      const nextCount = Math.max(2, Math.min(12, Number(form.target_chapters) || 4));
+      const nextCount = Math.max(2, Math.min(200, Number(form.target_chapters) || 4));
       setChapterCountCustomDraft(String(nextCount));
       setForm((prev) => ({ ...prev, target_chapters: nextCount }));
       setStudioConfig((prevCfg) => ({
@@ -697,7 +697,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       }));
       return;
     }
-    const parsed = Math.max(2, Math.min(12, Number(val) || 4));
+    const parsed = Math.max(2, Math.min(200, Number(val) || 4));
     setChapterCountCustomMode(false);
     setChapterCountCustomDraft(String(parsed));
     updateField('target_chapters', parsed);
@@ -936,7 +936,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
                         {count} ခန်း
                       </option>
                     ))}
-                    <option value="__custom__">ကိုယ်တိုင်ထည့် (၂–၁၂)...</option>
+                    <option value="__custom__">ကိုယ်တိုင်ထည့် (၂–၂၀၀)...</option>
                   </StudioSelect>
                   {chapterCountSelectValue === '__custom__' && (
                     <StudioInput
@@ -945,26 +945,26 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
                       inputSize="sm"
                       type="number"
                       min={2}
-                      max={12}
+                      max={200}
                       disabled={isBusy}
                       value={chapterCountCustomDraft}
                       onChange={(e) => {
                         const raw = e.target.value;
                         setChapterCountCustomDraft(raw);
                         const parsed = Number(raw);
-                        if (Number.isFinite(parsed) && parsed >= 2 && parsed <= 12) {
+                        if (Number.isFinite(parsed) && parsed >= 2 && parsed <= 200) {
                           updateField('target_chapters', Math.round(parsed));
                         }
                       }}
                       onBlur={() => {
                         const clamped = Math.max(
                           2,
-                          Math.min(12, Math.round(Number(chapterCountCustomDraft) || 4))
+                          Math.min(200, Math.round(Number(chapterCountCustomDraft) || 4))
                         );
                         setChapterCountCustomDraft(String(clamped));
                         updateField('target_chapters', clamped);
                       }}
-                      placeholder="၂ - ၁၂ ခန်း"
+                      placeholder="၂ - ၂၀၀ ခန်း"
                       className="tabular-nums !min-h-[30px] sm:!min-h-[34px] !py-0.5 !px-2 !text-[11px] sm:!text-xs"
                     />
                   )}
