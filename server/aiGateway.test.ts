@@ -905,7 +905,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
       stepDelayMs: 0,
       aiGenerators,
     });
-    assert.equal(p2Result.completed, true);
+    assert.equal(p2Result.completed, true, p2Result.blockedReason || 'Gateway Process 02 did not complete.');
     assert.equal(p2Result.project.visualStyleConfig?.animationType, '2D Animation');
     assert.equal(p2Result.project.scenes.length, 1);
     assert.equal(p2Result.project.shots.length, 1);
