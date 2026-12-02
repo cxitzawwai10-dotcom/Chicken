@@ -900,13 +900,13 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       <div data-testid="production-mode-selector" className="rounded-xl border border-[#C9A24D]/20 bg-[#1D130D] p-3 space-y-2">
         <div className="text-xs font-semibold text-[#E8C875]">Output Mode</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button type="button" aria-pressed={productionMode === 'novel'} disabled={isBusy}
+          <button type="button" data-testid="production-mode-novel" aria-pressed={productionMode === 'novel'} disabled={isBusy}
             onClick={() => { setProductionMode('novel'); void onUpdateProject?.({ production_mode: 'novel' }); }}
             className={`rounded-lg border p-3 text-left ${productionMode === 'novel' ? 'border-[#C9A24D] bg-[#21190D]' : 'border-white/[0.10] bg-[#130C08]'}`}>
             <span className="block text-sm font-semibold text-[#F6E3A6]">Novel Mode</span>
             <span className="mt-1 block text-xs text-[#B5B9C6]">Blueprint → Novel Prose → Cinematic Metadata → Video Prompts</span>
           </button>
-          <button type="button" aria-pressed={productionMode === 'direct_video'} disabled={isBusy}
+          <button type="button" data-testid="production-mode-direct-video" aria-pressed={productionMode === 'direct_video'} disabled={isBusy}
             onClick={() => { setProductionMode('direct_video'); void onUpdateProject?.({ production_mode: 'direct_video', process_architecture: project.process_architecture ? { ...project.process_architecture, process_02_entry_mode: 'direct_blueprint', process_02_source_snapshot: null } : undefined }); }}
             className={`rounded-lg border p-3 text-left ${productionMode === 'direct_video' ? 'border-[#C9A24D] bg-[#21190D]' : 'border-white/[0.10] bg-[#130C08]'}`}>
             <span className="block text-sm font-semibold text-[#F6E3A6]">Direct Video Mode</span>
