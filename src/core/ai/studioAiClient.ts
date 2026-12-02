@@ -1418,6 +1418,7 @@ export async function generateShotsForSceneDirect(
   const refImageData = await resolveReferenceImageForStyle(project, runtimeOverrides);
 
   const prompt = `Break this APPROVED screenplay scene into 3 to 5 individual cinematic shots ready for Google Flow AI video generation.
+CHARACTER ID & VOICE LOCK: Return exact character_ids per shot from this scene only. Preserve each character's stable pitch, timbre, resonance, pace, accent/dialect, articulation and vocal signature; emotional delivery may vary but acoustic identity cannot.
 CRITICAL RULES:
 - Every shot MUST be independent and self-contained. Never combine multiple shots into one prompt.
 - Write first_frame_prompt, last_frame_prompt, motion_prompt, and negative_prompt in rich cinematic English for AI image/video generation (specify exact character clothing, facial traits, lighting, lens, framing).
