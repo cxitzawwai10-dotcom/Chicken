@@ -3654,7 +3654,7 @@ export async function runCinematicProductionPipeline(
           options.faultInjector?.corruptStage === 'running_ai_quality_validation' &&
           sh.shot_number === chapterShots[0]?.shot_number
         ) {
-          shotCandidate = { ...sh, first_frame_prompt: '', motion_prompt: '' };
+          shotCandidate = { ...shotCandidate, first_frame_prompt: '', motion_prompt: '' };
           if (options.faultInjector.unrecoverable) {
             unrecoverableShotIds.add(sh.shot_id);
           }
