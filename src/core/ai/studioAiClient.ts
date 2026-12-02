@@ -522,7 +522,7 @@ Write concept_summary, logline, target_tone, and visual_direction in the request
     visual_direction: string;
   }>(
     {
-      systemInstruction: CORE_SYSTEM_IDENTITY,
+      systemInstruction: CORE_SYSTEM_IDENTITY + '\nFor this Story Concept generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
       userPrompt: prompt,
       responseSchema: STORY_CONCEPT_SCHEMA,
       thinkingLevel: 'LOW',
@@ -1648,7 +1648,7 @@ ${notes || 'None'}`;
 
   const raw = await executeStudioStructuredJson<NovelOutlineDraft>(
     {
-      systemInstruction: CORE_SYSTEM_IDENTITY,
+      systemInstruction: CORE_SYSTEM_IDENTITY + '\nFor this Story Outline generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
       userPrompt: prompt,
       responseSchema: macroOutlineSchema,
       thinkingLevel: 'LOW',
@@ -1845,7 +1845,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
 
   const raw = await executeStudioStructuredJson<RawBlueprintOutput>(
     {
-      systemInstruction: CORE_SYSTEM_IDENTITY,
+      systemInstruction: CORE_SYSTEM_IDENTITY + '\nFor this Story Blueprint generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
       userPrompt: prompt,
       responseSchema: blueprintSchema,
       thinkingLevel: 'MEDIUM',
