@@ -477,6 +477,10 @@ STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
 SELECTED IDEA:
 ${JSON.stringify(selectedIdea ?? null, null, 2)}
+WRITING PREFERENCES:
+${JSON.stringify(project.writing_preferences ?? null, null, 2)}
+ADVANCED AUTHOR CONFIGURATION:
+${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
 VISUAL STYLE DIRECTION:
 ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
 Write concept_summary, logline, target_tone, and visual_direction in the requested output language: ${outputLanguage}. Preserve all explicit user facts and the selected idea's premise.`;
