@@ -238,10 +238,10 @@ test('PromptAssemblyEngine supports editable templates, preserves version histor
   assert.equal(updatedTpl.isCustom, true);
 
   const secondBuild = engine.assembleShotThreeBoxes(project, syntheticShot, syntheticScene);
-  assert.equal(
-    secondBuild.box1FirstFrame,
-    'CUSTOM_HEADER :: Opening shot in rainy shophouse :: Rainy Shophouse'
-  );
+  assert.ok(secondBuild.box1FirstFrame.startsWith('CUSTOM_HEADER ::'));
+  assert.ok(secondBuild.box1FirstFrame.includes('Opening shot in rainy shophouse'));
+  assert.ok(secondBuild.box1FirstFrame.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(secondBuild.box1FirstFrame.includes('Rainy Shophouse'));
 
   const history = engine.getVersionHistory('SHOT_001');
   assert.equal(history.length, 2);
