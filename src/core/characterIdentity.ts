@@ -108,10 +108,15 @@ export function buildCharacterIdentityLock(characters: CharacterRecord[], charac
     const c = byId.get(id);
     if (!c) return `[UNKNOWN ID ${id}] DO NOT GENERATE THIS CHARACTER.`;
     const v = c.identity.voice_profile;
-    const voice = v
-      ? `pitch ${v.pitch}; timbre ${v.timbre}; resonance ${v.resonance}; pace ${v.speaking_pace}; accent ${v.accent_and_dialect}; articulation ${v.articulation}; baseline ${v.emotional_baseline}; signature ${v.vocal_signature}; constraints ${v.consistency_constraints.join('; ')}`
+    const voiceFields = v
+      ? [v.pitch, v.timbre, v.resonance, v.speaking_pace, v.accent_and_dialect, v.articulation, v.emotional_baseline, v.vocal_signature]
+      : [];
+    const hasConfiguredVoice = voiceFields.some((value) => Boolean(value?.trim())) ||
+      Boolean(v?.consistency_constraints?.some((value) => value.trim()));
+    const voice = hasConfiguredVoice && v
+      ? `pitch ${v.pitch?.trim() || 'not specified'}; timbre ${v.timbre?.trim() || 'not specified'}; resonance ${v.resonance?.trim() || 'not specified'}; pace ${v.speaking_pace?.trim() || 'not specified'}; accent ${v.accent_and_dialect?.trim() || 'not specified'}; articulation ${v.articulation?.trim() || 'not specified'}; baseline ${v.emotional_baseline?.trim() || 'not specified'}; signature ${v.vocal_signature?.trim() || 'not specified'}; constraints ${v.consistency_constraints?.filter((value) => value.trim()).join('; ') || 'none specified'}`
       : `voice remains consistent with speech pattern: ${c.identity.speech_pattern || 'not specified'}`;
-    return `[${id}] ${c.character_name}: face/body/appearance ${c.identity.appearance || 'not specified'}; clothing ${c.current_state.clothing || 'not specified'}; personality ${c.identity.personality || 'not specified'}; speech ${c.identity.speech_pattern || 'not specified'}; VOICE LOCK: ${voice}`;
+    return `[${id}] ${c.character_name}: age ${c.identity.age || 'not specified'}; role ${c.identity.role || 'not specified'}; face/body/appearance ${c.identity.appearance || 'not specified'}; clothing ${c.current_state.clothing || 'not specified'}; personality ${c.identity.personality || 'not specified'}; speech ${c.identity.speech_pattern || 'not specified'}; VOICE LOCK: ${voice}`;
   }).join('\n');
 }
 
