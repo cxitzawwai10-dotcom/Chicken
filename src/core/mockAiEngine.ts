@@ -1799,7 +1799,7 @@ export function generateMockShotsForScene(
       shot_id: shotId,
       scene_id: scene.scene_id,
       character_ids: shotCharacterIds[idx] ?? [],
-      dialogue_character_ids: resolveShotDialogueSpeakerIds(sp.dialogue, resolvedScene),
+      dialogue_character_ids: resolveShotDialogueSpeakerIds(sp.dialogue, { ...scene, character_ids: resolvedScene.character_ids, dialogue: resolvedScene.dialogue }),
       character_identity_lock: identityLocks[idx] ?? '',
       shot_number: existingForScene + idx + 1,
       shot_duration: sp.duration,
