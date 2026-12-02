@@ -15,7 +15,7 @@ import {
 test('author constraint profile preserves explicit story input, language, chapter count, and author names', () => {
   const project = createEmptyProject('PROJECT_COMPLIANCE', 'Test Novel');
   project.my_own_story_config = createDefaultMyOwnStoryConfig(project.story_input);
-  project.my_own_story_config.foundation.story_source = 'Adaptation';
+  project.my_own_story_config.foundation.story_source = 'Story Outline';
   project.my_own_story_config.field_sources['foundation.story_source'] = 'user';
   project.my_own_story_config.characters_config.development_focus = ['Redemption arc'];
   project.my_own_story_config.world_building.world_rules = ['Magic has a cost'];
@@ -36,7 +36,7 @@ test('author constraint profile preserves explicit story input, language, chapte
   assert.equal(profile.targetChapterCount, 7);
   assert.ok(profile.hardConstraints.some((item) => item.key === 'core_idea'));
   assert.ok(profile.hardConstraints.some((item) => item.key === 'creative_direction' && item.value === 'Keep the mystery grounded and end with hope'));
-  assert.ok(profile.hardConstraints.some((item) => item.key === 'story_source' && item.value === 'Adaptation'));
+  assert.ok(profile.hardConstraints.some((item) => item.key === 'story_source' && item.value === 'Story Outline'));
   const advanced = profile.strongPreferences.advancedAuthorContext as {
     characters_config: { development_focus: string[] };
     world_building: { world_rules: string[] };
