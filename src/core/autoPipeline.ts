@@ -130,6 +130,9 @@ export function formatShotBox3CompleteCinematic(
 ): string {
   const dialogueLine = shot.dialogue?.trim() || '(No spoken dialogue)';
   const voiceDir = shot.voice_direction?.trim() || 'Natural dramatic Burmese delivery';
+  const characterIdentityLine = shot.character_ids?.length
+    ? `Canonical Character IDs (never substitute or merge): ${shot.character_ids.join(', ')}`
+    : 'Canonical Character IDs: not assigned; do not infer or substitute character identities.';
   const cameraLine = [
     `Shot Type: ${shot.shot_type || 'Medium Shot'}`,
     `Angle: ${shot.camera_angle || 'Eye-level'}`,
@@ -153,6 +156,7 @@ export function formatShotBox3CompleteCinematic(
     shot.motion_prompt?.trim() || '(No motion timing specified)',
     '',
     '2. Dialogue & Voice Direction',
+    characterIdentityLine,
     `Dialogue: ${dialogueLine} | Voice Direction: ${voiceDir}`,
     '',
     '3. Camera & Cinematography',
