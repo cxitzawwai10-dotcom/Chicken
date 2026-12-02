@@ -35,7 +35,7 @@ import {
   validateApprovedNovelSnapshotForProcess02,
 } from './twoStageProcess';
 import { validateSelectedChapterForProcess02 } from './studioEngine';
-import { createBagan400DemoProject, generateMockStoryIdeas } from './mockAiEngine';
+import { createBagan400DemoProject, generateMockShotsForScene, generateMockStoryIdeas } from './mockAiEngine';
 import { computeNovelReviewReport } from './novelReviewMetrics';
 import type { WorkflowNotificationEvent } from './types';
 
@@ -499,6 +499,47 @@ test('all three video prompt boxes carry the same canonical visual and voice ide
   );
   assert.ok(speakerPrompt.includes('Dialogue Speaker: [CHAR_001] Ko Htun'));
   assert.ok(speakerPrompt.includes("use this character's locked voice only"));
+});
+
+
+test('mock shot generation preserves canonical IDs and routes each dialogue line to its speaker voice lock', () => {
+  const project = createCompleteSampleStudioProject('PROJECT_SPEAKER_E2E');
+  const scene = {
+    scene_id: 'SCENE_SPEAKER_E2E',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Two-speaker identity continuity',
+    location: 'Yangon archive room',
+    interior_or_exterior: 'INT' as const,
+    day_or_night: 'NIGHT' as const,
+    characters: ['ကိုသက်နိုင်', 'မေသူဇာ'],
+    character_ids: ['CHAR_001', 'CHAR_002'],
+    action: 'Two characters exchange information beside the film table.',
+    dialogue: [
+      { character: 'ကိုသက်နိုင်', character_id: 'CHAR_001', line: 'ဖလင်ထဲမှာ အရေးကြီးတဲ့အရာရှိတယ်။' },
+      { character: 'မေသူဇာ', character_id: 'CHAR_002', line: 'ဒီမှတ်စုနဲ့ တိုက်စစ်ကြည့်ပါ။' },
+    ],
+    emotional_tone: 'Tense investigative exchange',
+    scene_description: 'A quiet archive room at night.',
+    approval_status: 'approved' as const,
+    created_at: '2026-12-02T00:00:00.000Z',
+    updated_at: '2026-12-02T00:00:00.000Z',
+  };
+  const shots = generateMockShotsForScene(project, scene, 3);
+  assert.deepEqual(shots[0].character_ids, ['CHAR_001']);
+  assert.deepEqual(shots[1].character_ids, ['CHAR_001', 'CHAR_002']);
+  assert.deepEqual(shots[2].character_ids, ['CHAR_002']);
+  for (const shot of shots) {
+    assert.ok(shot.character_identity_lock?.includes('VOICE LOCK'));
+    assert.ok(shot.character_identity_lock?.includes(shot.character_ids?.[0] ?? ''));
+  }
+  const secondBox = formatShotBox3CompleteCinematic(shots[1], scene);
+  const thirdBox = formatShotBox3CompleteCinematic(shots[2], scene);
+  assert.ok(secondBox.includes('Dialogue Speaker: [CHAR_001] ကိုသက်နိုင်'));
+  assert.ok(thirdBox.includes('Dialogue Speaker: [CHAR_002] မေသူဇာ'));
+  assert.equal(validateShotDialogueSpeakerIds(shots[1].dialogue, scene, shots[1].character_ids).length, 0);
+  assert.equal(validateShotDialogueSpeakerIds(shots[2].dialogue, scene, shots[2].character_ids).length, 0);
 });
 
 test('two-stage workflow switches cleanly between My Own Story and Generate Ideas modes on the same project', async () => {
