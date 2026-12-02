@@ -143,7 +143,7 @@ export function formatShotBox3CompleteCinematic(
   let dialogueSpeakerLine = 'Dialogue Speaker: none (no spoken dialogue).';
   if (dialogueLine !== '(No spoken dialogue)') {
     const explicitIds = shot.dialogue_character_ids ?? [];
-    const dialogueParts = dialogueLine.split(/\\r?\\n/).map((value) =>
+    const dialogueParts = dialogueLine.split(/\r?\n/).map((value) =>
       value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase()
     ).filter(Boolean);
     const attributions = dialogueParts.map((part, index) => {
@@ -161,11 +161,14 @@ export function formatShotBox3CompleteCinematic(
       return { id, name: line.character, line: line.line };
     });
 
-    if (attributions.length === 1) {
-      const speaker = attributions[0];
+    const resolvedAttributions = attributions.filter(
+      (item): item is NonNullable<typeof item> => item !== null
+    );
+    if (resolvedAttributions.length === dialogueParts.length && resolvedAttributions.length === 1) {
+      const speaker = resolvedAttributions[0];
       dialogueSpeakerLine = `Dialogue Speaker: [${speaker.id}] ${speaker.name}; exact line: "${speaker.line}"; use this character's locked voice only.`;
-    } else if (attributions.length > 1) {
-      dialogueSpeakerLine = `Dialogue Speakers (exact line-to-voice mapping): ${attributions.map((speaker) => `[${speaker.id}] ${speaker.name}: "${speaker.line}"`).join(' | ')}; never swap voices between lines.`;
+    } else if (resolvedAttributions.length === dialogueParts.length && resolvedAttributions.length > 1) {
+      dialogueSpeakerLine = `Dialogue Speakers (exact line-to-voice mapping): ${resolvedAttributions.map((speaker) => `[${speaker.id}] ${speaker.name}: "${speaker.line}"`).join(' | ')}; never swap voices between lines.`;
     } else {
       dialogueSpeakerLine = 'Dialogue Speaker: unresolved canonical speaker; do not guess, substitute, or use another character voice.';
     }
