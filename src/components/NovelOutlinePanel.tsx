@@ -689,7 +689,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
                     </button>
                     <button
                       type="button"
-                      disabled={draft.chapters.length <= 1}
+                      disabled={draft.chapters.length <= 2}
                       aria-label={`Delete Chapter ${chapter.chapter_number}`}
                       data-testid={`outline-delete-chapter-${chapter.chapter_id}`}
                       onClick={() => handleRemoveChapter(chapter.chapter_id)}
