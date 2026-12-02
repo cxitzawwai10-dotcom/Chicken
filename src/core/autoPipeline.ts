@@ -1779,7 +1779,7 @@ export async function runNovelCreationPipeline(
           planned_ending: ed.planned_ending.trim() || parsed.planned_ending,
           target_chapters: Math.max(
             2,
-            Math.min(12, Number(ed.target_chapters) || parsed.target_chapters || 3)
+            Math.min(200, Number(ed.target_chapters) || parsed.target_chapters || 3)
           ),
         };
         project.novel_ideas = [
