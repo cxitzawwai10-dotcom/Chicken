@@ -490,7 +490,7 @@ Write concept_summary, logline, target_tone, and visual_direction in the request
     logline: string;
     target_tone: string;
     visual_direction: string;
-  }>(CORE_SYSTEM_IDENTITY, prompt, schema, {
+  }>(CORE_SYSTEM_IDENTITY + '\nFor this Story Concept generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.', prompt, schema, {
     timeoutMs: 25000,
     thinkingLevel: 'LOW',
     gatewayContext,
@@ -2134,7 +2134,7 @@ ${notes || 'None'}`;
 
   const raw = gatewayContext
     ? await generateStructuredJson<NovelOutlineDraft>(
-        CORE_SYSTEM_IDENTITY,
+        CORE_SYSTEM_IDENTITY + '\nFor this Story Outline generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
         prompt,
         macroOutlineSchema,
         {
@@ -2148,7 +2148,7 @@ ${notes || 'None'}`;
         await executeWithRetryPolicy(
           () =>
             generateStructuredJson<NovelOutlineDraft>(
-              CORE_SYSTEM_IDENTITY,
+              CORE_SYSTEM_IDENTITY + '\nFor this Story Outline generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
               prompt,
               macroOutlineSchema,
               {
@@ -2345,7 +2345,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
 
   const raw = gatewayContext
     ? await generateStructuredJson<RawBlueprintOutput>(
-        CORE_SYSTEM_IDENTITY,
+        CORE_SYSTEM_IDENTITY + '\nFor this Story Blueprint generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
         prompt,
         blueprintSchema,
         {
@@ -2359,7 +2359,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
         await executeWithRetryPolicy(
           () =>
             generateStructuredJson<RawBlueprintOutput>(
-              CORE_SYSTEM_IDENTITY,
+              CORE_SYSTEM_IDENTITY + '\nFor this Story Blueprint generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
               prompt,
               blueprintSchema,
               {
