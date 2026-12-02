@@ -1723,7 +1723,7 @@ export function generateMockShotsForScene(
     : leadVisual;
   const dialogueSpeakerIds = resolvedScene.dialogue
     .map((line) => line.character_id)
-    .filter((id): id is string => Boolean(id) && sceneCharacterIds.includes(id));
+    .filter((id): id is string => typeof id === 'string' && id.length > 0 && sceneCharacterIds.includes(id));
   const shotCharacterIds = [
     leadChar ? [leadChar.character_id] : [],
     sceneCharacters.length > 1 ? sceneCharacters.slice(0, 2).map((character) => character.character_id) : dialogueSpeakerIds.slice(0, 1),
