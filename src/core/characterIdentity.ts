@@ -80,7 +80,7 @@ export function buildCharacterIdentityLock(characters: CharacterRecord[], charac
       ? `pitch ${v.pitch}; timbre ${v.timbre}; resonance ${v.resonance}; pace ${v.speaking_pace}; accent ${v.accent_and_dialect}; articulation ${v.articulation}; baseline ${v.emotional_baseline}; signature ${v.vocal_signature}; constraints ${v.consistency_constraints.join('; ')}`
       : `voice remains consistent with speech pattern: ${c.identity.speech_pattern || 'not specified'}`;
     return `[${id}] ${c.character_name}: face/body/appearance ${c.identity.appearance || 'not specified'}; clothing ${c.current_state.clothing || 'not specified'}; personality ${c.identity.personality || 'not specified'}; speech ${c.identity.speech_pattern || 'not specified'}; VOICE LOCK: ${voice}`;
-  }).join('\\n');
+  }).join('\n');
 }
 
 
