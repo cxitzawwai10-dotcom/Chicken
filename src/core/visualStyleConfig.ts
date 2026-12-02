@@ -2379,6 +2379,9 @@ export function applyVisualStyleToShotRecord(
   } else if (nextFirst && !nextFirst.includes('[Animation Style:')) {
     nextFirst = `${nextFirst} ${animStyleTag} ${frameStyleClause}.`;
   }
+  if (nextFirst && frameStyleClause && !nextFirst.includes(frameStyleClause)) {
+    nextFirst = `${nextFirst} ${frameStyleClause}.`;
+  }
   if (nextFirst && !nextFirst.includes('FRAME TIMING: this image is the exact first instant')) {
     nextFirst = `${nextFirst} ${firstFrameStateRule}`;
   }
@@ -2388,6 +2391,9 @@ export function applyVisualStyleToShotRecord(
     nextLast = `${nextLast} ${styleMarker} ${animStyleTag} ${frameStyleClause}.`;
   } else if (nextLast && !nextLast.includes('[Animation Style:')) {
     nextLast = `${nextLast} ${animStyleTag} ${frameStyleClause}.`;
+  }
+  if (nextLast && frameStyleClause && !nextLast.includes(frameStyleClause)) {
+    nextLast = `${nextLast} ${frameStyleClause}.`;
   }
   if (nextLast && !nextLast.includes('FRAME TIMING: this image is the exact final instant')) {
     nextLast = `${nextLast} ${lastFrameStateRule}`;
