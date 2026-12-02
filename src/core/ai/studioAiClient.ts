@@ -1410,7 +1410,12 @@ export async function generateShotsForSceneDirect(
     referenceImageResolver?: (url: string) => Promise<{ mimeType: string; base64Data: string } | null>;
   }
 ): Promise<ShotRecord[]> {
-  const ctx = resolveShotProductionContext(project, scene);
+  const identity = normalizeSceneCharacterReferences(scene, project.characters);
+  if (identity.issues.length > 0) {
+    throw new Error(`Cannot generate shots until scene character identities are resolved: ${identity.issues.map((issue) => issue.message).join(' ')}`);
+  }
+  const normalizedScene: SceneRecord = { ...scene, character_ids: identity.character_ids, dialogue: identity.dialogue };
+  const ctx = resolveShotProductionContext(project, normalizedScene);
 
   const refInstruction = buildReferenceStyleOnlyInstruction(
     project.visualStyleConfig?.activeAnimationReference
@@ -1427,7 +1432,7 @@ CRITICAL RULES:
 - Maintain strict visual continuity with character bibles and the previous shot.\n- Return exact character_ids per shot from this scene only. Do not identify characters by name alone.\n- Preserve each speaker's stable pitch, timbre, resonance, pace, accent/dialect, articulation, and vocal signature; emotional delivery can vary but the underlying voice identity cannot.\n- Every shot must list the exact character_ids visible or speaking in that shot; never use names as identity keys.\n- Preserve each assigned character's stable voice identity (pitch, timbre, resonance, pace, accent, articulation and vocal signature); emotion may vary but voice identity must not change.
 ${refInstruction ? `\n${refInstruction}\n` : ''}
 SCENE TO BREAK DOWN:
-${JSON.stringify(scene, null, 2)}
+${JSON.stringify(normalizedScene, null, 2)}
 
 CHARACTERS & VISUAL CONTINUITY:
 ${JSON.stringify(
@@ -1493,7 +1498,7 @@ ${JSON.stringify(
           ...rs,
           shot_id: allocateId(project, 'SHOT'),
           scene_id: scene.scene_id,
-          character_ids: Array.isArray(rs.character_ids) ? rs.character_ids : (scene.character_ids ?? []),
+          character_ids: Array.isArray(rs.character_ids) ? rs.character_ids : normalizedScene.character_ids,
           shot_number: existingForScene + idx + 1,
           updated_at: ts,
         },
