@@ -807,7 +807,46 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
       },
       characters: [],
       world: { era_and_geography: 'Yangon', social_context: '1998', rules: [], locations: [], important_objects: [] },
-      chapter_outline: [],
+      chapter_outline: [
+        {
+          chapter_id: 'CH_001',
+          chapter_number: 1,
+          title: 'Chapter 1',
+          objective: 'Introduce the mystery',
+          key_turning_point: 'A clue is discovered',
+          estimated_parts_count: 1,
+          planned_parts: [
+            {
+              part_number: 1,
+              title: 'Part 1',
+              narrative_objective: 'Open the story',
+              expected_characters: [],
+              location_id: null,
+            },
+          ],
+          status: 'not_started',
+          approval_status: 'not_required',
+        },
+        {
+          chapter_id: 'CH_002',
+          chapter_number: 2,
+          title: 'Chapter 2',
+          objective: 'Investigate the clue',
+          key_turning_point: 'A second lead is found',
+          estimated_parts_count: 1,
+          planned_parts: [
+            {
+              part_number: 1,
+              title: 'Part 1',
+              narrative_objective: 'Follow the new lead',
+              expected_characters: [],
+              location_id: null,
+            },
+          ],
+          status: 'not_started',
+          approval_status: 'not_required',
+        },
+      ],
       initial_plot_threads: [],
     }),
   });
@@ -1165,41 +1204,8 @@ test('Cancellation prevents partial or incomplete generation from committing and
           },
           characters: [],
           world: { era_and_geography: '', social_context: '', rules: [], locations: [], important_objects: [] },
-          chapter_outline: [
-         {
-           chapter_id: 'CH_001',
-           chapter_number: 1,
-           title: 'Chapter 1',
-           objective: 'Introduce the mystery',
-           key_turning_point: 'A clue is discovered',
-           planned_parts: [
-             {
-               part_number: 1,
-               title: 'Part 1',
-               narrative_objective: 'Open the story',
-               expected_characters: [],
-               location_id: null,
-             },
-           ],
-         },
-         {
-           chapter_id: 'CH_002',
-           chapter_number: 2,
-           title: 'Chapter 2',
-           objective: 'Investigate the clue',
-           key_turning_point: 'A second lead is found',
-           planned_parts: [
-             {
-               part_number: 1,
-               title: 'Part 1',
-               narrative_objective: 'Follow the new lead',
-               expected_characters: [],
-               location_id: null,
-             },
-           ],
-         },
-       ],
-          initial_plot_threads: [],
+          chapter_outline: [],
+           initial_plot_threads: [],
         };
       },
     },
