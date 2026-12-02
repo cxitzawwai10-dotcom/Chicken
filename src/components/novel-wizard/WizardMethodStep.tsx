@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, FileText, MessageCircle, Wand2 } from 'lucide-react';
+import { Check, Sparkles, Wand2 } from 'lucide-react';
 import { NOVEL_INPUT_MODES } from '../../core/novelInputWorkflow';
 import type { StoryCreationMode } from '../../core/types';
 
@@ -8,16 +8,14 @@ interface WizardMethodStepProps {
   onSelectMode: (mode: StoryCreationMode) => void;
 }
 
-const MODE_ORDER: StoryCreationMode[] = [
+const MODE_ORDER: Array<'generate_ideas' | 'ai_novel_creation'> = [
   'generate_ideas',
-  'manual_story',
-  'chatgpt_assistant',
+  'ai_novel_creation',
 ];
 
-const MODE_VISUAL_ICONS: Record<StoryCreationMode, React.ReactNode> = {
+const MODE_VISUAL_ICONS: Record<'generate_ideas' | 'ai_novel_creation', React.ReactNode> = {
   generate_ideas: <Wand2 className="w-5 h-5" strokeWidth={1.75} />,
-  manual_story: <FileText className="w-5 h-5" strokeWidth={1.75} />,
-  chatgpt_assistant: <MessageCircle className="w-5 h-5" strokeWidth={1.75} />,
+  ai_novel_creation: <Sparkles className="w-5 h-5" strokeWidth={1.75} />,
 };
 
 export const WizardMethodStep: React.FC<WizardMethodStepProps> = ({
@@ -29,7 +27,7 @@ export const WizardMethodStep: React.FC<WizardMethodStepProps> = ({
       <div
         role="radiogroup"
         aria-label="Story creation methods"
-        className="grid grid-cols-1 lg:grid-cols-3 gap-4"
+        className="grid grid-cols-1 lg:grid-cols-2 gap-4"
       >
         {MODE_ORDER.map((modeKey) => {
           const info = NOVEL_INPUT_MODES[modeKey];
@@ -37,9 +35,7 @@ export const WizardMethodStep: React.FC<WizardMethodStepProps> = ({
           const testId =
             modeKey === 'generate_ideas'
               ? 'input-mode-generate-ideas'
-              : modeKey === 'manual_story'
-              ? 'input-mode-manual-story'
-              : 'input-mode-chatgpt-assistant';
+              : 'input-mode-ai-novel-creation';
 
           return (
             <button
