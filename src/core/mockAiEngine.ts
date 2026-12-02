@@ -1718,9 +1718,6 @@ export function generateMockShotsForScene(
   const leadVisual = leadChar
     ? `${leadChar.character_name} [${leadChar.character_id}] (${leadChar.identity.appearance}, wearing ${leadChar.current_state.clothing})`
     : 'Environment-only framing; no canonical character assigned';
-  const twoShotVisual = sceneCharacters.length > 1
-    ? sceneCharacters.slice(0, 2).map((character) => `${character.character_name} [${character.character_id}] (${character.identity.appearance}, wearing ${character.current_state.clothing})`).join(' and ')
-    : leadVisual;
   const dialogueSpeakerIds = resolvedScene.dialogue
     .map((line) => line.character_id)
     .filter((id): id is string => typeof id === 'string' && id.length > 0 && sceneCharacterIds.includes(id));
@@ -1732,6 +1729,11 @@ export function generateMockShotsForScene(
     dialogueSpeakerIds[1] ? [dialogueSpeakerIds[1]] : leadChar ? [leadChar.character_id] : [],
   ];
   const identityLocks = shotCharacterIds.map((ids) => buildCharacterIdentityLock(project.characters, ids));
+  const shotVisuals = shotCharacterIds.map((ids) => ids
+    .map((id) => project.characters.find((character) => character.character_id === id))
+    .filter((character): character is CharacterRecord => Boolean(character))
+    .map((character) => `${character.character_name} [${character.character_id}] (${character.identity.appearance}, wearing ${character.current_state.clothing})`)
+    .join(' and ') || 'Environment-only framing; no canonical character assigned');
   const propName = project.world.important_objects[0]?.name || 'aged key story artifact';
   const era = project.world.era_and_geography || 'Period Myanmar setting';
   const locObj = project.world.locations.find((l) => l.name === scene.location);
@@ -1768,7 +1770,7 @@ export function generateMockShotsForScene(
       dialogue: scene.dialogue[0]?.line || '',
       voiceDir: scene.dialogue[0]?.parenthetical || (scene.dialogue[0]?.line ? 'Low, measured Burmese delivery' : 'Silent clue-focused beat; no assigned speaker'),
       sfx: 'Paper rustle, soft metallic click of prop handling',
-      motion: leadChar ? `0.0s-1.8s: Camera tracks laterally as hands lift ${propName} into the warm lamp pool. 1.8s-3.6s: Subject speaks quietly without taking eyes off the clue. 3.6s-5.0s: Subtle glance toward the shadowed doorway.` : `0.0s-1.8s: Camera tracks laterally across ${propName} in the warm lamp pool. 1.8s-3.6s: Hold on its surface details. 3.6s-5.0s: Rack focus toward the shadowed doorway`,
+      motion: leadChar ? `0.0s-1.8s: Camera tracks laterally as hands lift ${propName} into the warm lamp pool. 1.8s-3.6s: ${scene.dialogue[0]?.line ? 'The assigned speaker delivers the scene dialogue without taking eyes off the clue' : 'Hold on the clue details; no dialogue or speech is performed'}. 3.6s-5.0s: Subtle glance toward the shadowed doorway.` : `0.0s-1.8s: Camera tracks laterally across ${propName} in the warm lamp pool. 1.8s-3.6s: Hold on its surface details. 3.6s-5.0s: Rack focus toward the shadowed doorway`,
     },
     {
       duration: '4s',
@@ -1820,7 +1822,7 @@ export function generateMockShotsForScene(
       color_palette: effVisual.colorPalettePrompt
         ? `${effVisual.colorPalettePrompt} · ${defaultPalette}`
         : defaultPalette,
-      first_frame_prompt: `[DEMO / MOCK DATA] Opening frame (${era}), ${envDesc}, ${idx === 1 ? twoShotVisual : leadVisual}, ${sp.shotType}, ${sp.comp}, ${frameStyleClause}, no text.`,
+      first_frame_prompt: `[DEMO / MOCK DATA] Opening frame (${era}), ${envDesc}, ${shotVisuals[idx] || leadVisual}, ${sp.shotType}, ${sp.comp}, ${frameStyleClause}, no text.`,
       last_frame_prompt: `[DEMO / MOCK DATA] Closing frame (same scene continuity), ${idx === 1 ? twoShotVisual : leadVisual} after completing action (${sp.action}), ${sp.expr}, consistent wardrobe and lighting at ${scene.location}, ${frameStyleClause}, no text.`,
       motion_prompt: `[DEMO / MOCK DATA] ${sp.motion}`,
       dialogue: sp.dialogue,
