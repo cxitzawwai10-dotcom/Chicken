@@ -73,6 +73,7 @@ test('NOTIFICATION_STAGES defines all 16 required stages partitioned into Proces
 
 test('Direct Video Mode creates a Blueprint-only Process 02 source without novel prose', async () => {
   const empty = createEmptyProject('PROJECT_DIRECT_VIDEO', 'Direct Video Story');
+  empty.production_mode = 'direct_video';
   const blueprintRun = await runNovelCreationPipeline(empty, {
     topicHint: 'မိုးရာသီ မန္တလေးမြို့က မိသားစုလျှို့ဝှက်ချက်',
     stepDelayMs: 0,
