@@ -64,7 +64,7 @@ test('idea generation always follows the selected output language and keeps auth
 
   project.story_input.language = 'myanmar_english';
   const bilingualInstruction = buildStoryIdeaDirectionInstruction(project, 'Emphasize the sibling relationship');
-  assert.match(bilingualInstruction, /AUTHOR-SELECTED OUTPUT LANGUAGE: Myanmar \\+ English/);
+  assert.match(bilingualInstruction, /AUTHOR-SELECTED OUTPUT LANGUAGE: Myanmar \+ English/);
   assert.match(bilingualInstruction, /ADDITIONAL GENERATION HINT: Emphasize the sibling relationship/);
 });
 
