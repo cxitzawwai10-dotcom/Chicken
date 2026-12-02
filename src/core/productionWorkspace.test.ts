@@ -11,6 +11,7 @@ import {
   resolveProductionWorkflowStatusText,
 } from './productionWorkspace.ts';
 import { createEmptyProject } from './studioEngine.ts';
+import { buildCharacterIdentityLock } from './characterIdentity.ts';
 import type { ShotRecord } from './types.ts';
 import { syncProcess01ApprovalSnapshotToProcess02 } from './twoStageProcess.ts';
 
@@ -348,6 +349,15 @@ test('shot quality audit blocks canonical identity/voice gaps and wrong characte
   const missingLock = buildShotQualityAndContinuitySummary(shot, project);
   assert.equal(missingLock.qualityStatus, 'warning');
   assert.ok(missingLock.identityWarnings.some((warning) => warning.includes('identity/voice lock')));
+
+  shot.character_identity_lock = buildCharacterIdentityLock(project.characters, ['CHAR_001']);
+  project.scenes[0].dialogue = [{ character: 'Su', character_id: 'CHAR_001', line: 'ငါအဆင်သင့်ပဲ။' }];
+  shot.dialogue = 'ငါအဆင်သင့်ပဲ။';
+  const missingSpeakerId = buildShotQualityAndContinuitySummary(shot, project);
+  assert.ok(missingSpeakerId.identityWarnings.some((warning) => warning.includes('Dialogue speaker IDs')));
+  shot.dialogue_character_ids = ['CHAR_001'];
+  const validSpeakerId = buildShotQualityAndContinuitySummary(shot, project);
+  assert.equal(validSpeakerId.identityWarnings.length, 0);
 
   shot.character_ids = ['CHAR_999'];
   shot.character_identity_lock = '[CHAR_999] Unknown';
