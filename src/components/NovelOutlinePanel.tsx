@@ -144,7 +144,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   };
 
   const handleAddChapter = () => {
-    if (isLockedBeforeAiGenerate) return;
+    if (isLockedBeforeAiGenerate || draft.chapters.length >= 12) return;
     const newChapter = createEmptyChapterOutlineDraft(draft.chapters, {
       location:
         draft.chapters[draft.chapters.length - 1]?.location ||
@@ -173,7 +173,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   };
 
   const handleRemoveChapter = (chapterId: string) => {
-    if (isLockedBeforeAiGenerate || draft.chapters.length <= 1) return;
+    if (isLockedBeforeAiGenerate || draft.chapters.length <= 2) return;
     markDirty((prev) => ({
       ...prev,
       chapters: removeChapterOutlineItem(prev.chapters, chapterId),
@@ -308,7 +308,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
           <StudioButton
             variant="outline"
             size="sm"
-            disabled={isBusy || isLockedBeforeAiGenerate}
+            disabled={isBusy || isLockedBeforeAiGenerate || draft.chapters.length >= 12}
             data-testid="outline-add-chapter-btn"
             onClick={handleAddChapter}
             leftIcon={<Plus className="w-3.5 h-3.5" strokeWidth={2} />}
