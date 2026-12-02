@@ -189,12 +189,14 @@ test('Step 1.5 unapproved draft save preserves existing approved BVER_* canon an
 
   // Now edit Step 1.5 outline as unapproved draft (approve: false)
   const editedDraft = buildInitialNovelOutlineDraft(approvedProject);
+  editedDraft.chapters = editedDraft.chapters.slice(0, 2);
   editedDraft.title = 'မူကြမ်းခေါင်းစဉ်အသစ်';
   editedDraft.premise = 'မူကြမ်း ဇာတ်အိမ်အသစ်';
 
   const afterDraftSave = applyNovelOutlineDraftToProject(approvedProject, editedDraft, {
     approve: false,
   });
+  assert.equal(afterDraftSave.story_input.target_chapters, 2);
 
   // Approved canon pointer and immutable BVER_* version MUST stay intact
   assert.equal(afterDraftSave.story_blueprint?.approved_version_id, approvedVerId);
