@@ -1716,10 +1716,10 @@ export function generateMockShotsForScene(
   const continuity = buildContinuitySummary(project, scene);
   const leadChar = sceneCharacters[0];
   const leadVisual = leadChar
-    ? \`${leadChar.character_name} [\${leadChar.character_id}] (\${leadChar.identity.appearance}, wearing \${leadChar.current_state.clothing})\`
+    ? `${leadChar.character_name} [${leadChar.character_id}] (${leadChar.identity.appearance}, wearing ${leadChar.current_state.clothing})`
     : 'Environment-only framing; no canonical character assigned';
   const twoShotVisual = sceneCharacters.length > 1
-    ? sceneCharacters.slice(0, 2).map((character) => \`${character.character_name} [\${character.character_id}] (\${character.identity.appearance}, wearing \${character.current_state.clothing})\`).join(' and ')
+    ? sceneCharacters.slice(0, 2).map((character) => `${character.character_name} [${character.character_id}] (${character.identity.appearance}, wearing ${character.current_state.clothing})`).join(' and ')
     : leadVisual;
   const dialogueSpeakerIds = resolvedScene.dialogue
     .map((line) => line.character_id)
