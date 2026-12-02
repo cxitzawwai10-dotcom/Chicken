@@ -72,15 +72,15 @@ export function buildAuthorConstraintProfile(project: NovelProject): AuthorConst
     }
   }
 
+  const inputCharacterNames = input.main_characters
+    .split(/[,၊;\\n]+|\\s+(?:and|နှင့်)\\s+/i)
+    .map((name) => name.trim())
+    .filter(Boolean);
   const userDefinedCharacterNames = unique(
     (config?.characters_config.profiles ?? [])
       .filter((profile) => profile.source === 'user')
       .map((profile) => profile.name)
-      .concat(
-        config?.characters_config.character_mode === 'User Defines Characters'
-          ? [config.characters_config.relationship_notes]
-          : []
-      )
+      .concat(inputCharacterNames)
   );
   const userDefinedLocations = unique(
     (config?.world_building.locations ?? [])
