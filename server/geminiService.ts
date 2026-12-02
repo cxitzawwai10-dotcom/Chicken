@@ -2319,8 +2319,8 @@ ${JSON.stringify(project.chapter_outline ?? [], null, 2)}
 CONFIRMED STORY CANON FACTS:
 ${JSON.stringify(promptContext.confirmedCanon, null, 2)}
 
-EXISTING PAGE 1.6 BLUEPRINT WORKSPACE (preserve explicit user edits):
-${JSON.stringify(project.story_blueprint ?? null, null, 2)}
+EXISTING PAGE 1.6 EDITABLE BLUEPRINT WORKSPACE (exclude version history and Page 1.5 chapter sequence):
+${JSON.stringify(promptContext.blueprintWorkspace, null, 2)}
 
 NORMALIZED WRITING PREFERENCES:
 ${JSON.stringify(promptContext.writingPreferences, null, 2)}
