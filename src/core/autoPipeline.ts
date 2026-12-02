@@ -120,13 +120,13 @@ export {
 export function formatShotBox1FirstFrame(shot: ShotRecord): string {
   const prompt = (shot.first_frame_prompt || '').trim();
   const identity = shot.character_identity_lock?.trim();
-  return identity ? `CHARACTER IDENTITY LOCK (preserve exactly):\\n${identity}\\n\\nFIRST FRAME:\\n${prompt}` : prompt;
+  return identity ? `CHARACTER IDENTITY LOCK (preserve exactly):\n${identity}\n\nFIRST FRAME:\n${prompt}` : prompt;
 }
 
 export function formatShotBox2LastFrame(shot: ShotRecord): string {
   const prompt = (shot.last_frame_prompt || '').trim();
   const identity = shot.character_identity_lock?.trim();
-  return identity ? `CHARACTER IDENTITY LOCK (preserve exactly):\\n${identity}\\n\\nLAST FRAME:\\n${prompt}` : prompt;
+  return identity ? `CHARACTER IDENTITY LOCK (preserve exactly):\n${identity}\n\nLAST FRAME:\n${prompt}` : prompt;
 }
 
 export function formatShotBox3CompleteCinematic(
@@ -136,7 +136,7 @@ export function formatShotBox3CompleteCinematic(
   const dialogueLine = shot.dialogue?.trim() || '(No spoken dialogue)';
   const voiceDir = shot.voice_direction?.trim() || 'Natural dramatic Burmese delivery';
   const characterIdentityLine = shot.character_identity_lock?.trim()
-    ? `CANONICAL CHARACTER IDENTITY & VOICE LOCK:\\n${shot.character_identity_lock}`
+    ? `CANONICAL CHARACTER IDENTITY & VOICE LOCK:\n${shot.character_identity_lock}`
     : shot.character_ids?.length
     ? `Canonical Character IDs (never substitute or merge): ${shot.character_ids.join(', ')}`
     : 'Canonical Character IDs: not assigned; do not infer or substitute character identities.';
