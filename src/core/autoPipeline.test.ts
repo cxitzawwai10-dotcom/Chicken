@@ -1204,6 +1204,9 @@ test('Shot automation validation rejects a First Frame missing the Complete Open
       transition_timing: 'At shot end',
       visual_continuity: 'Maintain position',
       audio_continuity: 'Continue ambience',
+      previous_shot_id: null,
+      next_shot_id: null,
+      validated: true,
     },
     updated_at: '2026-12-02T00:00:00Z',
   } as import('./types').ShotRecord;
