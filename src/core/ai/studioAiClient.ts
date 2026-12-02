@@ -1,4 +1,4 @@
-import { buildStoryInputComplianceProfile, validateChapterSequence, validateRequiredAuthorEntities } from '../storyInputCompliance';
+import { buildAuthorConstraintProfile, validateChapterSequence, validateRequiredAuthorEntities } from '../storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
   ANIMATION_TYPE_RUBRICS,
