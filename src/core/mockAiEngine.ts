@@ -1,4 +1,4 @@
-import { normalizeSceneCharacterReferences } from './characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences } from './characterIdentity';
 import {
   allocateId,
   applyPartDraft,
@@ -1704,11 +1704,32 @@ export function generateMockShotsForScene(
 ): ShotRecord[] {
   const ts = nowIso();
   const existingForScene = project.shots.filter((s) => s.scene_id === scene.scene_id).length;
+  const resolvedScene = normalizeSceneCharacterReferences({
+    characters: scene.characters,
+    character_ids: scene.character_ids,
+    dialogue: scene.dialogue,
+  }, project.characters);
+  const sceneCharacterIds = resolvedScene.character_ids;
+  const sceneCharacters = sceneCharacterIds
+    .map((id) => project.characters.find((character) => character.character_id === id))
+    .filter((character): character is CharacterRecord => Boolean(character));
   const continuity = buildContinuitySummary(project, scene);
-  const leadChar = project.characters[0];
+  const leadChar = sceneCharacters[0];
   const leadVisual = leadChar
-    ? `${leadChar.character_name} (${leadChar.identity.appearance}, wearing ${leadChar.current_state.clothing})`
+    ? \`${leadChar.character_name} [\${leadChar.character_id}] (\${leadChar.identity.appearance}, wearing \${leadChar.current_state.clothing})\`
     : 'Environment-only framing; no canonical character assigned';
+  const twoShotVisual = sceneCharacters.length > 1
+    ? sceneCharacters.slice(0, 2).map((character) => \`${character.character_name} [\${character.character_id}] (\${character.identity.appearance}, wearing \${character.current_state.clothing})\`).join(' and ')
+    : leadVisual;
+  const dialogueSpeakerIds = resolvedScene.dialogue
+    .map((line) => line.character_id)
+    .filter((id): id is string => Boolean(id) && sceneCharacterIds.includes(id));
+  const shotCharacterIds = [
+    leadChar ? [leadChar.character_id] : [],
+    sceneCharacters.length > 1 ? sceneCharacters.slice(0, 2).map((character) => character.character_id) : dialogueSpeakerIds.slice(0, 1),
+    dialogueSpeakerIds.length > 0 ? [dialogueSpeakerIds[1] ?? dialogueSpeakerIds[0]] : leadChar ? [leadChar.character_id] : [],
+  ];
+  const identityLocks = shotCharacterIds.map((ids) => buildCharacterIdentityLock(project.characters, ids));
   const propName = project.world.important_objects[0]?.name || 'aged key story artifact';
   const era = project.world.era_and_geography || 'Period Myanmar setting';
   const locObj = project.world.locations.find((l) => l.name === scene.location);
@@ -1734,7 +1755,7 @@ export function generateMockShotsForScene(
     },
     {
       duration: '5s',
-      shotType: 'Medium Two-Shot / Medium Shot (MS)',
+      shotType: sceneCharacters.length > 1 ? 'Medium Two-Shot (MS)' : 'Medium Shot (MS)',
       angle: 'Slightly low eye-level',
       movement: 'Gentle lateral slider track left-to-right',
       lens: '50mm prime f/1.8',
@@ -1777,7 +1798,8 @@ export function generateMockShotsForScene(
     const rawShot: ShotRecord = {
       shot_id: shotId,
       scene_id: scene.scene_id,
-      character_ids: scene.character_ids ?? [],
+      character_ids: shotCharacterIds[idx] ?? [],
+      character_identity_lock: identityLocks[idx] ?? '',
       shot_number: existingForScene + idx + 1,
       shot_duration: sp.duration,
       shot_type: sp.shotType,
@@ -1795,8 +1817,8 @@ export function generateMockShotsForScene(
       color_palette: effVisual.colorPalettePrompt
         ? `${effVisual.colorPalettePrompt} · ${defaultPalette}`
         : defaultPalette,
-      first_frame_prompt: `[DEMO / MOCK DATA] Opening frame (${era}), ${envDesc}, ${leadVisual}, ${sp.shotType}, ${sp.comp}, ${frameStyleClause}, no text.`,
-      last_frame_prompt: `[DEMO / MOCK DATA] Closing frame (same scene continuity), ${leadVisual} after completing action (${sp.action}), ${sp.expr}, consistent wardrobe and lighting at ${scene.location}, ${frameStyleClause}, no text.`,
+      first_frame_prompt: `[DEMO / MOCK DATA] Opening frame (${era}), ${envDesc}, ${idx === 1 ? twoShotVisual : leadVisual}, ${sp.shotType}, ${sp.comp}, ${frameStyleClause}, no text.`,
+      last_frame_prompt: `[DEMO / MOCK DATA] Closing frame (same scene continuity), ${idx === 1 ? twoShotVisual : leadVisual} after completing action (${sp.action}), ${sp.expr}, consistent wardrobe and lighting at ${scene.location}, ${frameStyleClause}, no text.`,
       motion_prompt: `[DEMO / MOCK DATA] ${sp.motion}`,
       dialogue: sp.dialogue,
       voice_direction: sp.voiceDir,
