@@ -1569,7 +1569,8 @@ export async function runNovelCreationPipeline(
   try {
     const hasRawIdeaAtStart = Boolean(project.story_input.raw_idea.trim());
     const customHint = options.topicHint?.trim();
-    const isGenerateIdeasMode = options.inputMode === 'generate_ideas';
+    const isGenerateIdeasMode =
+      options.inputMode === 'generate_ideas' || options.inputMode === 'ai_novel_creation';
     let stage1ReplacedStorySeed = Boolean(
       !isResuming &&
         ((options.inputMode &&
