@@ -270,7 +270,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   const handleSkipClick = async () => {
     if (draft.chapters.length < 2 || draft.chapters.length > 200) {
       setValidationErrors([
-        'အလိုအလျောက်ဆက်လုပ်ရန် Outline တွင် အခန်း (၂) ခန်းမှ (၁၂) ခန်းအထိ ရှိရပါမည်။',
+        'အလိုအလျောက်ဆက်လုပ်ရန် Outline တွင် အခန်း (၂) ခန်းမှ (၂၀၀) ခန်းအထိ ရှိရပါမည်။',
       ]);
       return;
     }
