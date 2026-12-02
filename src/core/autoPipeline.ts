@@ -262,6 +262,9 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
   if (!shot.motion_prompt || shot.motion_prompt.trim().length < 20) {
     reasons.push(`Shot ${shot.shot_id} Box 3 Motion Prompt is incomplete.`);
   }
+  if ((shot.character_ids?.length ?? 0) > 0 && !shot.character_identity_lock?.trim()) {
+    reasons.push(`Shot ${shot.shot_id} is missing its canonical character identity/voice lock.`);
+  }
   if (!shot.voice_direction.trim()) {
     reasons.push(`Shot ${shot.shot_id} Voice Direction is missing.`);
   }
@@ -3626,6 +3629,12 @@ export async function runCinematicProductionPipeline(
           }
 
           const scene = chapterScenes.find((s) => s.scene_id === shotCandidate.scene_id);
+          shotCandidate = {
+            ...shotCandidate,
+            character_identity_lock: shotCandidate.character_identity_lock?.trim()
+              ? shotCandidate.character_identity_lock
+              : buildCharacterIdentityLock(project.characters, shotCandidate.character_ids ?? []),
+          };
           shotCandidate = ensureBox3Fields(
             styledProjectView,
             ensureLastFramePrompt(
