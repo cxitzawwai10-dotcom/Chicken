@@ -103,6 +103,17 @@ test('Direct Video Mode creates a Blueprint-only Process 02 source without novel
   assert.equal(context.chapter_id, chapterId);
   assert.equal(context.approved_parts.length, 0);
   assert.ok(context.characters.every((character) => Boolean(character.character_id)));
+
+  // End-to-end Direct Video Mode must run from Blueprint with no chapter prose.
+  const directOutput = await runCinematicProductionPipeline(direct, {
+    chapterId,
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(directOutput.completed, true);
+  assert.equal(directOutput.project.chapters.length, 0, 'Direct Video Mode must not create novel chapters or prose.');
+  assert.ok(directOutput.project.scenes.some((scene) => scene.source_chapter_id === chapterId));
+  assert.ok(directOutput.project.shots.length > 0, 'Blueprint-only input must reach video prompt generation.');
 });
 
 test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 prose, enforces single-chapter gate, and unlocks Process 02 immediately per approved chapter', async () => {
