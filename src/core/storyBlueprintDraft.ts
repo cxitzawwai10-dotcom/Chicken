@@ -30,6 +30,7 @@ export interface StoryBlueprintCharacterDraft {
   motivation_goal: string;
   backstory: string;
   visual_identity_notes: string;
+  voice_profile?: BlueprintCharacterArchitectureEntry['voice_profile'];
 }
 
 export interface StoryBlueprintLocationDraft {
@@ -232,6 +233,7 @@ export function buildStoryBlueprintDraft(project: NovelProject): StoryBlueprintD
             motivation_goal: c.motivation_goal || c.character_arc || core?.identity.arc_goal || '',
             backstory: c.background || core?.identity.backstory || '',
             visual_identity_notes: c.visual_identity_notes || '',
+            voice_profile: c.voice_profile ?? core?.identity.voice_profile,
           };
         })
       : project.characters.map((c) => ({
@@ -245,6 +247,7 @@ export function buildStoryBlueprintDraft(project: NovelProject): StoryBlueprintD
           motivation_goal: c.identity.arc_goal,
           backstory: c.identity.backstory,
           visual_identity_notes: '',
+          voice_profile: c.identity.voice_profile,
         }));
 
   const rawLocations =
