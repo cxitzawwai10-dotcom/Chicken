@@ -29,44 +29,76 @@ export function normalizeSceneCharacterReferences(
   const issues: CharacterReferenceIssue[] = [];
   const known = new Map(characters.map((c) => [c.character_id, c]));
   const ids: string[] = [];
+  const sceneNameToId = new Map<string, string>();
+
   for (let i = 0; i < scene.characters.length; i += 1) {
     const name = scene.characters[i];
+    const normalizedName = normalizeCharacterName(name);
     const suppliedId = scene.character_ids?.[i];
+    let resolvedId: string | null = null;
+
     if (suppliedId) {
       const record = known.get(suppliedId);
       if (!record) {
         issues.push({ code: 'UNKNOWN_CHARACTER_ID', value: suppliedId, message: `Unknown character ID "${suppliedId}" in scene.` });
         continue;
       }
-      if (normalizeCharacterName(record.character_name) !== normalizeCharacterName(name)) {
+      if (normalizeCharacterName(record.character_name) !== normalizedName) {
         issues.push({ code: 'NAME_ID_MISMATCH', value: `${suppliedId} / ${name}`, message: `Character ID "${suppliedId}" does not belong to "${name}".` });
         continue;
       }
-      if (!ids.includes(suppliedId)) ids.push(suppliedId);
+      resolvedId = suppliedId;
+    } else {
+      const resolved = resolveCharacterIdByExactName(name, characters);
+      if (resolved.characterId) resolvedId = resolved.characterId;
+      if (resolved.issue) issues.push(resolved.issue);
+    }
+
+    if (!resolvedId) continue;
+    const existingNameId = sceneNameToId.get(normalizedName);
+    if (existingNameId && existingNameId !== resolvedId) {
+      issues.push({ code: 'AMBIGUOUS_CHARACTER', value: name, message: `Scene character name "${name}" resolves to conflicting canonical IDs.` });
       continue;
     }
-    const resolved = resolveCharacterIdByExactName(name, characters);
-    if (resolved.characterId && !ids.includes(resolved.characterId)) ids.push(resolved.characterId);
-    if (resolved.issue) issues.push(resolved.issue);
+    if (ids.includes(resolvedId) && existingNameId !== resolvedId) {
+      issues.push({ code: 'NAME_ID_MISMATCH', value: resolvedId, message: `Canonical character ID "${resolvedId}" is assigned to more than one scene character.` });
+      continue;
+    }
+    sceneNameToId.set(normalizedName, resolvedId);
+    if (!ids.includes(resolvedId)) ids.push(resolvedId);
   }
+
+  if ((scene.character_ids?.length ?? 0) > scene.characters.length) {
+    for (const extraId of scene.character_ids!.slice(scene.characters.length)) {
+      issues.push({ code: 'NAME_ID_MISMATCH', value: extraId, message: `Scene contains an extra character ID "${extraId}" without a matching character name.` });
+    }
+  }
+
   const dialogue = scene.dialogue.map((line) => {
+    const normalizedSpeaker = normalizeCharacterName(line.character);
+    const sceneSpeakerId = sceneNameToId.get(normalizedSpeaker);
     if (line.character_id) {
       const record = known.get(line.character_id);
-      if (!record || normalizeCharacterName(record.character_name) !== normalizeCharacterName(line.character)) {
+      if (!record || normalizeCharacterName(record.character_name) !== normalizedSpeaker) {
         issues.push({ code: record ? 'NAME_ID_MISMATCH' : 'UNKNOWN_CHARACTER_ID', value: line.character_id, message: `Dialogue speaker ID "${line.character_id}" does not resolve to "${line.character}".` });
         return { ...line, character_id: null };
       }
-      if (!ids.includes(line.character_id)) ids.push(line.character_id);
+      if (!sceneSpeakerId || sceneSpeakerId !== line.character_id) {
+        issues.push({ code: 'UNKNOWN_DIALOGUE_SPEAKER', value: line.character, message: `Dialogue speaker "${line.character}" is not assigned to this scene with canonical ID "${line.character_id}".` });
+        return { ...line, character_id: null };
+      }
       return line;
     }
+
+    if (sceneSpeakerId) return { ...line, character_id: sceneSpeakerId };
     const resolved = resolveCharacterIdByExactName(line.character, characters);
-    if (resolved.characterId) {
-      if (!ids.includes(resolved.characterId)) ids.push(resolved.characterId);
-      return { ...line, character_id: resolved.characterId };
-    }
-    issues.push({ ...(resolved.issue ?? { code: 'UNKNOWN_DIALOGUE_SPEAKER' as const, value: line.character, message: `Unknown dialogue speaker "${line.character}".` }), code: 'UNKNOWN_DIALOGUE_SPEAKER' });
+    issues.push({
+      ...(resolved.issue ?? { code: 'UNKNOWN_DIALOGUE_SPEAKER' as const, value: line.character, message: `Unknown dialogue speaker "${line.character}".` }),
+      code: 'UNKNOWN_DIALOGUE_SPEAKER',
+    });
     return { ...line, character_id: null };
   });
+
   return { character_ids: ids, dialogue, issues };
 }
 
@@ -96,7 +128,13 @@ export function validateShotCharacterIds(
   if (!Array.isArray(shotCharacterIds)) {
     return [{ code: 'UNKNOWN_CHARACTER_ID', value: '', message: 'Shot is missing its required character_ids array.' }];
   }
+  const seen = new Set<string>();
   for (const id of shotCharacterIds) {
+    if (seen.has(id)) {
+      issues.push({ code: 'NAME_ID_MISMATCH', value: id, message: `Shot repeats canonical character ID "${id}".` });
+      continue;
+    }
+    seen.add(id);
     if (!known.has(id)) {
       issues.push({ code: 'UNKNOWN_CHARACTER_ID', value: id, message: `Shot references unknown character ID "${id}".` });
     } else if (!sceneIds.has(id)) {
