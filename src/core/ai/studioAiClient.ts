@@ -1236,7 +1236,7 @@ export async function generateScreenplayBridgeDirect(
   const prompt = `Convert the APPROVED Burmese novel parts of Chapter ${ctx.chapter_number} into a structured Cinematic Screenplay & Shot Readiness Breakdown (Scene -> Shot -> Visual Continuity -> Dialogue -> SFX/BGM cues).
 
 APPROVED PARTS:
-${JSON.stringify(
+${directVideoSource ? 'Not used in Direct Video Mode; use the approved Blueprint source above.' : JSON.stringify(
   approvedParts.map((p) => ({
     part_id: p.part_id,
     title: p.title,
@@ -1287,6 +1287,8 @@ export async function convertChapterToScenesDirect(
 
   const directVideoSource = project.production_mode === 'direct_video' && project.story_blueprint
     ? {
+        source_story_input: project.story_input,
+        user_defined_facts: project.input_profile?.user_defined_facts ?? [],
         chapter_outline: project.story_blueprint.chapter_outlines.find((chapter) => chapter.chapter_id === chapterId) ?? null,
         story_structure: project.story_blueprint.story_structure,
         character_architecture: project.story_blueprint.character_architecture,
