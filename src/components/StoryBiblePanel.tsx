@@ -384,7 +384,7 @@ export const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                         <div>
                           <label className="block text-xs text-[#A1A1AA] mb-1">
-                            Character Name
+                            Character Name <span className="text-[#C9A24D]">· ID: {ch.character_id}</span>
                           </label>
                           <input
                             type="text"
@@ -433,6 +433,20 @@ export const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
                                 appearance: e.target.value,
                               },
                             };
+                            setCharacters(next);
+                          }}
+                          className="w-full rounded-lg bg-[#130C08] border border-white/[0.1] px-3 py-2 text-sm text-[#F4F4F5] focus:outline-none focus:border-[#C9A24D]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs text-[#A1A1AA] mb-1">Speech Pattern (စကားပြောဟန်၊ စကားလုံးရွေးချယ်မှု)</label>
+                        <textarea
+                          rows={2}
+                          value={ch.identity.speech_pattern}
+                          onChange={(e) => {
+                            const next = [...characters];
+                            next[idx] = { ...ch, identity: { ...ch.identity, speech_pattern: e.target.value } };
                             setCharacters(next);
                           }}
                           className="w-full rounded-lg bg-[#130C08] border border-white/[0.1] px-3 py-2 text-sm text-[#F4F4F5] focus:outline-none focus:border-[#C9A24D]"
