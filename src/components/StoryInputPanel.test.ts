@@ -31,6 +31,11 @@ test('Test 1 baseline & Test 2 (SSR component check): idle shows no spinners and
   );
   assert.match(idleHtml, /data-testid="mode-generate-idea"/);
   assert.match(idleHtml, /data-testid="mode-ai-novel-creation"/);
+  assert.match(idleHtml, /data-testid="production-mode-selector"/);
+  assert.match(idleHtml, /data-testid="production-mode-novel"/);
+  assert.match(idleHtml, /data-testid="production-mode-direct-video"/);
+  assert.match(idleHtml, /Blueprint → Novel Prose → Cinematic Metadata → Video Prompts/);
+  assert.match(idleHtml, /Blueprint → Cinematic Metadata → Video Prompts \(skip novel generation\)/);
   assert.doesNotMatch(idleHtml, /data-testid="mode-manual-story"|data-testid="mode-chatgpt-assistant"/);
   const idleLower = extractButtonHtmlByTestId(idleHtml, 'generate-complete-novel-btn');
   assert.doesNotMatch(idleLower, /\bdisabled=""/);
