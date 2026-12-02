@@ -81,6 +81,40 @@ export const ShotThreeBoxCard: React.FC<ShotThreeBoxCardProps> = ({
         </div>
       </div>
 
+      {(shot.character_ids?.length || shot.character_identity_lock) && (
+        <details className="rounded-lg border border-[#C9A24D]/20 bg-[#130C08] p-3">
+          <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 min-h-[32px]">
+            <span className="text-xs font-semibold text-[#E6C775]">
+              Character &amp; Voice Identity Lock
+            </span>
+            <span className="text-[10px] text-[#A1A1AA]">
+              {shot.character_ids?.length ?? 0} Character ID(s) · {shot.character_identity_lock ? 'Lock attached' : 'Lock missing'}
+            </span>
+          </summary>
+          {shot.character_ids && shot.character_ids.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {shot.character_ids.map((characterId) => (
+                <span
+                  key={characterId}
+                  className="rounded-md border border-[#C9A24D]/25 px-2 py-1 text-[10px] font-mono text-[#E6C775]"
+                >
+                  {characterId}
+                </span>
+              ))}
+            </div>
+          )}
+          {shot.character_identity_lock ? (
+            <pre className="mt-2 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-[#D4D4D8]">
+              {shot.character_identity_lock}
+            </pre>
+          ) : (
+            <p className="mt-2 text-[11px] text-amber-200">
+              Identity lock မရှိသေးပါ။ Final prompt မထုတ်မီ Character Identity စစ်ဆေးပါ။
+            </p>
+          )}
+        </details>
+      )}
+
       {/* Strictly 3 Prompt Boxes per Shot: Box 1 (Start Frame), Box 2 (End Frame), Box 3 (Motion & Cinematic) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {threeBoxes.map((box, idx) => {
