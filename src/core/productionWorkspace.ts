@@ -1,4 +1,4 @@
-import { normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import { formatRelativeTime } from './dashboardMetrics';
 import {
   deriveProcess02State,
@@ -508,8 +508,10 @@ export function buildShotQualityAndContinuitySummary(
         identityWarnings.push('Canonical character identity/voice lock is missing from this shot.');
       }
       if ((shot.character_ids?.length ?? 0) > 0 && shot.character_identity_lock?.trim()) {
-        const missingLocks = shot.character_ids.filter((id) => !shot.character_identity_lock?.includes(`[${id}]`));
-        if (missingLocks.length > 0) identityWarnings.push(`Identity lock is missing canonical IDs: ${missingLocks.join(', ')}.`);
+        const expectedLock = buildCharacterIdentityLock(project.characters, shot.character_ids ?? []);
+        if (shot.character_identity_lock.trim() !== expectedLock.trim()) {
+          identityWarnings.push('Character identity/voice lock does not exactly match the current canonical character records. Regenerate the shot lock before approval.');
+        }
       }
     }
   }
