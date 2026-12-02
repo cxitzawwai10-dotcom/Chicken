@@ -610,7 +610,7 @@ export async function buildStoryArchitectureDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<ArchitectureBuildResult> {
-  const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
+  const targetChapters = Math.max(2, Math.min(200, project.story_input.target_chapters || 4));
   const prompt = `Execute MODULE 02 (STORY ARCHITECT) for this Burmese novel project.
 Create a complete, cohesive Story Architecture BEFORE any novel writing begins:
 - Story Bible (in Burmese)
@@ -1601,7 +1601,7 @@ export async function generateMacroOutlineDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<NovelOutlineDraft> {
-  const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
+  const targetChapters = Math.max(2, Math.min(200, project.story_input.target_chapters || 4));
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
   const outputLanguage =
     project.story_input.language === 'english'
@@ -1760,7 +1760,7 @@ export async function generateFullStoryBlueprintDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<BlueprintPayloadInput> {
-  const targetChapters = Math.max(2, Math.min(12, project.chapter_outline?.length || project.story_input.target_chapters || 4));
+  const targetChapters = Math.max(2, Math.min(200, project.chapter_outline?.length || project.story_input.target_chapters || 4));
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
   const outputLanguage =
     project.story_input.language === 'english'
