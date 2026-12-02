@@ -790,7 +790,7 @@ test('Demo/Mock library 400-character complete story (ပုဂံညချမ�
   const empty = createEmptyProject('PROJECT_DEMO_400', 'Untitled Story');
   const ideas = generateMockStoryIdeas(empty, '', 6);
   const baganIdea = ideas.find((i) => i.title === 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
-  assert.ok(baganIdea, 'Expected 400-char Bagan story idea in batch 0 of demo/mock library');
+  assert.ok(baganIdea, 'Expected 400-char Bagan story idea in the Bagan demo fixture');
 
   empty.novel_ideas = ideas;
   empty.selected_idea_id = baganIdea.idea_id;
