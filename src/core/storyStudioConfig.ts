@@ -1130,6 +1130,16 @@ export function buildStoryAuthoringPromptContext(
           field_sources: config.field_sources,
         }
       : null,
+    blueprintWorkspace: project.story_blueprint
+      ? {
+          main_story_info: project.story_blueprint.main_story_info,
+          story_structure: project.story_blueprint.story_structure,
+          character_architecture: project.story_blueprint.character_architecture,
+          world_building: project.story_blueprint.world_building,
+          plot_architecture: project.story_blueprint.plot_architecture,
+          ending_architecture: project.story_blueprint.ending_architecture,
+        }
+      : null,
   };
 }
 
