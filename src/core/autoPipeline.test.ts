@@ -495,7 +495,7 @@ test('all three video prompt boxes carry the same canonical visual and voice ide
     updated_at: '2026-12-02T00:00:00.000Z',
   };
   const speakerPrompt = formatShotBox3CompleteCinematic(
-    { ...locked, dialogue: 'ဒီည မိုးရွာမယ်။' },
+    { ...locked, dialogue: 'ဒီည မိုးရွာမယ်။', dialogue_character_ids: ['CHAR_001'] },
     speakerScene
   );
   assert.ok(speakerPrompt.includes('Dialogue Speaker: [CHAR_001] Ko Htun'));
