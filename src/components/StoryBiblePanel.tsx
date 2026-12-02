@@ -116,6 +116,36 @@ export const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
+  const updateCharacterVoiceProfile = (
+    index: number,
+    field: keyof NonNullable<CharacterRecord['identity']['voice_profile']>,
+    value: string
+  ) => {
+    const next = [...characters];
+    const current = next[index].identity.voice_profile ?? {
+      pitch: '',
+      timbre: '',
+      resonance: '',
+      speaking_pace: '',
+      accent_and_dialect: '',
+      articulation: '',
+      emotional_baseline: '',
+      vocal_signature: '',
+      consistency_constraints: [],
+    };
+    next[index] = {
+      ...next[index],
+      identity: {
+        ...next[index].identity,
+        voice_profile: {
+          ...current,
+          [field]: field === 'consistency_constraints' ? value.split('\\n').map((v) => v.trim()).filter(Boolean) : value,
+        },
+      },
+    };
+    setCharacters(next);
+  };
+
   const handleAddCharacter = () => {
     const temp = structuredClone(project);
     temp.used_ids = Array.from(
@@ -132,6 +162,7 @@ export const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
         personality: '',
         backstory: '',
         speech_pattern: '',
+        voice_profile: { pitch: '', timbre: '', resonance: '', speaking_pace: '', accent_and_dialect: '', articulation: '', emotional_baseline: '', vocal_signature: '', consistency_constraints: [] },
         arc_goal: '',
       },
       current_state: {
@@ -406,6 +437,41 @@ export const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
                           }}
                           className="w-full rounded-lg bg-[#130C08] border border-white/[0.1] px-3 py-2 text-sm text-[#F4F4F5] focus:outline-none focus:border-[#C9A24D]"
                         />
+                      </div>
+
+                      <div className="rounded-xl border border-[#C9A24D]/20 bg-[#130C08]/60 p-3 space-y-3">
+                        <div className="text-xs font-semibold text-[#E8C875]">Voice Identity (အသံအမှတ်အသား)</div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {([
+                            ['pitch', 'Pitch (အသံအနိမ့်အမြင့်)'],
+                            ['timbre', 'Timbre (အသံအရောင်)'],
+                            ['resonance', 'Resonance (အသံတုန်ခါမှု)'],
+                            ['speaking_pace', 'Speaking Pace (ပြောနှုန်း)'],
+                            ['accent_and_dialect', 'Accent / Dialect (လေယူလေသိမ်း)'],
+                            ['articulation', 'Articulation (အသံထွက်ပုံ)'],
+                            ['emotional_baseline', 'Emotional Baseline (အခြေခံအသံခံစားချက်)'],
+                            ['vocal_signature', 'Vocal Signature (ထူးခြားသောအသံလက္ခဏာ)'],
+                          ] as const).map(([field, label]) => (
+                            <div key={field}>
+                              <label className="block text-xs text-[#A1A1AA] mb-1">{label}</label>
+                              <input
+                                type="text"
+                                value={ch.identity.voice_profile?.[field] ?? ''}
+                                onChange={(e) => updateCharacterVoiceProfile(idx, field, e.target.value)}
+                                className="w-full rounded-lg bg-[#130C08] border border-white/[0.1] px-3 py-2 text-sm text-[#F4F4F5] focus:outline-none focus:border-[#C9A24D]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <div>
+                          <label className="block text-xs text-[#A1A1AA] mb-1">Voice Consistency Constraints (အသံမပြောင်းလဲစေရန် စည်းကမ်းများ — တစ်ကြောင်းလျှင် တစ်ခု)</label>
+                          <textarea
+                            rows={2}
+                            value={(ch.identity.voice_profile?.consistency_constraints ?? []).join('\\n')}
+                            onChange={(e) => updateCharacterVoiceProfile(idx, 'consistency_constraints', e.target.value)}
+                            className="w-full rounded-lg bg-[#130C08] border border-white/[0.1] px-3 py-2 text-sm text-[#F4F4F5] focus:outline-none focus:border-[#C9A24D]"
+                          />
+                        </div>
                       </div>
 
                       <div>
