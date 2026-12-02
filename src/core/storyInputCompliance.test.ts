@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createEmptyProject } from './studioEngine';
 import {
   buildAuthorConstraintProfile,
+  extractContinuationChapterCount,
   validateChapterSequence,
   validateContinuationPreservation,
   validateRequiredAuthorEntities,
@@ -81,4 +82,12 @@ test('continuation validator preserves all existing chapter records exactly', ()
     () => validateContinuationPreservation(original, [original[0]]),
     /CONTINUATION_TRUNCATED/
   );
+});
+
+test('continuation parser extracts the protected contiguous chapter prefix', () => {
+  assert.equal(
+    extractContinuationChapterCount('Preserve chapters CH_001 through CH_007 exactly in their established order.'),
+    7
+  );
+  assert.equal(extractContinuationChapterCount('ordinary outline generation'), null);
 });
