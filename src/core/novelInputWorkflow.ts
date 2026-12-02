@@ -68,6 +68,11 @@ export const WIZARD_STEPS: Record<WizardStepNumber, WizardStepMeta> = {
   },
 };
 
+export const ACTIVE_NOVEL_INPUT_MODE_IDS: Array<Extract<StoryCreationMode, 'generate_ideas' | 'ai_novel_creation'>> = [
+  'generate_ideas',
+  'ai_novel_creation',
+];
+
 export interface NovelInputModeInfo {
   id: StoryCreationMode;
   optionLetter: 'A' | 'B' | 'C';
@@ -89,11 +94,11 @@ export const NOVEL_INPUT_MODES: Record<StoryCreationMode, NovelInputModeInfo> = 
     burmeseTitle: 'AI နဲ့ ဇာတ်လမ်းစိတ်ကူးအသစ် ဖန်တီးမယ်',
     englishLabel: 'Generate Ideas Mode',
     shortExplanation:
-      'Let AI brainstorm Burmese story ideas, pick your favorite, and launch full novel generation.',
+      'Set a genre and creative direction; AI creates one fresh story idea that you can review before continuing.',
     whatItDoes:
       'Generates Burmese novel ideas with AI, develops a Story Concept, and automatically generates your Story Bible, Chapter Outline, and complete novel.',
     whatUserProvides:
-      'Optional direction, genre, or theme preferences (or leave blank for pure AI ideas).',
+      'Genre and creative direction are required. Theme, setting, tone, characters, and other preferences are optional.',
     whatHappensAfter:
       'Creates selectable story idea cards, seeds a Story Concept, and advances directly into Complete Novel Generation.',
     flowSummary: ['Direction & Preferences', 'Pick Story Idea', 'Generate Complete Novel'],
