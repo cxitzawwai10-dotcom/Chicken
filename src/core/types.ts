@@ -1247,6 +1247,8 @@ export interface ShotRecord {
   scene_id: string;
   /** Canonical character IDs actually visible/audible in this shot. */
   character_ids?: string[];
+  /** Canonical speaker IDs for the dialogue spoken in this shot, in dialogue order. */
+  dialogue_character_ids?: string[];
   /** Fully expanded, immutable identity/voice anchors embedded in every video prompt box. */
   character_identity_lock?: string;
   shot_number: number;
