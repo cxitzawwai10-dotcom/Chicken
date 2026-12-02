@@ -74,7 +74,10 @@ export function buildAuthorConstraintProfile(project: NovelProject): AuthorConst
 
   const inputCharacterNames = input.main_characters
     .split(/[,၊;\n]+|\s+(?:and|နှင့်)\s+/i)
-    .map((name) => name.trim())
+    // Idea generation commonly appends ages to character names, e.g.
+    // "ကိုထွန်း (32) နှင့် မေသူဇာ (27)". Ages are metadata, not part of the
+    // canonical name that later stages must reproduce verbatim.
+    .map((name) => name.trim().replace(/\s*\((?:\d{1,3}|[၀-၉]{1,3})\)\s*$/u, '').trim())
     .filter(Boolean);
   const userDefinedCharacterNames = unique(
     (config?.characters_config.profiles ?? [])
