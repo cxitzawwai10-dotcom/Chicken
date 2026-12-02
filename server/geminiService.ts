@@ -2106,6 +2106,7 @@ IMPORTANT:
 - Do NOT write chapter prose and do NOT invent an immutable Story Bible or exhaustive World/Cast encyclopedia (Step 1.6 handles deep Story Blueprint Canon separately).
 - Preserve explicit user-defined facts, approved idea/concept, requested audience, genre, tone, point of view, and ending direction. Do not silently contradict or replace them.
 - Treat INPUT PROFILE user_defined_facts as hard constraints. Treat ai_suggestions as optional suggestions only.
+- Preserve the user's current Page 1.5 outline draft and its chapter order; refine and complete it rather than discarding user-edited beats.
 - Write all narrative fields in the requested output language: ${outputLanguage}.
 
 STORY INPUT:
@@ -2122,6 +2123,9 @@ ${JSON.stringify(project.story_concept ?? null, null, 2)}
 
 EXISTING STORY BIBLE / APPROVED FACTS:
 ${JSON.stringify(project.story_bible, null, 2)}
+
+CURRENT PAGE 1.5 OUTLINE DRAFT (preserve user-edited beats and chapter order):
+${JSON.stringify(project.chapter_outline ?? [], null, 2)}
 
 WRITING PREFERENCES:
 ${JSON.stringify(project.writing_preferences ?? null, null, 2)}
