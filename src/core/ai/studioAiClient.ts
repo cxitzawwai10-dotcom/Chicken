@@ -1518,7 +1518,7 @@ ${JSON.stringify(
           updated_at: ts,
         },
         project,
-        scene
+        normalizedScene
       ),
       ctx.provenance
     )
