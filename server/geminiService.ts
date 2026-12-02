@@ -2249,6 +2249,9 @@ ${notes || 'None'}`;
       key_turning_point: ch.key_turning_point?.trim() || objective,
       ending_hook_or_transition: ch.ending_hook_or_transition?.trim() || '',
       planned_parts: plannedParts,
+      estimated_parts_count: plannedParts.length,
+      status: 'not_started',
+      approval_status: 'not_required',
     };
   });
 
@@ -2364,7 +2367,7 @@ EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
 ${JSON.stringify(authorConstraints, null, 2)}
 
 GENERATION BUDGET / TARGET CHAPTER LENGTH:
-${JSON.stringify(project.generation_budget_settings ?? null, 2)}
+${JSON.stringify(project.generation_budget_settings ?? null, null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
