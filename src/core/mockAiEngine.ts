@@ -1773,7 +1773,7 @@ export function generateMockShotsForScene(
         ? scene.dialogue[0]?.line
           ? dialogueSpeakerIds[0] === leadChar.character_id
             ? `${leadChar.character_name} inspects ${propName} and delivers the scene dialogue`
-            : `${leadChar.character_name} inspects ${propName} while ${scene.dialogue[0].character} delivers the scene dialogue`
+            : `${leadChar.character_name} inspects ${propName} while ${scene.dialogue[0]?.character ?? 'Assigned speaker'} delivers the scene dialogue`
           : `${leadChar.character_name} inspects ${propName} in a quiet clue-focused beat`
         : `Camera studies ${propName} closely in a quiet clue-focused beat`,
       expr: leadChar ? 'Focused intensity, subtle eyebrow tension' : 'No face shown; object detail only',
