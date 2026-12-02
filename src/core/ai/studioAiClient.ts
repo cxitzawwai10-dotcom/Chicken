@@ -622,6 +622,7 @@ export async function buildStoryArchitectureDirect(
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<ArchitectureBuildResult> {
   const authorConstraints = buildAuthorConstraintProfile(project);
+  const authoringContext = buildStoryAuthoringPromptContext(project);
   const targetChapters = authorConstraints.targetChapterCount;
   const prompt = `Execute MODULE 02 (STORY ARCHITECT) for this Burmese novel project.
 Create a complete, cohesive Story Architecture BEFORE any novel writing begins:
@@ -638,6 +639,15 @@ ${JSON.stringify(project.story_input, null, 2)}
 
 INPUT PROFILE & USER ANSWERS:
 ${JSON.stringify(project.input_profile, null, 2)}
+
+SELECTED IDEA AND APPROVED STORY CONCEPT:
+${JSON.stringify({ selectedIdea: authoringContext.selectedIdea, storyConcept: authoringContext.storyConcept }, null, 2)}
+
+AUTHOR-DEFINED CHARACTER / WORLD / WRITING SETTINGS:
+${JSON.stringify(authoringContext.authorSpecificDetails, null, 2)}
+
+CONFIRMED CANON:
+${JSON.stringify(authoringContext.confirmedCanon, null, 2)}
 
 EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
 ${JSON.stringify(authorConstraints, null, 2)}
