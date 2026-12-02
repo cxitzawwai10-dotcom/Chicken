@@ -21,12 +21,14 @@ test('author constraint profile preserves explicit story input, language, chapte
     setting_and_era: 'ပုဂံ',
     language: 'english',
     target_chapters: 7,
+    creative_direction: 'Keep the mystery grounded and end with hope',
   };
 
   const profile = buildAuthorConstraintProfile(project);
   assert.equal(profile.outputLanguage, 'English');
   assert.equal(profile.targetChapterCount, 7);
   assert.ok(profile.hardConstraints.some((item) => item.key === 'core_idea'));
+  assert.ok(profile.hardConstraints.some((item) => item.key === 'creative_direction' && item.value === 'Keep the mystery grounded and end with hope'));
   assert.deepEqual(profile.userDefinedCharacterNames, ['ကိုထွန်း', 'မေသူဇာ']);
 });
 
