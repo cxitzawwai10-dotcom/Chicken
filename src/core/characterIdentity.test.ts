@@ -162,3 +162,17 @@ test('shot character IDs cannot be duplicated', () => {
   const issues = validateShotCharacterIds(['CHAR_001', 'CHAR_001'], ['CHAR_001'], chars);
   assert.equal(issues.some((issue) => issue.message.includes('repeats canonical character ID')), true);
 });
+
+
+test('empty voice-profile form falls back to speech pattern instead of emitting blank voice fields', () => {
+  const speaker = character('CHAR_012', 'Ma Thida');
+  speaker.identity.voice_profile = {
+    pitch: '', timbre: '', resonance: '', speaking_pace: '', accent_and_dialect: '',
+    articulation: '', emotional_baseline: '', vocal_signature: '', consistency_constraints: [],
+  };
+  const lock = buildCharacterIdentityLock([speaker], ['CHAR_012']);
+  assert.match(lock, /age 30/);
+  assert.match(lock, /role lead/);
+  assert.match(lock, /voice remains consistent with speech pattern: short, calm sentences/);
+  assert.doesNotMatch(lock, /pitch ; timbre ;/);
+});
