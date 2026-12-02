@@ -1,5 +1,5 @@
 import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from '../src/core/characterIdentity';
-import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../src/core/storyInputCompliance';
+import { buildStoryIdeaDirectionInstruction, buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../src/core/storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../src/core/storyStudioConfig';
 import { Type } from '@google/genai';
 import {
@@ -446,8 +446,7 @@ export async function generateStoryIdeas(
 
   const prompt = `Generate exactly ONE strongest, fully developed novel concept for Cinematic AI Studio (batch #${batchIndex + 1}). Do not return alternatives, lists, or multiple concepts.
 
-USER CREATIVE DIRECTION:
-${hint?.trim() || 'Create a fresh Myanmar literary drama or mystery with a distinctive premise.'}
+${buildStoryIdeaDirectionInstruction(project, hint)}
 
 EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
 ${JSON.stringify(authorConstraints, null, 2)}
@@ -461,7 +460,7 @@ QUALITY REQUIREMENTS (all are mandatory):
 6. ENDING: Describe a satisfying, earned ending that follows from earlier choices and consequences; do not contradict the premise.
 7. COHERENCE: Every field must describe the same story world and the same causal storyline. Avoid vague filler and repeated wording.
 
-Before answering, silently compare possible approaches and output only the strongest one. Complete every required field with specific, mutually consistent details. Output language: follow the language requested in USER CREATIVE DIRECTION; if none is specified, use rich, literary Burmese.
+Before answering, silently compare possible approaches and output only the strongest one. Complete every required field with specific, mutually consistent details. Honor AUTHOR-SELECTED OUTPUT LANGUAGE exactly as specified above for every generated field.
 Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
 
   const raw = await generateStructuredJson<{
