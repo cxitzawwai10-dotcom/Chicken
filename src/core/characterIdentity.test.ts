@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizeSceneCharacterReferences,
   resolveCharacterIdByExactName,
+  validateShotCharacterIds,
 } from './characterIdentity';
 import type { CharacterRecord, SceneRecord } from './types';
 
@@ -79,4 +80,12 @@ test('mismatched name and ID are rejected rather than silently reassigned', () =
   ]);
   assert.equal(result.character_ids.length, 0);
   assert.equal(result.issues[0]?.code, 'NAME_ID_MISMATCH');
+});
+
+test('shot character IDs must be known and belong to the parent scene', () => {
+  const chars = [character('CHAR_001', 'Ko Htun'), character('CHAR_002', 'Ma Thida')];
+  assert.deepEqual(validateShotCharacterIds(['CHAR_001'], ['CHAR_001', 'CHAR_002'], chars), []);
+  assert.equal(validateShotCharacterIds(['CHAR_999'], ['CHAR_001'], chars)[0]?.code, 'UNKNOWN_CHARACTER_ID');
+  assert.equal(validateShotCharacterIds(['CHAR_002'], ['CHAR_001'], chars)[0]?.code, 'NAME_ID_MISMATCH');
+  assert.equal(validateShotCharacterIds(undefined, ['CHAR_001'], chars)[0]?.code, 'UNKNOWN_CHARACTER_ID');
 });
