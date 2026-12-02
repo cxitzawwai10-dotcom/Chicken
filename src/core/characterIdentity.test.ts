@@ -188,7 +188,7 @@ test('dialogue speaker resolution uses exact lines and does not confuse substrin
       { character: 'Ko Htun', character_id: 'CHAR_001', line: 'မင်းပြန်လာပြီ။' },
       { character: 'Ma Thida', character_id: 'CHAR_002', line: 'မင်းပြန်လာပြီ။ မင်းဘယ်သွားခဲ့တာလဲ။' },
     ],
-  } as SceneRecord;
+  } as unknown as SceneRecord;
   assert.deepEqual(resolveShotDialogueSpeakerIds('မင်းပြန်လာပြီ။', scene), ['CHAR_001']);
   assert.deepEqual(resolveShotDialogueSpeakerIds('မင်းပြန်လာပြီ။ မင်းဘယ်သွားခဲ့တာလဲ။', scene), ['CHAR_002']);
   assert.deepEqual(
