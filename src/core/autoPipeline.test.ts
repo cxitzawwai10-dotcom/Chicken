@@ -543,6 +543,51 @@ test('mock shot generation preserves canonical IDs and routes each dialogue line
   assert.equal(validateShotDialogueSpeakerIds(shots[2].dialogue, scene, shots[2].character_ids).length, 0);
 });
 
+
+test('mock shot generation does not invent unattributed dialogue and includes a third-cast speaker in the shot cast', () => {
+  const project = createCompleteSampleStudioProject('PROJECT_SPEAKER_EDGE_CASES');
+  const noDialogueScene = {
+    scene_id: 'SCENE_NO_DIALOGUE',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Silent scene',
+    location: 'Yangon archive room',
+    interior_or_exterior: 'INT' as const,
+    day_or_night: 'NIGHT' as const,
+    characters: ['ကိုသက်နိုင်'],
+    character_ids: ['CHAR_001'],
+    action: 'Studies the evidence in silence.',
+    dialogue: [],
+    emotional_tone: 'Quiet tension',
+    scene_description: 'A silent archive room.',
+    approval_status: 'approved' as const,
+    created_at: '2026-12-02T00:00:00.000Z',
+    updated_at: '2026-12-02T00:00:00.000Z',
+  };
+  const silentShots = generateMockShotsForScene(project, noDialogueScene, 3);
+  assert.equal(silentShots[1].dialogue, '');
+  assert.deepEqual(silentShots[1].dialogue_character_ids, []);
+  assert.equal(validateShotDialogueSpeakerIds(silentShots[1].dialogue, noDialogueScene, silentShots[1].character_ids).length, 0);
+
+  const threeCharacterScene = {
+    ...noDialogueScene,
+    scene_id: 'SCENE_THIRD_SPEAKER',
+    characters: ['ကိုသက်နိုင်', 'မေသူဇာ', 'ဦးဘသိန်း'],
+    character_ids: ['CHAR_001', 'CHAR_002', 'CHAR_003'],
+    dialogue: [
+      { character: 'ဦးဘသိန်း', character_id: 'CHAR_003', line: 'ဒီစာရွက်ကို သေချာကြည့်ပါ။' },
+      { character: 'မေသူဇာ', character_id: 'CHAR_002', line: 'ဒီအမှတ်အသားကို သိပါတယ်။' },
+    ],
+  };
+  const shots = generateMockShotsForScene(project, threeCharacterScene, 3);
+  assert.ok(shots[1].character_ids?.includes('CHAR_003'));
+  assert.deepEqual(shots[1].dialogue_character_ids, ['CHAR_003']);
+  assert.equal(validateShotDialogueSpeakerIds(shots[1].dialogue, threeCharacterScene, shots[1].character_ids).length, 0);
+  assert.deepEqual(shots[2].dialogue_character_ids, ['CHAR_002']);
+  assert.equal(validateShotDialogueSpeakerIds(shots[2].dialogue, threeCharacterScene, shots[2].character_ids).length, 0);
+});
+
 test('two-stage workflow switches cleanly between My Own Story and Generate Ideas modes on the same project', async () => {
   const proj = createEmptyProject('PROJECT_MODE_SWITCH', 'Untitled Story');
 
