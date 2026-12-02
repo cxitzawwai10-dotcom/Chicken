@@ -837,6 +837,9 @@ ${JSON.stringify(project.story_input, null, 2)}
 INPUT PROFILE & USER ANSWERS:
 ${JSON.stringify(project.input_profile, null, 2)}
 
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
+
 ADDITIONAL ARCHITECT NOTES:
 ${architectNotes || 'None'}
 
