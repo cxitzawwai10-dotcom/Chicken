@@ -1855,7 +1855,7 @@ CRITICAL RULES:
 - Write first_frame_prompt, last_frame_prompt, motion_prompt, and negative_prompt in rich cinematic English for AI image/video generation (specify exact character clothing, facial traits, lighting, lens, framing).
 - motion_prompt MUST use chronological timestamped micro-movements (e.g., "0.0s-1.5s: ... 1.5s-3.5s: ...").
 - Keep dialogue in original Burmese from the scene, and specify voice_direction, sound_effects, ambient_sound, and background_music.
-- Maintain strict visual continuity with character bibles and the previous shot.\n- Every shot must list the exact character_ids visible or speaking in that shot; never use names as identity keys.\n- Preserve each assigned character's stable voice identity (pitch, timbre, resonance, pace, accent, articulation and vocal signature); emotion may vary but voice identity must not change.
+- Maintain strict visual continuity with character bibles and the previous shot.\n- Return exact character_ids per shot from this scene only. Do not identify characters by name alone.\n- Preserve each speaker's stable pitch, timbre, resonance, pace, accent/dialect, articulation, and vocal signature; emotional delivery can vary but the underlying voice identity cannot.\n- Every shot must list the exact character_ids visible or speaking in that shot; never use names as identity keys.\n- Preserve each assigned character's stable voice identity (pitch, timbre, resonance, pace, accent, articulation and vocal signature); emotion may vary but voice identity must not change.
 ${refInstruction ? `\n${refInstruction}\n` : ''}
 SCENE TO BREAK DOWN:
 ${JSON.stringify(scene, null, 2)}
