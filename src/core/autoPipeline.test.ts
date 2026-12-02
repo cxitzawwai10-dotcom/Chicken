@@ -16,6 +16,7 @@ import {
   validateShotForAutomation,
 } from './autoPipeline';
 import { approveStoryBlueprintTransaction } from './blueprintEngine';
+import { resolveScreenplaySceneContext } from './canonContext';
 import { approveSingleChapterTransaction } from './chapterGenerationEngine';
 import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
 import {
@@ -33,6 +34,7 @@ import {
   isFinalOutputAvailable,
   validateApprovedNovelSnapshotForProcess02,
 } from './twoStageProcess';
+import { validateSelectedChapterForProcess02 } from './studioEngine';
 import { createBagan400DemoProject, generateMockStoryIdeas } from './mockAiEngine';
 import { computeNovelReviewReport } from './novelReviewMetrics';
 import type { WorkflowNotificationEvent } from './types';
@@ -67,6 +69,40 @@ test('NOTIFICATION_STAGES defines all 16 required stages partitioned into Proces
     [...PROCESS_01_STAGES, ...PROCESS_02_STAGES].map((s) => s.stage_id),
     NOTIFICATION_STAGES.map((s) => s.stage_id)
   );
+});
+
+test('Direct Video Mode creates a Blueprint-only Process 02 source without novel prose', async () => {
+  const empty = createEmptyProject('PROJECT_DIRECT_VIDEO', 'Direct Video Story');
+  const blueprintRun = await runNovelCreationPipeline(empty, {
+    topicHint: 'မိုးရာသီ မန္တလေးမြို့က မိသားစုလျှို့ဝှက်ချက်',
+    stepDelayMs: 0,
+    allowMockFallback: true,
+  });
+  assert.equal(blueprintRun.awaitingBlueprintApproval, true);
+  const approved = approveStoryBlueprintTransaction(blueprintRun.project, 'Approve Blueprint for Direct Video');
+  const direct = structuredClone(approved);
+  direct.production_mode = 'direct_video';
+  direct.chapters = [];
+  direct.complete_novel_review.approval_status = 'not_started';
+  if (direct.process_architecture) direct.process_architecture.process_02_source_snapshot = null;
+
+  const snapshotGate = validateApprovedNovelSnapshotForProcess02(direct);
+  assert.equal(snapshotGate.valid, true);
+  if (!snapshotGate.valid) return;
+  assert.equal(snapshotGate.snapshot.source_mode, 'direct_blueprint');
+  assert.equal(snapshotGate.snapshot.parts_count, 0);
+  assert.equal(snapshotGate.snapshot.word_count, 0);
+  assert.ok(snapshotGate.snapshot.chapters.length > 0);
+
+  const chapterId = snapshotGate.snapshot.chapters[0].chapter_id;
+  const chapterGate = validateSelectedChapterForProcess02(direct, chapterId);
+  assert.equal(chapterGate.valid, true);
+  if (!chapterGate.valid) return;
+
+  const context = resolveScreenplaySceneContext(direct, chapterId);
+  assert.equal(context.chapter_id, chapterId);
+  assert.equal(context.approved_parts.length, 0);
+  assert.ok(context.characters.every((character) => Boolean(character.character_id)));
 });
 
 test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 prose, enforces single-chapter gate, and unlocks Process 02 immediately per approved chapter', async () => {
