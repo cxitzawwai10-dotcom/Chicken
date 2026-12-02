@@ -1,4 +1,4 @@
-import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities } from '../storyInputCompliance';
+import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
   ANIMATION_TYPE_RUBRICS,
@@ -389,6 +389,67 @@ async function executeStudioStructuredJson<T>(
   return wrapped.parsed;
 }
 
+
+const STORY_SEMANTIC_REVIEW_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    status: { type: 'STRING', enum: ['pass', 'fail', 'uncertain'] },
+    findings: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          severity: { type: 'STRING', enum: ['critical', 'major', 'minor'] },
+          description: { type: 'STRING' },
+          evidence: { type: 'STRING' },
+          violated_constraint_ids: { type: 'ARRAY', items: { type: 'STRING' } },
+        },
+        required: ['severity', 'description', 'evidence', 'violated_constraint_ids'],
+      },
+    },
+  },
+  required: ['status', 'findings'],
+};
+
+async function reviewStoryStageDirect(
+  upstreamStage: string,
+  downstreamStage: string,
+  authoritativeSource: unknown,
+  generatedOutput: unknown,
+  byok: StudioByokContext,
+  client: DirectAiClient,
+  runtimeOverrides?: DirectAiClientRuntimeOptions
+): Promise<SemanticReviewResult> {
+  const review = await executeStudioStructuredJson<SemanticReviewResult>(
+    {
+      systemInstruction: 'You are a strict story continuity and semantic compliance auditor. Do not rewrite story content. Compare only the supplied authoritative source and generated output. Treat explicit approved facts as canon. Report only demonstrable contradictions or missing required facts; distinguish uncertainty from failure.',
+      userPrompt: `Audit this AI stage handoff: ${upstreamStage} → ${downstreamStage}.
+Return status pass, fail, or uncertain, and findings with severity, description, exact evidence, and violated_constraint_ids.
+Check premise, character identity/attributes/roles, relationships, setting/era, world rules, conflict, causal events, timeline, locations, plot threads, and ending direction. Detect omissions and contradictions. Do not invent facts.
+
+AUTHORITATIVE UPSTREAM SOURCE:
+${JSON.stringify(authoritativeSource, null, 2)}
+
+GENERATED DOWNSTREAM OUTPUT:
+${JSON.stringify(generatedOutput, null, 2)}`,
+      responseSchema: STORY_SEMANTIC_REVIEW_SCHEMA,
+      thinkingLevel: 'LOW',
+      maxJsonRetries: 0,
+      signal: byok.signal,
+      operationLabel: `Semantic Review · ${downstreamStage}`,
+    },
+    byok,
+    client,
+    runtimeOverrides
+  );
+  const validated = validateSemanticReviewResult(review);
+  const blocking = validated.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'major');
+  if (validated.status === 'fail' || blocking.length > 0) {
+    throw new Error(`STORY_SEMANTIC_REVIEW_FAILED: ${downstreamStage} conflicts with approved ${upstreamStage}: ${blocking.map((finding) => finding.description).join('; ') || validated.findings.map((finding) => finding.description).join('; ')}`);
+  }
+  return validated;
+}
+
 async function resolveReferenceImageForStyle(
   project: NovelProject,
   runtimeOverrides?: DirectAiClientRuntimeOptions & {
@@ -469,6 +530,7 @@ Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleCo
   );
 
   validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.ideas ?? []), 'idea');
+  await reviewStoryStageDirect('Author Story Input', 'Generate Idea', { storyInput: project.story_input, authorConstraints }, raw.ideas ?? [], byok, client, runtimeOverrides);
   const item = raw.ideas?.[0];
   if (!item || ![item.title, item.genre, item.core_premise, item.setting_and_era, item.main_theme, item.main_character_concept, item.central_conflict, item.planned_ending].every((value) => typeof value === 'string' && value.trim().length > 0)) {
     throw new Error('AI_EMPTY_IDEA_OUTPUT: AI did not return one complete, usable story idea. Please try Generate Again.');
@@ -546,6 +608,7 @@ Write concept_summary, logline, target_tone, and visual_direction in the request
   );
 
   validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'story_concept');
+  await reviewStoryStageDirect('Approved Story Idea', 'Story Concept', { selectedIdea, authorConstraints, storyInput: project.story_input }, raw, byok, client, runtimeOverrides);
 
   return {
     concept_summary: raw.concept_summary,
@@ -1720,6 +1783,7 @@ ${notes || 'None'}`;
   );
 
   validateChapterSequence(raw.chapters ?? [], targetChapters, 'outline');
+  await reviewStoryStageDirect('Approved Idea + Story Concept', 'Story Outline', { selectedIdea, storyConcept: promptContext.storyConcept, confirmedCanon: promptContext.confirmedCanon, targetChapters }, raw, byok, client, runtimeOverrides);
   validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.chapters), 'outline');
 
   if (!Array.isArray(raw.chapters) || raw.chapters.length !== targetChapters) {
@@ -1959,6 +2023,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
   );
 
   validateChapterSequence(raw.chapter_outlines ?? [], targetChapters, 'blueprint');
+  await reviewStoryStageDirect('Reviewed Story Outline', 'Story Blueprint', { approvedOutline: project.chapter_outline, selectedIdea, storyConcept: promptContext.storyConcept, confirmedCanon: promptContext.confirmedCanon }, raw, byok, client, runtimeOverrides);
   validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'blueprint');
 
   if (!Array.isArray(raw.chapter_outlines) || raw.chapter_outlines.length !== targetChapters) {
