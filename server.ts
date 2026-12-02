@@ -3129,6 +3129,12 @@ async function startServer() {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
+    if (project.production_mode === 'direct_video') {
+      return res.status(409).json({
+        error: 'Direct Video Mode does not run Process 01 or generate novel prose. Approve the Story Blueprint and start Process 02.',
+        code: 'NOVEL_GENERATION_DISABLED_FOR_DIRECT_VIDEO',
+      });
+    }
 
     const { context, validationError } = extractGatewayContextFromRequest(req);
     if (validationError) {
