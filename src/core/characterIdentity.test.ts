@@ -5,6 +5,7 @@ import {
   normalizeSceneCharacterReferences,
   resolveCharacterIdByExactName,
   validateShotCharacterIds,
+  validateShotDialogueSpeakerIds,
 } from './characterIdentity';
 import type { CharacterRecord, SceneRecord } from './types';
 
@@ -117,4 +118,25 @@ test('identity lock retains a deterministic speech-pattern fallback for legacy c
   const lock = buildCharacterIdentityLock([character('CHAR_011', 'Ko Htun')], ['CHAR_011']);
   assert.match(lock, /CHAR_011/);
   assert.match(lock, /voice remains consistent with speech pattern: short, calm sentences/);
+});
+
+
+test('dialogue shot must include the canonical ID of its scene speaker', () => {
+  const scene = {
+    characters: ['Ko Htun', 'May Thiri'],
+    character_ids: ['CHAR_001', 'CHAR_002'],
+    dialogue: [
+      { character: 'Ko Htun', character_id: 'CHAR_001', line: 'ဒီည မိုးရွာမယ်။' },
+      { character: 'May Thiri', character_id: 'CHAR_002', line: 'တံခါးကို ပိတ်လိုက်ပါ။' },
+    ],
+  };
+  assert.deepEqual(validateShotDialogueSpeakerIds('ဒီည မိုးရွာမယ်။', scene, ['CHAR_001']), []);
+  assert.equal(
+    validateShotDialogueSpeakerIds('ဒီည မိုးရွာမယ်။', scene, ['CHAR_002'])[0]?.code,
+    'UNKNOWN_DIALOGUE_SPEAKER'
+  );
+  assert.equal(
+    validateShotDialogueSpeakerIds('မသိသော စကား', scene, ['CHAR_001'])[0]?.code,
+    'UNKNOWN_DIALOGUE_SPEAKER'
+  );
 });
