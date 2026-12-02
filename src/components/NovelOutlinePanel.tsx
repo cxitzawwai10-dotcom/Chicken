@@ -144,7 +144,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   };
 
   const handleAddChapter = () => {
-    if (isLockedBeforeAiGenerate || draft.chapters.length >= 12) return;
+    if (isLockedBeforeAiGenerate || draft.chapters.length >= 200) return;
     const newChapter = createEmptyChapterOutlineDraft(draft.chapters, {
       location:
         draft.chapters[draft.chapters.length - 1]?.location ||
@@ -212,9 +212,9 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
 
   const handleSaveDraftClick = async () => {
     if (isLockedBeforeAiGenerate) return;
-    if (draft.chapters.length < 2 || draft.chapters.length > 12) {
+    if (draft.chapters.length < 2 || draft.chapters.length > 200) {
       setValidationErrors([
-        'Novel Outline တွင် အခန်းအရေအတွက်ကို အနည်းဆုံး (၂) ခန်းမှ အများဆုံး (၁၂) ခန်းအတွင်း ထားပေးပါ။',
+        'Novel Outline တွင် အခန်းအရေအတွက်ကို အနည်းဆုံး (၂) ခန်းမှ အများဆုံး (၂၀၀) ခန်းအတွင်း ထားပေးပါ။',
       ]);
       return;
     }
@@ -241,7 +241,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   };
 
   const handleSkipClick = async () => {
-    if (draft.chapters.length < 2 || draft.chapters.length > 12) {
+    if (draft.chapters.length < 2 || draft.chapters.length > 200) {
       setValidationErrors([
         'အလိုအလျောက်ဆက်လုပ်ရန် Outline တွင် အခန်း (၂) ခန်းမှ (၁၂) ခန်းအထိ ရှိရပါမည်။',
       ]);
@@ -320,7 +320,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
           <StudioButton
             variant="outline"
             size="sm"
-            disabled={isBusy || isLockedBeforeAiGenerate || draft.chapters.length >= 12}
+            disabled={isBusy || isLockedBeforeAiGenerate || draft.chapters.length >= 200}
             data-testid="outline-add-chapter-btn"
             onClick={handleAddChapter}
             leftIcon={<Plus className="w-3.5 h-3.5" strokeWidth={2} />}
