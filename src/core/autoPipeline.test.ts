@@ -570,6 +570,14 @@ test('mock shot generation does not invent unattributed dialogue and includes a 
   assert.deepEqual(silentShots[1].dialogue_character_ids, []);
   assert.equal(validateShotDialogueSpeakerIds(silentShots[1].dialogue, noDialogueScene, silentShots[1].character_ids).length, 0);
 
+  const thirdCharacter = project.characters[1];
+  project.characters.push({
+    ...thirdCharacter,
+    character_id: 'CHAR_003',
+    character_name: 'ဦးဘသိန်း',
+    identity: { ...thirdCharacter.identity, role: 'Witness' },
+    current_state: { ...thirdCharacter.current_state, relationships: [] },
+  });
   const threeCharacterScene = {
     ...noDialogueScene,
     scene_id: 'SCENE_THIRD_SPEAKER',
