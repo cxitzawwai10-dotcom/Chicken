@@ -237,14 +237,14 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     const populatedDescription = buildStoryDescriptionFromIdea(idea);
     setForm((prev) => ({
       ...prev,
-      title: idea.title || prev.title,
-      genre: idea.genre || prev.genre,
+      title: prev.title.trim() || idea.title,
+      genre: prev.genre.trim() || idea.genre,
       raw_idea: populatedDescription || prev.raw_idea,
-      setting_and_era: idea.setting_and_era || prev.setting_and_era,
-      theme: idea.main_theme || prev.theme,
-      main_characters: idea.main_character_concept || prev.main_characters,
-      central_conflict: idea.central_conflict || prev.central_conflict,
-      planned_ending: idea.planned_ending || prev.planned_ending,
+      setting_and_era: prev.setting_and_era.trim() || idea.setting_and_era,
+      theme: prev.theme.trim() || idea.main_theme,
+      main_characters: prev.main_characters.trim() || idea.main_character_concept,
+      central_conflict: prev.central_conflict.trim() || idea.central_conflict,
+      planned_ending: prev.planned_ending.trim() || idea.planned_ending,
     }));
     if (idea.genre) {
       const parsedGenres = idea.genre
@@ -255,19 +255,24 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
         ...prevCfg,
         foundation: {
           ...prevCfg.foundation,
-          genres: parsedGenres,
+          genres:
+            prevCfg.field_sources['foundation.genres'] === 'user' && prevCfg.foundation.genres.length > 0
+              ? prevCfg.foundation.genres
+              : parsedGenres,
         },
         field_sources: setFieldSource(
           prevCfg,
           'foundation.genres',
-          parsedGenres.length > 0 ? 'ai' : 'unset'
+          prevCfg.field_sources['foundation.genres'] === 'user' && prevCfg.foundation.genres.length > 0
+            ? 'user'
+            : parsedGenres.length > 0 ? 'ai' : 'unset'
         ),
       }));
       setGenreCustomMode(
         !GENRE_OPTIONS.some((g) => g.toLowerCase() === idea.genre.trim().toLowerCase())
       );
     }
-    if (idea.main_theme) {
+    if (idea.main_theme && !formRef.current.theme.trim()) {
       const rawTheme = idea.main_theme.trim();
       const parsedThemes = rawTheme
         .split(/,|·|၊/)
@@ -1396,7 +1401,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
                       {creationMode === 'ai_novel_creation' ? 'AI နဲ့ Idea ဖန်တီးမည်' : 'စိတ်ကူးထုတ်မည်'}
                     </StudioButton>
                   </div>
-                )
+                )}
               </>
             ) : (
               <div
