@@ -3662,6 +3662,7 @@ export async function runCinematicProductionPipeline(
           const scene = chapterScenes.find((s) => s.scene_id === shotCandidate.scene_id);
           shotCandidate = {
             ...shotCandidate,
+            dialogue_character_ids: resolveShotDialogueSpeakerIds(shotCandidate.dialogue, scene ?? { characters: [], character_ids: [], dialogue: [] }),
             character_identity_lock: shotCandidate.character_identity_lock?.trim()
               ? shotCandidate.character_identity_lock
               : buildCharacterIdentityLock(project.characters, shotCandidate.character_ids ?? []),
