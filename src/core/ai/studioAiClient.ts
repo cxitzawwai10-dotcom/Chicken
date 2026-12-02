@@ -1232,6 +1232,8 @@ export async function generateScreenplayBridgeDirect(
   const approvedParts = ctx.approved_parts.filter((p) => p.approval_status === 'approved');
   const directVideoSource = project.production_mode === 'direct_video' && project.story_blueprint
     ? {
+        source_story_input: project.story_input,
+        user_defined_facts: project.input_profile?.user_defined_facts ?? [],
         chapter_outline: project.story_blueprint.chapter_outlines.find((chapter) => chapter.chapter_id === chapterId) ?? null,
         story_structure: project.story_blueprint.story_structure,
         character_architecture: project.story_blueprint.character_architecture,
