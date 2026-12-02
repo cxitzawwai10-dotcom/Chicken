@@ -569,11 +569,17 @@ test('mock shot generation does not invent unattributed dialogue and includes a 
   assert.equal(silentShots[1].dialogue, '');
   assert.deepEqual(silentShots[1].dialogue_character_ids, []);
   assert.equal(validateShotDialogueSpeakerIds(silentShots[1].dialogue, noDialogueScene, silentShots[1].character_ids).length, 0);
-  const silentPrompt = formatShotBox3CompleteCinematic(
-    { ...silentShots[1], voice_direction: '' },
+  // Use the actual generated shot: it carries a non-empty descriptive voice_direction,
+  // but an empty dialogue must still force silence and suppress speech/lip-sync.
+  const silentPrompt = formatShotBox3CompleteCinematic(silentShots[1], noDialogueScene);
+  assert.ok(silentShots[1].voice_direction.trim().length > 0);
+  assert.ok(silentPrompt.includes('No spoken voice; do not generate speech or lip-sync.'));
+  const staleVoicePrompt = formatShotBox3CompleteCinematic(
+    { ...silentShots[1], voice_direction: 'Whispered Burmese dialogue; lip-sync enabled.' },
     noDialogueScene
   );
-  assert.ok(silentPrompt.includes('No spoken voice; do not generate speech or lip-sync.'));
+  assert.ok(staleVoicePrompt.includes('No spoken voice; do not generate speech or lip-sync.'));
+  assert.equal(staleVoicePrompt.includes('Whispered Burmese dialogue'), false);
 
   const thirdCharacter = project.characters[1];
   project.characters.push({
