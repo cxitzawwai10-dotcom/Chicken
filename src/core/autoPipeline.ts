@@ -329,6 +329,23 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
   if (motion.length >= 20 && !motion.includes('FRAME-TO-MOTION CONTINUITY:')) {
     reasons.push(`Shot ${shot.shot_id} Motion Prompt does not connect the exact First Frame state to the exact Last Frame state.`);
   }
+  const requiredMotionSections = [
+    'MOTION EXECUTION BREAKDOWN:',
+    'MOTION STARTING STATE:',
+    'CHARACTER MOVEMENT:',
+    'FACIAL EXPRESSION & GAZE MOVEMENT:',
+    'BODY & GESTURE MOVEMENT:',
+    'PROP & OBJECT MOVEMENT:',
+    'ENVIRONMENT MOVEMENT:',
+    'CAMERA MOVEMENT & FRAMING:',
+    'TIMING & ACTION ORDER:',
+    'MOTION ENDING STATE:',
+  ];
+  for (const section of requiredMotionSections) {
+    if (motion.length >= 20 && !motion.includes(section)) {
+      reasons.push(`Shot ${shot.shot_id} Motion Prompt is missing required execution section: ${section}`);
+    }
+  }
   if (firstFrame.length >= 20 && lastFrame.length >= 20 &&
       firstFrame.replace(/\s+/g, ' ').toLowerCase() === lastFrame.replace(/\s+/g, ' ').toLowerCase()) {
     reasons.push(`Shot ${shot.shot_id} First Frame and Last Frame are identical; distinct opening and ending states are required.`);
