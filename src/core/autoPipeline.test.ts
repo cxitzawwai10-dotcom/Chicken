@@ -1169,3 +1169,45 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
 });
 
 
+
+test('Shot automation validation rejects a First Frame missing the Complete Opening Scene State standard', () => {
+  const base = {
+    shot_id: 'SHOT_OPENING_STATE',
+    scene_id: 'SCENE_001',
+    shot_number: 1,
+    shot_duration: '5 seconds',
+    shot_type: 'Medium Shot',
+    camera_angle: 'Eye-level',
+    camera_movement: 'Static',
+    lens: '35mm',
+    composition: 'Centered',
+    character_position: 'Standing',
+    character_action: 'Turns',
+    facial_expression: 'Wary',
+    environment: 'Hallway',
+    lighting: 'Warm',
+    color_palette: 'Amber',
+    first_frame_prompt: 'A character stands in a hallway before moving. FRAME TIMING: this image is the exact first instant of this shot.',
+    last_frame_prompt: 'The character reaches the end of the hallway. FRAME TIMING: this image is the exact final instant of this same shot.',
+    motion_prompt: 'The character walks forward. FRAME-TO-MOTION CONTINUITY: start at First Frame and finish at Last Frame.',
+    dialogue: '',
+    voice_direction: 'No spoken voice',
+    sound_effects: 'Footsteps',
+    ambient_sound: 'Room tone',
+    background_music: 'Soft score',
+    negative_prompt: 'No extra characters',
+    continuity_notes: 'Keep continuity',
+    transition_continuity: {
+      incoming_transition: 'Cut',
+      outgoing_transition: 'Cut',
+      transition_type: 'Match cut',
+      transition_timing: 'At shot end',
+      visual_continuity: 'Maintain position',
+      audio_continuity: 'Continue ambience',
+    },
+    updated_at: '2026-12-02T00:00:00Z',
+  } as import('./types').ShotRecord;
+  const result = validateShotForAutomation(base);
+  assert.equal(result.valid, false);
+  assert.ok(result.reasons.some((reason) => reason.includes('Complete Opening Scene State')));
+});
