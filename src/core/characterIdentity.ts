@@ -150,6 +150,40 @@ export function validateShotCharacterIds(
 }
 
 
+const normalizeDialogueText = (value: string) =>
+  value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+
+/** Resolve exact scene dialogue lines to canonical IDs; never infer from substring overlap. */
+export function resolveShotDialogueSpeakerIds(
+  shotDialogue: string,
+  scene: Pick<SceneRecord, 'characters' | 'character_ids' | 'dialogue'>
+): string[] {
+  if (!shotDialogue.trim()) return [];
+  const parts = shotDialogue.split(/\r?\n/).map(normalizeDialogueText).filter(Boolean);
+  const matched = scene.dialogue.filter((line) => parts.includes(normalizeDialogueText(line.line)));
+  const ids = matched.map((line) => {
+    const index = scene.characters.findIndex((name) =>
+      normalizeDialogueText(name) === normalizeDialogueText(line.character)
+    );
+    return line.character_id || (index >= 0 ? scene.character_ids?.[index] : undefined) || null;
+  });
+  if (matched.length === 0) {
+    const speakers = new Map(scene.dialogue.map((line) => [
+      line.character_id || normalizeDialogueText(line.character),
+      line,
+    ]));
+    if (speakers.size === 1) {
+      const line = [...speakers.values()][0];
+      const index = scene.characters.findIndex((name) =>
+        normalizeDialogueText(name) === normalizeDialogueText(line.character)
+      );
+      const id = line.character_id || (index >= 0 ? scene.character_ids?.[index] : undefined);
+      return id ? [id] : [];
+    }
+  }
+  return [...new Set(ids.filter((id): id is string => Boolean(id)))];
+}
+
 /** Ensure every spoken line is attributed to a canonical scene speaker included in the shot. */
 export function validateShotDialogueSpeakerIds(
   shotDialogue: string,
@@ -157,40 +191,29 @@ export function validateShotDialogueSpeakerIds(
   shotCharacterIds: string[] | undefined
 ): CharacterReferenceIssue[] {
   if (!shotDialogue.trim()) return [];
-  const normalize = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-  const normalizedDialogue = normalize(shotDialogue);
-  let matched = scene.dialogue.filter((line) => {
-    const normalizedLine = normalize(line.line);
-    return normalizedLine.length > 0 &&
-      (normalizedDialogue.includes(normalizedLine) || normalizedLine.includes(normalizedDialogue));
-  });
-  if (matched.length === 0) {
-    const uniqueSpeakers = new Map(scene.dialogue.map((line) => [
-      line.character_id || normalize(line.character),
-      line,
-    ]));
-    if (uniqueSpeakers.size === 1) matched = [...uniqueSpeakers.values()];
-  }
-  if (matched.length === 0) {
+  const parts = shotDialogue.split(/\r?\n/).map(normalizeDialogueText).filter(Boolean);
+  const matched = scene.dialogue.filter((line) => parts.includes(normalizeDialogueText(line.line)));
+  const speakerIds = resolveShotDialogueSpeakerIds(shotDialogue, scene);
+  if (matched.length === 0 && speakerIds.length === 0) {
     return [{
       code: 'UNKNOWN_DIALOGUE_SPEAKER',
       value: shotDialogue,
-      message: 'Shot contains dialogue but its canonical scene speaker cannot be resolved unambiguously.',
+      message: 'Shot dialogue does not exactly match a canonical scene dialogue line; speaker identity cannot be guessed.',
     }];
   }
-
-  const shotIds = new Set(shotCharacterIds ?? []);
   const issues: CharacterReferenceIssue[] = [];
   for (const line of matched) {
-    const characterIndex = scene.characters.findIndex((name) => normalize(name) === normalize(line.character));
-    const speakerId = line.character_id || (characterIndex >= 0 ? scene.character_ids?.[characterIndex] : undefined);
+    const index = scene.characters.findIndex((name) =>
+      normalizeDialogueText(name) === normalizeDialogueText(line.character)
+    );
+    const speakerId = line.character_id || (index >= 0 ? scene.character_ids?.[index] : undefined);
     if (!speakerId) {
       issues.push({
         code: 'UNKNOWN_DIALOGUE_SPEAKER',
         value: line.character,
         message: `Dialogue speaker "${line.character}" has no canonical character ID.`,
       });
-    } else if (!shotIds.has(speakerId)) {
+    } else if (!(shotCharacterIds ?? []).includes(speakerId)) {
       issues.push({
         code: 'UNKNOWN_DIALOGUE_SPEAKER',
         value: speakerId,
