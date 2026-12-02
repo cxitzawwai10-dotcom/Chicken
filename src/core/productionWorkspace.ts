@@ -1,4 +1,4 @@
-import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, resolveShotDialogueSpeakerIds, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import { formatRelativeTime } from './dashboardMetrics';
 import {
   deriveProcess02State,
@@ -504,6 +504,19 @@ export function buildShotQualityAndContinuitySummary(
         { ...scene, character_ids: normalizedScene.character_ids, dialogue: normalizedScene.dialogue },
         shot.character_ids
       ).map((issue) => issue.message));
+      const canonicalScene = {
+        ...scene,
+        character_ids: normalizedScene.character_ids,
+        dialogue: normalizedScene.dialogue,
+      };
+      const expectedDialogueSpeakerIds = resolveShotDialogueSpeakerIds(shot.dialogue, canonicalScene);
+      const recordedDialogueSpeakerIds = shot.dialogue_character_ids ?? [];
+      if (
+        expectedDialogueSpeakerIds.length !== recordedDialogueSpeakerIds.length ||
+        expectedDialogueSpeakerIds.some((id, index) => id !== recordedDialogueSpeakerIds[index])
+      ) {
+        identityWarnings.push('Dialogue speaker IDs are missing or do not match the canonical scene dialogue. Regenerate or correct speaker attribution before approval.');
+      }
       if ((shot.character_ids?.length ?? 0) > 0 && !shot.character_identity_lock?.trim()) {
         identityWarnings.push('Canonical character identity/voice lock is missing from this shot.');
       }
