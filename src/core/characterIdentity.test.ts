@@ -140,3 +140,25 @@ test('dialogue shot must include the canonical ID of its scene speaker', () => {
     'UNKNOWN_DIALOGUE_SPEAKER'
   );
 });
+
+
+test('dialogue speakers must belong to the scene cast and extra scene IDs are rejected', () => {
+  const chars = [character('CHAR_001', 'Ko Htun'), character('CHAR_002', 'Ma Thida')];
+  const extraId = normalizeSceneCharacterReferences({
+    characters: ['Ko Htun'], character_ids: ['CHAR_001', 'CHAR_002'], dialogue: [],
+  } as unknown as SceneRecord, chars);
+  assert.equal(extraId.issues.some((issue) => issue.message.includes('extra character ID')), true);
+
+  const unassignedSpeaker = normalizeSceneCharacterReferences({
+    characters: ['Ko Htun'], character_ids: ['CHAR_001'],
+    dialogue: [{ character: 'Ma Thida', character_id: 'CHAR_002', line: 'မင်္ဂလာပါ' }],
+  } as unknown as SceneRecord, chars);
+  assert.equal(unassignedSpeaker.dialogue[0].character_id, null);
+  assert.equal(unassignedSpeaker.issues.some((issue) => issue.code === 'UNKNOWN_DIALOGUE_SPEAKER'), true);
+});
+
+test('shot character IDs cannot be duplicated', () => {
+  const chars = [character('CHAR_001', 'Ko Htun')];
+  const issues = validateShotCharacterIds(['CHAR_001', 'CHAR_001'], ['CHAR_001'], chars);
+  assert.equal(issues.some((issue) => issue.message.includes('repeats canonical character ID')), true);
+});
