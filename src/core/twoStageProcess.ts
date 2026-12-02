@@ -4,7 +4,7 @@ import {
   buildCompleteNovelAssemblyReport,
 } from './chapterGenerationEngine';
 import type { DashboardTargetSection } from './dashboardMetrics';
-import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, resolveShotDialogueSpeakerIds, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import {
   createDefaultProcessExecutionState,
   mapLegacyRunStatusToCanonical,
@@ -779,11 +779,18 @@ export function isFinalOutputAvailable(
     }, project.characters);
     if (normalizedScene.issues.length > 0) return false;
     if (validateShotCharacterIds(sh.character_ids, normalizedScene.character_ids, project.characters).length > 0) return false;
-    if (validateShotDialogueSpeakerIds(
-      sh.dialogue,
-      { ...scene, character_ids: normalizedScene.character_ids, dialogue: normalizedScene.dialogue },
-      sh.character_ids
-    ).length > 0) return false;
+    const canonicalScene = {
+      ...scene,
+      character_ids: normalizedScene.character_ids,
+      dialogue: normalizedScene.dialogue,
+    };
+    if (validateShotDialogueSpeakerIds(sh.dialogue, canonicalScene, sh.character_ids).length > 0) return false;
+    const expectedDialogueSpeakerIds = resolveShotDialogueSpeakerIds(sh.dialogue, canonicalScene);
+    const recordedDialogueSpeakerIds = sh.dialogue_character_ids ?? [];
+    if (
+      expectedDialogueSpeakerIds.length !== recordedDialogueSpeakerIds.length ||
+      expectedDialogueSpeakerIds.some((id, index) => id !== recordedDialogueSpeakerIds[index])
+    ) return false;
 
     if ((sh.character_ids?.length ?? 0) > 0) {
       const expectedLock = buildCharacterIdentityLock(project.characters, sh.character_ids ?? []);
