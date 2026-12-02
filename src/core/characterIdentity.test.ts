@@ -201,3 +201,37 @@ test('dialogue speaker resolution uses exact lines and does not confuse substrin
   );
   assert.ok(chars.length === 2);
 });
+
+
+test('dialogue speaker IDs preserve spoken line order and reject partial or ambiguous matches', () => {
+  const scene = {
+    characters: ['Ko Htun', 'Ma Thida'],
+    character_ids: ['CHAR_001', 'CHAR_002'],
+    dialogue: [
+      { character: 'Ko Htun', character_id: 'CHAR_001', line: 'ပထမစကား။' },
+      { character: 'Ma Thida', character_id: 'CHAR_002', line: 'ဒုတိယစကား။' },
+      { character: 'Ko Htun', character_id: 'CHAR_001', line: 'တတိယစကား။' },
+    ],
+  } as unknown as SceneRecord;
+  assert.deepEqual(
+    resolveShotDialogueSpeakerIds('ဒုတိယစကား။\\nပထမစကား။\\nတတိယစကား။', scene),
+    ['CHAR_002', 'CHAR_001', 'CHAR_001']
+  );
+  assert.equal(
+    validateShotDialogueSpeakerIds('ပထမစကား။\\nမရှိသောစကား။', scene, ['CHAR_001']).length,
+    1
+  );
+
+  const ambiguousScene = {
+    ...scene,
+    dialogue: [
+      ...scene.dialogue,
+      { character: 'Ma Thida', character_id: 'CHAR_002', line: 'ပထမစကား။' },
+    ],
+  } as unknown as SceneRecord;
+  assert.equal(resolveShotDialogueSpeakerIds('ပထမစကား။', ambiguousScene).length, 0);
+  assert.equal(
+    validateShotDialogueSpeakerIds('ပထမစကား။', ambiguousScene, ['CHAR_001', 'CHAR_002']).length,
+    1
+  );
+});
