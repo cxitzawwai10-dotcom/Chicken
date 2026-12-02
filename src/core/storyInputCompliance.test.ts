@@ -17,6 +17,9 @@ test('author constraint profile preserves explicit story input, language, chapte
   project.my_own_story_config = createDefaultMyOwnStoryConfig(project.story_input);
   project.my_own_story_config.foundation.story_source = 'Adaptation';
   project.my_own_story_config.field_sources['foundation.story_source'] = 'user';
+  project.my_own_story_config.characters_config.development_focus = ['Redemption arc'];
+  project.my_own_story_config.world_building.world_rules = ['Magic has a cost'];
+  project.my_own_story_config.story_control.custom_instructions = 'No deus ex machina';
   project.story_input = {
     ...project.story_input,
     title: 'ပုဂံညချမ်း',
@@ -34,6 +37,16 @@ test('author constraint profile preserves explicit story input, language, chapte
   assert.ok(profile.hardConstraints.some((item) => item.key === 'core_idea'));
   assert.ok(profile.hardConstraints.some((item) => item.key === 'creative_direction' && item.value === 'Keep the mystery grounded and end with hope'));
   assert.ok(profile.hardConstraints.some((item) => item.key === 'story_source' && item.value === 'Adaptation'));
+  const advanced = profile.strongPreferences.advancedAuthorContext as {
+    characters_config: { development_focus: string[] };
+    world_building: { world_rules: string[] };
+    story_control: { custom_instructions: string };
+    field_sources: Record<string, string>;
+  };
+  assert.deepEqual(advanced.characters_config.development_focus, ['Redemption arc']);
+  assert.deepEqual(advanced.world_building.world_rules, ['Magic has a cost']);
+  assert.equal(advanced.story_control.custom_instructions, 'No deus ex machina');
+  assert.equal(advanced.field_sources['foundation.story_source'], 'user');
   assert.deepEqual(profile.userDefinedCharacterNames, ['ကိုထွန်း', 'မေသူဇာ']);
 });
 
