@@ -145,6 +145,9 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     return norm;
   }, []);
 
+  const [creationMode, setCreationMode] = useState<Extract<StoryCreationMode, 'generate_ideas' | 'ai_novel_creation'>>(
+    project.story_creation_mode === 'ai_novel_creation' ? 'ai_novel_creation' : 'generate_ideas'
+  );
   const [form, setForm] = useState<StoryInputForm>(project.story_input);
   const [studioConfig, setStudioConfig] = useState<MyOwnStoryConfig>(() =>
     hydrateStudioConfigForProject(project)
@@ -177,6 +180,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     | null
   >(null);
   const inFlightIdeaGenRef = useRef(false);
+  const pendingAutoSelectRef = useRef<{ previousIdeaIds: Set<string> } | null>(null);
 
   // Custom genre toggle when current genre is not in preset GENRE_OPTIONS
   const [genreCustomMode, setGenreCustomMode] = useState<boolean>(
@@ -310,6 +314,9 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     const ideasListChanged = nextIdeasSig !== lastSyncedIdeasSig.current;
 
     if (projectChanged) {
+      setCreationMode(
+        project.story_creation_mode === 'ai_novel_creation' ? 'ai_novel_creation' : 'generate_ideas'
+      );
       const savedId = project.selected_idea_id;
       setSelectedIdeaId(
         savedId && project.novel_ideas.some((i) => i.idea_id === savedId) ? savedId : null
@@ -366,6 +373,17 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       }
     } else if (externalConfigChanged && project.my_own_story_config) {
       setStudioConfig(hydrateStudioConfigForProject(project));
+    }
+
+    if (pendingAutoSelectRef.current && ideasListChanged) {
+      const newlyGeneratedIdea = project.novel_ideas.find(
+        (idea) => !pendingAutoSelectRef.current?.previousIdeaIds.has(idea.idea_id)
+      );
+      if (newlyGeneratedIdea) {
+        pendingAutoSelectRef.current = null;
+        setSelectedIdeaId(newlyGeneratedIdea.idea_id);
+        applyIdeaToForm(newlyGeneratedIdea);
+      }
     }
 
     if (!projectChanged && ideasListChanged) {
@@ -478,6 +496,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     const baseWordCount = baseNorm.writing_structure.chapter_word_count ?? null;
     return (
       form.raw_idea !== base.raw_idea ||
+      (form.creative_direction ?? '') !== (base.creative_direction ?? '') ||
       form.title !== base.title ||
       form.genre !== base.genre ||
       form.theme !== base.theme ||
@@ -546,7 +565,22 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
 
   const handleTriggerGenerateIdea = async (incrementBatch: boolean) => {
     if (isBusy || inFlightIdeaGenRef.current) return;
+    if (creationMode === 'generate_ideas') {
+      if (!form.genre.trim()) {
+        setValidationError('Generate Idea Mode တွင် Genre ကို မဖြစ်မနေ ရွေးချယ်ပါ။');
+        return;
+      }
+      if (!(form.creative_direction ?? '').trim()) {
+        setValidationError('Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။');
+        return;
+      }
+    }
     inFlightIdeaGenRef.current = true;
+    if (creationMode === 'ai_novel_creation') {
+      pendingAutoSelectRef.current = {
+        previousIdeaIds: new Set(project.novel_ideas.map((idea) => idea.idea_id)),
+      };
+    }
     setValidationError(null);
     setIdeaGenState(incrementBatch ? 'regenerating' : 'generating');
     const shouldAdvanceBatch = incrementBatch || project.novel_ideas.length > 0;
@@ -565,7 +599,9 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
         : 'Myanmar';
     const additionalDirection = [
       form.title.trim() ? `Working title / title direction: ${form.title.trim()}` : '',
-      form.raw_idea.trim() ? `User's initial story idea: ${form.raw_idea.trim()}` : '',
+      form.creative_direction?.trim()
+        ? `User's creative direction (treat as a hard constraint): ${form.creative_direction.trim()}`
+        : '',
       form.setting_and_era.trim() ? `Preferred setting and era: ${form.setting_and_era.trim()}` : '',
       form.main_characters.trim() ? `Character direction: ${form.main_characters.trim()}` : '',
       form.central_conflict.trim() ? `Conflict direction: ${form.central_conflict.trim()}` : '',
@@ -593,6 +629,9 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     try {
       await onGenerateIdeas(hint, nextBatch, undefined, selectedIdea?.idea_id ?? null);
       setRequestedCardState('results');
+    } catch (error) {
+      pendingAutoSelectRef.current = null;
+      throw error;
     } finally {
       inFlightIdeaGenRef.current = false;
       setIdeaGenState('idle');
@@ -766,6 +805,25 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     setValidationError(null);
     onDirtyChange?.(false);
 
+    if (creationMode === 'generate_ideas') {
+      if (!form.genre.trim()) {
+        setValidationError('Generate Idea Mode တွင် Genre ကို မဖြစ်မနေ ရွေးချယ်ပါ။');
+        return;
+      }
+      if (!(form.creative_direction ?? '').trim()) {
+        setValidationError('Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။');
+        return;
+      }
+    }
+    if (!selectedIdea) {
+      setValidationError(
+        creationMode === 'ai_novel_creation'
+          ? 'AI Novel Creation ကို ဆက်ရန် AI က Story Idea တစ်ခု ဖန်တီးပြီး အလိုအလျောက်ရွေးချယ်ပေးသည်အထိ စောင့်ပါ။'
+          : 'Story Outline သို့ မသွားမီ AI ဖန်တီးထားသော Story Idea ကို ရွေးချယ်ပါ။'
+      );
+      return;
+    }
+
     const synced = syncConfigToStoryInput(studioConfig, form);
     const filtered = filterNovelWritingInputs(synced, studioConfig, selectedIdea);
     const proceed = onProceedToOutline ?? onRunAutomatedPipeline;
@@ -790,7 +848,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
         });
       }
       await proceed({
-        inputMode: 'generate_ideas',
+        inputMode: creationMode,
         selectedIdeaId: selectedIdea.idea_id,
         topicHint: filtered.storyInput.title || selectedIdea.title,
         storyInput: filtered.storyInput,
@@ -801,7 +859,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
 
     if (filtered.storyInput.raw_idea) {
       await proceed({
-        inputMode: 'generate_ideas',
+        inputMode: creationMode,
         topicHint: filtered.storyInput.title || filtered.storyInput.raw_idea,
         storyInput: filtered.storyInput,
         myOwnStoryConfig: filtered.myOwnStoryConfig ?? studioConfig,
@@ -815,7 +873,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       themeConstraint.trim()
     );
     await proceed({
-      inputMode: 'generate_ideas',
+      inputMode: creationMode,
       topicHint: hint || filtered.storyInput.title || filtered.storyInput.genre,
       storyInput: filtered.storyInput,
       myOwnStoryConfig: filtered.myOwnStoryConfig ?? studioConfig,
@@ -835,6 +893,32 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       data-testid="story-input-studio"
       className="w-full min-w-0 space-y-1.5 sm:space-y-3.5 pb-0 xl:pb-8"
     >
+      <div data-testid="story-creation-mode-selector" className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+        <button
+          type="button"
+          data-testid="mode-generate-idea"
+          aria-pressed={creationMode === 'generate_ideas'}
+          onClick={() => { setCreationMode('generate_ideas'); setValidationError(null); }}
+          disabled={isBusy}
+          className={`rounded-xl border p-3 sm:p-4 text-left transition-colors ${creationMode === 'generate_ideas' ? 'border-[#C9A24D] bg-[#21190D] ring-1 ring-[#C9A24D]/35' : 'border-white/[0.10] bg-[#1D130D] hover:border-[#C9A24D]/45'}`}
+        >
+          <span className="block text-sm font-semibold text-[#F6E3A6]">Generate Idea Mode</span>
+          <span className="mt-1 block text-xs leading-relaxed text-[#B5B9C6]">Genre နဲ့ Creative Direction သတ်မှတ်ပြီး AI ကို Idea အသစ်ဖန်တီးခိုင်းမယ်။</span>
+          <span className="mt-2 block text-[11px] text-[#E6C775]">Genre + Creative Direction လိုအပ်သည်</span>
+        </button>
+        <button
+          type="button"
+          data-testid="mode-ai-novel-creation"
+          aria-pressed={creationMode === 'ai_novel_creation'}
+          onClick={() => { setCreationMode('ai_novel_creation'); setValidationError(null); }}
+          disabled={isBusy}
+          className={`rounded-xl border p-3 sm:p-4 text-left transition-colors ${creationMode === 'ai_novel_creation' ? 'border-[#C9A24D] bg-[#21190D] ring-1 ring-[#C9A24D]/35' : 'border-white/[0.10] bg-[#1D130D] hover:border-[#C9A24D]/45'}`}
+        >
+          <span className="block text-sm font-semibold text-[#F6E3A6]">AI Novel Creation Mode</span>
+          <span className="mt-1 block text-xs leading-relaxed text-[#B5B9C6]">Input မဖြည့်ဘဲ စနိုင်တယ်။ လိုချင်တဲ့ Preference တွေရှိမှသာ ထည့်ပါ။</span>
+          <span className="mt-2 block text-[11px] text-[#86EFAC]">Input အားလုံး Optional</span>
+        </button>
+      </div>
       {/* 2-Column Studio Workbench (Compact Sequential Stack on Android/Mobile) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-1.5 sm:gap-4 xl:gap-5 items-start">
         {/* Section 02 (Story Input) + Section 03 (Advanced Settings Mini Cards) + Main CTA */}
@@ -1109,17 +1193,17 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
                   htmlFor="raw-idea"
                   className="block text-[11px] sm:text-xs font-medium text-[#E4E4E7] mb-0.5 sm:mb-1"
                 >
-                  အဓိက ဇာတ်လမ်းအကျဉ်း
+                  Creative Direction (ဇာတ်လမ်းဖန်တီးမှု ဦးတည်ချက်)
                 </label>
                 <StudioTextarea
-                  id="raw-idea"
-                  data-testid="manual-raw-idea-input"
+                  id="creative-direction"
+                  data-testid="creative-direction-input"
                   rows={2}
                   autoExpand
                   disabled={isBusy}
-                  value={form.raw_idea}
-                  onChange={(e) => updateField('raw_idea', e.target.value)}
-                  placeholder="AI စိတ်ကူးတစ်ခု ရွေးချယ်ပါ သို့မဟုတ် ဇာတ်လမ်းအကျဉ်းကို ဤနေရာတွင် ပြင်ဆင်ရေးသားပါ..."
+                  value={form.creative_direction ?? ''}
+                  onChange={(e) => updateField('creative_direction', e.target.value)}
+                  placeholder="ဘယ်လိုဇာတ်လမ်းမျိုး ဖန်တီးစေချင်လဲ။ ဥပမာ - မှောင်မိုက်တဲ့ Fantasy ကမ္ဘာထဲက သစ္စာဖောက်မှုနဲ့ ရင်ဆိုင်ရတဲ့ ဇာတ်လမ်း..."
                   className="prose-burmese !py-1.5 sm:!py-2.5 !px-2.5 sm:!px-3.5 text-[12px] sm:text-[13.5px] leading-[1.48] sm:leading-[1.68] resize-none overflow-hidden min-h-[52px] sm:min-h-[114px]"
                 />
               </div>
@@ -1181,10 +1265,24 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
               await handleSaveDraft(nextInput, nextCfg);
             }}
             onStartProduction={async (nextInput, nextCfg) => {
+              if (creationMode === 'generate_ideas') {
+                if (!nextInput.genre.trim()) {
+                  setValidationError('Generate Idea Mode တွင် Genre ကို မဖြစ်မနေ ရွေးချယ်ပါ။');
+                  return;
+                }
+                if (!(nextInput.creative_direction ?? '').trim()) {
+                  setValidationError('Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။');
+                  return;
+                }
+              }
+              if (!selectedIdea) {
+                setValidationError('Story Outline သို့ မသွားမီ AI ဖန်တီးထားသော Story Idea ကို ရွေးချယ်ပါ။');
+                return;
+              }
               const filtered = filterNovelWritingInputs(nextInput, nextCfg, selectedIdea);
               const proceed = onProceedToOutline ?? onRunAutomatedPipeline;
               await proceed({
-                inputMode: 'generate_ideas',
+                inputMode: creationMode,
                 selectedIdeaId: selectedIdea?.idea_id,
                 topicHint: filtered.storyInput.title || filtered.storyInput.raw_idea,
                 storyInput: filtered.storyInput,
@@ -1226,7 +1324,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
             className="w-full !min-h-[42px] sm:!min-h-[48px] !py-2 text-[13px] sm:text-sm font-semibold shadow-[0_8px_24px_rgba(201,162,77,0.22)]"
             leftIcon={<BookOpen className="w-4 h-4" strokeWidth={2} />}
           >
-            ဝတ္ထုအပြည့်အစုံ ဖန်တီးမည်
+            Story Outline သို့ ဆက်သွားမည်
           </StudioButton>
         </div>
 
@@ -1251,10 +1349,10 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
                       <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" strokeWidth={1.75} />
                     </span>
                     <label
-                      htmlFor="idea-genre-select"
+                      htmlFor="generate-ideas-btn"
                       className="block text-[12.5px] sm:text-[14.5px] font-semibold text-[#F8EBCA] leading-tight truncate"
                     >
-                      AI စိတ်ကူးထုတ်ရန်
+                      {creationMode === 'ai_novel_creation' ? 'AI Novel Idea ဖန်တီးရန်' : 'AI စိတ်ကူးထုတ်ရန်'}
                     </label>
                   </div>
 
@@ -1279,113 +1377,26 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
                     />
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1.5 sm:gap-2.5 items-start min-w-0">
-                    {/* Genre Mini Card inside AI Idea Generator */}
-                    <div
-                      data-testid="creative-genre-card"
-                      className="rounded-lg bg-[#150D09]/90 border border-white/[0.08] px-1.5 py-1 sm:p-2 min-w-0 space-y-0.5 sm:space-y-1"
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <p className="text-[10px] sm:text-xs text-[#B5B9C6] leading-relaxed">
+                      {creationMode === 'ai_novel_creation'
+                        ? 'AI က Idea အသစ်ကို ဖန်တီးပြီး အလိုအလျောက်ရွေးချယ်ပေးမည်။ Genre၊ Theme နှင့် အခြား Preference များကို မဖြည့်လည်း ရသည်။'
+                        : 'ဘယ်ဘက်ရှိ Genre၊ Theme နှင့် Creative Direction ကို အသုံးပြုပြီး Idea တစ်ခု ဖန်တီးမည်။'}
+                    </p>
+                    <StudioButton
+                      variant="primary"
+                      size="sm"
+                      loading={false}
+                      data-testid="generate-ideas-btn"
+                      onClick={() => void handleTriggerGenerateIdea(false)}
+                      disabled={isBusy || isIdeaGenerating}
+                      className="w-full sm:w-auto shrink-0 !min-h-[34px] sm:!min-h-[38px] !px-3 sm:!px-4.5 !py-1 !text-xs ring-2 ring-[#FDE68A]/60 shadow-[0_0_20px_rgba(201,162,77,0.35)] font-semibold"
+                      leftIcon={<Sparkles className="w-3.5 h-3.5 text-[#130C08]" strokeWidth={1.9} />}
                     >
-                      <label
-                        htmlFor="idea-genre-select"
-                        className="block text-[9.5px] sm:text-[11px] font-medium text-[#DFC070]/95 leading-[1.35] truncate"
-                      >
-                        အမျိုးအစား (Genre)
-                      </label>
-                      <StudioSelect
-                        id="idea-genre-select"
-                        data-testid="creative-genre-select"
-                        selectSize="sm"
-                        disabled={isBusy}
-                        value={genreSelectValue}
-                        onChange={(e) => handleGenreSelectChange(e.target.value)}
-                        className="!min-h-[30px] sm:!min-h-[38px] !py-0.5 !pl-2 !pr-6 !text-[11px] sm:!text-xs border-white/[0.12]"
-                      >
-                        <option value="">AI မှရွေးချယ်</option>
-                        {GENRE_OPTIONS.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
-                        ))}
-                        <option value="__custom__">ကိုယ်တိုင်ရေး...</option>
-                      </StudioSelect>
-                      {genreSelectValue === '__custom__' && (
-                        <StudioInput
-                          id="idea-genre-custom"
-                          data-testid="creative-genre-constraint-input"
-                          inputSize="sm"
-                          type="text"
-                          disabled={isBusy}
-                          value={form.genre}
-                          onChange={(e) => updateField('genre', e.target.value)}
-                          placeholder="အမျိုးအစား ထည့်ပါ"
-                          className="!min-h-[30px] sm:!min-h-[36px] !py-0.5 !px-2 !text-[11px] sm:!text-xs"
-                        />
-                      )}
-                    </div>
-
-                    {/* Theme Mini Card inside AI Idea Generator */}
-                    <div
-                      data-testid="creative-theme-card"
-                      className="rounded-lg bg-[#150D09]/90 border border-white/[0.08] px-1.5 py-1 sm:p-2 min-w-0 space-y-0.5 sm:space-y-1"
-                    >
-                      <label
-                        htmlFor="idea-theme-select"
-                        className="block text-[9.5px] sm:text-[11px] font-medium text-[#DFC070]/95 leading-[1.35] truncate"
-                      >
-                        အဓိကအကြောင်းအရာ
-                      </label>
-                      <StudioSelect
-                        id="idea-theme-select"
-                        data-testid="creative-theme-select"
-                        selectSize="sm"
-                        disabled={isBusy}
-                        value={themeSelectValue}
-                        onChange={(e) => handleThemeSelectChange(e.target.value)}
-                        className="!min-h-[30px] sm:!min-h-[38px] !py-0.5 !pl-2 !pr-6 !text-[11px] sm:!text-xs border-white/[0.12]"
-                      >
-                        <option value="">AI မှရွေးချယ်</option>
-                        {THEME_OPTIONS.map((t) => (
-                          <option key={t} value={t}>
-                            {t}
-                          </option>
-                        ))}
-                        <option value="__custom__">ကိုယ်တိုင်ရေး...</option>
-                      </StudioSelect>
-                      {themeSelectValue === '__custom__' && (
-                        <StudioInput
-                          id="idea-theme-custom"
-                          data-testid="creative-theme-constraint-input"
-                          inputSize="sm"
-                          type="text"
-                          disabled={isBusy}
-                          value={themeConstraint}
-                          onChange={(e) => {
-                            setThemeConstraint(e.target.value);
-                            updateField('theme', e.target.value);
-                          }}
-                          placeholder="အကြောင်းအရာ ထည့်ပါ"
-                          className="!min-h-[30px] sm:!min-h-[36px] !py-0.5 !px-2 !text-[11px] sm:!text-xs"
-                        />
-                      )}
-                    </div>
-
-                    {/* Generate CTA */}
-                    <div className="col-span-2 sm:col-span-1 shrink-0 sm:self-end sm:mb-2">
-                      <StudioButton
-                        variant="primary"
-                        size="sm"
-                        loading={false}
-                        data-testid="generate-ideas-btn"
-                        onClick={() => void handleTriggerGenerateIdea(false)}
-                        disabled={isBusy || isIdeaGenerating}
-                        className="w-full sm:w-auto !min-h-[34px] sm:!min-h-[38px] !px-3 sm:!px-4.5 !py-1 !text-xs ring-2 ring-[#FDE68A]/60 shadow-[0_0_20px_rgba(201,162,77,0.35)] font-semibold"
-                        leftIcon={<Sparkles className="w-3.5 h-3.5 text-[#130C08]" strokeWidth={1.9} />}
-                      >
-                        စိတ်ကူးထုတ်မည်
-                      </StudioButton>
-                    </div>
+                      {creationMode === 'ai_novel_creation' ? 'AI နဲ့ Idea ဖန်တီးမည်' : 'စိတ်ကူးထုတ်မည်'}
+                    </StudioButton>
                   </div>
-                )}
+                )
               </>
             ) : (
               <div
