@@ -1746,7 +1746,7 @@ IMPORTANT:
 - Do NOT write full chapter prose. Produce the structured Blueprint and exactly ${targetChapters} chapter outlines in the requested output language: ${outputLanguage}.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must cover purpose, key events, important scenes, characters involved, location, conflict, emotional progression, new information revealed, foreshadowing, continuity dependencies, ending hook, and connection to next chapter.
-- PAGE 1.5 APPROVED OUTLINE is the authoritative chapter sequence and macro plot. Preserve its chapter count, order, core events, plot threads, turning points, and ending direction. Expand it into a detailed blueprint; do not replace it with a different story.
+- PAGE 1.5 REVIEWED OUTLINE is the authoritative chapter sequence and macro plot. Preserve its chapter count, order, core events, plot threads, turning points, and ending direction. Expand it into a detailed blueprint; do not replace it with a different story.
 - Preserve explicit user-defined facts and approved decisions. Treat INPUT PROFILE user_defined_facts as hard constraints and ai_suggestions as optional only. If there is a genuine contradiction, surface it in the blueprint rather than silently changing canon.
 
 STORY INPUT:
@@ -1761,10 +1761,10 @@ ${JSON.stringify(project.story_concept ?? null, null, 2)}
 INPUT PROFILE & USER ANSWERS:
 ${JSON.stringify(project.input_profile ?? null, null, 2)}
 
-PAGE 1.5 APPROVED STORY OUTLINE:
+PAGE 1.5 REVIEWED STORY OUTLINE:
 ${JSON.stringify(project.chapter_outline ?? [], null, 2)}
 
-PAGE 1.5 STORY BIBLE / APPROVED CANON:
+PAGE 1.5 STORY BIBLE / REVIEWED OUTLINE CONTEXT:
 ${JSON.stringify(project.story_bible, null, 2)}
 
 EXISTING PAGE 1.6 BLUEPRINT WORKSPACE (preserve explicit user edits):
