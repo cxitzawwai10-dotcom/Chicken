@@ -142,27 +142,25 @@ export function formatShotBox3CompleteCinematic(
     : 'Canonical Character IDs: not assigned; do not infer or substitute character identities.';
   let dialogueSpeakerLine = 'Dialogue Speaker: none (no spoken dialogue).';
   if (dialogueLine !== '(No spoken dialogue)') {
-    const explicitIds = [...new Set(shot.dialogue_character_ids ?? [])];
-    const dialogueParts = dialogueLine.split(/\r?\n/).map((value) =>
-      value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+    const explicitIds = shot.dialogue_character_ids ?? [];
+    const dialogueParts = dialogueLine.split(/\\r?\\n/).map((value) =>
+      value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase()
     ).filter(Boolean);
-    const matchedLines = (scene?.dialogue ?? []).filter((line) => {
-      const normalizedLine = line.line.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-      const index = scene?.characters.findIndex((name) =>
-        name.normalize('NFKC').trim().toLocaleLowerCase() === line.character.normalize('NFKC').trim().toLocaleLowerCase()
+    const attributions = dialogueParts.map((part, index) => {
+      const matches = (scene?.dialogue ?? []).filter((line) =>
+        line.line.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase() === part
+      );
+      if (matches.length !== 1) return null;
+      const line = matches[0];
+      const characterIndex = scene?.characters.findIndex((name) =>
+        name.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase() ===
+        line.character.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase()
       ) ?? -1;
-      const id = line.character_id || (index >= 0 ? scene?.character_ids?.[index] : undefined);
-      return Boolean(id && explicitIds.includes(id) && dialogueParts.includes(normalizedLine));
-    });
-    const attributions = matchedLines.map((line) => {
-      const index = scene?.characters.findIndex((name) =>
-        name.normalize('NFKC').trim().toLocaleLowerCase() === line.character.normalize('NFKC').trim().toLocaleLowerCase()
-      ) ?? -1;
-      const id = line.character_id || (index >= 0 ? scene?.character_ids?.[index] : undefined) || 'UNKNOWN_ID';
+      const id = line.character_id || (characterIndex >= 0 ? scene?.character_ids?.[characterIndex] : undefined);
+      if (!id || explicitIds[index] !== id) return null;
       return { id, name: line.character, line: line.line };
-    }).filter((item, index, all) =>
-      all.findIndex((candidate) => candidate.id === item.id && candidate.line === item.line) === index
-    );
+    });
+
     if (attributions.length === 1) {
       const speaker = attributions[0];
       dialogueSpeakerLine = `Dialogue Speaker: [${speaker.id}] ${speaker.name}; exact line: "${speaker.line}"; use this character's locked voice only.`;
