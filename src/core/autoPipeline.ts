@@ -2993,7 +2993,7 @@ export async function runCinematicProductionPipeline(
   try {
     const hasRawIdea = Boolean(project.story_input.raw_idea.trim());
 
-    // Build an adaptation view backed strictly by the IMMUTABLE ApprovedNovelSnapshot chapters & frozen visualStyleConfig
+    // Build an adaptation view from an immutable approved source: Novel snapshot OR Blueprint-only snapshot.
     const effectiveVisualStyle = normalizeVisualStyleConfig(
       options.visualStyleConfig ?? approvedSnapshot.visualStyleConfig ?? project.visualStyleConfig
     );
@@ -3026,7 +3026,7 @@ export async function runCinematicProductionPipeline(
             version_number: 1,
             status: 'approved',
             approval_status: 'approved',
-            novel_text: snapCh.compiled_text,
+            novel_text: project.production_mode === 'direct_video' ? '' : snapCh.compiled_text,
             opening_state: existingCh?.parts[0]?.opening_state || '',
             ending_state: existingCh?.parts[existingCh.parts.length - 1]?.ending_state || snapCh.summary,
             part_summary: snapCh.summary,
