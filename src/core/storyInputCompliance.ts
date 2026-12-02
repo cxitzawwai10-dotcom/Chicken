@@ -43,6 +43,7 @@ export function buildAuthorConstraintProfile(project: NovelProject): AuthorConst
   add('story_title', input.title, 'story_input');
   add('core_idea', input.raw_idea, 'story_input');
   add('genre', input.genre, 'story_input');
+  add('creative_direction', input.creative_direction, 'story_input');
   add('setting_and_era', input.setting_and_era, 'story_input');
   add('theme', input.theme, 'story_input');
   add('main_characters', input.main_characters, 'story_input');
