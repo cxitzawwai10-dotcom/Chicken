@@ -383,13 +383,17 @@ function selectTemplatesForBatch(batchIndex: number, hint?: string): MockIdeaTem
   const cleanHint = (hint || '').trim().toLowerCase();
   const len = MOCK_IDEA_LIBRARY.length;
   const start = ((batchIndex % len) + len) % len;
-  // Exactly one template is selected for each request. Generate Again advances the batch.
+  const explicitlyRequested = cleanHint
+    ? MOCK_IDEA_LIBRARY.find((template) => cleanHint.includes(template.title.toLowerCase()))
+    : undefined;
+  // Exactly one template is selected for each request. Explicit title hints can select a demo fixture;
+  // otherwise Generate Again advances the rotating library.
   const ordered = [
-    batchIndex === 0 && len >= 4
+    explicitlyRequested ?? (batchIndex === 0 && len >= 4
       ? MOCK_IDEA_LIBRARY[0]
       : batchIndex === 1 && len >= 4
       ? MOCK_IDEA_LIBRARY[1]
-      : MOCK_IDEA_LIBRARY[start],
+      : MOCK_IDEA_LIBRARY[start]),
   ];
 
   if (!cleanHint) return ordered;
@@ -1863,7 +1867,7 @@ export function regenerateMockSingleShot(
 export function createBagan400DemoProject(projectId = 'PROJECT_DEMO_400'): NovelProject {
   const ts = nowIso();
   const empty = createEmptyProject(projectId, 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
-  const ideas = generateMockStoryIdeas(empty, '', 0);
+  const ideas = generateMockStoryIdeas(empty, 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း', 0);
   const baganIdea =
     ideas.find((i) => i.title === 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း') ?? ideas[0];
 
