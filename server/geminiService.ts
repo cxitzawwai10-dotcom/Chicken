@@ -481,7 +481,8 @@ export async function generateStoryConcept(
       : 'Myanmar';
   const authorConstraints = buildAuthorConstraintProfile(project);
   const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
-  const handoffInstruction = selectedIdea ? buildStageHandoffInstruction('Selected Story Idea', 'Story Concept', 'the selected idea approved by the author') : '';\n  const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.\n${handoffInstruction}
+  const handoffInstruction = selectedIdea ? buildStageHandoffInstruction('Selected Story Idea', 'Story Concept', 'the selected idea approved by the author') : '';
+  const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.\n${handoffInstruction}
 AUTHOR-ENTERED STORY INPUT:
 ${JSON.stringify(promptContext.authorInput, null, 2)}
 SELECTED IDEA SOURCE:
