@@ -54,6 +54,7 @@ export function buildAuthorConstraintProfile(project: NovelProject): AuthorConst
 
   const sources = config?.field_sources ?? {};
   const configFields: Array<[string, unknown, string]> = [
+    ['story_source', config?.foundation.story_source, 'foundation.story_source'],
     ['story_tone', config?.foundation.story_tone, 'foundation.story_tone'],
     ['plot_structure', config?.foundation.plot_structure, 'foundation.plot_structure'],
     ['conflicts', config?.foundation.conflicts.join(', '), 'foundation.conflicts'],
