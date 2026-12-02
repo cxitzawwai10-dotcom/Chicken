@@ -724,7 +724,7 @@ ADDITIONAL ARCHITECT NOTES:
 ${architectNotes || 'None'}
 
 VISUAL STYLE DIRECTION (DO NOT ALTER ORIGINAL STORY PROSE):
-${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
+${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}\nCHARACTER ID & VOICE IDENTITY (MANDATORY): Assign each character one permanent unique character_id. Define a visually distinctive appearance and a reproducible voice_profile: pitch, timbre, resonance, speaking pace, accent/dialect, articulation, emotional baseline, vocal signature, and explicit consistency constraints. Do not reuse the same voice signature for different characters unless the story explicitly requires it. Keep voice identity stable when emotions change.`;
 
   interface RawArchitectOutput {
     title: string;
