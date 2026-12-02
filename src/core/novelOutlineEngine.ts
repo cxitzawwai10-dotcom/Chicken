@@ -437,7 +437,7 @@ export function buildInitialNovelOutlineDraft(project: NovelProject): NovelOutli
       project.story_input.target_chapters ||
       project.my_own_story_config?.writing_structure.custom_chapter_count ||
       3;
-    const count = Math.max(1, Math.min(20, Math.round(rawCount) || 3));
+    const count = Math.max(1, Math.min(200, Math.round(rawCount) || 3));
     chapters = Array.from({ length: count }, (_, idx) => {
       const chNum = idx + 1;
       const isFirst = chNum === 1;
@@ -490,8 +490,8 @@ export function validateNovelOutlineDraft(
   }
   if (!draft.chapters || draft.chapters.length < 2) {
     errors.push('ဝတ္ထုတစ်ပုဒ်အတွက် အနည်းဆုံး အခန်း (၂) ခန်း လိုအပ်ပါသည်။');
-  } else if (draft.chapters.length > 12) {
-    errors.push('အခန်းအရေအတွက်သည် အများဆုံး (၁၂) ခန်းအထိသာ ခွင့်ပြုပါသည်။');
+  } else if (draft.chapters.length > 200) {
+    errors.push('အခန်းအရေအတွက်သည် အများဆုံး (၂၀၀) ခန်းအထိသာ ခွင့်ပြုပါသည်။');
   } else {
     draft.chapters.forEach((ch, idx) => {
       const num = idx + 1;
