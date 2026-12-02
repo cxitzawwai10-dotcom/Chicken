@@ -984,7 +984,8 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     }
   );
 
-  assert.equal(seenContexts.length, 9);
+  // Includes the additional semantic-review requests for idea and concept generation.
+  assert.equal(seenContexts.length, 11);
   for (const ctx of seenContexts) {
     assert.equal(ctx.keyId, 'key_prop_1');
     assert.equal(ctx.providerId, 'Claude');
