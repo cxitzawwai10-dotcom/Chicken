@@ -1863,7 +1863,7 @@ export function regenerateMockSingleShot(
 export function createBagan400DemoProject(projectId = 'PROJECT_DEMO_400'): NovelProject {
   const ts = nowIso();
   const empty = createEmptyProject(projectId, 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
-  const ideas = generateMockStoryIdeas(empty, '', 0);
+  const ideas = generateMockStoryIdeas(empty, '', 6);
   const baganIdea =
     ideas.find((i) => i.title === 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း') ?? ideas[0];
 
