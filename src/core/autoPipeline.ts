@@ -1569,7 +1569,7 @@ export async function runNovelCreationPipeline(
   try {
     const hasRawIdeaAtStart = Boolean(project.story_input.raw_idea.trim());
     const customHint = options.topicHint?.trim();
-    const isGenerateIdeasMode =
+    const isIdeaDrivenMode =
       options.inputMode === 'generate_ideas' || options.inputMode === 'ai_novel_creation';
     let stage1ReplacedStorySeed = Boolean(
       !isResuming &&
@@ -1607,7 +1607,7 @@ export async function runNovelCreationPipeline(
       if (postWaitCheck) return postWaitCheck;
 
       let selectedIdeaApplied = false;
-      if (isGenerateIdeasMode && options.selectedIdeaId) {
+      if (isIdeaDrivenMode && options.selectedIdeaId) {
         const targetIdea = project.novel_ideas.find((i) => i.idea_id === options.selectedIdeaId);
         if (targetIdea) {
           project.novel_ideas = project.novel_ideas.map((idea) =>
@@ -1704,7 +1704,7 @@ export async function runNovelCreationPipeline(
         project.selected_idea_id = seedIdeaId;
       } else if (
         !selectedIdeaApplied &&
-        ((isGenerateIdeasMode && !options.selectedIdeaId && !options.storyInput?.raw_idea?.trim()) ||
+        ((isIdeaDrivenMode && !options.selectedIdeaId && !options.storyInput?.raw_idea?.trim()) ||
           !hasRawIdeaAtStart)
       ) {
         const genIdeas = resolveGeneratorOrMock(
@@ -1726,27 +1726,27 @@ export async function runNovelCreationPipeline(
         project.selected_idea_id = chosen.idea_id;
         project.story_input = {
           ...project.story_input,
-          title: isGenerateIdeasMode
+          title: isIdeaDrivenMode
             ? customHint && customHint.length <= 80
               ? customHint
               : chosen.title
             : project.story_input.title.trim() ||
               (customHint && customHint.length <= 80 ? customHint : chosen.title),
           raw_idea: customHint ? `${customHint} — ${chosen.core_premise}` : chosen.core_premise,
-          genre: isGenerateIdeasMode ? chosen.genre : project.story_input.genre.trim() || chosen.genre,
-          setting_and_era: isGenerateIdeasMode
+          genre: isIdeaDrivenMode ? chosen.genre : project.story_input.genre.trim() || chosen.genre,
+          setting_and_era: isIdeaDrivenMode
             ? chosen.setting_and_era
             : project.story_input.setting_and_era.trim() || chosen.setting_and_era,
-          theme: isGenerateIdeasMode
+          theme: isIdeaDrivenMode
             ? chosen.main_theme
             : project.story_input.theme.trim() || chosen.main_theme,
-          main_characters: isGenerateIdeasMode
+          main_characters: isIdeaDrivenMode
             ? chosen.main_character_concept
             : project.story_input.main_characters.trim() || chosen.main_character_concept,
-          central_conflict: isGenerateIdeasMode
+          central_conflict: isIdeaDrivenMode
             ? chosen.central_conflict
             : project.story_input.central_conflict.trim() || chosen.central_conflict,
-          planned_ending: isGenerateIdeasMode
+          planned_ending: isIdeaDrivenMode
             ? chosen.planned_ending
             : project.story_input.planned_ending.trim() || chosen.planned_ending,
           target_chapters: project.story_input.target_chapters || 3,
@@ -1755,7 +1755,7 @@ export async function runNovelCreationPipeline(
       } else if (
         project.novel_ideas.length === 0 ||
         options.inputMode === 'manual_story' ||
-        (isGenerateIdeasMode && !options.selectedIdeaId && Boolean(options.storyInput?.raw_idea?.trim()))
+        (isIdeaDrivenMode && !options.selectedIdeaId && Boolean(options.storyInput?.raw_idea?.trim()))
       ) {
         const genIdeas = resolveGeneratorOrMock(
           options.aiGenerators?.generateStoryIdeas,
