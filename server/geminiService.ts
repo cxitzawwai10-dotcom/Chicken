@@ -2154,6 +2154,9 @@ ${JSON.stringify(promptContext.writingPreferences, null, 2)}
 ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
 ${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
 
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
+
 ADDITIONAL NOTES:
 ${notes || 'None'}`;
 
@@ -2186,7 +2189,10 @@ ${notes || 'None'}`;
         )
       ).result;
 
-  validateChapterSequence(raw.chapters ?? [], targetChapters, 'outline');\n  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.chapters), 'outline');\n\n  if (!Array.isArray(raw.chapters) || raw.chapters.length !== targetChapters) {
+  validateChapterSequence(raw.chapters ?? [], targetChapters, 'outline');
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.chapters), 'outline');
+
+  if (!Array.isArray(raw.chapters) || raw.chapters.length !== targetChapters) {
     throw new Error(
       `AI_INCOMPLETE_STORY_OUTLINE: Expected exactly ${targetChapters} chapters, but received ${Array.isArray(raw.chapters) ? raw.chapters.length : 0}. Please regenerate the outline.`
     );
@@ -2332,8 +2338,11 @@ ${JSON.stringify(promptContext.writingPreferences, null, 2)}
 ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
 ${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
 
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
+
 GENERATION BUDGET / TARGET CHAPTER LENGTH:
-${JSON.stringify(project.generation_budget_settings ?? null, null, 2)}
+${JSON.stringify(project.generation_budget_settings ?? null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
@@ -2418,7 +2427,10 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
         )
       ).result;
 
-  validateChapterSequence(raw.chapter_outlines ?? [], targetChapters, 'blueprint');\n  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'blueprint');\n\n  if (!Array.isArray(raw.chapter_outlines) || raw.chapter_outlines.length !== targetChapters) {
+  validateChapterSequence(raw.chapter_outlines ?? [], targetChapters, 'blueprint');
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'blueprint');
+
+  if (!Array.isArray(raw.chapter_outlines) || raw.chapter_outlines.length !== targetChapters) {
     throw new Error(
       `AI_INCOMPLETE_STORY_BLUEPRINT: Expected exactly ${targetChapters} chapter outlines, but received ${Array.isArray(raw.chapter_outlines) ? raw.chapter_outlines.length : 0}. Please regenerate the blueprint.`
     );
