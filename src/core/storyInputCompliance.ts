@@ -73,7 +73,7 @@ export function buildAuthorConstraintProfile(project: NovelProject): AuthorConst
   }
 
   const inputCharacterNames = input.main_characters
-    .split(/[,၊;\\n]+|\\s+(?:and|နှင့်)\\s+/i)
+    .split(/[,၊;\n]+|\\s+(?:and|နှင့်)\\s+/i)
     .map((name) => name.trim())
     .filter(Boolean);
   const userDefinedCharacterNames = unique(
@@ -164,7 +164,7 @@ export function validateChapterSequence(
 
 export function extractContinuationChapterCount(notes?: string): number | null {
   if (!notes) return null;
-  const match = notes.match(/Preserve chapters CH_001 through CH_(\\d{3}) exactly/i);
+  const match = notes.match(/Preserve chapters CH_001 through CH_(\d{3}) exactly/i);
   if (!match) return null;
   const count = Number(match[1]);
   return Number.isInteger(count) && count > 0 ? count : null;
