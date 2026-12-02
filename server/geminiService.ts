@@ -2122,6 +2122,9 @@ ${JSON.stringify(project.story_bible, null, 2)}
 WRITING PREFERENCES:
 ${JSON.stringify(project.writing_preferences ?? null, null, 2)}
 
+FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
+${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
+
 ADDITIONAL NOTES:
 ${notes || 'None'}`;
 
@@ -2277,7 +2280,10 @@ EXISTING PAGE 1.6 BLUEPRINT WORKSPACE (preserve explicit user edits):
 ${JSON.stringify(project.story_blueprint ?? null, null, 2)}
 
 WRITING PREFERENCES:
-${JSON.stringify(project.writing_preferences ?? null, 2)}
+${JSON.stringify(project.writing_preferences ?? null, null, 2)}
+
+FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
+${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
