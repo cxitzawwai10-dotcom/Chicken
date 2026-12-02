@@ -140,7 +140,7 @@ export function formatShotBox3CompleteCinematic(
     : shot.character_ids?.length
     ? `Canonical Character IDs (never substitute or merge): ${shot.character_ids.join(', ')}`
     : 'Canonical Character IDs: not assigned; do not infer or substitute character identities.';
-  const normalizeDialogue = (value: string) => value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
+  const normalizeDialogue = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   let dialogueSpeakerLine = 'Dialogue Speaker: none (no spoken dialogue).';
   if (dialogueLine !== '(No spoken dialogue)') {
     const sceneLines = scene?.dialogue ?? [];
