@@ -472,6 +472,7 @@ export const CHAPTER_TO_SCENES_SCHEMA: Record<string, unknown> = {
       interior_or_exterior: { type: 'STRING' },
       day_or_night: { type: 'STRING' },
       characters: { type: 'ARRAY', items: { type: 'STRING' } },
+      character_ids: { type: 'ARRAY', items: { type: 'STRING' } },
       action: { type: 'STRING' },
       dialogue: {
         type: 'ARRAY',
@@ -479,10 +480,11 @@ export const CHAPTER_TO_SCENES_SCHEMA: Record<string, unknown> = {
           type: 'OBJECT',
           properties: {
             character: { type: 'STRING' },
+            character_id: { type: 'STRING' },
             parenthetical: { type: 'STRING' },
             line: { type: 'STRING' },
           },
-          required: ['character', 'line'],
+          required: ['character', 'character_id', 'line'],
         },
       },
       emotional_tone: { type: 'STRING' },
@@ -495,6 +497,7 @@ export const CHAPTER_TO_SCENES_SCHEMA: Record<string, unknown> = {
       'interior_or_exterior',
       'day_or_night',
       'characters',
+      'character_ids',
       'action',
       'dialogue',
       'emotional_tone',
