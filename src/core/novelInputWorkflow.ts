@@ -153,6 +153,20 @@ export const NOVEL_INPUT_MODES: Record<StoryCreationMode, NovelInputModeInfo> = 
   },
 };
 
+export function validateIdeaGenerationInput(
+  mode: StoryCreationMode,
+  input: Partial<StoryInputForm>
+): string | null {
+  if (mode !== 'generate_ideas') return null;
+  if (!(input.genre ?? '').trim()) {
+    return 'Generate Idea Mode တွင် Genre ကို မဖြစ်မနေ ရွေးချယ်ပါ။';
+  }
+  if (!(input.creative_direction ?? '').trim()) {
+    return 'Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။';
+  }
+  return null;
+}
+
 export function combineCreativeDirectionHint(
   topicFocus: string,
   genreConstraints: string,
