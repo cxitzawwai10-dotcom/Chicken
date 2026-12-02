@@ -437,6 +437,24 @@ test('strict 3-box formatter separates Box 1, Box 2, and combines all 8 required
   assert.ok(lastBoxes.box3CompleteMotionAndCinematic.includes('Fade Out'));
 });
 
+test('all three video prompt boxes carry the same canonical visual and voice identity lock', () => {
+  const sample = createCompleteSampleStudioProject('PROJECT_IDENTITY_LOCK');
+  const base = sample.shots[0];
+  const locked = {
+    ...base,
+    character_ids: ['CHAR_001'],
+    character_identity_lock: '[CHAR_001] Ko Htun: visual identity: oval face, short black hair; clothing: dark jacket; VOICE LOCK: low-mid pitch, warm grainy timbre, measured pace, Mandalay accent, precise articulation, restrained emotional baseline, distinct husky vocal signature.',
+  };
+  const box1 = formatShotBox1FirstFrame(locked);
+  const box2 = formatShotBox2LastFrame(locked);
+  const box3 = formatShotBox3CompleteCinematic(locked);
+  for (const prompt of [box1, box2, box3]) {
+    assert.ok(prompt.includes('[CHAR_001]'));
+    assert.ok(prompt.includes('VOICE LOCK'));
+    assert.ok(prompt.includes('Mandalay accent'));
+  }
+});
+
 test('two-stage workflow switches cleanly between My Own Story and Generate Ideas modes on the same project', async () => {
   const proj = createEmptyProject('PROJECT_MODE_SWITCH', 'Untitled Story');
 
