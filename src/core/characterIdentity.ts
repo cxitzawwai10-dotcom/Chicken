@@ -82,3 +82,26 @@ export function buildCharacterIdentityLock(characters: CharacterRecord[], charac
     return `[${id}] ${c.character_name}: face/body/appearance ${c.identity.appearance || 'not specified'}; clothing ${c.current_state.clothing || 'not specified'}; personality ${c.identity.personality || 'not specified'}; speech ${c.identity.speech_pattern || 'not specified'}; VOICE LOCK: ${voice}`;
   }).join('\\n');
 }
+
+
+/** Validate shot-level IDs against the scene's canonical cast; never silently add or swap IDs. */
+export function validateShotCharacterIds(
+  shotCharacterIds: string[] | undefined,
+  sceneCharacterIds: string[],
+  characters: CharacterRecord[]
+): CharacterReferenceIssue[] {
+  const issues: CharacterReferenceIssue[] = [];
+  const known = new Set(characters.map((character) => character.character_id));
+  const sceneIds = new Set(sceneCharacterIds);
+  if (!Array.isArray(shotCharacterIds)) {
+    return [{ code: 'UNKNOWN_CHARACTER_ID', value: '', message: 'Shot is missing its required character_ids array.' }];
+  }
+  for (const id of shotCharacterIds) {
+    if (!known.has(id)) {
+      issues.push({ code: 'UNKNOWN_CHARACTER_ID', value: id, message: `Shot references unknown character ID "${id}".` });
+    } else if (!sceneIds.has(id)) {
+      issues.push({ code: 'NAME_ID_MISMATCH', value: id, message: `Shot character ID "${id}" is not assigned to its parent scene.` });
+    }
+  }
+  return issues;
+}
