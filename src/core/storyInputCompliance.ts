@@ -162,6 +162,14 @@ export function validateChapterSequence(
   }
 }
 
+export function extractContinuationChapterCount(notes?: string): number | null {
+  if (!notes) return null;
+  const match = notes.match(/Preserve chapters CH_001 through CH_(\\d{3}) exactly/i);
+  if (!match) return null;
+  const count = Number(match[1]);
+  return Number.isInteger(count) && count > 0 ? count : null;
+}
+
 export function validateContinuationPreservation<T extends { chapter_id?: string }>(
   existingChapters: T[],
   generatedChapters: T[]
@@ -169,11 +177,28 @@ export function validateContinuationPreservation<T extends { chapter_id?: string
   if (generatedChapters.length < existingChapters.length) {
     throw new Error('AUTHOR_INPUT_COMPLIANCE_CONTINUATION_TRUNCATED: Existing chapters were removed during continuation.');
   }
+  const protectedFields = [
+    'chapter_id',
+    'chapter_number',
+    'title',
+    'objective',
+    'chapter_summary',
+    'characters_involved',
+    'location',
+    'conflict',
+    'key_turning_point',
+    'ending_hook_or_transition',
+    'planned_parts',
+  ] as const;
   for (let index = 0; index < existingChapters.length; index += 1) {
-    if (existingChapters[index].chapter_id !== generatedChapters[index]?.chapter_id ||
-        JSON.stringify(existingChapters[index]) !== JSON.stringify(generatedChapters[index])) {
+    const existing = existingChapters[index] as Record<string, unknown>;
+    const generated = generatedChapters[index] as Record<string, unknown> | undefined;
+    const changed = !generated || protectedFields.some(
+      (field) => JSON.stringify(existing[field]) !== JSON.stringify(generated[field])
+    );
+    if (changed) {
       throw new Error(
-        `AUTHOR_INPUT_COMPLIANCE_CONTINUATION_MUTATED: Existing chapter ${existingChapters[index].chapter_id || index + 1} changed during continuation. Existing canon must remain unchanged.`
+        `AUTHOR_INPUT_COMPLIANCE_CONTINUATION_MUTATED: Existing chapter ${existing.chapter_id || index + 1} changed during continuation. Existing canon must remain unchanged.`
       );
     }
   }
