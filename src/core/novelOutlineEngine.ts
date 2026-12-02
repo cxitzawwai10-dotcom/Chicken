@@ -780,6 +780,10 @@ export function applyNovelOutlineDraftToProject(
     };
 
     working = syncBlueprintToProjectCore(working, updatedBlueprint);
+    working.story_input = {
+      ...working.story_input,
+      target_chapters: Math.max(1, normalizedOutlines.length),
+    };
     working.workflow.current_stage = 'chapter_outline_review';
     working.workflow.approval_status = 'pending_user_approval';
     working.project.updated_at = ts;
