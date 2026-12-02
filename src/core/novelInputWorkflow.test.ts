@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ACTIVE_NOVEL_INPUT_MODE_IDS,
   NOVEL_INPUT_MODES,
   WIZARD_STEPS,
   buildStoryDescriptionFromIdea,
@@ -15,12 +16,14 @@ import {
 import { createEmptyProject } from './studioEngine';
 import { createDefaultVisualStyleConfig } from './visualStyleConfig';
 
-test('NOVEL_INPUT_MODES exposes all 3 required Wizard Step 01 methods cleanly', () => {
+test('NOVEL_INPUT_MODES exposes exactly two active creation methods and keeps legacy metadata readable', () => {
+  assert.deepEqual(ACTIVE_NOVEL_INPUT_MODE_IDS, ['generate_ideas', 'ai_novel_creation']);
   assert.equal(NOVEL_INPUT_MODES.generate_ideas.optionLetter, 'A');
   assert.equal(NOVEL_INPUT_MODES.generate_ideas.title, 'Generate a New Story with AI');
-  assert.equal(NOVEL_INPUT_MODES.manual_story.optionLetter, 'B');
+  assert.equal(NOVEL_INPUT_MODES.ai_novel_creation.optionLetter, 'B');
+  assert.equal(NOVEL_INPUT_MODES.ai_novel_creation.title, 'Create a Novel with AI');
+  // Legacy modes remain in the schema so older saved projects can still be opened safely.
   assert.equal(NOVEL_INPUT_MODES.manual_story.title, 'Write / Provide My Own Story');
-  assert.equal(NOVEL_INPUT_MODES.chatgpt_assistant.optionLetter, 'C');
   assert.equal(NOVEL_INPUT_MODES.chatgpt_assistant.title, 'Import an Existing Structured Story');
   assert.equal(Object.keys(WIZARD_STEPS).length, 5);
   assert.equal(WIZARD_STEPS[3].optional, true);
