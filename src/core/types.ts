@@ -640,6 +640,7 @@ export interface BlueprintCharacterArchitectureEntry {
   appearance?: string;
   clothing?: string;
   speech_pattern?: string;
+  voice_profile?: CharacterIdentity['voice_profile'] | null;
   background?: string;
   personality: string;
   motivation_goal: string;
