@@ -144,17 +144,17 @@ export function formatShotBox3CompleteCinematic(
   if (dialogueLine !== '(No spoken dialogue)') {
     const explicitIds = shot.dialogue_character_ids ?? [];
     const dialogueParts = dialogueLine.split(/\r?\n/).map((value) =>
-      value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase()
+      value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
     ).filter(Boolean);
     const attributions = dialogueParts.map((part, index) => {
       const matches = (scene?.dialogue ?? []).filter((line) =>
-        line.line.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase() === part
+        line.line.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase() === part
       );
       if (matches.length !== 1) return null;
       const line = matches[0];
       const characterIndex = scene?.characters.findIndex((name) =>
-        name.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase() ===
-        line.character.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase()
+        name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase() ===
+        line.character.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
       ) ?? -1;
       const id = line.character_id || (characterIndex >= 0 ? scene?.character_ids?.[characterIndex] : undefined);
       if (!id || explicitIds[index] !== id) return null;
