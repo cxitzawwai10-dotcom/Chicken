@@ -195,5 +195,9 @@ test('dialogue speaker resolution uses exact lines and does not confuse substrin
     validateShotDialogueSpeakerIds('မင်းပြန်လာပြီ။ မင်းဘယ်သွားခဲ့တာလဲ။', scene, ['CHAR_002']),
     []
   );
+  assert.equal(
+    validateShotDialogueSpeakerIds('မင်းပြန်လာပြီ။ (unverified extra words)', scene, ['CHAR_001']).length,
+    1
+  );
   assert.ok(chars.length === 2);
 });
