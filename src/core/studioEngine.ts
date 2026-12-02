@@ -1389,7 +1389,16 @@ export function canConvertChapterToScreenplay(
 ): GateCheckResult {
   const arch = normalizeTwoStageProcessRecord(project.process_architecture, project);
   const standaloneSnap =
-    arch.process_02_entry_mode === 'standalone_import' ? arch.process_02_source_snapshot : null;
+    arch.process_02_entry_mode === 'standalone_import' || arch.process_02_entry_mode === 'direct_blueprint'
+      ? arch.process_02_source_snapshot
+      : null;
+  if (project.production_mode === 'direct_video') {
+    const directGate = validateApprovedNovelSnapshotForProcess02(project);
+    if (directGate.valid && directGate.snapshot.chapters.some((chapter) => chapter.chapter_id === chapterId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: directGate.valid ? 'Selected Blueprint chapter was not found.' : directGate.reason };
+  }
   if (standaloneSnap && standaloneSnap.chapters.some((c) => c.chapter_id === chapterId)) {
     const snapCh = standaloneSnap.chapters.find((c) => c.chapter_id === chapterId);
     if (snapCh && snapCh.compiled_text.trim().length > 0) {
