@@ -1603,7 +1603,10 @@ export async function generateScreenplayBridge(
     },
   };
 
-  const prompt = `Convert the APPROVED Burmese novel parts of Chapter ${ctx.chapter_number} into a structured Cinematic Screenplay & Shot Readiness Breakdown (Scene -> Shot -> Visual Continuity -> Dialogue -> SFX/BGM cues).
+  const prompt = `Convert the approved story source for Chapter ${ctx.chapter_number} into a structured Cinematic Screenplay & Shot Readiness Breakdown (Scene -> Shot -> Visual Continuity -> Dialogue -> SFX/BGM cues).
+
+DIRECT VIDEO BLUEPRINT SOURCE:
+${directVideoSource ? JSON.stringify(directVideoSource, null, 2) : '(Novel Mode: use approved novel parts.)'}
 
 APPROVED PARTS:
 ${directVideoSource ? 'Not used in Direct Video Mode; use the approved Blueprint source above.' : JSON.stringify(
