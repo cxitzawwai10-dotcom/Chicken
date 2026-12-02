@@ -444,6 +444,9 @@ ${JSON.stringify(generatedOutput, null, 2)}`,
   );
   const validated = validateSemanticReviewResult(review);
   const blocking = validated.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'major');
+  if (validated.status === 'uncertain') {
+    throw new Error(`STORY_SEMANTIC_REVIEW_UNCERTAIN: ${downstreamStage} needs clarification before it can be accepted: ${validated.findings.map((finding) => finding.description).join('; ') || 'The reviewer could not confidently verify continuity.'}`);
+  }
   if (validated.status === 'fail' || blocking.length > 0) {
     throw new Error(`STORY_SEMANTIC_REVIEW_FAILED: ${downstreamStage} conflicts with approved ${upstreamStage}: ${blocking.map((finding) => finding.description).join('; ') || validated.findings.map((finding) => finding.description).join('; ')}`);
   }
