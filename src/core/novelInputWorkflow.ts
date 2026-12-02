@@ -443,7 +443,7 @@ export function filterNovelWritingInputs(
   const rawChapters = Number(
     rawInput.target_chapters ?? rawConfig?.writing_structure?.custom_chapter_count ?? 4
   );
-  const targetChapters = Math.max(2, Math.min(12, Number.isFinite(rawChapters) ? rawChapters : 4));
+  const targetChapters = Math.max(2, Math.min(200, Number.isFinite(rawChapters) ? rawChapters : 4));
 
   const title = cleanStr(rawInput.title) || cleanStr(selectedIdea?.title);
   const genre = cleanStr(rawInput.genre) || cleanStr(selectedIdea?.genre);
@@ -487,7 +487,7 @@ export function filterNovelWritingInputs(
       ...rawConfig,
       foundation: {
         ...rawConfig.foundation,
-        story_source: '',
+        story_source: rawConfig.foundation.story_source,
         genres: parsedGenres,
         themes: theme
           ? theme
@@ -511,7 +511,7 @@ export function filterNovelWritingInputs(
             ? 'Custom Character Profiles'
             : rawConfig.characters_config.character_mode,
         profiles: rawConfig.characters_config.profiles.filter((p) => p.name.trim()),
-        development_focus: [],
+        development_focus: [...rawConfig.characters_config.development_focus],
       },
       writing_structure: {
         ...rawConfig.writing_structure,
