@@ -528,6 +528,7 @@ export const SCENE_TO_SHOTS_SCHEMA: Record<string, unknown> = {
     type: 'OBJECT',
     properties: {
       shot_duration: { type: 'STRING' },
+      character_ids: { type: 'ARRAY', items: { type: 'STRING' } },
       shot_type: { type: 'STRING' },
       camera_angle: { type: 'STRING' },
       camera_movement: { type: 'STRING' },
@@ -552,6 +553,7 @@ export const SCENE_TO_SHOTS_SCHEMA: Record<string, unknown> = {
     },
     required: [
       'shot_duration',
+      'character_ids',
       'shot_type',
       'camera_angle',
       'camera_movement',
