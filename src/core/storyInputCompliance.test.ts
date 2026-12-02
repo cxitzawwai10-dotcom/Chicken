@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createEmptyProject } from './studioEngine';
+import {
+  buildAuthorConstraintProfile,
+  validateChapterSequence,
+  validateContinuationPreservation,
+  validateRequiredAuthorEntities,
+} from './storyInputCompliance';
+
+test('author constraint profile preserves explicit story input, language, chapter count, and author names', () => {
+  const project = createEmptyProject('PROJECT_COMPLIANCE', 'Test Novel');
+  project.story_input = {
+    ...project.story_input,
+    title: 'ပုဂံညချမ်း',
+    raw_idea: 'ကြေးမုံဟောင်း၏ လျှို့ဝှက်ချက်',
+    main_characters: 'ကိုထွန်း, မေသူဇာ',
+    setting_and_era: 'ပုဂံ',
+    language: 'english',
+    target_chapters: 7,
+  };
+
+  const profile = buildAuthorConstraintProfile(project);
+  assert.equal(profile.outputLanguage, 'English');
+  assert.equal(profile.targetChapterCount, 7);
+  assert.ok(profile.hardConstraints.some((item) => item.key === 'core_idea'));
+  assert.deepEqual(profile.userDefinedCharacterNames, ['ကိုထွန်း', 'မေသူဇာ']);
+});
+
+test('chapter sequence validator rejects missing, reordered, and incomplete chapter structures', () => {
+  const valid = [
+    { chapter_id: 'CH_001', chapter_number: 1, title: 'Opening', objective: 'Introduce the mystery', key_turning_point: 'A clue appears' },
+    { chapter_id: 'CH_002', chapter_number: 2, title: 'Pressure', objective: 'Follow the clue', key_turning_point: 'The witness vanishes' },
+  ];
+  assert.doesNotThrow(() => validateChapterSequence(valid, 2, 'outline'));
+  assert.throws(() => validateChapterSequence(valid.slice(0, 1), 2, 'outline'), /OUTLINE_COUNT/);
+  assert.throws(
+    () => validateChapterSequence([{ ...valid[0], chapter_id: 'CH_002' }, valid[1]], 2, 'outline'),
+    /OUTLINE_STRUCTURE/
+  );
+  assert.throws(
+    () => validateChapterSequence([{ ...valid[0], objective: '', chapter_summary: '' }, valid[1]], 2, 'outline'),
+    /OUTLINE_STRUCTURE/
+  );
+});
+
+test('required author-defined characters and locations must appear in generated output', () => {
+  const project = createEmptyProject('PROJECT_ENTITIES', 'Test Novel');
+  project.story_input = {
+    ...project.story_input,
+    main_characters: 'ကိုထွန်း',
+    setting_and_era: 'ပုဂံ',
+  };
+  const profile = buildAuthorConstraintProfile(project);
+  assert.doesNotThrow(() =>
+    validateRequiredAuthorEntities(profile, 'ကိုထွန်း သည် ပုဂံမြို့တွင် သဲလွန်စကို တွေ့ရှိသည်။', 'outline')
+  );
+  assert.throws(
+    () => validateRequiredAuthorEntities(profile, 'အဓိကဇာတ်ကောင်သည် မြို့တစ်မြို့တွင် ရှိသည်။', 'outline'),
+    /MISSING_AUTHOR_ENTITIES/
+  );
+});
+
+test('continuation validator preserves all existing chapter records exactly', () => {
+  const original = [
+    { chapter_id: 'CH_001', title: 'Opening', objective: 'Find the key' },
+    { chapter_id: 'CH_002', title: 'The Archive', objective: 'Open the archive' },
+  ];
+  assert.doesNotThrow(() =>
+    validateContinuationPreservation(original, [...original, { chapter_id: 'CH_003', title: 'Aftermath' }])
+  );
+  assert.throws(
+    () =>
+      validateContinuationPreservation(
+        original,
+        [{ ...original[0], title: 'Rewritten Opening' }, original[1], { chapter_id: 'CH_003' }]
+      ),
+    /CONTINUATION_MUTATED/
+  );
+  assert.throws(
+    () => validateContinuationPreservation(original, [original[0]]),
+    /CONTINUATION_TRUNCATED/
+  );
+});
