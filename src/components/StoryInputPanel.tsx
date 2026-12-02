@@ -17,6 +17,7 @@ import {
 import {
   CHAPTER_COUNT_OPTIONS,
   CHAPTER_WORD_COUNT_OPTIONS,
+  extractWritingPreferences,
   GENRE_OPTIONS,
   THEME_OPTIONS,
   normalizeMyOwnStoryConfig,
@@ -575,6 +576,16 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
         ? `Desired novel scale: approximately ${form.target_chapters} chapters; make the premise expandable to this scale without padding.`
         : '',
       `Requested output language: ${languageLabel}`,
+      `Advanced author preferences and constraints (respect these details): ${JSON.stringify(
+        {
+          writing_preferences: extractWritingPreferences(studioConfig, form),
+          character_profiles: studioConfig.characters_config.profiles,
+          character_relationship_notes: studioConfig.characters_config.relationship_notes,
+          world_building: studioConfig.world_building,
+        },
+        null,
+        2
+      )}`,
     ].filter(Boolean).join('\n');
     const hint = [baseHint, additionalDirection].filter(Boolean).join('\n');
     try {
