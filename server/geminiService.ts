@@ -1259,11 +1259,16 @@ Part Narrative Objective: ${plannedPart?.narrative_objective ?? outline.objectiv
 ${modePrompt}
 
 WRITING REQUIREMENTS:
-1. Write COMPLETE, RICH, LITERARY BURMESE NOVEL PROSE (at least 600–1,000 Burmese words across multiple vivid paragraphs with natural Burmese dialogue, sensory details, cinematic framing, and emotional depth). DO NOT write a summary in novel_text!
-2. Continue seamlessly from exact_previous_part_ending.
-3. End at a compelling, natural continuation point (ending_state).
-4. Evaluate your own output honestly in continuity_issues (CRITICAL / MAJOR / MINOR / INFO) and quality_report (0–100 score + Burmese strengths/weaknesses).
-5. Propose atomic memory updates in memory_update_proposal (new_facts, character_changes, timeline_events, plot_thread_changes).
+1. Write COMPLETE, RICH, LITERARY BURMESE NOVEL PROSE (at least 600–1,000 Burmese words across multiple vivid paragraphs with natural Burmese dialogue, sensory details, vivid atmosphere, and emotional depth). DO NOT write a summary in novel_text; do not force screenplay directions or camera terminology into literary prose.
+2. Continue causally and seamlessly from exact_previous_part_ending. The opening must respect the previous part's exact final physical, emotional, spatial, temporal, and prop states; do not reset or contradict them.
+3. Make every major event understandable through character motivation, established facts, prior setup, and believable cause-and-effect. Do not rely on arbitrary coincidence, unexplained decisions, sudden personality changes, convenient new abilities, or twists without setup.
+4. Give each scene a clear purpose and natural progression: desire or pressure → choice/action → consequence → changed situation. Let conflict escalate at a believable pace and let emotional reactions follow what the characters actually know and experience.
+5. Keep character voice, knowledge, relationships, world rules, timeline, geography, injuries, clothing, possessions, and object ownership consistent. Characters must not know facts they have not learned; changes must happen on-page or be clearly accounted for.
+6. Use natural Burmese dialogue with distinct character voices, subtext, and context-appropriate pacing. Avoid repetitive exposition, unnatural declarations, filler conversations, melodrama without cause, and overly convenient explanations.
+7. Plant important clues and promises before their payoff. Preserve the approved story direction and ending architecture; do not invent a major plot turn that breaks the Blueprint.
+8. End at a compelling but earned continuation point (ending_state), not an artificial cliffhanger. The ending state must accurately describe where everyone and every important object is, what has changed, and what remains unresolved.
+9. Evaluate quality_report honestly using these dimensions: (a) Blueprint/objective fidelity, (b) causal logic and naturalness, (c) continuity with prior parts and established canon, (d) character motivation and emotional progression, (e) scene pacing and tension, (f) natural literary Burmese and dialogue, and (g) setup/payoff. Score 0–100; list concrete weaknesses and required corrections. Do not award a high score merely for length or decorative language.
+10. Propose only evidence-based atomic memory updates in memory_update_proposal (new_facts, character_changes, timeline_events, plot_thread_changes). Do not turn speculation or an unconfirmed inference into canon.
 
 APPROVED 6-LAYER STORY MEMORY CONTEXT:
 ${JSON.stringify(relevantContext, null, 2)}`;
