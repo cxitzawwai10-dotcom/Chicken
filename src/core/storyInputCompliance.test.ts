@@ -7,6 +7,8 @@ import {
   validateChapterSequence,
   validateContinuationPreservation,
   validateRequiredAuthorEntities,
+  buildStageHandoffInstruction,
+  validateSemanticReviewResult,
 } from './storyInputCompliance';
 
 test('author constraint profile preserves explicit story input, language, chapter count, and author names', () => {
@@ -90,4 +92,58 @@ test('continuation parser extracts the protected contiguous chapter prefix', () 
     7
   );
   assert.equal(extractContinuationChapterCount('ordinary outline generation'), null);
+});
+
+test('continuation rejects changes to any existing chapter field, including nested canon data', () => {
+  const original = [{
+    chapter_id: 'CH_001',
+    chapter_number: 1,
+    title: 'Opening',
+    metadata: { canon: { character_age: 27 }, tags: ['mystery', 'bagan'] },
+  }];
+  assert.throws(
+    () => validateContinuationPreservation(original, [{
+      ...original[0],
+      metadata: { canon: { character_age: 28 }, tags: ['mystery', 'bagan'] },
+    }]),
+    /CONTINUATION_MUTATED/
+  );
+  assert.throws(
+    () => validateContinuationPreservation(original, [
+      original[0],
+      { chapter_id: 'CH_003', chapter_number: 3, title: 'Skipped chapter' },
+    ]),
+    /CONTINUATION_SEQUENCE/
+  );
+  assert.throws(
+    () => validateContinuationPreservation(original, [
+      original[0],
+      { chapter_id: 'CH_001', chapter_number: 2, title: 'Duplicate' },
+    ]),
+    /CONTINUATION_SEQUENCE|CONTINUATION_DUPLICATE/
+  );
+});
+
+test('stage handoff explicitly treats approved upstream AI output as canon', () => {
+  const instruction = buildStageHandoffInstruction('Approved Idea', 'Story Outline', 'the user-approved idea');
+  assert.match(instruction, /authoritative canon/);
+  assert.match(instruction, /Do not silently rename, omit, reverse/);
+  assert.match(instruction, /unapproved AI suggestions as provisional/);
+});
+
+test('semantic reviewer output accepts pass/fail/uncertain and rejects malformed findings', () => {
+  assert.equal(validateSemanticReviewResult({
+    status: 'uncertain',
+    findings: [{
+      severity: 'major',
+      description: 'The character motivation is unclear.',
+      evidence: 'The outline does not explain the decision.',
+      violated_constraint_ids: ['idea.character_goal'],
+    }],
+  }).status, 'uncertain');
+  assert.throws(() => validateSemanticReviewResult({ status: 'maybe', findings: [] }), /SEMANTIC_REVIEW_INVALID/);
+  assert.throws(() => validateSemanticReviewResult({
+    status: 'fail',
+    findings: [{ severity: 'critical', description: 'Conflict', evidence: 'Evidence' }],
+  }), /SEMANTIC_REVIEW_INVALID/);
 });
