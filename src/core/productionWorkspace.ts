@@ -1,3 +1,4 @@
+import { normalizeSceneCharacterReferences } from './characterIdentity';
 import { formatRelativeTime } from './dashboardMetrics';
 import {
   deriveProcess02State,
@@ -595,15 +596,13 @@ export function buildProductionSceneGroups(
     const environment =
       environments.find((e) => e.scene_id === scene.scene_id) ?? null;
 
-    const sceneCharSet = new Set(
-      scene.characters.map((c) => c.trim().toLowerCase()).filter(Boolean)
-    );
-    const matchedProfiles = charStates.filter((cs) => {
-      if (environment && cs.environment_id === environment.environment_id) {
-        return true;
-      }
-      return sceneCharSet.has(cs.character_name.trim().toLowerCase());
-    });
+    const resolvedSceneCharacters = normalizeSceneCharacterReferences({
+      characters: scene.characters,
+      character_ids: scene.character_ids,
+      dialogue: scene.dialogue,
+    }, project.characters);
+    const sceneCharIds = new Set(resolvedSceneCharacters.character_ids);
+    const matchedProfiles = charStates.filter((cs) => sceneCharIds.has(cs.character_id));
 
     const shotIds = new Set(shots.map((sh) => sh.shot_id));
     const sceneFindings = findings.filter(
