@@ -95,6 +95,10 @@ test('Direct Video Mode creates a Blueprint-only Process 02 source without novel
   assert.ok(snapshotGate.snapshot.chapters.length > 0);
 
   const chapterId = snapshotGate.snapshot.chapters[snapshotGate.snapshot.chapters.length - 1].chapter_id;
+  await assert.rejects(
+    () => runSingleChapterPipeline(direct, { chapterId, allowMockFallback: true }),
+    /Direct Video Mode does not generate novel prose/i
+  );
   const chapterGate = validateSelectedChapterForProcess02(direct, chapterId);
   assert.equal(chapterGate.valid, true);
   if (!chapterGate.valid) return;
