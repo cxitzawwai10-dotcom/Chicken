@@ -4,6 +4,7 @@ import { createEmptyProject } from './studioEngine';
 import { createDefaultMyOwnStoryConfig } from './storyStudioConfig';
 import {
   buildAuthorConstraintProfile,
+  buildStoryIdeaDirectionInstruction,
   extractContinuationChapterCount,
   validateChapterSequence,
   validateContinuationPreservation,
@@ -48,6 +49,23 @@ test('author constraint profile preserves explicit story input, language, chapte
   assert.equal(advanced.story_control.custom_instructions, 'No deus ex machina');
   assert.equal(advanced.field_sources['foundation.story_source'], 'user');
   assert.deepEqual(profile.userDefinedCharacterNames, ['ကိုထွန်း', 'မေသူဇာ']);
+});
+
+test('idea generation always follows the selected output language and keeps author direction separate from extra hints', () => {
+  const project = createEmptyProject('IDEA_DIRECTION_LANGUAGE', 'Idea Direction Language');
+  project.story_input.language = 'english';
+  project.story_input.creative_direction = 'A grounded mystery with a hopeful ending';
+
+  const englishInstruction = buildStoryIdeaDirectionInstruction(project);
+  assert.match(englishInstruction, /AUTHOR-SELECTED OUTPUT LANGUAGE: English/);
+  assert.match(englishInstruction, /AUTHOR'S CREATIVE DIRECTION: A grounded mystery with a hopeful ending/);
+  assert.match(englishInstruction, /ADDITIONAL GENERATION HINT: None/);
+  assert.match(englishInstruction, /every generated story-idea field in English/);
+
+  project.story_input.language = 'myanmar_english';
+  const bilingualInstruction = buildStoryIdeaDirectionInstruction(project, 'Emphasize the sibling relationship');
+  assert.match(bilingualInstruction, /AUTHOR-SELECTED OUTPUT LANGUAGE: Myanmar \\+ English/);
+  assert.match(bilingualInstruction, /ADDITIONAL GENERATION HINT: Emphasize the sibling relationship/);
 });
 
 test('chapter sequence validator rejects missing, reordered, and incomplete chapter structures', () => {
