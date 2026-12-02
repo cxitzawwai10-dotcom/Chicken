@@ -472,7 +472,9 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
       const userMsg = body.messages.find((m) => m.role === 'user')?.content ?? '';
 
       let jsonPayload: unknown = {};
-      if (userMsg.includes('Generate exactly ONE strongest, fully developed novel concept')) {
+      if (sysMsg.includes('strict story continuity and semantic compliance auditor')) {
+        jsonPayload = { status: 'pass', findings: [] };
+      } else if (userMsg.includes('Generate exactly ONE strongest, fully developed novel concept')) {
         jsonPayload = {
           ideas: [
             {
