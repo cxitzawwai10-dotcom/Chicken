@@ -719,18 +719,16 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
             final_character_states: [],
             final_emotional_resonance: 'တည်ငြိမ်အေးချမ်း',
           },
-          chapter_outlines: [
-            {
-              chapter_id: 'CH_001',
-              chapter_number: 1,
-              title: 'အခန်း (၁) — လရောင်အောက်က ဘုရားပျက်',
-              objective: 'ကြေးမုံဟောင်းကို စတင်တွေ့ရှိခြင်း',
-              key_turning_point: 'နံရံအတွင်းမှ ကြေးမုံထွက်ပေါ်လာခြင်း',
-              key_events: ['ကိုထွန်း ဘုရားပျက်ထဲသို့ ဝင်ရောက်ခြင်း'],
-              characters_involved: ['ကိုထွန်း'],
-              locations_used: ['ပုဂံဘုရားပျက်'],
-            },
-          ],
+          chapter_outlines: Array.from({ length: 4 }, (_, index) => ({
+            chapter_id: `CH_${String(index + 1).padStart(3, '0')}`,
+            chapter_number: index + 1,
+            title: `အခန်း (${index + 1}) — ${['လရောင်အောက်က ဘုရားပျက်', 'ကြေးမုံနောက်ကျောမှ စာတမ်း', 'ပျောက်ဆုံးသဲလွန်စ၏ နောက်ကွယ်', 'အမှန်တရား၏ အလင်း'][index]}`,
+            objective: ['ကြေးမုံဟောင်းကို စတင်တွေ့ရှိခြင်း', 'ကမ္ပည်းစာသားကို ဖော်ထုတ်ခြင်း', 'သဲလွန်စများကို ဆက်စပ်ခြင်း', 'အဓိကပဋိပက္ခကို ဖြေရှင်းခြင်း'][index],
+            key_turning_point: ['နံရံအတွင်းမှ ကြေးမုံထွက်ပေါ်လာခြင်း', 'ကမ္ပည်းစာ၏ အဓိပ္ပာယ် ပေါ်လာခြင်း', 'အမှန်တရားကို ဖုံးကွယ်သူ ပေါ်ထွက်လာခြင်း', 'ကြေးမုံ၏ လျှို့ဝှက်ချက် အများရှေ့ရောက်လာခြင်း'][index],
+            key_events: [['ကိုထွန်း ဘုရားပျက်ထဲသို့ ဝင်ရောက်ခြင်း'], ['စာတမ်းကို ဖတ်ရှုခြင်း'], ['သက်သေအထောက်အထားများ စုဆောင်းခြင်း'], ['သမိုင်းအမှန်ကို အများရှေ့တင်ပြခြင်း']][index],
+            characters_involved: ['ကိုထွန်း'],
+            locations_used: ['ပုဂံဘုရားပျက်'],
+          })),
         };
       } else if (userMsg.includes('Execute SINGLE-CHAPTER NOVEL WRITER')) {
         jsonPayload = {
