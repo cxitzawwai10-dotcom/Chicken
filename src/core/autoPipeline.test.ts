@@ -788,7 +788,7 @@ test('Standalone approved novel import runs Process 02 independently while leavi
 
 test('Demo/Mock library 400-character complete story (ပုဂံညချမ်း၏ ကြေးမုံဟောင်း) builds and runs end-to-end with exact 400 chars', async () => {
   const empty = createEmptyProject('PROJECT_DEMO_400', 'Untitled Story');
-  const ideas = generateMockStoryIdeas(empty, '', 0);
+  const ideas = generateMockStoryIdeas(empty, '', 6);
   const baganIdea = ideas.find((i) => i.title === 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
   assert.ok(baganIdea, 'Expected 400-char Bagan story idea in batch 0 of demo/mock library');
 
