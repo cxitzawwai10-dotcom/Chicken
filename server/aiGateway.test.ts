@@ -503,7 +503,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
           initial_story_concept: 'ပုဂံရှေးဟောင်းညတစ်ည၏ လျှို့ဝှက်ဇာတ်လမ်း',
           missing_information_report: [],
         };
-      } else if (userMsg.includes('Develop a cohesive Burmese Story Concept')) {
+      } else if (userMsg.includes('Develop a cohesive Story Concept')) {
         jsonPayload = {
           concept_summary: 'ပုဂံမြေမှ ကြေးမုံဟောင်းတစ်ချပ်၏ လျှို့ဝှက်ချက်',
           logline: 'ရှေးဟောင်းသုတေသီတစ်ဦးသည် ပုဂံဘုရားပျက်အတွင်း ကြေးမုံဟောင်းကို ရှာဖွေတွေ့ရှိသည်။',
