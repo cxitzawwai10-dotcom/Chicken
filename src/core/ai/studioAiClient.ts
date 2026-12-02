@@ -1300,6 +1300,13 @@ ${JSON.stringify(
   2
 )}
 
+CHARACTER IDENTITY & VOICE LOCK (MANDATORY):
+- Use only the exact canonical character_id values supplied below. Never create, rename, merge, or substitute IDs.
+- Return character_ids for every scene and character_id for every dialogue speaker. IDs must correspond exactly to the displayed character names.
+- Each speaker's voice must preserve that character's stable pitch, timbre, resonance, pace, accent/dialect, articulation, and vocal signature. Emotional delivery may change; acoustic identity must not.
+- If a character cannot be matched unambiguously to one supplied ID, do not guess; return no invented identity and flag the ambiguity in scene_description.
+- Never include a character in a scene merely because they are a lead character.
+
 CHARACTERS & LOCATIONS BIBLE:
 ${JSON.stringify(
   {
@@ -1320,8 +1327,9 @@ ${ctx.visual_style_direction}`;
     interior_or_exterior: string;
     day_or_night: string;
     characters: string[];
+    character_ids: string[];
     action: string;
-    dialogue: Array<{ character: string; parenthetical?: string; line: string }>;
+    dialogue: Array<{ character: string; character_id: string; parenthetical?: string; line: string }>;
     emotional_tone: string;
     scene_description: string;
   }
@@ -1369,8 +1377,9 @@ ${ctx.visual_style_direction}`;
         day_or_night:
           tod === 'DAY' ? 'DAY' : tod === 'DUSK' ? 'DUSK' : tod === 'DAWN' ? 'DAWN' : 'NIGHT',
         characters: rs.characters ?? [],
+        character_ids: rs.character_ids ?? [],
         action: rs.action,
-        dialogue: rs.dialogue ?? [],
+        dialogue: (rs.dialogue ?? []).map((line) => ({ ...line, character_id: line.character_id || null })),
         emotional_tone: rs.emotional_tone,
         scene_description: rs.scene_description,
         approval_status: 'draft',
