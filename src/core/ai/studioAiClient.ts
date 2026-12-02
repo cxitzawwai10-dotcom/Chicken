@@ -1789,6 +1789,9 @@ ${JSON.stringify(project.writing_preferences ?? null, null, 2)}
 FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
 ${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
 
+GENERATION BUDGET / TARGET CHAPTER LENGTH:
+${JSON.stringify(project.generation_budget_settings ?? null, null, 2)}
+
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
 
