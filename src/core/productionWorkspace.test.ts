@@ -11,6 +11,7 @@ import {
   resolveProductionWorkflowStatusText,
 } from './productionWorkspace.ts';
 import { createEmptyProject } from './studioEngine.ts';
+import type { ShotRecord } from './types.ts';
 import { syncProcess01ApprovalSnapshotToProcess02 } from './twoStageProcess.ts';
 
 test('deriveProductionWorkspaceStages marks locked stages honestly when Process 02 gate is closed', () => {
@@ -333,7 +334,7 @@ test('shot quality audit blocks canonical identity/voice gaps and wrong characte
     characters: ['Su'], character_ids: ['CHAR_001'], action: 'Waits', dialogue: [], emotional_tone: 'Tense',
     scene_description: 'A quiet office', approval_status: 'approved', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
   }];
-  const shot = {
+  const shot: ShotRecord = {
     shot_id: 'SH_ID', scene_id: 'SC_ID', character_ids: ['CHAR_001'], shot_number: 1, shot_duration: '5s',
     shot_type: 'Medium Shot', camera_angle: 'Eye Level', camera_movement: 'Static', lens: '50mm', composition: 'Centered',
     character_position: 'Center', character_action: 'Waits', facial_expression: 'Concerned', environment: 'Office', lighting: 'Soft lamp',
@@ -341,7 +342,7 @@ test('shot quality audit blocks canonical identity/voice gaps and wrong characte
     last_frame_prompt: 'A detailed closing frame showing Su turning toward the door.',
     motion_prompt: '0s-2s: Su waits. 2s-5s: Su turns toward the door.', dialogue: '', voice_direction: 'Soft measured voice',
     sound_effects: 'Clock tick', ambient_sound: 'Quiet room tone', background_music: 'Low strings', negative_prompt: 'No face changes',
-    continuity_notes: 'Maintain blue coat', approval_status: 'approved', updated_at: '2026-01-01T00:00:00.000Z',
+    continuity_notes: 'Maintain blue coat', approval_status: 'approved' as const, updated_at: '2026-01-01T00:00:00.000Z',
   };
   project.shots = [shot];
   const missingLock = buildShotQualityAndContinuitySummary(shot, project);
