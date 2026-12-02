@@ -299,6 +299,23 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
   if (!shot.motion_prompt || shot.motion_prompt.trim().length < 20) {
     reasons.push(`Shot ${shot.shot_id} Box 3 Motion Prompt is incomplete.`);
   }
+
+  const firstFrame = shot.first_frame_prompt.trim();
+  const lastFrame = shot.last_frame_prompt.trim();
+  const motion = shot.motion_prompt.trim();
+  if (firstFrame.length >= 20 && !firstFrame.includes('FRAME TIMING: this image is the exact first instant')) {
+    reasons.push(`Shot ${shot.shot_id} First Frame does not explicitly describe the shot's true starting instant/state.`);
+  }
+  if (lastFrame.length >= 20 && !lastFrame.includes('FRAME TIMING: this image is the exact final instant')) {
+    reasons.push(`Shot ${shot.shot_id} Last Frame does not explicitly describe the shot's true ending instant/state.`);
+  }
+  if (motion.length >= 20 && !motion.includes('FRAME-TO-MOTION CONTINUITY:')) {
+    reasons.push(`Shot ${shot.shot_id} Motion Prompt does not connect the exact First Frame state to the exact Last Frame state.`);
+  }
+  if (firstFrame.length >= 20 && lastFrame.length >= 20 &&
+      firstFrame.replace(/\\s+/g, ' ').toLowerCase() === lastFrame.replace(/\\s+/g, ' ').toLowerCase()) {
+    reasons.push(`Shot ${shot.shot_id} First Frame and Last Frame are identical; distinct opening and ending states are required.`);
+  }
   if ((shot.character_ids?.length ?? 0) > 0 && !shot.character_identity_lock?.trim()) {
     reasons.push(`Shot ${shot.shot_id} is missing its canonical character identity/voice lock.`);
   }
