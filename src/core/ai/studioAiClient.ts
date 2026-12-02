@@ -1629,6 +1629,13 @@ If sources genuinely conflict, do not silently choose or invent a resolution; re
 - Preserve explicit user-defined facts, approved idea/concept, requested audience, genre, tone, point of view, and ending direction. Do not silently contradict or replace them.
 - Treat INPUT PROFILE user_defined_facts as hard constraints. Treat ai_suggestions as optional suggestions only.
 - Preserve the user's current Page 1.5 outline draft and its chapter order; refine and complete it rather than discarding user-edited beats.
+QUALITY BAR (do not trade coherence for complexity):
+- Build a clear cause-and-effect chain from the opening disruption to the earned ending; every chapter must change the situation.
+- Escalate stakes and opposition progressively. Avoid repetitive investigations, filler chapters, convenient coincidences, and repeated exposition.
+- Give every chapter a distinct dramatic function, a meaningful turning point, and a forward-driving hook or transition.
+- Make each subplot develop alongside the main conflict and specify a plausible setup, progression, and payoff.
+- Seed important revelations before they occur; ensure clues, character decisions, and consequences logically support each reveal.
+- Track protagonist and key supporting-character emotional changes; do not let characters act only to deliver information.
 - Write all narrative fields in the requested output language: ${outputLanguage}.
 
 STORY INPUT:
@@ -1781,6 +1788,14 @@ Expand the approved plan with causal detail, character motivation, emotional pro
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must cover purpose, key events, important scenes, characters involved, location, conflict, emotional progression, new information revealed, foreshadowing, continuity dependencies, ending hook, and connection to next chapter.
 - PAGE 1.5 REVIEWED OUTLINE is the authoritative chapter sequence and macro plot. Preserve its chapter count, order, core events, plot threads, turning points, and ending direction. Expand it into a detailed blueprint; do not replace it with a different story.
 - Preserve explicit user-defined facts and approved decisions. Treat INPUT PROFILE user_defined_facts as hard constraints and ai_suggestions as optional only. If there is a genuine contradiction, surface it in the blueprint rather than silently changing canon.
+QUALITY BAR (complete-novel architecture, not an encyclopedia):
+- Every major character needs a concrete goal, motivation, fear or flaw, personal stakes, agency, and a believable arc; supporting characters must affect events rather than exist as decoration.
+- The opposing force must have understandable motives, resources, and strategies that create credible pressure.
+- Make every subplot causally relevant to the main plot and give it a setup, turning point, and payoff.
+- Define world rules, limitations, and consequences only where they influence choices or conflict; avoid decorative lore dumps.
+- Ensure twists are earned by earlier clues and character choices. Avoid arbitrary revelations, convenient rescues, contradictions, and repetitive chapter beats.
+- Make chapter-to-chapter cause and effect explicit, with rising stakes, emotional progression, continuity dependencies, and purposeful transitions.
+
 
 STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
