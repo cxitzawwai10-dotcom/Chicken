@@ -8,7 +8,7 @@ export interface CharacterReferenceIssue {
 
 /** Resolve only exact normalized names. Substring matching is deliberately forbidden. */
 function normalizeCharacterName(value: string): string {
-  return value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase();
+  return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
 
 export function resolveCharacterIdByExactName(
