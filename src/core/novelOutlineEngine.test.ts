@@ -130,7 +130,7 @@ test('validateNovelOutlineDraft rejects missing premise, ending, or empty chapte
   assert.ok(result.errors.length >= 3);
 });
 
-test('validateNovelOutlineDraft enforces the shared 2–12 chapter range used by Page 01 and AI generation', () => {
+test('validateNovelOutlineDraft allows custom chapter counts beyond twelve while enforcing safe bounds', () => {
   const project = createEmptyProject('P_OUTLINE_CHAPTER_LIMITS', 'Chapter Limits');
   project.story_input.target_chapters = 2;
   const validDraft = buildInitialNovelOutlineDraft(project);
@@ -139,16 +139,16 @@ test('validateNovelOutlineDraft enforces the shared 2–12 chapter range used by
   assert.equal(validateNovelOutlineDraft(oneChapter).valid, false);
   assert.ok(validateNovelOutlineDraft(oneChapter).errors.some((e) => e.includes('အနည်းဆုံး အခန်း (၂)')));
 
-  const thirteenChapters = {
+  const twoHundredOneChapters = {
     ...validDraft,
-    chapters: Array.from({ length: 13 }, (_, index) => ({
+    chapters: Array.from({ length: 201 }, (_, index) => ({
       ...validDraft.chapters[index % validDraft.chapters.length],
       chapter_id: `CH_${String(index + 1).padStart(3, '0')}`,
       chapter_number: index + 1,
     })),
   };
-  assert.equal(validateNovelOutlineDraft(thirteenChapters).valid, false);
-  assert.ok(validateNovelOutlineDraft(thirteenChapters).errors.some((e) => e.includes('အများဆုံး (၁၂)')));
+  assert.equal(validateNovelOutlineDraft(twoHundredOneChapters).valid, false);
+  assert.ok(validateNovelOutlineDraft(twoHundredOneChapters).errors.some((e) => e.includes('အများဆုံး (၂၀၀)')));
 });
 
 test('applyNovelOutlineDraftToProject commits approved Story Arc, Plot Threads, Blueprint, and unlocks Chapter 1', () => {
