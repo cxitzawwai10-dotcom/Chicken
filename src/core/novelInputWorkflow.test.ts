@@ -11,6 +11,7 @@ import {
   filterNovelWritingInputs,
   getMaxReachableWizardStep,
   resolveIdeaCardState,
+  validateIdeaGenerationInput,
   validateWizardStepAdvance,
 } from './novelInputWorkflow';
 import { createEmptyProject } from './studioEngine';
@@ -27,6 +28,24 @@ test('NOVEL_INPUT_MODES exposes exactly two active creation methods and keeps le
   assert.equal(NOVEL_INPUT_MODES.chatgpt_assistant.title, 'Import an Existing Structured Story');
   assert.equal(Object.keys(WIZARD_STEPS).length, 5);
   assert.equal(WIZARD_STEPS[3].optional, true);
+});
+
+test('Generate Idea requires genre and creative direction while AI Novel Creation accepts empty preferences', () => {
+  const empty = createEmptyProject('P_MODE_INPUT', 'Untitled');
+  assert.match(validateIdeaGenerationInput('generate_ideas', empty.story_input) ?? '', /Genre/);
+  assert.equal(
+    validateIdeaGenerationInput('generate_ideas', { ...empty.story_input, genre: 'Fantasy' }),
+    'Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။'
+  );
+  assert.equal(
+    validateIdeaGenerationInput('generate_ideas', {
+      ...empty.story_input,
+      genre: 'Fantasy',
+      creative_direction: 'Dark fantasy with a mystery at its heart',
+    }),
+    null
+  );
+  assert.equal(validateIdeaGenerationInput('ai_novel_creation', empty.story_input), null);
 });
 
 test('combineCreativeDirectionHint joins optional direction, genre, and theme cleanly', () => {
