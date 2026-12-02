@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject } from './studioEngine';
+import { createDefaultMyOwnStoryConfig } from './storyStudioConfig';
 import {
   buildAuthorConstraintProfile,
   extractContinuationChapterCount,
@@ -13,6 +14,9 @@ import {
 
 test('author constraint profile preserves explicit story input, language, chapter count, and author names', () => {
   const project = createEmptyProject('PROJECT_COMPLIANCE', 'Test Novel');
+  project.my_own_story_config = createDefaultMyOwnStoryConfig(project.story_input);
+  project.my_own_story_config.foundation.story_source = 'Adaptation';
+  project.my_own_story_config.field_sources['foundation.story_source'] = 'user';
   project.story_input = {
     ...project.story_input,
     title: 'ပုဂံညချမ်း',
@@ -29,6 +33,7 @@ test('author constraint profile preserves explicit story input, language, chapte
   assert.equal(profile.targetChapterCount, 7);
   assert.ok(profile.hardConstraints.some((item) => item.key === 'core_idea'));
   assert.ok(profile.hardConstraints.some((item) => item.key === 'creative_direction' && item.value === 'Keep the mystery grounded and end with hope'));
+  assert.ok(profile.hardConstraints.some((item) => item.key === 'story_source' && item.value === 'Adaptation'));
   assert.deepEqual(profile.userDefinedCharacterNames, ['ကိုထွန်း', 'မေသူဇာ']);
 });
 
