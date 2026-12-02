@@ -411,14 +411,14 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
   assert.equal(filtered.storyInput.target_chapters, 5);
   assert.equal(filtered.targetChapterLengthWords, 2000);
   assert.deepEqual(filtered.writingPreferences?.genres, ['Mystery', 'Drama']);
-  assert.equal(filtered.myOwnStoryConfig?.foundation.story_source, '');
+  assert.equal(filtered.myOwnStoryConfig?.foundation.story_source, 'Story Outline');
   assert.deepEqual(filtered.myOwnStoryConfig?.foundation.genres, ['Mystery', 'Drama']);
   assert.deepEqual(filtered.myOwnStoryConfig?.foundation.themes, ['Justice']);
-  assert.deepEqual(filtered.myOwnStoryConfig?.characters_config.development_focus, []);
+  assert.deepEqual(filtered.myOwnStoryConfig?.characters_config.development_focus, ['Character Arc']);
   assert.equal(filtered.myOwnStoryConfig?.characters_config.profiles.length, 1);
   assert.equal(filtered.myOwnStoryConfig?.characters_config.character_mode, 'Custom Character Profiles');
 
-  // Legacy fallback: when target_chapters is undefined, custom_chapter_count clamps safely to [2, 12]
+  // Legacy fallback: when target_chapters is undefined, custom_chapter_count is preserved up to 200.
   const legacyFallback = filterNovelWritingInputs(
     {
       title: 'Fallback',
@@ -427,7 +427,7 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
     },
     rawCfg
   );
-  assert.equal(legacyFallback.storyInput.target_chapters, 12);
+  assert.equal(legacyFallback.storyInput.target_chapters, 20);
 });
 
 test('resolveIdeaCardState keeps single unified card in generate vs results states cleanly', () => {
