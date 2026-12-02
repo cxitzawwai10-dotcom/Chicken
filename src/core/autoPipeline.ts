@@ -1,3 +1,4 @@
+import { normalizeSceneCharacterReferences } from './characterIdentity';
 import {
   allocateId,
   canApproveArchitecture,
@@ -235,8 +236,11 @@ export function validateSceneForAutomation(scene: SceneRecord): ValidationOutcom
   if (!scene.action.trim() && !scene.scene_description.trim()) {
     reasons.push(`Scene ${scene.scene_id} is missing visual action or description.`);
   }
-  if (!Array.isArray(scene.characters) || scene.characters.length === 0) {
-    reasons.push(`Scene ${scene.scene_id} has no characters assigned.`);
+  if (!Array.isArray(scene.characters)) {
+    reasons.push(`Scene ${scene.scene_id} has an invalid character list.`);
+  }
+  if (scene.characters.length > 0 && (!scene.character_ids || scene.character_ids.length !== scene.characters.length)) {
+    reasons.push(`Scene ${scene.scene_id} is missing one-to-one canonical character ID assignments.`);
   }
   return { valid: reasons.length === 0, reasons };
 }
@@ -3177,9 +3181,24 @@ export async function runCinematicProductionPipeline(
         );
       }
 
-      const updatedChapterScenes = chapterScenes.map((sc) => {
-        const scCheck = validateSceneForAutomation(sc);
-        if (scCheck.valid) return sc;
+      const sceneIdentityResults = chapterScenes.map((sc) =>
+        normalizeSceneCharacterReferences(sc, project.characters)
+      );
+      const identityIssues = sceneIdentityResults.flatMap((result, index) =>
+        result.issues.map((issue) => `Scene ${chapterScenes[index].scene_id}: ${issue.message}`)
+      );
+      if (identityIssues.length > 0) {
+        return await failStage(
+          'breaking_down_scenes',
+          'blocked',
+          `Character identity references are unresolved. No automatic character substitution was performed. ${identityIssues.join(' | ')}`
+        );
+      }
+      const updatedChapterScenes = chapterScenes.map((sc, index) => {
+        const identity = sceneIdentityResults[index];
+        const normalized = { ...sc, character_ids: identity.character_ids, dialogue: identity.dialogue };
+        const scCheck = validateSceneForAutomation(normalized);
+        if (scCheck.valid) return normalized;
         recordIssue(
           'breaking_down_scenes',
           'MINOR',
@@ -3187,14 +3206,8 @@ export async function runCinematicProductionPipeline(
           true
         );
         return {
-          ...sc,
+          ...normalized,
           location: sc.location.trim() || project.world.locations[0]?.name || 'Yangon Location',
-          characters:
-            sc.characters.length > 0
-              ? sc.characters
-              : approvedSnapshot.character_names.length > 0
-              ? approvedSnapshot.character_names
-              : project.characters.map((c) => c.character_name),
           action: sc.action.trim() || sc.scene_description.trim() || 'Character advances key dramatic beat.',
           updated_at: nowIso(),
         };
