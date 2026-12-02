@@ -481,7 +481,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
               core_premise: 'ပုဂံဘုရားပျက်အတွင်း ရှေးဟောင်းကြေးမုံရှာဖွေခြင်း',
               setting_and_era: 'ပုဂံမြို့ဟောင်း',
               main_theme: 'အမှန်တရား',
-              main_character_concept: 'ကိုထွန်း',
+              main_character_concept: 'ကိုထွန်းနှင့် မေသူဇာ',
               central_conflict: 'ကြေးမုံကို ကာကွယ်ရန်',
               planned_ending: 'အောင်မြင်စွာ ဖော်ထုတ်နိုင်ခြင်း',
               visual_mood: 'Moody moonlight over Bagan temples',
@@ -506,7 +506,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
       } else if (userMsg.includes('Develop a cohesive Story Concept')) {
         jsonPayload = {
           concept_summary: 'ပုဂံမြေမှ ကြေးမုံဟောင်းတစ်ချပ်၏ လျှို့ဝှက်ချက်',
-          logline: 'ရှေးဟောင်းသုတေသီတစ်ဦးသည် ပုဂံဘုရားပျက်အတွင်း ကြေးမုံဟောင်းကို ရှာဖွေတွေ့ရှိသည်။',
+          logline: 'ရှေးဟောင်းသုတေသီ ကိုထွန်းနှင့် မေသူဇာတို့သည် ပုဂံဘုရားပျက်အတွင်း ကြေးမုံဟောင်းကို ရှာဖွေတွေ့ရှိကြသည်။',
           target_tone: 'လျှို့ဝှက်ဆန်းကြယ်',
           visual_direction: 'Warm candlelight and moonlit sandstone arches',
         };
