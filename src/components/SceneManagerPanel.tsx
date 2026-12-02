@@ -353,14 +353,31 @@ export const SceneManagerPanel: React.FC<SceneManagerPanelProps> = ({
                     </p>
                     {sc.dialogue.length > 0 && (
                       <div className="pt-2 border-t border-white/[0.08] space-y-1">
-                        {sc.dialogue.map((d, di) => (
-                          <p key={di} className="text-[#E4E4E7]">
-                            <strong className="text-[#C9A24D]">
-                              {d.character}:
-                            </strong>{' '}
-                            {d.line}
-                          </p>
-                        ))}
+                        {sc.dialogue.map((d, di) => {
+                          const sceneCastIds = sc.character_ids ?? project.characters
+                            .filter((item) => sc.characters.includes(item.character_name))
+                            .map((item) => item.character_id);
+                          const speaker = project.characters.find((item) => item.character_id === d.character_id) ??
+                            project.characters.find((item) => item.character_name.trim().toLocaleLowerCase() === d.character.trim().toLocaleLowerCase());
+                          const speakerId = d.character_id || speaker?.character_id;
+                          const speakerInCast = Boolean(speakerId && sceneCastIds.includes(speakerId));
+                          return (
+                            <div key={di} className="space-y-0.5">
+                              <p className="text-[#E4E4E7]">
+                                <strong className="text-[#C9A24D]">
+                                  {speakerId ? <span className="font-mono text-[10px] text-[#E6C775]">[{speakerId}] </span> : null}
+                                  {d.character}:
+                                </strong>{' '}
+                                {d.line}
+                              </p>
+                              {!speakerId || !speakerInCast ? (
+                                <p className="text-[10px] text-amber-300">
+                                  {'Dialogue speaker is ' + (!speakerId ? 'not linked to a canonical Character ID' : 'outside this Scene Cast') + '; assign the matching character before generating video prompts.'}
+                                </p>
+                              ) : null}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
