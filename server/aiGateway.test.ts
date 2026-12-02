@@ -922,6 +922,7 @@ test('Provider model discovery authenticates via provider endpoints, filters ret
   const aliceClaudeSecret = 'sk-ant-alice-discover-claude-2222';
   const aliceGeminiSecret = 'AIzaSyAliceDiscoverGemini3333';
   const aliceCustomSecret = 'custom-alice-discover-4444';
+  let includeGeminiHydrogen = true;
 
   const mockGeminiFactory: GeminiClientFactory = (apiKey) => ({
     models: {
@@ -934,12 +935,14 @@ test('Provider model discovery authenticates via provider endpoints, filters ret
       async list() {
         assert.equal(apiKey, aliceGeminiSecret);
         return (async function* () {
-          yield {
-            name: 'models/gemini-4-hydrogen',
-            displayName: 'Gemini 4 Hydrogen',
-            outputTokenLimit: 65536,
-            supportedGenerationMethods: ['generateContent', 'countTokens'],
-          };
+          if (includeGeminiHydrogen) {
+            yield {
+              name: 'models/gemini-4-hydrogen',
+              displayName: 'Gemini 4 Hydrogen',
+              outputTokenLimit: 65536,
+              supportedGenerationMethods: ['generateContent', 'countTokens'],
+            };
+          }
           yield {
             name: 'models/gemini-3.5-flash-lite',
             displayName: 'Gemini 3.5 Flash-Lite',
@@ -1119,6 +1122,20 @@ test('Provider model discovery authenticates via provider endpoints, filters ret
     assert.equal(geminiJson.models.some((m) => m.modelId === 'gemini-3.5-flash-lite'), false);
     assert.equal(geminiJson.models.some((m) => m.modelId === 'gemini-1.5-flash'), false);
     assert.equal(geminiJson.models.some((m) => m.modelId === 'gemini-embedding-2'), false);
+
+    // A different live Gemini model is not enough to verify the app's Hydrogen-only setting.
+    includeGeminiHydrogen = false;
+    const noHydrogenRes = await fetch(
+      `${ctx.baseUrl}/api/ai/models/discover?keyId=${geminiKey.key.keyId}&refresh=1`,
+      { headers: { Authorization: 'Bearer token_alice' } }
+    );
+    assert.equal(noHydrogenRes.status, 200);
+    const noHydrogenJson = (await noHydrogenRes.json()) as {
+      source: string;
+      connectionStatus?: string;
+    };
+    assert.equal(noHydrogenJson.source, 'curated_fallback');
+    assert.equal(noHydrogenJson.connectionStatus, 'failed');
 
     // Gateway rejects non-hydrogen Gemini model generation
     const geminiDisallowedRes = await fetch(`${ctx.baseUrl}/api/ai/generate`, {
