@@ -751,6 +751,21 @@ const BLUEPRINT_CHARACTER_ARCH_LIST_SCHEMA: Record<string, unknown> = {
         },
       },
       visual_identity_notes: { type: 'STRING' },
+      voice_profile: {
+        type: 'OBJECT',
+        properties: {
+          pitch: { type: 'STRING' },
+          timbre: { type: 'STRING' },
+          resonance: { type: 'STRING' },
+          speaking_pace: { type: 'STRING' },
+          accent_and_dialect: { type: 'STRING' },
+          articulation: { type: 'STRING' },
+          emotional_baseline: { type: 'STRING' },
+          vocal_signature: { type: 'STRING' },
+          consistency_constraints: { type: 'ARRAY', items: { type: 'STRING' } },
+        },
+        required: ['pitch', 'timbre', 'resonance', 'speaking_pace', 'accent_and_dialect', 'articulation', 'emotional_baseline', 'vocal_signature', 'consistency_constraints'],
+      },
     },
     required: [
       'character_id',
