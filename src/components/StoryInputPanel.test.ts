@@ -29,6 +29,9 @@ test('Test 1 baseline & Test 2 (SSR component check): idle shows no spinners and
       onProceedToOutline: async () => undefined,
     })
   );
+  assert.match(idleHtml, /data-testid="mode-generate-idea"/);
+  assert.match(idleHtml, /data-testid="mode-ai-novel-creation"/);
+  assert.doesNotMatch(idleHtml, /data-testid="mode-manual-story"|data-testid="mode-chatgpt-assistant"/);
   const idleLower = extractButtonHtmlByTestId(idleHtml, 'generate-complete-novel-btn');
   assert.doesNotMatch(idleLower, /\bdisabled=""/);
   assert.doesNotMatch(idleLower, /animate-spin/);
