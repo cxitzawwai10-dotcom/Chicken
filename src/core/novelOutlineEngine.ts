@@ -488,8 +488,10 @@ export function validateNovelOutlineDraft(
   if (!draft.planned_ending.trim()) {
     errors.push('မျှော်မှန်းထားသော ဇာတ်သိမ်း (Ending) ကို ဖြည့်သွင်းပေးပါ။');
   }
-  if (!draft.chapters || draft.chapters.length === 0) {
-    errors.push('အနည်းဆုံး အခန်း (၁) ခန်း ရှိရန် လိုအပ်ပါသည်။');
+  if (!draft.chapters || draft.chapters.length < 2) {
+    errors.push('ဝတ္ထုတစ်ပုဒ်အတွက် အနည်းဆုံး အခန်း (၂) ခန်း လိုအပ်ပါသည်။');
+  } else if (draft.chapters.length > 12) {
+    errors.push('အခန်းအရေအတွက်သည် အများဆုံး (၁၂) ခန်းအထိသာ ခွင့်ပြုပါသည်။');
   } else {
     draft.chapters.forEach((ch, idx) => {
       const num = idx + 1;
