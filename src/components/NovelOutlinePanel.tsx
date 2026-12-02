@@ -187,7 +187,6 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
       setExpandedChapters((prev) => ({ ...prev, [firstNewChapterId]: true }));
     }
     await onAiGenerateOutline(extendedDraft, { existingChapterCount: draft.chapters.length });
-    onDirtyChange?.(false);
   };
 
   const handleMoveChapter = (idx: number, direction: -1 | 1) => {
