@@ -357,6 +357,8 @@ export interface VisualStyleConfig {
 
 export interface StoryInputForm {
   raw_idea: string;
+  /** User's creative direction for idea generation; kept separate from the AI-generated premise. */
+  creative_direction?: string;
   title: string;
   genre: string;
   setting_and_era: string;
@@ -1720,7 +1722,8 @@ export interface TwoStageProcessRecord {
   process_02_run?: ProcessExecutionState;
 }
 
-export type StoryCreationMode = 'generate_ideas' | 'manual_story' | 'chatgpt_assistant';
+/** Legacy modes remain readable for existing saved projects; Page 01 exposes only the two current modes. */
+export type StoryCreationMode = 'generate_ideas' | 'ai_novel_creation' | 'manual_story' | 'chatgpt_assistant';
 
 export type ChatGptFieldSource = 'IMPORTED' | 'AUTO_DETECTED' | 'MANUAL' | 'AUTO';
 
