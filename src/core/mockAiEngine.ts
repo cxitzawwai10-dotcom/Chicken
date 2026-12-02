@@ -1,3 +1,4 @@
+import { normalizeSceneCharacterReferences } from './characterIdentity';
 import {
   allocateId,
   applyPartDraft,
@@ -1676,10 +1677,13 @@ export function convertMockChapterToScenes(
 }
 
 function buildContinuitySummary(project: NovelProject, scene: SceneRecord): string {
-  const matchingChars = project.characters.filter((c) =>
-    scene.characters.some((scName) => scName.includes(c.character_name))
-  );
-  const chars = matchingChars.length > 0 ? matchingChars : project.characters.slice(0, 2);
+  const resolved = normalizeSceneCharacterReferences({
+    characters: scene.characters,
+    character_ids: scene.character_ids,
+    dialogue: scene.dialogue,
+  }, project.characters);
+  const sceneCharacterIds = new Set(resolved.character_ids);
+  const chars = project.characters.filter((c) => sceneCharacterIds.has(c.character_id));
   const charDesc = chars
     .map(
       (c) =>
