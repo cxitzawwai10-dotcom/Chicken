@@ -28,6 +28,7 @@ import {
   SHARED_STYLE_AUTO_OPTIONS,
   VISUAL_REFINEMENT_CATEGORIES,
   applyVisualStylePatchWithCompatibility,
+  applyVisualStyleToShotRecord,
   buildCompactFrameStyleClause,
   buildGlobalVisualDirectionPrompt,
   createDefaultVisualStyleConfig,
@@ -923,3 +924,51 @@ test('visualRefinementEnabled ON/OFF toggle preserves saved refinement picks whi
 
 
 
+
+test('First Frame enforces a complete opening scene state with identity, pose, expression, environment, props, camera, lighting, and visual style', () => {
+  const project = createEmptyProject('OPENING_STATE_STANDARD', 'Opening State Standard');
+  const shot = {
+    shot_id: 'SHOT_001',
+    scene_id: 'SCENE_001',
+    shot_number: 1,
+    shot_duration: '5 seconds',
+    shot_type: 'Medium Shot',
+    camera_angle: 'Eye-level',
+    camera_movement: 'Static',
+    lens: '35mm',
+    composition: 'Character on the right, closed door on the left',
+    character_position: 'Standing one step before the closed door, right hand lowered before reaching',
+    character_action: 'Reaches toward the door handle',
+    facial_expression: 'Wary expression, eyes fixed on the handle',
+    environment: 'Interior hallway with a closed wooden door',
+    lighting: 'Warm light from frame left',
+    color_palette: 'Muted amber and brown',
+    first_frame_prompt: 'A character stands before a closed wooden door, before reaching for the handle.',
+    last_frame_prompt: 'The character stands beyond the now-open wooden door.',
+    motion_prompt: 'The character reaches for the handle and opens the door.',
+    dialogue: '',
+    voice_direction: '',
+    sound_effects: 'Soft footsteps',
+    ambient_sound: 'Quiet indoor ambience',
+    background_music: 'Subtle suspense score',
+    negative_prompt: 'No extra people',
+    continuity_notes: 'Keep door and character continuity',
+    updated_at: '2026-12-02T00:00:00Z',
+  } as import('./types').ShotRecord;
+  const styled = applyVisualStyleToShotRecord(shot, project);
+  for (const section of [
+    'COMPLETE OPENING SCENE STATE:',
+    'OPENING STATE — CHARACTER IDENTITY:',
+    'OPENING STATE — INITIAL POSE & POSITION:',
+    'OPENING STATE — FACIAL EXPRESSION & GAZE:',
+    'OPENING STATE — ENVIRONMENT & BACKGROUND:',
+    'OPENING STATE — PROPS & OBJECT STATES:',
+    'OPENING STATE — CAMERA & COMPOSITION:',
+    'OPENING STATE — LIGHTING & COLOR:',
+    'OPENING STATE — VISUAL STYLE:',
+    'OPENING STATE — EXACT MOMENT:',
+    'FRAME TIMING: this image is the exact first instant',
+  ]) assert.ok(styled.first_frame_prompt.includes(section), `Missing opening state section: ${section}`);
+  assert.ok(styled.first_frame_prompt.includes('closed door'));
+  assert.ok(styled.first_frame_prompt.includes('35mm'));
+});
