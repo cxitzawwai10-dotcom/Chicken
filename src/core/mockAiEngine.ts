@@ -1777,6 +1777,7 @@ export function generateMockShotsForScene(
     const rawShot: ShotRecord = {
       shot_id: shotId,
       scene_id: scene.scene_id,
+      character_ids: scene.character_ids ?? [],
       shot_number: existingForScene + idx + 1,
       shot_duration: sp.duration,
       shot_type: sp.shotType,
