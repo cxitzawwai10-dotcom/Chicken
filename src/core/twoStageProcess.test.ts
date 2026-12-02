@@ -202,7 +202,7 @@ test('syncProcess01ApprovalSnapshotToProcess02 throws before Process 01 approval
 });
 
 test('extractThreePromptBoxes enforces strictly 3 prompt boxes per shot', () => {
-  const shot = makeSampleShot('SH_009');
+  const shot = { ...makeSampleShot('SH_009'), character_ids: ['CHAR_001'], character_identity_lock: '[CHAR_001] Kyaw Min: fixed face and clothing; VOICE LOCK: low pitch, warm timbre, slow pace, Yangon accent.' };
   const scene: SceneRecord = {
     scene_id: 'SC_001',
     source_chapter_id: 'CH_001',
@@ -231,6 +231,10 @@ test('extractThreePromptBoxes enforces strictly 3 prompt boxes per shot', () => 
   assert.equal(boxes[0].boxKey, 'first_frame');
   assert.equal(boxes[1].boxKey, 'last_frame');
   assert.equal(boxes[2].boxKey, 'motion_cinematic');
+  assert.ok(boxes[0].content.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(boxes[0].content.includes('[CHAR_001] Kyaw Min'));
+  assert.ok(boxes[1].content.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(boxes[1].content.includes('VOICE LOCK'));
   assert.ok(boxes[2].content.includes(shot.motion_prompt));
 });
 
