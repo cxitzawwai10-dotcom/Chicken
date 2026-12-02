@@ -12,6 +12,7 @@ import {
   combineCreativeDirectionHint,
   filterNovelWritingInputs,
   resolveIdeaCardState,
+  validateIdeaGenerationInput,
   type IdeaCardVisualState,
 } from '../core/novelInputWorkflow';
 import {
@@ -570,15 +571,10 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
 
   const handleTriggerGenerateIdea = async (incrementBatch: boolean) => {
     if (isBusy || inFlightIdeaGenRef.current) return;
-    if (creationMode === 'generate_ideas') {
-      if (!form.genre.trim()) {
-        setValidationError('Generate Idea Mode တွင် Genre ကို မဖြစ်မနေ ရွေးချယ်ပါ။');
-        return;
-      }
-      if (!(form.creative_direction ?? '').trim()) {
-        setValidationError('Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။');
-        return;
-      }
+    const inputValidationError = validateIdeaGenerationInput(creationMode, form);
+    if (inputValidationError) {
+      setValidationError(inputValidationError);
+      return;
     }
     inFlightIdeaGenRef.current = true;
     if (creationMode === 'ai_novel_creation') {
@@ -815,15 +811,10 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
     setValidationError(null);
     onDirtyChange?.(false);
 
-    if (creationMode === 'generate_ideas') {
-      if (!form.genre.trim()) {
-        setValidationError('Generate Idea Mode တွင် Genre ကို မဖြစ်မနေ ရွေးချယ်ပါ။');
-        return;
-      }
-      if (!(form.creative_direction ?? '').trim()) {
-        setValidationError('Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။');
-        return;
-      }
+    const inputValidationError = validateIdeaGenerationInput(creationMode, form);
+    if (inputValidationError) {
+      setValidationError(inputValidationError);
+      return;
     }
     if (!selectedIdea) {
       setValidationError(
@@ -1280,15 +1271,10 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
               await handleSaveDraft(nextInput, nextCfg);
             }}
             onStartProduction={async (nextInput, nextCfg) => {
-              if (creationMode === 'generate_ideas') {
-                if (!nextInput.genre.trim()) {
-                  setValidationError('Generate Idea Mode တွင် Genre ကို မဖြစ်မနေ ရွေးချယ်ပါ။');
-                  return;
-                }
-                if (!(nextInput.creative_direction ?? '').trim()) {
-                  setValidationError('Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။');
-                  return;
-                }
+              const inputValidationError = validateIdeaGenerationInput(creationMode, nextInput);
+              if (inputValidationError) {
+                setValidationError(inputValidationError);
+                return;
               }
               if (!selectedIdea) {
                 setValidationError('Story Outline သို့ မသွားမီ AI ဖန်တီးထားသော Story Idea ကို ရွေးချယ်ပါ။');
