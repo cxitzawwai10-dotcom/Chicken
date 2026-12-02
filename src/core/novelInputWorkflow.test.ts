@@ -386,7 +386,7 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
       source: 'user',
     },
   ];
-  rawCfg.writing_structure.custom_chapter_count = 20;
+  rawCfg.writing_structure.custom_chapter_count = 200;
   rawCfg.writing_structure.chapter_word_count = 2000;
 
   const filtered = filterNovelWritingInputs(
@@ -427,7 +427,13 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
     },
     rawCfg
   );
-  assert.equal(legacyFallback.storyInput.target_chapters, 20);
+  assert.equal(legacyFallback.storyInput.target_chapters, 200);
+
+  const explicitMax = filterNovelWritingInputs(
+    { title: 'Max chapters', raw_idea: 'A long-form story', target_chapters: 200 },
+    rawCfg
+  );
+  assert.equal(explicitMax.storyInput.target_chapters, 200);
 });
 
 test('resolveIdeaCardState keeps single unified card in generate vs results states cleanly', () => {
