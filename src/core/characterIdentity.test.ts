@@ -4,6 +4,7 @@ import {
   buildCharacterIdentityLock,
   normalizeSceneCharacterReferences,
   resolveCharacterIdByExactName,
+  resolveShotDialogueSpeakerIds,
   validateShotCharacterIds,
   validateShotDialogueSpeakerIds,
 } from './characterIdentity';
@@ -175,4 +176,24 @@ test('empty voice-profile form falls back to speech pattern instead of emitting 
   assert.match(lock, /role lead/);
   assert.match(lock, /voice remains consistent with speech pattern: short, calm sentences/);
   assert.doesNotMatch(lock, /pitch ; timbre ;/);
+});
+
+
+test('dialogue speaker resolution uses exact lines and does not confuse substring overlaps', () => {
+  const chars = [character('CHAR_001', 'Ko Htun'), character('CHAR_002', 'Ma Thida')];
+  const scene = {
+    characters: ['Ko Htun', 'Ma Thida'],
+    character_ids: ['CHAR_001', 'CHAR_002'],
+    dialogue: [
+      { character: 'Ko Htun', character_id: 'CHAR_001', line: 'မင်းပြန်လာပြီ။' },
+      { character: 'Ma Thida', character_id: 'CHAR_002', line: 'မင်းပြန်လာပြီ။ မင်းဘယ်သွားခဲ့တာလဲ။' },
+    ],
+  } as SceneRecord;
+  assert.deepEqual(resolveShotDialogueSpeakerIds('မင်းပြန်လာပြီ။', scene), ['CHAR_001']);
+  assert.deepEqual(resolveShotDialogueSpeakerIds('မင်းပြန်လာပြီ။ မင်းဘယ်သွားခဲ့တာလဲ။', scene), ['CHAR_002']);
+  assert.deepEqual(
+    validateShotDialogueSpeakerIds('မင်းပြန်လာပြီ။ မင်းဘယ်သွားခဲ့တာလဲ။', scene, ['CHAR_002']),
+    []
+  );
+  assert.ok(chars.length === 2);
 });
