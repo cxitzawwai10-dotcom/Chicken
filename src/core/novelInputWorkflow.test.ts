@@ -115,6 +115,30 @@ test('Method A (generate_ideas) requires an idea selection but does NOT require 
   assert.equal(unapprovedConceptGate.canAdvance, true);
 });
 
+test('AI Novel Creation needs an AI-generated idea before proceeding but no user-entered preferences', () => {
+  const project = createEmptyProject('P_AI_NOVEL', 'Untitled');
+  const gate = validateWizardStepAdvance({
+    step: 2,
+    mode: 'ai_novel_creation',
+    project,
+    form: project.story_input,
+    hasPendingChatGptReview: false,
+    reviewConfirmed: false,
+  });
+  assert.equal(gate.canAdvance, false);
+  assert.equal(gate.fieldTarget, 'ideas');
+  project.story_concept.concept_summary = 'AI-generated story concept';
+  const ready = validateWizardStepAdvance({
+    step: 2,
+    mode: 'ai_novel_creation',
+    project,
+    form: project.story_input,
+    hasPendingChatGptReview: false,
+    reviewConfirmed: false,
+  });
+  assert.equal(ready.canAdvance, true);
+});
+
 test('Method B (manual_story) validates required main story description and allows optional Step 03', () => {
   const project = createEmptyProject('P2', 'Untitled');
 
@@ -371,6 +395,7 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
       genre: '  Mystery, Drama  ',
       theme: '  Justice  ',
       raw_idea: '  လျှို့ဝှက်နာရီစင် ဇာတ်လမ်း  ',
+      creative_direction: 'Dark mystery with a hopeful ending',
       language: 'myanmar',
       target_chapters: 5,
     },
@@ -381,6 +406,7 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
   assert.equal(filtered.storyInput.title, 'မန္တလေးည');
   assert.equal(filtered.storyInput.genre, 'Mystery, Drama');
   assert.equal(filtered.storyInput.theme, 'Justice');
+  assert.equal(filtered.storyInput.creative_direction, 'Dark mystery with a hopeful ending');
   // Canonical story_input.target_chapters takes precedence over legacy custom_chapter_count
   assert.equal(filtered.storyInput.target_chapters, 5);
   assert.equal(filtered.targetChapterLengthWords, 2000);
