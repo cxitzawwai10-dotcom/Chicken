@@ -143,6 +143,25 @@ export function buildAuthorConstraintProfile(project: NovelProject): AuthorConst
   };
 }
 
+/**
+ * Builds one shared instruction block for Direct and Gateway idea generation.
+ * The UI language selector is authoritative; free-text hints must never override it.
+ */
+export function buildStoryIdeaDirectionInstruction(
+  project: NovelProject,
+  hint?: string
+): string {
+  const outputLanguage = buildAuthorConstraintProfile(project).outputLanguage;
+  const creativeDirection = clean(project.story_input.creative_direction);
+  const additionalHint = clean(hint);
+  return [
+    `AUTHOR-SELECTED OUTPUT LANGUAGE: ${outputLanguage}. Write every generated story-idea field in ${outputLanguage}; do not infer the output language from free-text direction or use a fallback language.`,
+    `AUTHOR'S CREATIVE DIRECTION: ${creativeDirection || 'Not provided.'}`,
+    `ADDITIONAL GENERATION HINT: ${additionalHint || 'None.'}`,
+    'When no creative direction or additional hint is supplied, create a fresh, distinctive premise suitable for cinematic adaptation.',
+  ].join('\\n');
+}
+
 export function validateChapterSequence(
   chapters: ChapterSequenceLike[],
   expectedCount: number,
