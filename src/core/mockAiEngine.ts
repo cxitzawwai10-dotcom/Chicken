@@ -1,4 +1,4 @@
-import { buildCharacterIdentityLock, normalizeSceneCharacterReferences } from './characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, resolveShotDialogueSpeakerIds } from './characterIdentity';
 import {
   allocateId,
   applyPartDraft,
@@ -1799,6 +1799,7 @@ export function generateMockShotsForScene(
       shot_id: shotId,
       scene_id: scene.scene_id,
       character_ids: shotCharacterIds[idx] ?? [],
+      dialogue_character_ids: resolveShotDialogueSpeakerIds(sp.dialogue, resolvedScene),
       character_identity_lock: identityLocks[idx] ?? '',
       shot_number: existingForScene + idx + 1,
       shot_duration: sp.duration,
