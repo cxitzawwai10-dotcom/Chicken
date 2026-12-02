@@ -139,7 +139,7 @@ export const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
         ...next[index].identity,
         voice_profile: {
           ...current,
-          [field]: field === 'consistency_constraints' ? value.split('\\n').map((v) => v.trim()).filter(Boolean) : value,
+          [field]: field === 'consistency_constraints' ? value.split(/\r?\n/).map((v) => v.trim()).filter(Boolean) : value,
         },
       },
     };
