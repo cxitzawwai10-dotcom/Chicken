@@ -1698,6 +1698,10 @@ Keep action, dialogue, and scene titles in rich Burmese (with concise English ci
 Preserve all Story Bible and Visual Continuity rules.
 
 CHAPTER ${ctx.chapter_number}: ${ctx.chapter_title}
+${directVideoSource ? 'DIRECT VIDEO MODE: Use the approved Blueprint below as the sole story source. Do not generate or depend on novel prose.' : 'NOVEL MODE: Adapt the approved novel prose below while preserving canon.'}
+DIRECT VIDEO BLUEPRINT SOURCE:
+${directVideoSource ? JSON.stringify(directVideoSource, null, 2) : '(Not applicable in Novel Mode)'}
+
 APPROVED PARTS:
 ${JSON.stringify(
   approvedParts.map((p) => ({
