@@ -2118,6 +2118,7 @@ If sources genuinely conflict, do not silently choose or invent a resolution; re
 - Preserve explicit user-defined facts, approved idea/concept, requested audience, genre, tone, point of view, and ending direction. Do not silently contradict or replace them.
 - Treat INPUT PROFILE user_defined_facts as hard constraints. Treat ai_suggestions as optional suggestions only.
 - Preserve the user's current Page 1.5 outline draft and its chapter order; refine and complete it rather than discarding user-edited beats.
+- CONTINUATION RULE: when the requested chapter count exceeds the current outline length, treat every existing chapter as established canon. Preserve its chapter ID, order, title, user-authored beats, and causal events; write only the newly added chapter slots as a forward continuation after the last existing chapter. Do not restart, recap, compress, or replace earlier chapters.
 QUALITY BAR (do not trade coherence for complexity):
 - Build a clear cause-and-effect chain from the opening disruption to the earned ending; every chapter must change the situation.
 - Escalate stakes and opposition progressively. Avoid repetitive investigations, filler chapters, convenient coincidences, and repeated exposition.
