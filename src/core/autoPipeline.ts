@@ -3631,7 +3631,25 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
 
       for (const sh of chapterShots) {
-        let shotCandidate = sh;
+        const scene = chapterScenes.find((s) => s.scene_id === sh.scene_id);
+        let shotCandidate: ShotRecord = {
+          ...sh,
+          dialogue_character_ids: resolveShotDialogueSpeakerIds(sh.dialogue, scene ?? { characters: [], character_ids: [], dialogue: [] }),
+        };
+        const dialogueIdentityIssues = scene
+          ? validateShotDialogueSpeakerIds(shotCandidate.dialogue, scene, shotCandidate.character_ids)
+          : [];
+        if (dialogueIdentityIssues.length > 0) {
+          invalidShotIds.add(sh.shot_id);
+          validatedShots.push({ ...shotCandidate, approval_status: 'needs_revision' });
+          recordIssue(
+            'running_ai_quality_validation',
+            'CRITICAL',
+            `Shot ${sh.shot_id} dialogue speaker identity failed: ${dialogueIdentityIssues.map((issue) => issue.message).join(' ')}`,
+            false
+          );
+          continue;
+        }
         if (
           options.faultInjector?.corruptStage === 'running_ai_quality_validation' &&
           sh.shot_number === chapterShots[0]?.shot_number
@@ -3662,7 +3680,6 @@ export async function runCinematicProductionPipeline(
           const scene = chapterScenes.find((s) => s.scene_id === shotCandidate.scene_id);
           shotCandidate = {
             ...shotCandidate,
-            dialogue_character_ids: resolveShotDialogueSpeakerIds(shotCandidate.dialogue, scene ?? { characters: [], character_ids: [], dialogue: [] }),
             character_identity_lock: shotCandidate.character_identity_lock?.trim()
               ? shotCandidate.character_identity_lock
               : buildCharacterIdentityLock(project.characters, shotCandidate.character_ids ?? []),
