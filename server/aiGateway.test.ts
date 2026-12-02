@@ -719,7 +719,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
             final_character_states: [],
             final_emotional_resonance: 'တည်ငြိမ်အေးချမ်း',
           },
-          chapter_outlines: Array.from({ length: 4 }, (_, index) => ({
+          chapter_outlines: Array.from({ length: 2 }, (_, index) => ({
             chapter_id: `CH_${String(index + 1).padStart(3, '0')}`,
             chapter_number: index + 1,
             title: `အခန်း (${index + 1}) — ${['လရောင်အောက်က ဘုရားပျက်', 'ကြေးမုံနောက်ကျောမှ စာတမ်း', 'ပျောက်ဆုံးသဲလွန်စ၏ နောက်ကွယ်', 'အမှန်တရား၏ အလင်း'][index]}`,
@@ -895,9 +895,19 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
     assert.equal(p2Result.project.shots.length, 1);
     assert.match(p2Result.project.shots[0].motion_prompt, /0\.0s-2\.0s/);
 
-    // Complete Novel Approval also remains valid as final review step
+    // Generate and approve the remaining chapter before Complete Novel Approval.
+    const ch2Draft = await runSingleChapterPipeline(p2Result.project, {
+      chapterId: 'CH_002',
+      stepDelayMs: 0,
+      aiGenerators,
+    });
+    assert.equal(ch2Draft.blockedReason, undefined);
+    assert.equal(ch2Draft.awaitingUserApproval, true);
+    const ch2Approved = approveSingleChapterTransaction(ch2Draft.project, 'CH_002', 'Approved Ch 2');
+
+    // Complete Novel Approval also remains valid as final review step.
     const finalApproved = approveCompleteNovelTransaction(
-      p2Result.project,
+      ch2Approved,
       'Approved complete novel via gateway test'
     );
     assert.equal(finalApproved.complete_novel_review.approval_status, 'approved');
