@@ -162,6 +162,34 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
     }));
   };
 
+  const handleContinueStory = async () => {
+    if (isLockedBeforeAiGenerate || isBusy || draft.chapters.length >= 200) return;
+    const addCount = Math.min(5, 200 - draft.chapters.length);
+    let nextChapters = [...draft.chapters];
+    let firstNewChapterId = '';
+    for (let index = 0; index < addCount; index += 1) {
+      const nextChapter = createEmptyChapterOutlineDraft(nextChapters, {
+        location:
+          nextChapters[nextChapters.length - 1]?.location ||
+          project.story_input.setting_and_era ||
+          '',
+        characters: nextChapters[0]?.characters_involved ?? [],
+      });
+      if (!firstNewChapterId) firstNewChapterId = nextChapter.chapter_id;
+      nextChapters = [...nextChapters, nextChapter];
+    }
+    const extendedDraft = { ...draft, chapters: nextChapters };
+    setDraft(extendedDraft);
+    setValidationErrors([]);
+    setSavedNotice(null);
+    onDirtyChange?.(true);
+    if (firstNewChapterId) {
+      setExpandedChapters((prev) => ({ ...prev, [firstNewChapterId]: true }));
+    }
+    await onAiGenerateOutline(extendedDraft);
+    onDirtyChange?.(false);
+  };
+
   const handleMoveChapter = (idx: number, direction: -1 | 1) => {
     if (isLockedBeforeAiGenerate) return;
     const targetIdx = idx + direction;
@@ -316,6 +344,17 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
                 />
               </span>
             )}
+          </StudioButton>
+          <StudioButton
+            variant="outline"
+            size="sm"
+            disabled={isBusy || isLockedBeforeAiGenerate || draft.chapters.length >= 200}
+            data-testid="outline-continue-story-btn"
+            onClick={() => void handleContinueStory()}
+            leftIcon={<Sparkles className="w-3.5 h-3.5" strokeWidth={1.9} />}
+            className="min-h-[40px] sm:min-h-[36px]"
+          >
+            နောက်ထပ် အခန်း (၅) ခန်း ဆက်ထုတ်မည်
           </StudioButton>
           <StudioButton
             variant="outline"
