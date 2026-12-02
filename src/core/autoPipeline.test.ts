@@ -258,8 +258,18 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
   }
   for (const sh of p2Res.project.shots) {
     assert.equal(sh.approval_status, 'approved');
+    assert.ok(sh.first_frame_prompt.includes('exact first instant'));
+    assert.ok(sh.last_frame_prompt.includes('exact final instant'));
+    assert.ok(sh.motion_prompt.includes('FRAME-TO-MOTION CONTINUITY:'));
     assert.equal(validateShotForAutomation(sh).valid, true);
   }
+  const brokenFrameMotion = {
+    ...p2Res.project.shots[0],
+    motion_prompt: p2Res.project.shots[0].motion_prompt.replace('FRAME-TO-MOTION CONTINUITY:', 'BROKEN CONTINUITY:'),
+  };
+  const brokenFrameMotionValidation = validateShotForAutomation(brokenFrameMotion);
+  assert.equal(brokenFrameMotionValidation.valid, false);
+  assert.ok(brokenFrameMotionValidation.reasons.some((reason) => reason.includes('does not connect')));
   assert.deepEqual(
     p2Events.filter((e) => e.status === 'completed').map((e) => e.label),
     PROCESS_02_STAGES.map((s) => s.label)
