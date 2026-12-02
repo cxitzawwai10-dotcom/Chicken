@@ -212,6 +212,12 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
 
   const handleSaveDraftClick = async () => {
     if (isLockedBeforeAiGenerate) return;
+    if (draft.chapters.length < 2 || draft.chapters.length > 12) {
+      setValidationErrors([
+        'Novel Outline တွင် အခန်းအရေအတွက်ကို အနည်းဆုံး (၂) ခန်းမှ အများဆုံး (၁၂) ခန်းအတွင်း ထားပေးပါ။',
+      ]);
+      return;
+    }
     setValidationErrors([]);
     const ok = await onSaveOutlineDraft(draft);
     if (ok !== false) {
@@ -235,6 +241,12 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   };
 
   const handleSkipClick = async () => {
+    if (draft.chapters.length < 2 || draft.chapters.length > 12) {
+      setValidationErrors([
+        'အလိုအလျောက်ဆက်လုပ်ရန် Outline တွင် အခန်း (၂) ခန်းမှ (၁၂) ခန်းအထိ ရှိရပါမည်။',
+      ]);
+      return;
+    }
     onDirtyChange?.(false);
     await onSkipAndAuto(draft);
   };
