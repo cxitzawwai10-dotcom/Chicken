@@ -1636,6 +1636,9 @@ ${JSON.stringify(project.story_bible, null, 2)}
 WRITING PREFERENCES:
 ${JSON.stringify(project.writing_preferences ?? null, null, 2)}
 
+FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
+${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
+
 ADDITIONAL NOTES:
 ${notes || 'None'}`;
 
@@ -1778,6 +1781,9 @@ ${JSON.stringify(project.story_blueprint ?? null, null, 2)}
 
 WRITING PREFERENCES:
 ${JSON.stringify(project.writing_preferences ?? null, null, 2)}
+
+FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
+${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
