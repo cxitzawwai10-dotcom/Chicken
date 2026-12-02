@@ -170,38 +170,93 @@ export function extractContinuationChapterCount(notes?: string): number | null {
   return Number.isInteger(count) && count > 0 ? count : null;
 }
 
-export function validateContinuationPreservation<T extends { chapter_id?: string }>(
+function stableComparable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableComparable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${stableComparable(record[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function validateContinuationPreservation<T extends { chapter_id?: string; chapter_number?: number }>(
   existingChapters: T[],
   generatedChapters: T[]
 ): void {
   if (generatedChapters.length < existingChapters.length) {
     throw new Error('AUTHOR_INPUT_COMPLIANCE_CONTINUATION_TRUNCATED: Existing chapters were removed during continuation.');
   }
-  const protectedFields = [
-    'chapter_id',
-    'chapter_number',
-    'title',
-    'objective',
-    'chapter_summary',
-    'characters_involved',
-    'location',
-    'conflict',
-    'key_turning_point',
-    'ending_hook_or_transition',
-    'planned_parts',
-  ] as const;
   for (let index = 0; index < existingChapters.length; index += 1) {
-    const existing = existingChapters[index] as Record<string, unknown>;
-    const generated = generatedChapters[index] as Record<string, unknown> | undefined;
-    const changed = !generated || protectedFields.some(
-      (field) => JSON.stringify(existing[field]) !== JSON.stringify(generated[field])
-    );
-    if (changed) {
+    const existing = existingChapters[index];
+    const generated = generatedChapters[index];
+    if (!generated || stableComparable(existing) !== stableComparable(generated)) {
       throw new Error(
-        `AUTHOR_INPUT_COMPLIANCE_CONTINUATION_MUTATED: Existing chapter ${existing.chapter_id || index + 1} changed during continuation. Existing canon must remain unchanged.`
+        `AUTHOR_INPUT_COMPLIANCE_CONTINUATION_MUTATED: Existing chapter ${existing.chapter_id || index + 1} changed during continuation. Every stored field of established chapters is immutable.`
       );
     }
   }
+
+  const seenIds = new Set(existingChapters.map((chapter) => chapter.chapter_id).filter(Boolean));
+  for (let index = existingChapters.length; index < generatedChapters.length; index += 1) {
+    const chapter = generatedChapters[index];
+    const expectedNumber = index + 1;
+    const expectedId = `CH_${String(expectedNumber).padStart(3, '0')}`;
+    if (chapter.chapter_number !== undefined && chapter.chapter_number !== expectedNumber) {
+      throw new Error(`AUTHOR_INPUT_COMPLIANCE_CONTINUATION_SEQUENCE: New chapter at position ${expectedNumber} has chapter_number ${chapter.chapter_number}.`);
+    }
+    if (chapter.chapter_id && chapter.chapter_id !== expectedId) {
+      throw new Error(`AUTHOR_INPUT_COMPLIANCE_CONTINUATION_SEQUENCE: New chapter at position ${expectedNumber} must use ID ${expectedId}.`);
+    }
+    if (chapter.chapter_id && seenIds.has(chapter.chapter_id)) {
+      throw new Error(`AUTHOR_INPUT_COMPLIANCE_CONTINUATION_DUPLICATE: Duplicate chapter ID ${chapter.chapter_id}.`);
+    }
+    if (chapter.chapter_id) seenIds.add(chapter.chapter_id);
+  }
+}
+
+export type SemanticReviewStatus = 'pass' | 'fail' | 'uncertain';
+
+export interface SemanticReviewResult {
+  status: SemanticReviewStatus;
+  findings: Array<{
+    severity: 'critical' | 'major' | 'minor';
+    description: string;
+    evidence: string;
+    violated_constraint_ids: string[];
+  }>;
+}
+
+export function buildStageHandoffInstruction(
+  upstreamStage: string,
+  downstreamStage: string,
+  approvedSourceDescription: string
+): string {
+  return `STORY STAGE HANDOFF — ${upstreamStage} → ${downstreamStage}
+Use the following approved source as the authoritative canon: ${approvedSourceDescription}.
+Preserve established premise, character identities and attributes, relationships, setting/era, world rules, central conflict, causal events, timeline, and planned ending. Do not silently rename, omit, reverse, or reinterpret established facts. You may add compatible detail, but additions must not contradict approved material. If a required detail is ambiguous or incompatible, report it as uncertain rather than inventing a resolution. Treat unapproved AI suggestions as provisional, never as canon.`;
+}
+
+export function validateSemanticReviewResult(result: unknown): SemanticReviewResult {
+  if (!result || typeof result !== 'object') {
+    throw new Error('SEMANTIC_REVIEW_INVALID: Reviewer returned no structured result.');
+  }
+  const candidate = result as Record<string, unknown>;
+  if (!['pass', 'fail', 'uncertain'].includes(String(candidate.status)) || !Array.isArray(candidate.findings)) {
+    throw new Error('SEMANTIC_REVIEW_INVALID: Expected status pass/fail/uncertain and a findings array.');
+  }
+  for (const finding of candidate.findings) {
+    if (!finding || typeof finding !== 'object') {
+      throw new Error('SEMANTIC_REVIEW_INVALID: Finding must be an object.');
+    }
+    const item = finding as Record<string, unknown>;
+    if (!['critical', 'major', 'minor'].includes(String(item.severity)) ||
+      typeof item.description !== 'string' || typeof item.evidence !== 'string' ||
+      !Array.isArray(item.violated_constraint_ids) ||
+      !item.violated_constraint_ids.every((id) => typeof id === 'string')) {
+      throw new Error('SEMANTIC_REVIEW_INVALID: Finding fields are incomplete or malformed.');
+    }
+  }
+  return candidate as unknown as SemanticReviewResult;
 }
 
 export function validateRequiredAuthorEntities(
