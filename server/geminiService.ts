@@ -466,14 +466,20 @@ export async function generateStoryConcept(
     required: ['concept_summary', 'logline', 'target_tone', 'visual_direction'],
   };
 
-  const prompt = `Develop a cohesive Burmese Story Concept for Cinematic AI Studio.
+  const outputLanguage =
+    project.story_input.language === 'english'
+      ? 'English'
+      : project.story_input.language === 'myanmar_english'
+      ? 'Myanmar + English (bilingual)'
+      : 'Myanmar';
+  const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
 STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
 SELECTED IDEA:
 ${JSON.stringify(selectedIdea ?? null, null, 2)}
 VISUAL STYLE DIRECTION:
 ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
-Write concept_summary, logline, target_tone, and visual_direction in literary Burmese.`;
+Write concept_summary, logline, target_tone, and visual_direction in the requested output language: ${outputLanguage}. Preserve all explicit user facts and the selected idea's premise.`;
 
   const raw = await generateStructuredJson<{
     concept_summary: string;
