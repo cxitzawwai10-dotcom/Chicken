@@ -1769,7 +1769,13 @@ export function generateMockShotsForScene(
       lens: '50mm prime f/1.8',
       comp: 'Foreground silhouette framing subject interacting with key prop on desk',
       pos: 'Standing beside central table',
-      action: leadChar ? `Inspects ${propName} closely${scene.dialogue[0]?.line ? ' while delivering the scene dialogue' : ' in a quiet clue-focused beat'}` : `Camera studies ${propName} closely in a quiet clue-focused beat`,
+      action: leadChar
+        ? scene.dialogue[0]?.line
+          ? dialogueSpeakerIds[0] === leadChar.character_id
+            ? `${leadChar.character_name} inspects ${propName} and delivers the scene dialogue`
+            : `${leadChar.character_name} inspects ${propName} while ${scene.dialogue[0].character} delivers the scene dialogue`
+          : `${leadChar.character_name} inspects ${propName} in a quiet clue-focused beat`
+        : `Camera studies ${propName} closely in a quiet clue-focused beat`,
       expr: leadChar ? 'Focused intensity, subtle eyebrow tension' : 'No face shown; object detail only',
       dialogue: scene.dialogue[0]?.line || '',
       voiceDir: scene.dialogue[0]?.parenthetical || (scene.dialogue[0]?.line ? 'Low, measured Burmese delivery' : 'Silent clue-focused beat; no assigned speaker'),
