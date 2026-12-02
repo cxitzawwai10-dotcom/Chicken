@@ -929,7 +929,7 @@ ADDITIONAL ARCHITECT NOTES:
 ${architectNotes || 'None'}
 
 VISUAL STYLE DIRECTION (DO NOT ALTER ORIGINAL STORY PROSE):
-${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
+${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}\nCHARACTER ID & VOICE IDENTITY (MANDATORY): Assign each character a permanent unique character_id. Define a distinctive visual identity and reproducible voice_profile covering pitch, timbre, resonance, speaking pace, accent/dialect, articulation, emotional baseline, vocal signature, and consistency constraints. Give each character a recognizably different vocal signature. Emotional expression may vary, but acoustic identity must remain stable.`;
 
   interface RawArchitectOutput {
     title: string;
@@ -1793,6 +1793,7 @@ export async function generateShotsForScene(
       type: Type.OBJECT,
       properties: {
         shot_duration: { type: Type.STRING },
+        character_ids: { type: Type.ARRAY, items: { type: Type.STRING } },
         shot_type: { type: Type.STRING },
         camera_angle: { type: Type.STRING },
         camera_movement: { type: Type.STRING },
@@ -1817,6 +1818,7 @@ export async function generateShotsForScene(
       },
       required: [
         'shot_duration',
+        'character_ids',
         'shot_type',
         'camera_angle',
         'camera_movement',
