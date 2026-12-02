@@ -579,6 +579,8 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       `Advanced author preferences and constraints (respect these details): ${JSON.stringify(
         {
           writing_preferences: extractWritingPreferences(studioConfig, form),
+          character_mode: studioConfig.characters_config.character_mode,
+          character_development_focus: studioConfig.characters_config.development_focus,
           character_profiles: studioConfig.characters_config.profiles,
           character_relationship_notes: studioConfig.characters_config.relationship_notes,
           world_building: studioConfig.world_building,
