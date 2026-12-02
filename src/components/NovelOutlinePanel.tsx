@@ -43,7 +43,7 @@ interface NovelOutlinePanelProps {
   isBusy: boolean;
   isGeneratingOutline?: boolean;
   onSaveOutlineDraft: (draft: NovelOutlineDraft) => Promise<boolean | void>;
-  onAiGenerateOutline: (currentDraft: NovelOutlineDraft) => Promise<void>;
+  onAiGenerateOutline: (currentDraft: NovelOutlineDraft, continuation?: { existingChapterCount: number }) => Promise<void>;
   onApproveAndStart02: (draft: NovelOutlineDraft) => Promise<boolean | void>;
   onSkipAndAuto: (draft: NovelOutlineDraft) => Promise<void>;
   onBackToInput?: (draft: NovelOutlineDraft) => Promise<boolean | void>;
@@ -186,7 +186,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
     if (firstNewChapterId) {
       setExpandedChapters((prev) => ({ ...prev, [firstNewChapterId]: true }));
     }
-    await onAiGenerateOutline(extendedDraft);
+    await onAiGenerateOutline(extendedDraft, { existingChapterCount: draft.chapters.length });
     onDirtyChange?.(false);
   };
 
