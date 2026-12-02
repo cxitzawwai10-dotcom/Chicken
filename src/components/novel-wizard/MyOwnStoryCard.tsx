@@ -456,13 +456,13 @@ export const MyOwnStoryCard: React.FC<MyOwnStoryCardProps> = ({
               inputSize="sm"
               type="number"
               min={2}
-              max={12}
+              max={200}
               disabled={isBusy}
               value={form.target_chapters}
               onChange={(e) =>
                 onUpdateField(
                   'target_chapters',
-                  Math.max(2, Math.min(12, Number(e.target.value) || 3))
+                  Math.max(2, Math.min(200, Number(e.target.value) || 3))
                 )
               }
               className="tabular-nums"
