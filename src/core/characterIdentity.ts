@@ -159,7 +159,7 @@ export function resolveShotDialogueSpeakerIds(
   scene: Pick<SceneRecord, 'characters' | 'character_ids' | 'dialogue'>
 ): string[] {
   if (!shotDialogue.trim()) return [];
-  const parts = shotDialogue.split(/\\r?\\n/).map(normalizeDialogueText).filter(Boolean);
+  const parts = shotDialogue.split(/\r?\n/).map(normalizeDialogueText).filter(Boolean);
   const ids: string[] = [];
   for (const part of parts) {
     const matches = scene.dialogue.filter((line) => normalizeDialogueText(line.line) === part);
@@ -183,7 +183,7 @@ export function validateShotDialogueSpeakerIds(
   shotCharacterIds: string[] | undefined
 ): CharacterReferenceIssue[] {
   if (!shotDialogue.trim()) return [];
-  const parts = shotDialogue.split(/\\r?\\n/).map(normalizeDialogueText).filter(Boolean);
+  const parts = shotDialogue.split(/\r?\n/).map(normalizeDialogueText).filter(Boolean);
   const issues: CharacterReferenceIssue[] = [];
   for (const part of parts) {
     const matches = scene.dialogue.filter((line) => normalizeDialogueText(line.line) === part);
