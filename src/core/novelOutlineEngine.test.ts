@@ -14,6 +14,48 @@ import {
 } from './novelOutlineEngine';
 import { deriveNovelDashboardSummary } from './novelDashboardViewModel';
 import { createEmptyProject } from './studioEngine';
+import { buildStoryAuthoringPromptContext } from './storyStudioConfig';
+
+test('buildStoryAuthoringPromptContext keeps canonical inputs while removing duplicated full profile/config payloads', () => {
+  const project = createEmptyProject('P_PROMPT_CONTEXT', 'Prompt Context');
+  project.story_input.title = 'အလင်းမဲ့မြို့';
+  project.novel_ideas = [
+    {
+      idea_id: 'IDEA_001',
+      title: 'အလင်းမဲ့မြို့',
+      genre: 'Mystery',
+      main_theme: 'အမှန်တရား',
+      core_premise: 'မီးမရှိသောမြို့တစ်မြို့၏ လျှို့ဝှက်ချက်',
+      main_character_concept: 'သုတေသီတစ်ဦး',
+      central_conflict: 'မြို့၏အမှန်တရားကို ဖုံးကွယ်သူများနှင့် ရင်ဆိုင်ရခြင်း',
+      unique_hook: 'မြို့သူမြို့သားများသည် အလင်းကို မမှတ်မိကြတော့ခြင်း',
+      short_synopsis: 'အလင်းပျောက်ဆုံးမှု၏ အကြောင်းရင်းကို ရှာဖွေခြင်း',
+      cinematic_appeal: 'အလင်းနှင့်အမှောင် ဆန့်ကျင်ဘက်',
+      setting_and_era: 'စိတ်ကူးယဉ်မြို့',
+      planned_ending: 'အမှန်တရားကို ဖော်ထုတ်ခြင်း',
+      is_favorite: false,
+      approval_status: 'approved',
+      source_tag: 'USER INPUT',
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-01-01T00:00:00.000Z',
+    },
+  ];
+  project.selected_idea_id = 'IDEA_001';
+
+  const context = buildStoryAuthoringPromptContext(project);
+  assert.equal(context.authorInput.title, 'အလင်းမဲ့မြို့');
+  assert.equal(context.selectedIdea?.title, 'အလင်းမဲ့မြို့');
+  assert.ok(context.writingPreferences);
+  assert.ok(context.authorSpecificDetails?.character_configuration);
+  assert.ok(context.authorSpecificDetails?.world_building);
+  assert.equal('foundation' in (context.authorSpecificDetails ?? {}), false);
+  assert.equal('writing_structure' in (context.authorSpecificDetails ?? {}), false);
+  assert.equal('extracted_title' in (context.inputProfile ?? {}), false);
+  assert.equal('premise' in context.confirmedCanon, false);
+
+  const withoutIdea = buildStoryAuthoringPromptContext(project, null);
+  assert.equal(withoutIdea.selectedIdea, null);
+});
 
 test('buildInitialNovelOutlineDraft seeds Story Arc and Chapter cards from project story_input', () => {
   const project = createEmptyProject('P_OUTLINE_1', 'မြူနှင်းကြားက အိပ်မက်');
