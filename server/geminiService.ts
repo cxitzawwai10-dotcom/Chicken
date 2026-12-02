@@ -2077,20 +2077,44 @@ export async function generateMacroOutline(
 ): Promise<NovelOutlineDraft> {
   const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
-  const prompt = `Execute STEP 1.5 MACRO NOVEL OUTLINE PLANNER for this Burmese novel project.
+  const outputLanguage =
+    project.story_input.language === 'english'
+      ? 'English'
+      : project.story_input.language === 'myanmar_english'
+      ? 'Myanmar + English (bilingual)'
+      : 'Myanmar';
+  const selectedIdea =
+    project.novel_ideas.find((idea) => idea.idea_id === project.selected_idea_id) ?? null;
+  const macroOutlineSchema = structuredClone(MACRO_OUTLINE_SCHEMA) as {
+    properties: Record<string, Record<string, unknown>>;
+  };
+  macroOutlineSchema.properties.chapters.minItems = targetChapters;
+  macroOutlineSchema.properties.chapters.maxItems = targetChapters;
+  const prompt = `Execute STEP 1.5 MACRO NOVEL OUTLINE PLANNER for this novel project.
 IMPORTANT:
-- Generate ONLY a lightweight Macro Narrative Spine (beginning_arc, development_arc, climax_arc, planned_ending, central_conflict, plot_threads, and ${targetChapters} chapter outlines CH_001..CH_${String(targetChapters).padStart(3, '0')}).
+- Generate ONLY a lightweight Macro Narrative Spine (beginning_arc, development_arc, climax_arc, planned_ending, central_conflict, plot_threads, and exactly ${targetChapters} chapter outlines CH_001..CH_${String(targetChapters).padStart(3, '0')}).
 - Do NOT write chapter prose and do NOT invent an immutable Story Bible or exhaustive World/Cast encyclopedia (Step 1.6 handles deep Story Blueprint Canon separately).
-- Write all narrative fields in natural literary Burmese.
+- Preserve explicit user-defined facts, approved idea/concept, requested audience, genre, tone, point of view, and ending direction. Do not silently contradict or replace them.
+- Treat INPUT PROFILE user_defined_facts as hard constraints. Treat ai_suggestions as optional suggestions only.
+- Write all narrative fields in the requested output language: ${outputLanguage}.
 
-STORY INPUT & PREFERENCES:
+STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
 
-WRITING PREFERENCES:
-${JSON.stringify(project.writing_preferences ?? null, null, 2)}
+INPUT PROFILE & USER ANSWERS:
+${JSON.stringify(project.input_profile ?? null, null, 2)}
+
+SELECTED APPROVED IDEA:
+${JSON.stringify(selectedIdea, null, 2)}
 
 STORY CONCEPT:
 ${JSON.stringify(project.story_concept ?? null, null, 2)}
+
+EXISTING STORY BIBLE / APPROVED FACTS:
+${JSON.stringify(project.story_bible, null, 2)}
+
+WRITING PREFERENCES:
+${JSON.stringify(project.writing_preferences ?? null, null, 2)}
 
 ADDITIONAL NOTES:
 ${notes || 'None'}`;
@@ -2099,7 +2123,7 @@ ${notes || 'None'}`;
     ? await generateStructuredJson<NovelOutlineDraft>(
         CORE_SYSTEM_IDENTITY,
         prompt,
-        MACRO_OUTLINE_SCHEMA,
+        macroOutlineSchema,
         {
           timeoutMs: 45_000,
           thinkingLevel: 'LOW',
@@ -2124,7 +2148,13 @@ ${notes || 'None'}`;
         )
       ).result;
 
-  const normalizedChapters = (raw.chapters ?? []).map((ch, idx) => {
+  if (!Array.isArray(raw.chapters) || raw.chapters.length !== targetChapters) {
+    throw new Error(
+      `AI_INCOMPLETE_STORY_OUTLINE: Expected exactly ${targetChapters} chapters, but received ${Array.isArray(raw.chapters) ? raw.chapters.length : 0}. Please regenerate the outline.`
+    );
+  }
+
+  const normalizedChapters = raw.chapters.map((ch, idx) => {
     const chNum = idx + 1;
     const chId = `CH_${String(chNum).padStart(3, '0')}`;
     const objective = ch.objective?.trim() || ch.chapter_summary?.trim() || '';
@@ -2197,21 +2227,51 @@ export async function generateFullStoryBlueprint(
 ): Promise<BlueprintPayloadInput> {
   const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
-  const prompt = `Execute V5 FULL STORY BLUEPRINT ARCHITECT for this Burmese novel project.
+  const outputLanguage =
+    project.story_input.language === 'english'
+      ? 'English'
+      : project.story_input.language === 'myanmar_english'
+      ? 'Myanmar + English (bilingual)'
+      : 'Myanmar';
+  const selectedIdea =
+    project.novel_ideas.find((idea) => idea.idea_id === project.selected_idea_id) ?? null;
+  const blueprintSchema = structuredClone(FULL_STORY_BLUEPRINT_SCHEMA) as {
+    properties: Record<string, Record<string, unknown>>;
+  };
+  blueprintSchema.properties.chapter_outlines.minItems = targetChapters;
+  blueprintSchema.properties.chapter_outlines.maxItems = targetChapters;
+  const prompt = `Execute V5 FULL STORY BLUEPRINT ARCHITECT for this novel project.
 IMPORTANT:
 - Design the ENTIRE novel plan from beginning to planned ending BEFORE any chapter prose is written.
-- Do NOT write full chapter prose. Produce the structured Blueprint and ALL ${targetChapters} chapter outlines in natural literary Burmese.
+- Do NOT write full chapter prose. Produce the structured Blueprint and exactly ${targetChapters} chapter outlines in the requested output language: ${outputLanguage}.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must cover purpose, key events, important scenes, characters involved, location, conflict, emotional progression, new information revealed, foreshadowing, continuity dependencies, ending hook, and connection to next chapter.
+- PAGE 1.5 APPROVED OUTLINE is the authoritative chapter sequence and macro plot. Preserve its chapter count, order, core events, plot threads, turning points, and ending direction. Expand it into a detailed blueprint; do not replace it with a different story.
+- Preserve explicit user-defined facts and approved decisions. Treat INPUT PROFILE user_defined_facts as hard constraints and ai_suggestions as optional only. If there is a genuine contradiction, surface it in the blueprint rather than silently changing canon.
 
 STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
 
+SELECTED APPROVED IDEA:
+${JSON.stringify(selectedIdea, null, 2)}
+
 STORY CONCEPT:
 ${JSON.stringify(project.story_concept ?? null, null, 2)}
 
-INPUT PROFILE:
-${JSON.stringify(project.input_profile, null, 2)}
+INPUT PROFILE & USER ANSWERS:
+${JSON.stringify(project.input_profile ?? null, null, 2)}
+
+PAGE 1.5 APPROVED STORY OUTLINE:
+${JSON.stringify(project.chapter_outline ?? [], null, 2)}
+
+PAGE 1.5 STORY BIBLE / APPROVED CANON:
+${JSON.stringify(project.story_bible, null, 2)}
+
+EXISTING PAGE 1.6 BLUEPRINT WORKSPACE (preserve explicit user edits):
+${JSON.stringify(project.story_blueprint ?? null, null, 2)}
+
+WRITING PREFERENCES:
+${JSON.stringify(project.writing_preferences ?? null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
@@ -2271,7 +2331,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     ? await generateStructuredJson<RawBlueprintOutput>(
         CORE_SYSTEM_IDENTITY,
         prompt,
-        FULL_STORY_BLUEPRINT_SCHEMA,
+        blueprintSchema,
         {
           timeoutMs: 75_000,
           thinkingLevel: 'MEDIUM',
@@ -2296,7 +2356,13 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
         )
       ).result;
 
-  const normalizedOutlines: ChapterOutlineItem[] = (raw.chapter_outlines ?? []).map((ch, idx) => {
+  if (!Array.isArray(raw.chapter_outlines) || raw.chapter_outlines.length !== targetChapters) {
+    throw new Error(
+      `AI_INCOMPLETE_STORY_BLUEPRINT: Expected exactly ${targetChapters} chapter outlines, but received ${Array.isArray(raw.chapter_outlines) ? raw.chapter_outlines.length : 0}. Please regenerate the blueprint.`
+    );
+  }
+
+  const normalizedOutlines: ChapterOutlineItem[] = raw.chapter_outlines.map((ch, idx) => {
     const chId = `CH_${String(idx + 1).padStart(3, '0')}`;
     const events = ch.key_events ?? [];
     const scenes = ch.important_scenes ?? [];
