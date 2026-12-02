@@ -37,6 +37,7 @@ import {
 import { validateSelectedChapterForProcess02 } from './studioEngine';
 import { createBagan400DemoProject, generateMockShotsForScene, generateMockStoryIdeas } from './mockAiEngine';
 import { validateShotDialogueSpeakerIds } from './characterIdentity';
+import { analyzeAndApplyShotSequenceTransitions, validateShotSequenceContinuity } from './shotTransitionEngine';
 import { computeNovelReviewReport } from './novelReviewMetrics';
 import type { WorkflowNotificationEvent } from './types';
 
@@ -1229,4 +1230,28 @@ test('Shot automation validation rejects a First Frame missing the Complete Open
   const result = validateShotForAutomation(base);
   assert.equal(result.valid, false);
   assert.ok(result.reasons.some((reason) => reason.includes('Complete Opening Scene State')));
+});
+
+
+test('shot sequence validation rejects unvalidated transitions and unresolved transition warnings', () => {
+  const project = createCompleteSampleStudioProject('PROJECT_TRANSITION_VALIDATION');
+  const scene = project.scenes[0];
+  const sourceShot = project.shots.find((shot) => shot.scene_id === scene.scene_id);
+  assert.ok(sourceShot, 'sample project must include a shot for its first scene');
+
+  const [sequenced] = analyzeAndApplyShotSequenceTransitions(project, [sourceShot], [scene]);
+  assert.ok(sequenced.transition_continuity);
+  const invalidShot = {
+    ...sequenced,
+    transition_continuity: {
+      ...sequenced.transition_continuity!,
+      validated: false,
+      continuity_warnings: ['Incoming visual handoff is unresolved.'],
+    },
+  };
+
+  const result = validateShotSequenceContinuity(project, [invalidShot], [scene]);
+  assert.equal(result.valid, false);
+  assert.ok(result.issues.some((issue) => issue.category === 'section_7_incomplete' && issue.message.includes('explicitly marked unvalidated')));
+  assert.ok(result.issues.some((issue) => issue.category === 'transition_logic' && issue.message.includes('Incoming visual handoff is unresolved')));
 });
