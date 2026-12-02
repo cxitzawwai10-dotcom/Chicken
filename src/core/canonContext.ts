@@ -536,6 +536,8 @@ export function resolveShotProductionContext(
           appearance: c.appearance || dyn?.identity.appearance || '',
           clothing: dyn?.current_state.clothing || c.clothing || '',
           visual_identity_notes: c.visual_identity_notes || '',
+          speech_pattern: c.speech_pattern || '',
+          voice_profile: c.voice_profile || dyn?.identity.voice_profile || null,
         };
       })
     : project.characters.map((c) => ({
@@ -546,6 +548,8 @@ export function resolveShotProductionContext(
         visual_identity_notes: [c.identity.appearance, c.current_state.clothing]
           .filter(Boolean)
           .join(' · '),
+        speech_pattern: c.identity.speech_pattern || '',
+        voice_profile: c.identity.voice_profile || null,
       }));
 
   return {
