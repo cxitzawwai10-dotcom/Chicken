@@ -2366,6 +2366,18 @@ export function applyVisualStyleToShotRecord(
   const animStyleTag = `[Animation Style: ${eff.animationStyleLabel}]`;
   const motionMarker = `[Animation Motion: ${eff.animationStyleLabel}]`;
 
+  const openingSceneStateBlock = [
+    'COMPLETE OPENING SCENE STATE:',
+    `OPENING STATE — CHARACTER IDENTITY: ${shot.character_identity_lock?.trim() || (shot.character_ids?.length ? `Canonical Character IDs: ${shot.character_ids.join(', ')}; preserve each assigned identity exactly.` : 'Use only the characters explicitly established by the shot; do not invent or substitute identities.')}`,
+    `OPENING STATE — INITIAL POSE & POSITION: ${shot.character_position?.trim() || 'Explicitly show the character in the exact pre-motion starting pose and position established by the First Frame description; do not show the action already underway or completed.'}`,
+    `OPENING STATE — FACIAL EXPRESSION & GAZE: ${shot.facial_expression?.trim() || 'Explicitly state the opening facial expression and eye direction from the established shot context; do not invent a contradictory emotion.'}`,
+    `OPENING STATE — ENVIRONMENT & BACKGROUND: ${shot.environment?.trim() || 'Show the established scene location and background without adding unrelated elements.'}`,
+    'OPENING STATE — PROPS & OBJECT STATES: Explicitly identify each relevant visible prop and its exact opening location, orientation, holder, and state (for example open/closed or held/placed). If no relevant prop exists, state that clearly. Do not invent props or show a later state.',
+    `OPENING STATE — CAMERA & COMPOSITION: Shot size/type: ${shot.shot_type || 'specify from the shot'}; angle: ${shot.camera_angle || 'specify from the shot'}; lens: ${shot.lens || 'specify from the shot'}; composition: ${shot.composition || 'specify the exact framing and subject placement'}.`,
+    `OPENING STATE — LIGHTING & COLOR: Lighting: ${shot.lighting?.trim() || 'preserve the established scene lighting'}; color palette: ${shot.color_palette?.trim() || 'preserve the established visual palette'}.`,
+    `OPENING STATE — VISUAL STYLE: ${frameStyleClause || 'Use the project-approved visual style consistently.'}`,
+    'OPENING STATE — EXACT MOMENT: A single still image at the shot’s first instant, before motion begins. All listed details must describe the same instant and remain compatible with the Motion Prompt. Resolve details only from approved story, scene, character, and shot context; never fabricate canon.',
+  ].join('\\n');
   const firstFrameStateRule =
     'FRAME TIMING: this image is the exact first instant of this shot, immediately before the described motion begins; show the true starting pose, position, expression, and prop state. Do not depict an action that has not started.';
   const lastFrameStateRule =
@@ -2381,6 +2393,9 @@ export function applyVisualStyleToShotRecord(
   }
   if (nextFirst && frameStyleClause && !nextFirst.includes(frameStyleClause)) {
     nextFirst = `${nextFirst} ${frameStyleClause}.`;
+  }
+  if (nextFirst && !nextFirst.includes('COMPLETE OPENING SCENE STATE:')) {
+    nextFirst = `${nextFirst}\\n\\n${openingSceneStateBlock}`;
   }
   if (nextFirst && !nextFirst.includes('FRAME TIMING: this image is the exact first instant')) {
     nextFirst = `${nextFirst} ${firstFrameStateRule}`;
