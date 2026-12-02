@@ -2102,6 +2102,14 @@ export async function generateMacroOutline(
   macroOutlineSchema.properties.chapters.maxItems = targetChapters;
   const prompt = `Execute STEP 1.5 MACRO NOVEL OUTLINE PLANNER for this novel project.
 IMPORTANT:
+SOURCE AUTHORITY (resolve conflicts in this order):
+1. Explicit author-entered Story Input and user-controlled Advanced Author Configuration are hard constraints.
+2. The selected approved idea is the approved creative premise; preserve its central mechanism and stakes.
+3. The approved Story Concept and confirmed Story Bible facts clarify, but must not override explicit author facts.
+4. The current Page 1.5 draft contains user edits; preserve its valid beats and chapter order unless they conflict with a higher-priority author constraint.
+5. Input Profile ai_suggestions are optional suggestions, never established facts. Do not promote guesses into canon.
+If sources genuinely conflict, do not silently choose or invent a resolution; retain the author facts and state the unresolved conflict in an appropriate note.
+
 - Generate ONLY a lightweight Macro Narrative Spine (beginning_arc, development_arc, climax_arc, planned_ending, central_conflict, plot_threads, and exactly ${targetChapters} chapter outlines CH_001..CH_${String(targetChapters).padStart(3, '0')}).
 - Do NOT write chapter prose and do NOT invent an immutable Story Bible or exhaustive World/Cast encyclopedia (Step 1.6 handles deep Story Blueprint Canon separately).
 - Preserve explicit user-defined facts, approved idea/concept, requested audience, genre, tone, point of view, and ending direction. Do not silently contradict or replace them.
@@ -2259,6 +2267,14 @@ export async function generateFullStoryBlueprint(
   blueprintSchema.properties.chapter_outlines.maxItems = targetChapters;
   const prompt = `Execute V5 FULL STORY BLUEPRINT ARCHITECT for this novel project.
 IMPORTANT:
+CANON AUTHORITY (resolve conflicts in this order):
+1. Explicit author-defined facts and approved decisions are immutable constraints unless the author changes them.
+2. The approved Page 1.5 Story Outline is the authoritative macro plot: preserve exact chapter count, order, key events, turning points, plot threads, and ending direction.
+3. The selected approved idea and approved Story Concept define the core premise and central dramatic question.
+4. Story Bible and Advanced Author Configuration define character, world, tone, style, and continuity constraints.
+5. Input Profile ai_suggestions are optional only; never treat them as facts.
+Expand the approved plan with causal detail, character motivation, emotional progression, and continuity links. Do not add twists or subplots that undermine established facts or the approved outline. Surface genuine contradictions rather than silently rewriting canon.
+
 - Design the ENTIRE novel plan from beginning to planned ending BEFORE any chapter prose is written.
 - Do NOT write full chapter prose. Produce the structured Blueprint and exactly ${targetChapters} chapter outlines in the requested output language: ${outputLanguage}.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
