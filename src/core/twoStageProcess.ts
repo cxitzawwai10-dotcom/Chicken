@@ -657,7 +657,7 @@ export function validateApprovedNovelSnapshotForProcess02(
         chapter_number: chapter.chapter_number,
         title: chapter.title,
         summary: chapter.chapter_summary || chapter.objective,
-        compiled_text: JSON.stringify({ chapter_id: chapter.chapter_id, chapter_number: chapter.chapter_number, title: chapter.title, objective: chapter.objective, key_events: chapter.key_events ?? [], important_scenes: chapter.important_scenes ?? [], emotional_progression: chapter.emotional_progression ?? '', ending_hook: chapter.ending_hook ?? '' }),
+        compiled_text: JSON.stringify({ chapter_id: chapter.chapter_id, chapter_number: chapter.chapter_number, title: chapter.title, objective: chapter.objective, key_events: chapter.key_events ?? [], important_scenes: chapter.important_scenes ?? [], emotional_arc: chapter.emotional_arc ?? '', ending_hook_or_transition: chapter.ending_hook_or_transition ?? '' }),
         word_count: 0,
       })),
       cinematic_intelligence: project.cinematic_intelligence ?? null,
