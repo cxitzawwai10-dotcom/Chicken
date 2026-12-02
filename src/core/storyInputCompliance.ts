@@ -159,7 +159,7 @@ export function buildStoryIdeaDirectionInstruction(
     `AUTHOR'S CREATIVE DIRECTION: ${creativeDirection || 'Not provided.'}`,
     `ADDITIONAL GENERATION HINT: ${additionalHint || 'None.'}`,
     'When no creative direction or additional hint is supplied, create a fresh, distinctive premise suitable for cinematic adaptation.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 export function validateChapterSequence(
