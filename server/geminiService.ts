@@ -476,13 +476,13 @@ export async function generateStoryConcept(
   const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
   const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
 STORY INPUT:
-${JSON.stringify(project.story_input, null, 2)}
+${JSON.stringify(promptContext.authorInput, null, 2)}
 SELECTED IDEA:
-${JSON.stringify(selectedIdea ?? null, null, 2)}
+${JSON.stringify(promptContext.selectedIdea, null, 2)}
 WRITING PREFERENCES:
-${JSON.stringify(project.writing_preferences ?? null, null, 2)}
+${JSON.stringify(promptContext.writingPreferences, null, 2)}
 ADVANCED AUTHOR CONFIGURATION:
-${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
+${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
 VISUAL STYLE DIRECTION:
 ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
 Write concept_summary, logline, target_tone, and visual_direction in the requested output language: ${outputLanguage}. Preserve all explicit user facts and the selected idea's premise.`;
@@ -2097,6 +2097,7 @@ export async function generateMacroOutline(
       : 'Myanmar';
   const selectedIdea =
     project.novel_ideas.find((idea) => idea.idea_id === project.selected_idea_id) ?? null;
+  const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
   const macroOutlineSchema = structuredClone(MACRO_OUTLINE_SCHEMA) as {
     properties: Record<string, Record<string, unknown>>;
   };
@@ -2127,28 +2128,28 @@ QUALITY BAR (do not trade coherence for complexity):
 - Write all narrative fields in the requested output language: ${outputLanguage}.
 
 STORY INPUT:
-${JSON.stringify(project.story_input, null, 2)}
+${JSON.stringify(promptContext.authorInput, null, 2)}
 
 INPUT PROFILE & USER ANSWERS:
-${JSON.stringify(project.input_profile ?? null, null, 2)}
+${JSON.stringify(promptContext.inputProfile, null, 2)}
 
 SELECTED APPROVED IDEA:
-${JSON.stringify(selectedIdea, null, 2)}
+${JSON.stringify(promptContext.selectedIdea, null, 2)}
 
 STORY CONCEPT:
-${JSON.stringify(project.story_concept ?? null, null, 2)}
+${JSON.stringify(promptContext.storyConcept, null, 2)}
 
 EXISTING STORY BIBLE / REVIEWED STORY CONTEXT:
-${JSON.stringify(project.story_bible, null, 2)}
+${JSON.stringify(promptContext.confirmedCanon, null, 2)}
 
 CURRENT PAGE 1.5 OUTLINE DRAFT (preserve user-edited beats and chapter order):
 ${JSON.stringify(project.chapter_outline ?? [], null, 2)}
 
 WRITING PREFERENCES:
-${JSON.stringify(project.writing_preferences ?? null, null, 2)}
+${JSON.stringify(promptContext.writingPreferences, null, 2)}
 
 FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
-${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
+${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
 
 ADDITIONAL NOTES:
 ${notes || 'None'}`;
@@ -2269,6 +2270,7 @@ export async function generateFullStoryBlueprint(
       : 'Myanmar';
   const selectedIdea =
     project.novel_ideas.find((idea) => idea.idea_id === project.selected_idea_id) ?? null;
+  const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
   const blueprintSchema = structuredClone(FULL_STORY_BLUEPRINT_SCHEMA) as {
     properties: Record<string, Record<string, unknown>>;
   };
@@ -2300,31 +2302,31 @@ QUALITY BAR (complete-novel architecture, not an encyclopedia):
 
 
 STORY INPUT:
-${JSON.stringify(project.story_input, null, 2)}
+${JSON.stringify(promptContext.authorInput, null, 2)}
 
 SELECTED APPROVED IDEA:
-${JSON.stringify(selectedIdea, null, 2)}
+${JSON.stringify(promptContext.selectedIdea, null, 2)}
 
 STORY CONCEPT:
-${JSON.stringify(project.story_concept ?? null, null, 2)}
+${JSON.stringify(promptContext.storyConcept, null, 2)}
 
 INPUT PROFILE & USER ANSWERS:
-${JSON.stringify(project.input_profile ?? null, null, 2)}
+${JSON.stringify(promptContext.inputProfile, null, 2)}
 
 PAGE 1.5 REVIEWED STORY OUTLINE:
 ${JSON.stringify(project.chapter_outline ?? [], null, 2)}
 
 PAGE 1.5 STORY BIBLE / REVIEWED OUTLINE CONTEXT:
-${JSON.stringify(project.story_bible, null, 2)}
+${JSON.stringify(promptContext.confirmedCanon, null, 2)}
 
 EXISTING PAGE 1.6 BLUEPRINT WORKSPACE (preserve explicit user edits):
 ${JSON.stringify(project.story_blueprint ?? null, null, 2)}
 
 WRITING PREFERENCES:
-${JSON.stringify(project.writing_preferences ?? null, null, 2)}
+${JSON.stringify(promptContext.writingPreferences, null, 2)}
 
 FULL ADVANCED AUTHOR CONFIGURATION (character profiles, world details, and user-set controls):
-${JSON.stringify(project.my_own_story_config ?? null, null, 2)}
+${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
 
 GENERATION BUDGET / TARGET CHAPTER LENGTH:
 ${JSON.stringify(project.generation_budget_settings ?? null, null, 2)}
