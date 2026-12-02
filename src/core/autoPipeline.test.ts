@@ -94,7 +94,7 @@ test('Direct Video Mode creates a Blueprint-only Process 02 source without novel
   assert.equal(snapshotGate.snapshot.word_count, 0);
   assert.ok(snapshotGate.snapshot.chapters.length > 0);
 
-  const chapterId = snapshotGate.snapshot.chapters[0].chapter_id;
+  const chapterId = snapshotGate.snapshot.chapters[snapshotGate.snapshot.chapters.length - 1].chapter_id;
   const chapterGate = validateSelectedChapterForProcess02(direct, chapterId);
   assert.equal(chapterGate.valid, true);
   if (!chapterGate.valid) return;
@@ -114,6 +114,10 @@ test('Direct Video Mode creates a Blueprint-only Process 02 source without novel
   assert.equal(directOutput.project.chapters.length, 0, 'Direct Video Mode must not create novel chapters or prose.');
   assert.ok(directOutput.project.scenes.some((scene) => scene.source_chapter_id === chapterId));
   assert.ok(directOutput.project.shots.length > 0, 'Blueprint-only input must reach video prompt generation.');
+  const directJob = directOutput.project.chapter_cinematic_jobs?.find((job) => job.source_chapter_id === chapterId);
+  assert.ok(directJob);
+  assert.equal(directJob.source_chapter_number, chapterGate.chapter.chapter_number);
+  assert.equal(directJob.source_chapter_title, chapterGate.chapter.title);
 });
 
 test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 prose, enforces single-chapter gate, and unlocks Process 02 immediately per approved chapter', async () => {
