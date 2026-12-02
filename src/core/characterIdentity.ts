@@ -167,20 +167,6 @@ export function resolveShotDialogueSpeakerIds(
     );
     return line.character_id || (index >= 0 ? scene.character_ids?.[index] : undefined) || null;
   });
-  if (matched.length === 0) {
-    const speakers = new Map(scene.dialogue.map((line) => [
-      line.character_id || normalizeDialogueText(line.character),
-      line,
-    ]));
-    if (speakers.size === 1) {
-      const line = [...speakers.values()][0];
-      const index = scene.characters.findIndex((name) =>
-        normalizeDialogueText(name) === normalizeDialogueText(line.character)
-      );
-      const id = line.character_id || (index >= 0 ? scene.character_ids?.[index] : undefined);
-      return id ? [id] : [];
-    }
-  }
   return [...new Set(ids.filter((id): id is string => Boolean(id)))];
 }
 
@@ -194,7 +180,7 @@ export function validateShotDialogueSpeakerIds(
   const parts = shotDialogue.split(/\r?\n/).map(normalizeDialogueText).filter(Boolean);
   const matched = scene.dialogue.filter((line) => parts.includes(normalizeDialogueText(line.line)));
   const speakerIds = resolveShotDialogueSpeakerIds(shotDialogue, scene);
-  if (matched.length === 0 && speakerIds.length === 0) {
+  if (matched.length === 0) {
     return [{
       code: 'UNKNOWN_DIALOGUE_SPEAKER',
       value: shotDialogue,
