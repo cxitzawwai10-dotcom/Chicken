@@ -1823,7 +1823,7 @@ export function generateMockShotsForScene(
         ? `${effVisual.colorPalettePrompt} · ${defaultPalette}`
         : defaultPalette,
       first_frame_prompt: `[DEMO / MOCK DATA] Opening frame (${era}), ${envDesc}, ${shotVisuals[idx] || leadVisual}, ${sp.shotType}, ${sp.comp}, ${frameStyleClause}, no text.`,
-      last_frame_prompt: `[DEMO / MOCK DATA] Closing frame (same scene continuity), ${idx === 1 ? twoShotVisual : leadVisual} after completing action (${sp.action}), ${sp.expr}, consistent wardrobe and lighting at ${scene.location}, ${frameStyleClause}, no text.`,
+      last_frame_prompt: `[DEMO / MOCK DATA] Closing frame (same scene continuity), ${shotVisuals[idx] || leadVisual} after completing action (${sp.action}), ${sp.expr}, consistent wardrobe and lighting at ${scene.location}, ${frameStyleClause}, no text.`,
       motion_prompt: `[DEMO / MOCK DATA] ${sp.motion}`,
       dialogue: sp.dialogue,
       voice_direction: sp.voiceDir,
