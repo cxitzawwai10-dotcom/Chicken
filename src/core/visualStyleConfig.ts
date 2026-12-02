@@ -2377,7 +2377,7 @@ export function applyVisualStyleToShotRecord(
     `OPENING STATE — LIGHTING & COLOR: Lighting: ${shot.lighting?.trim() || 'preserve the established scene lighting'}; color palette: ${shot.color_palette?.trim() || 'preserve the established visual palette'}.`,
     `OPENING STATE — VISUAL STYLE: ${frameStyleClause || 'Use the project-approved visual style consistently.'}`,
     'OPENING STATE — EXACT MOMENT: A single still image at the shot’s first instant, before motion begins. All listed details must describe the same instant and remain compatible with the Motion Prompt. Resolve details only from approved story, scene, character, and shot context; never fabricate canon.',
-  ].join('\\n');
+  ].join('\n');
   const firstFrameStateRule =
     'FRAME TIMING: this image is the exact first instant of this shot, immediately before the described motion begins; show the true starting pose, position, expression, and prop state. Do not depict an action that has not started.';
   const lastFrameStateRule =
@@ -2395,7 +2395,7 @@ export function applyVisualStyleToShotRecord(
     nextFirst = `${nextFirst} ${frameStyleClause}.`;
   }
   if (nextFirst && !nextFirst.includes('COMPLETE OPENING SCENE STATE:')) {
-    nextFirst = `${nextFirst}\\n\\n${openingSceneStateBlock}`;
+    nextFirst = `${nextFirst}\n\n${openingSceneStateBlock}`;
   }
   if (nextFirst && !nextFirst.includes('FRAME TIMING: this image is the exact first instant')) {
     nextFirst = `${nextFirst} ${firstFrameStateRule}`;
