@@ -299,6 +299,11 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
     assert.ok(shot.last_frame_prompt.includes('Anime'));
     assert.ok(shot.last_frame_prompt.includes('Watercolor'));
     assert.ok(shot.motion_prompt.includes('Dynamic Anime Motion'));
+    assert.ok(shot.first_frame_prompt.includes('[Animation Style:'));
+    assert.ok(shot.last_frame_prompt.includes('[Animation Style:'));
+    assert.ok(shot.first_frame_prompt.includes('exact first instant'));
+    assert.ok(shot.last_frame_prompt.includes('exact final instant'));
+    assert.ok(shot.motion_prompt.includes('FRAME-TO-MOTION CONTINUITY:'));
 
     const boxes = formatShotThreeBoxes(shot);
     assert.ok(boxes.box1FirstFrame.includes('[Visual Style: Anime · Watercolor]'));
