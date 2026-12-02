@@ -1,4 +1,4 @@
-import { normalizeSceneCharacterReferences } from './characterIdentity';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences } from './characterIdentity';
 import {
   allocateId,
   canApproveArchitecture,
@@ -3294,6 +3294,8 @@ export async function runCinematicProductionPipeline(
           stampShotCanonProvenance(
             {
               ...sh,
+              character_identity_lock: sh.character_identity_lock ||
+                buildCharacterIdentityLock(project.characters, sh.character_ids ?? []),
               source_tag: (hasRawIdea ? 'USER INPUT' : 'DEMO / MOCK DATA') as
                 | 'USER INPUT'
                 | 'DEMO / MOCK DATA',
