@@ -364,4 +364,10 @@ test('isFinalOutputAvailable keeps completed Chapter 1 Final Output available ev
   assert.equal(isFinalOutputAvailable(project, 'CH_001'), false);
   project.shots[0].character_identity_lock = buildCharacterIdentityLock(project.characters, ['CHAR_HERO']);
   assert.equal(isFinalOutputAvailable(project, 'CH_001'), true);
+
+  project.scenes[0].dialogue = [{ character: 'Hero', character_id: 'CHAR_HERO', line: 'မင်းကို ငါစောင့်နေတယ်။' }];
+  project.shots[0].dialogue = 'မင်းကို ငါစောင့်နေတယ်။';
+  assert.equal(isFinalOutputAvailable(project, 'CH_001'), false);
+  project.shots[0].dialogue_character_ids = ['CHAR_HERO'];
+  assert.equal(isFinalOutputAvailable(project, 'CH_001'), true);
 });
