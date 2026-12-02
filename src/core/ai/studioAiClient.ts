@@ -1,3 +1,4 @@
+import { normalizeSceneCharacterReferences } from '../characterIdentity';
 import { buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
@@ -800,6 +801,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
       personality: c.personality,
       backstory: c.backstory,
       speech_pattern: c.speech_pattern,
+      voice_profile: c.voice_profile,
       arc_goal: c.arc_goal,
     },
     current_state: {
@@ -1362,6 +1364,14 @@ ${ctx.visual_style_direction}`;
   const baseNumber = project.scenes.length;
 
   return rawScenes.map((rs, idx) => {
+    const identity = normalizeSceneCharacterReferences({
+      characters: rs.characters ?? [],
+      character_ids: rs.character_ids ?? [],
+      dialogue: rs.dialogue ?? [],
+    }, project.characters);
+    if (identity.issues.length > 0) {
+      throw new Error(`Character identity validation failed for generated scene "${rs.scene_title}": ${identity.issues.map((issue) => issue.message).join(' ')}`);
+    }
     const intExt = rs.interior_or_exterior.toUpperCase();
     const tod = rs.day_or_night.toUpperCase();
     return stampSceneCanonProvenance(
@@ -1377,9 +1387,9 @@ ${ctx.visual_style_direction}`;
         day_or_night:
           tod === 'DAY' ? 'DAY' : tod === 'DUSK' ? 'DUSK' : tod === 'DAWN' ? 'DAWN' : 'NIGHT',
         characters: rs.characters ?? [],
-        character_ids: rs.character_ids ?? [],
+        character_ids: identity.character_ids,
         action: rs.action,
-        dialogue: (rs.dialogue ?? []).map((line) => ({ ...line, character_id: line.character_id || null })),
+        dialogue: identity.dialogue,
         emotional_tone: rs.emotional_tone,
         scene_description: rs.scene_description,
         approval_status: 'draft',
@@ -1413,7 +1423,7 @@ CRITICAL RULES:
 - Write first_frame_prompt, last_frame_prompt, motion_prompt, and negative_prompt in rich cinematic English for AI image/video generation (specify exact character clothing, facial traits, lighting, lens, framing).
 - motion_prompt MUST use chronological timestamped micro-movements (e.g., "0.0s-1.5s: ... 1.5s-3.5s: ...").
 - Keep dialogue in original Burmese from the scene, and specify voice_direction, sound_effects, ambient_sound, and background_music.
-- Maintain strict visual continuity with character bibles and the previous shot.
+- Maintain strict visual continuity with character bibles and the previous shot.\n- Every shot must list the exact character_ids visible or speaking in that shot; never use names as identity keys.\n- Preserve each assigned character's stable voice identity (pitch, timbre, resonance, pace, accent, articulation and vocal signature); emotion may vary but voice identity must not change.
 ${refInstruction ? `\n${refInstruction}\n` : ''}
 SCENE TO BREAK DOWN:
 ${JSON.stringify(scene, null, 2)}
@@ -1482,6 +1492,7 @@ ${JSON.stringify(
           ...rs,
           shot_id: allocateId(project, 'SHOT'),
           scene_id: scene.scene_id,
+          character_ids: Array.isArray(rs.character_ids) ? rs.character_ids : (scene.character_ids ?? []),
           shot_number: existingForScene + idx + 1,
           updated_at: ts,
         },
