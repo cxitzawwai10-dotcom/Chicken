@@ -261,7 +261,23 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
     assert.ok(sh.first_frame_prompt.includes('exact first instant'));
     assert.ok(sh.last_frame_prompt.includes('exact final instant'));
     assert.ok(sh.motion_prompt.includes('FRAME-TO-MOTION CONTINUITY:'));
+    for (const section of [
+      'MOTION EXECUTION BREAKDOWN:',
+      'MOTION STARTING STATE:',
+      'CHARACTER MOVEMENT:',
+      'FACIAL EXPRESSION & GAZE MOVEMENT:',
+      'BODY & GESTURE MOVEMENT:',
+      'PROP & OBJECT MOVEMENT:',
+      'ENVIRONMENT MOVEMENT:',
+      'CAMERA MOVEMENT & FRAMING:',
+      'TIMING & ACTION ORDER:',
+      'MOTION ENDING STATE:',
+    ]) assert.ok(sh.motion_prompt.includes(section), `Missing motion section: ${section}`);
     assert.equal(validateShotForAutomation(sh).valid, true);
+    const missingMotionSection = { ...sh, motion_prompt: sh.motion_prompt.replace('PROP & OBJECT MOVEMENT:', 'PROP MOVEMENT OMITTED:') };
+    const missingMotionValidation = validateShotForAutomation(missingMotionSection);
+    assert.equal(missingMotionValidation.valid, false);
+    assert.ok(missingMotionValidation.reasons.some((reason) => reason.includes('PROP & OBJECT MOVEMENT')));
   }
   const brokenFrameMotion = {
     ...p2Res.project.shots[0],
