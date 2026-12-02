@@ -148,6 +148,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
   }, []);
 
   const [productionMode, setProductionMode] = useState<'novel' | 'direct_video'>(project.production_mode ?? 'novel');
+  React.useEffect(() => { setProductionMode(project.production_mode ?? 'novel'); }, [project.project.project_id, project.production_mode]);
   const [creationMode, setCreationMode] = useState<Extract<StoryCreationMode, 'generate_ideas' | 'ai_novel_creation'>>(
     project.story_creation_mode === 'ai_novel_creation' ? 'ai_novel_creation' : 'generate_ideas'
   );
