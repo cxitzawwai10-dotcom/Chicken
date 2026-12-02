@@ -1,3 +1,4 @@
+import { buildAuthorConstraintProfile, validateChapterSequence, validateRequiredAuthorEntities } from '../src/core/storyInputCompliance';
 import { buildStoryAuthoringPromptContext } from '../src/core/storyStudioConfig';
 import { Type } from '@google/genai';
 import {
@@ -2087,7 +2088,8 @@ export async function generateMacroOutline(
   notes?: string,
   gatewayContext?: GatewayExecutionContext
 ): Promise<NovelOutlineDraft> {
-  const targetChapters = Math.max(2, Math.min(200, project.story_input.target_chapters || 4));
+  const authorConstraints = buildAuthorConstraintProfile(project);
+  const targetChapters = authorConstraints.targetChapterCount;
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
   const outputLanguage =
     project.story_input.language === 'english'
@@ -2184,7 +2186,7 @@ ${notes || 'None'}`;
         )
       ).result;
 
-  if (!Array.isArray(raw.chapters) || raw.chapters.length !== targetChapters) {
+  validateChapterSequence(raw.chapters ?? [], targetChapters, 'outline');\n  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.chapters), 'outline');\n\n  if (!Array.isArray(raw.chapters) || raw.chapters.length !== targetChapters) {
     throw new Error(
       `AI_INCOMPLETE_STORY_OUTLINE: Expected exactly ${targetChapters} chapters, but received ${Array.isArray(raw.chapters) ? raw.chapters.length : 0}. Please regenerate the outline.`
     );
@@ -2261,7 +2263,8 @@ export async function generateFullStoryBlueprint(
   notes?: string,
   gatewayContext?: GatewayExecutionContext
 ): Promise<BlueprintPayloadInput> {
-  const targetChapters = Math.max(2, Math.min(200, project.chapter_outline?.length || project.story_input.target_chapters || 4));
+  const authorConstraints = buildAuthorConstraintProfile(project);
+  const targetChapters = Math.max(2, Math.min(200, project.chapter_outline?.length || authorConstraints.targetChapterCount));
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
   const outputLanguage =
     project.story_input.language === 'english'
@@ -2415,7 +2418,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
         )
       ).result;
 
-  if (!Array.isArray(raw.chapter_outlines) || raw.chapter_outlines.length !== targetChapters) {
+  validateChapterSequence(raw.chapter_outlines ?? [], targetChapters, 'blueprint');\n  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'blueprint');\n\n  if (!Array.isArray(raw.chapter_outlines) || raw.chapter_outlines.length !== targetChapters) {
     throw new Error(
       `AI_INCOMPLETE_STORY_BLUEPRINT: Expected exactly ${targetChapters} chapter outlines, but received ${Array.isArray(raw.chapter_outlines) ? raw.chapter_outlines.length : 0}. Please regenerate the blueprint.`
     );
