@@ -1,25 +1,43 @@
-# Phase 0: Security Specification — Cinematic AI Studio (Phase 1 Auth & Isolation)
+# Cinematic AI Studio — Account-Free Local Security Specification
 
-## 1. Data Invariants
+## 1. Access model
 
-1. **Identity Integrity:** A `/users/{userId}` document may only be read, created, or updated by the authenticated Firebase user whose `request.auth.uid == userId`, and incoming `uid` must match both `userId` and `request.auth.uid`.
-2. **PII Isolation:** `/users/{userId}` contains PII (`email`, `displayName`, `photoURL`). Collection `list` on `/users` is completely denied (`allow list: if false;`), and `get` is denied to all non-owners.
-3. **Project Index Master Gate:** A `/users/{userId}/projects/{projectId}` document cannot exist unless the parent `/users/{userId}` profile document exists and belongs to `request.auth.uid`.
-4. **Immutable Ownership & Provenance:** `uid`, `ownerUid`, `projectId`, and `createdAt` cannot be modified after document creation. `createdAt` and `updatedAt` must equal `request.time`.
-5. **No Shadow Fields:** Only explicitly allowlisted keys defined in `firebase-blueprint.json` are accepted; unknown fields (`isAdmin`, `role`, `apiKey`, etc.) are rejected.
-6. **Backend Verification:** All Express `/api/projects*`, `/api/studio*`, `/api/local-foundation*`, and `/api/animation-references*` routes verify `Authorization: Bearer <idToken>` using Firebase Admin `verifyIdToken` and never trust client-supplied `uid` or `owner_uid` fields.
+- The application does not use Firebase Authentication, Google Sign-In, email/password accounts, Firebase App, or Firestore.
+- Android opens directly into Studio after the native Keystore-backed Device Identity plugin initializes a device-local session.
+- The local session is not a remote authentication credential. A device owner UID is a storage namespace only and must never be accepted as proof of identity by a server.
+- Browser preview may open the mock workspace directly. It must not fabricate an Android Keystore identity or enable remote API access.
 
-## 2. Adversarial ("Dirty Dozen") Payloads Rejected by Rules
+## 2. Local data ownership
 
-1. **Cross-User Profile Read:** Authenticated `userB` requests `get /users/userA` -> `PERMISSION_DENIED`.
-2. **Users Collection Enumeration:** Authenticated `userA` requests `list /users` -> `PERMISSION_DENIED`.
-3. **UID Spoof on Profile Create:** Authenticated `userA` writes `/users/userA` with `{ uid: "userB", ... }` -> `PERMISSION_DENIED`.
-4. **Shadow Role Injection:** Authenticated `userA` writes `/users/userA` with extra field `{ isAdmin: true }` -> `PERMISSION_DENIED`.
-5. **Immutable `createdAt` Tampering:** `userA` updates `/users/userA` changing `createdAt` -> `PERMISSION_DENIED`.
-6. **Client-Forged Timestamp:** `userA` writes `/users/userA` with static ISO string or past timestamp instead of `request.time` -> `PERMISSION_DENIED`.
-7. **ID Poisoning:** `userA` targets `/users/userA/projects/../../../etc/passwd` or 500-char ID -> `PERMISSION_DENIED` (`isValidId`).
-8. **Orphaned Subcollection Write:** `userA` creates `/users/userA/projects/PROJECT_001` before `/users/userA` profile exists -> `PERMISSION_DENIED` (Master Gate `exists()`).
-9. **Cross-Tenant Project Index Hijack:** `userB` attempts to write `/users/userA/projects/PROJECT_001` with `ownerUid: "userB"` -> `PERMISSION_DENIED`.
-10. **Oversized String DoW:** `userA` writes a `displayName` > 120 chars or `title` > 300 chars -> `PERMISSION_DENIED`.
-11. **Unbounded Genre List / Non-String Element:** `userA` writes `genre` with > 12 items or `[123]` -> `PERMISSION_DENIED`.
-12. **Unauthenticated Write to `/test/connection`:** Any client attempts `setDoc(doc(db, 'test', 'connection'), ...)` -> `PERMISSION_DENIED`.
+- Android SQLCipher projects, checkpoints, revisions, migration backups, and API-key metadata are scoped to the active native device owner.
+- API-key plaintext is accepted only transiently by the native KeyVault save/rotation methods and sealed with Android Keystore AES-GCM before storage.
+- Raw API keys, ciphertext, IVs, and secrets must not be returned to JavaScript, written to logs, or included in backups.
+- Existing owner namespaces and key-encryption AAD must not be rewritten during Local Mode activation.
+- If multiple owners, damaged legacy data, a Keystore mismatch, or an unverifiable migration is detected, fail closed and preserve all source data. Never silently create a new owner over existing data.
+
+## 3. Native authorization boundary
+
+- Native Device Identity is the only component permitted to activate a local owner.
+- Native KeyVault and NativeAiHttp must require the active owner from `ActiveSessionOwnerHolder` and reject caller-supplied owner mismatches.
+- Session epochs must invalidate in-flight work after owner teardown or transition.
+- JavaScript-provided owner IDs alone are never sufficient to unlock native storage or API keys.
+
+## 4. AI request routing
+
+- Android Local Mode uses Native Direct HTTPS through the native bridge. API keys are resolved natively by key ID.
+- Local Mode must not fall back to browser fetch or Server Gateway when required native plugins are unavailable.
+- Provider 401 responses must not clear the local device identity or erase local projects/API keys.
+- API-key failures are surfaced as provider errors, not account-login failures.
+
+## 5. Server Gateway
+
+- Server Gateway is disabled in the account-free release.
+- The default server authentication middleware fails closed until a secure device-key challenge/registration and signature-verification flow is implemented.
+- Do not trust a device UID, arbitrary bearer string, client-supplied owner UID, or unsigned request as server authentication.
+- Server-side encrypted API-key storage and AI Gateway routes must remain inaccessible without a verified server credential.
+
+## 6. Verification requirements
+
+- CI must pass TypeScript checks, automated tests, web build, Android debug/release compilation, and JVM unit tests.
+- Physical Android validation must verify direct Studio entry, restart persistence, owner isolation, API-key save/list/test/delete, Native Direct generation, and fail-closed behavior for ambiguous legacy data.
+- Never clear app storage, uninstall, reset SQLCipher, or delete browser cache during migration tests without a verified backup.
