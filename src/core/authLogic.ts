@@ -100,8 +100,9 @@ export function shouldTriggerUnauthorizedSignOut(params: {
   hasCurrentUser: boolean;
   trackedUid: string | null;
   intentionalSignOutInProgress: boolean;
+  isLocalSession?: boolean;
 }): boolean {
-  if (params.intentionalSignOutInProgress) return false;
+  if (params.intentionalSignOutInProgress || params.isLocalSession) return false;
   return Boolean(params.hasCurrentUser || (params.trackedUid && params.trackedUid.trim()));
 }
 
