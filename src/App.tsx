@@ -6258,7 +6258,6 @@ const executeNativePipeline = async (
                 isOpen={isGeneratingIdeas}
                 pageScope="page_01"
                 project={activeProject}
-                mode={'production'}
                 onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />
@@ -6283,7 +6282,6 @@ const executeNativePipeline = async (
                 isOpen={isGeneratingOutline}
                 pageScope="page_1_5"
                 project={activeProject}
-                mode={'production'}
                 onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />
@@ -6308,7 +6306,6 @@ const executeNativePipeline = async (
                 isOpen={isGeneratingBlueprint}
                 pageScope="page_1_6"
                 project={activeProject}
-                mode={'production'}
                 onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />
@@ -6460,7 +6457,6 @@ const executeNativePipeline = async (
           {section === 'api_manager' && (
             <ApiManagerPanel
               project={activeProject}
-              mode={'production'}
             />
           )}
           </div>
