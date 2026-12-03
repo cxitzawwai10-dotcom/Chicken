@@ -101,6 +101,16 @@ class SecurityPoliciesTest {
   }
 
 
+
+  @Test
+  fun invalidatingPendingSessionTransitionsAdvancesEpochWithoutAnActiveOwner() {
+    assertNull(ActiveSessionOwnerHolder.getActiveOwner())
+    val before = ActiveSessionOwnerHolder.getSessionEpoch()
+    val after = ActiveSessionOwnerHolder.invalidatePendingSessionTransitions()
+    assertTrue(after > before)
+    assertNull(ActiveSessionOwnerHolder.getActiveOwner())
+  }
+
   @Test
   fun localOwnerActivationFailsClosedIfFirebaseSessionChangesDuringInspection() {
     val expectedEpoch = ActiveSessionOwnerHolder.getSessionEpoch()
