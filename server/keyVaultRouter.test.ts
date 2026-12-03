@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type http from 'node:http';
 import express from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { VerifiedAuthToken } from './authMiddleware';
 import { createRequireAuth } from './authMiddleware';
 import { decryptApiKey } from './cryptoVault';
 import { createKeyVaultRouter } from './keyVaultRouter';
@@ -17,7 +17,7 @@ import {
 
 const TEST_MASTER_KEY = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
 
-function makeDecodedToken(uid: string, email: string): DecodedIdToken {
+function makeDecodedToken(uid: string, email: string): VerifiedAuthToken {
   return {
     uid,
     email,
