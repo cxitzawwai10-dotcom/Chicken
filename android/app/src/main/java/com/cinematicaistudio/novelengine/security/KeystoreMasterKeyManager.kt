@@ -151,9 +151,11 @@ object KeystoreMasterKeyManager {
   }
 
   /**
-   * Returns a stable, Android-Keystore-sealed device-local namespace identifier.
+   * Returns a stable, Android-Keystore-sealed local owner identifier.
    *
-   * This identifier is NOT a server credential and must never authorize Gateway requests.
+   * A single existing on-device owner may be adopted unchanged to preserve its SQLCipher
+   * rows and API-key AAD. The resulting identity is NOT a server credential and must never
+   * authorize Gateway requests.
    * Existing values that are incomplete, malformed, or undecryptable fail closed rather
    * than silently generating a new owner and orphaning local data.
    */
