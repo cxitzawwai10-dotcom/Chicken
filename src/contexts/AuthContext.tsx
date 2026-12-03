@@ -462,9 +462,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     intentionalSignOutRef.current = true;
     clearError();
     setNotice(null);
+    const wasLocalMode = Boolean(getActiveLocalSession());
+    const shouldExitLocalMode = wasLocalMode || !auth.currentUser;
+    skipLocalModeAfterSignOutRef.current = shouldExitLocalMode;
     try {
-      if (getActiveLocalSession()) {
-        skipLocalModeAfterSignOutRef.current = true;
+      if (wasLocalMode) {
         await clearNativeLocalSession().catch(() => undefined);
         await handleAuthSessionTransition(null, {
           previousUid: prevUidRef.current,
@@ -479,13 +481,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
       prevUidRef.current = null;
-      await firebaseSignOut(auth);
       setUser(null);
       setLocalSession(null);
       setProfile(null);
       setProfileSynced(false);
       setNativeSessionError(null);
-      setNativeSessionReady(true);
+      setNativeSessionReady(shouldExitLocalMode);
+      setAuthLoading(!shouldExitLocalMode);
+      await firebaseSignOut(auth);
     } catch (err) {
       setMappedAuthError(err);
     } finally {
