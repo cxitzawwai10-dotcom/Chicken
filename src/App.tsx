@@ -6772,29 +6772,7 @@ export default function App() {
                     {resolvedEmail}
                   </p>
                 )}
-                {!isMockMode &&
-                  user &&
-                  user.providerData.some((p) => p.providerId === 'password') && (
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      {user.emailVerified ? (
-                        <span className="text-[10px] font-medium text-[#86EFAC]">
-                          ✓ အီးမေးလ် အတည်ပြုပြီး
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid="auth-send-verification-btn"
-                          onClick={() => {
-                            clearAuthNotice();
-                            void sendVerificationEmail();
-                          }}
-                          className="text-[10px] font-medium text-[#DFC070] hover:text-[#F2D37E] underline underline-offset-2"
-                        >
-                          အီးမေးလ် အတည်ပြုလင့်ခ် ပို့မည်
-                        </button>
-                      )}
-                    </div>
-                  )}
+
               </div>
             </div>
             {authNotice && (
