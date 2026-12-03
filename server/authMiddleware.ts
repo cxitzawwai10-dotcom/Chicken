@@ -44,7 +44,7 @@ export function classifyVerifyTokenError(err: unknown): 'invalid_token' | 'servi
   const message = err instanceof Error ? err.message : String(err ?? '');
   if (
     ['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED'].includes(code) ||
-    /fetch|network|timeout|timed out|socket|certificate/i.test(message)
+    /fetch|network|timeout|timed out|socket|certificate|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED/i.test(message)
   ) {
     return 'service_unavailable';
   }
