@@ -6,8 +6,11 @@ on:
       - main
       - fix/generate-single-story-idea
       - feat/local-mode-device-identity
+      - feat/no-login-no-firebase-local-entry
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - fix/generate-single-story-idea
   workflow_dispatch:
 
 permissions:
