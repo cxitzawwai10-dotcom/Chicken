@@ -100,6 +100,38 @@ class SecurityPoliciesTest {
     assertFalse(ActiveSessionOwnerHolder.isActiveLocalSession())
   }
 
+
+  @Test
+  fun localOwnerActivationFailsClosedIfFirebaseSessionChangesDuringInspection() {
+    val expectedEpoch = ActiveSessionOwnerHolder.getSessionEpoch()
+    ActiveSessionOwnerHolder.setActiveOwner("firebase_account_uid")
+
+    try {
+      ActiveSessionOwnerHolder.setActiveLocalOwnerIfSessionUnchanged(
+        "device_12345678-1234-1234-1234-123456789abc",
+        expectedEpoch
+      )
+      fail("Expected Local Mode activation to reject a changed session epoch")
+    } catch (_: SecurityException) {
+      // expected
+    }
+
+    assertEquals("firebase_account_uid", ActiveSessionOwnerHolder.getActiveOwner())
+    assertFalse(ActiveSessionOwnerHolder.isActiveLocalSession())
+  }
+
+  @Test
+  fun localOwnerActivationSucceedsOnlyWhenSessionEpochRemainsUnchanged() {
+    val expectedEpoch = ActiveSessionOwnerHolder.getSessionEpoch()
+    val owner = "device_12345678-1234-1234-1234-123456789abc"
+    assertEquals(
+      owner,
+      ActiveSessionOwnerHolder.setActiveLocalOwnerIfSessionUnchanged(owner, expectedEpoch)
+    )
+    assertEquals(owner, ActiveSessionOwnerHolder.getActiveOwner())
+    assertTrue(ActiveSessionOwnerHolder.isActiveLocalSession())
+  }
+
   @Test
   fun ssrfGuard_blocksPrivateLocalMetadataAndObfuscatedAddresses() {
     val blockedHosts = listOf(
