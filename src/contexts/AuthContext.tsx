@@ -133,6 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthLoading(false);
           return;
         } catch (err) {
+          await clearNativeLocalSession().catch(() => undefined);
           if (seq !== authTransitionSeqRef.current) return;
           const msg = err instanceof Error
             ? err.message
