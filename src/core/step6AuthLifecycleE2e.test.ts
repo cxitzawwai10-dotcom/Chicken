@@ -560,8 +560,13 @@ test('Step 6 Auth E2E [Mocked Integration]: Account switch mid-flight aborts act
   });
 
   const cancelledNativeIds: NativeAiHttpCancelRequest[] = [];
+  let markNativeStarted!: () => void;
+  const nativeStarted = new Promise<void>((resolve) => {
+    markNativeStarted = resolve;
+  });
   const slowNativeHttpPlugin: NativeAiHttpPlugin = {
     async executeRequest() {
+      markNativeStarted();
       return new Promise(() => {
         // intentionally slow until aborted by auth transition
       });
@@ -591,6 +596,9 @@ test('Step 6 Auth E2E [Mocked Integration]: Account switch mid-flight aborts act
       nativePlugin: slowNativeHttpPlugin,
     }
   );
+
+  // Wait for lazy-loaded provider code to dispatch the native request before switching owners.
+  await nativeStarted;
 
   // Switch Account A -> Account B while AI generation is in progress
   const sessionB = await handleAuthSessionTransition('uid_bob', {

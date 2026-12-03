@@ -214,8 +214,13 @@ test('Android native transport passes keyId only to NativeAiHttpPlugin and never
 
   // Mid-flight cancellation notifies NativeAiHttpPlugin.cancelRequest with stable requestId and aborts cleanly
   const controller = new AbortController();
+  let markNativeStarted!: () => void;
+  const nativeStarted = new Promise<void>((resolve) => {
+    markNativeStarted = resolve;
+  });
   const slowPlugin: NativeAiHttpPlugin = {
     async executeRequest(options) {
+      markNativeStarted();
       return new Promise((_, reject) => {
         controller.signal.addEventListener('abort', () => {
           const err = new Error('Native request aborted');
@@ -243,6 +248,9 @@ test('Android native transport passes keyId only to NativeAiHttpPlugin and never
     },
     { transportMode: 'native', nativeAvailable: () => true, nativePlugin: slowPlugin }
   );
+  // Lazy provider loading is asynchronous; abort only after the native bridge
+  // has actually received the request so this remains a true mid-flight test.
+  await nativeStarted;
   controller.abort();
 
   await assert.rejects(
