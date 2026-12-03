@@ -55,8 +55,10 @@ function createOwnerUid(cryptoProvider: Crypto): string {
 }
 
 /**
- * Returns the persistent device identity, creating one on first use.
- * Storage errors are surfaced so callers can avoid silently switching owners.
+ * Returns the persistent device identity, creating one only when no identity
+ * exists. A malformed existing value is treated as a recovery error rather
+ * than silently replaced: changing ownerUid can make previously saved local
+ * projects and encrypted API keys appear to have disappeared.
  */
 export function getOrCreateLocalDeviceIdentity(
   storage: KeyValueStorage = window.localStorage,
@@ -67,13 +69,21 @@ export function getOrCreateLocalDeviceIdentity(
   }
 
   const existing = storage.getItem(STORAGE_KEY);
-  if (existing) {
+  if (existing !== null) {
+    let parsed: unknown;
     try {
-      const parsed: unknown = JSON.parse(existing);
-      if (isValidIdentity(parsed)) return parsed;
+      parsed = JSON.parse(existing);
     } catch {
-      // Replace malformed local identity with a fresh, versioned record.
+      throw new Error(
+        'Local device identity is damaged. Existing local data was preserved; restore the identity from a backup before continuing.'
+      );
     }
+    if (!isValidIdentity(parsed)) {
+      throw new Error(
+        'Local device identity is invalid. Existing local data was preserved; do not reset storage.'
+      );
+    }
+    return parsed;
   }
 
   const identity: LocalDeviceIdentity = {
