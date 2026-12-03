@@ -37,6 +37,14 @@ object ActiveSessionOwnerHolder {
 
   fun getSessionEpoch(): Long = sessionEpoch.get()
 
+  /**
+   * Invalidates a pending native identity activation even when no owner has been
+   * published yet. Used when Local Mode is cleared during asynchronous DB inspection.
+   */
+  fun invalidatePendingSessionTransitions(): Long = synchronized(transitionLock) {
+    sessionEpoch.incrementAndGet()
+  }
+
   fun setActiveOwner(ownerUid: String?): String? =
     setActiveOwnerInternal(ownerUid, isLocalSession = false)
 
