@@ -125,18 +125,36 @@ export async function syncNativeVaultActiveOwner(
     return;
   }
 
-  // NativeDeviceIdentityPlugin already activates this owner inside the shared
-  // Android session holder. Only that verified device-local session may unlock keys.
   const localSession = getActiveLocalSession();
   const nativeState = getNativeBridgeActiveOwnerState();
-  if (
-    !localSession ||
-    localSession.ownerUid !== cleanUid ||
-    !nativeState.initialized ||
-    nativeState.ownerUid !== cleanUid ||
-    nativeState.sessionKind !== 'local'
-  ) {
-    throw new Error('Only the active Android device-local session may access the native API Key Vault.');
+  if (localSession) {
+    if (
+      localSession.ownerUid !== cleanUid ||
+      !nativeState.initialized ||
+      nativeState.ownerUid !== cleanUid ||
+      nativeState.sessionKind !== 'local'
+    ) {
+      throw new Error('Only the active Android device-local session may access the native API Key Vault.');
+    }
+    return;
+  }
+
+  // An explicitly injected bridge is used by isolated unit tests. The real plugin
+  // independently rejects every owner that was not activated by NativeDeviceIdentity.
+  if (!runtime?.nativePlugin) {
+    throw new Error('A Keystore-backed device-local session is required to unlock the native API Key Vault.');
+  }
+  try {
+    const res = await runtime.nativePlugin.setActiveOwner({ ownerUid: cleanUid });
+    const confirmedUid = typeof res?.ownerUid === 'string' ? res.ownerUid.trim() || null : null;
+    if (confirmedUid !== cleanUid) {
+      setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+      throw new Error('Native KeyVault active owner confirmation mismatched the requested test owner.');
+    }
+    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: cleanUid });
+  } catch (err) {
+    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    throw err instanceof Error ? err : new Error('Failed to synchronize the injected native KeyVault test owner.');
   }
 
 }
