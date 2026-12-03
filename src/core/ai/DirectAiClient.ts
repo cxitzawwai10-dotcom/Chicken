@@ -19,11 +19,7 @@ import {
 } from './errors';
 import { resolveProviderModel } from './models';
 import { isNativeAiHttpAvailable, type NativeAiHttpPlugin } from './NativeAiHttpPlugin';
-import { claudeClientAdapter } from './providers/claudeAdapter';
-import { customOpenAiClientAdapter } from './providers/customOpenAiAdapter';
-import { geminiClientAdapter } from './providers/geminiAdapter';
 import { createTwoPhaseTimeoutControl, readSseStream } from './providers/httpUtils';
-import { openaiClientAdapter } from './providers/openaiAdapter';
 import type {
   AiClientErrorCode,
   AiContentPart,
@@ -131,7 +127,7 @@ export function parseStructuredJsonText<T>(rawText: string, provider: AiProvider
 }
 
 export class DirectAiClient {
-  private readonly adapters: Record<AiProviderId, DirectAiProviderAdapter>;
+  private readonly adapters: Partial<Record<AiProviderId, DirectAiProviderAdapter>>;
   private readonly defaults: DirectAiClientRuntimeOptions;
 
   constructor(
@@ -139,16 +135,33 @@ export class DirectAiClient {
     adapters?: Partial<Record<AiProviderId, DirectAiProviderAdapter>>
   ) {
     this.defaults = options;
-    this.adapters = {
-      OpenAI: adapters?.OpenAI ?? openaiClientAdapter,
-      Gemini: adapters?.Gemini ?? geminiClientAdapter,
-      Claude: adapters?.Claude ?? claudeClientAdapter,
-      Custom: adapters?.Custom ?? customOpenAiClientAdapter,
-    };
+    this.adapters = { ...adapters };
   }
 
-  getAdapter(provider: AiProviderId): DirectAiProviderAdapter {
-    return this.adapters[provider];
+  async getAdapter(provider: AiProviderId): Promise<DirectAiProviderAdapter> {
+    const injected = this.adapters[provider];
+    if (injected) return injected;
+
+    // Load only the selected provider adapter; keep other providers out of the
+    // initial application bundle until the user actually generates with them.
+    switch (provider) {
+      case 'OpenAI': {
+        const module = await import('./providers/openaiAdapter');
+        return (this.adapters.OpenAI ??= module.openaiClientAdapter);
+      }
+      case 'Gemini': {
+        const module = await import('./providers/geminiAdapter');
+        return (this.adapters.Gemini ??= module.geminiClientAdapter);
+      }
+      case 'Claude': {
+        const module = await import('./providers/claudeAdapter');
+        return (this.adapters.Claude ??= module.claudeClientAdapter);
+      }
+      case 'Custom': {
+        const module = await import('./providers/customOpenAiAdapter');
+        return (this.adapters.Custom ??= module.customOpenAiClientAdapter);
+      }
+    }
   }
 
   resolveTransportMode(override?: DirectAiClientRuntimeOptions): Exclude<DirectAiTransportMode, 'auto'> {
@@ -444,7 +457,7 @@ export class DirectAiClient {
         return result;
       }
 
-      const adapter = this.getAdapter(resolved.provider);
+      const adapter = await this.getAdapter(resolved.provider);
       const providerRequest: ClientProviderExecutionRequest = {
         requestId: resolved.requestId,
         keyId: resolved.keyId,
