@@ -47,7 +47,7 @@ test('activates a native-only LocalSession without granting Gateway authenticati
 
 test('does not publish a stale LocalSession after a newer auth transition', async () => {
   resetLocalSessionForTests();
-  let finishInventory: ((value: { owners: [] }) => void) | null = null;
+  let finishInventory: (() => void) | null = null;
   let nativeClearCalled = false;
   const plugin = makePlugin({
     async clearLocalSession() {
@@ -61,13 +61,13 @@ test('does not publish a stale LocalSession after a newer auth transition', asyn
     inspectLegacyBrowserOwners: () => [],
     inspectOwnerNamespaces: () =>
       new Promise((resolve) => {
-        finishInventory = resolve;
+        finishInventory = () => resolve({ owners: [] });
       }),
   });
 
   await Promise.resolve();
   invalidatePendingLocalSessionActivation();
-  finishInventory?.({ owners: [] });
+  finishInventory?.();
 
   await assert.rejects(activation, /superseded by a newer authentication transition/);
   assert.equal(nativeClearCalled, true);
