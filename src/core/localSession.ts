@@ -118,7 +118,11 @@ export async function activateLocalSession(
   ) {
     activeLocalSession = null;
     const returnedOwner = typeof result?.ownerUid === 'string' ? result.ownerUid.trim() : null;
-    if (returnedOwner && getNativeBridgeActiveOwnerState().ownerUid === returnedOwner) {
+    if (
+      returnedOwner &&
+      getNativeBridgeActiveOwnerState().ownerUid === returnedOwner &&
+      getNativeBridgeActiveOwnerState().sessionKind === 'local'
+    ) {
       setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
     }
     await plugin.clearLocalSession().catch(() => undefined);
@@ -161,7 +165,10 @@ export async function activateLocalSession(
     }
   } catch (err) {
     await plugin.clearLocalSession().catch(() => undefined);
-    if (getNativeBridgeActiveOwnerState().ownerUid === result.ownerUid) {
+    if (
+      getNativeBridgeActiveOwnerState().ownerUid === result.ownerUid &&
+      getNativeBridgeActiveOwnerState().sessionKind === 'local'
+    ) {
       setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
     }
     activeLocalSession = null;
@@ -176,7 +183,11 @@ export async function activateLocalSession(
     gatewayAuthorized: false,
     startedAt: (runtime.now ?? (() => new Date()))().toISOString(),
   };
-  setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: activeLocalSession.ownerUid });
+  setNativeBridgeActiveOwnerState({
+    initialized: true,
+    ownerUid: activeLocalSession.ownerUid,
+    sessionKind: 'local',
+  });
   return { ...activeLocalSession };
 }
 
@@ -195,7 +206,8 @@ export async function clearNativeLocalSession(
   activeLocalSession = null;
   if (
     ownerUidToClear &&
-    getNativeBridgeActiveOwnerState().ownerUid === ownerUidToClear
+    getNativeBridgeActiveOwnerState().ownerUid === ownerUidToClear &&
+    getNativeBridgeActiveOwnerState().sessionKind === 'local'
   ) {
     setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
   }
