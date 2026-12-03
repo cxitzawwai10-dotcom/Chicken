@@ -601,8 +601,8 @@ export class DirectAiClient {
     runtime: DirectAiClientRuntimeOptions;
   }): Promise<AiGenerationResult> {
     const { request, resolved, runtime } = params;
-    // Use the authenticated API client by default: it attaches/refreshes Firebase ID tokens
-    // and applies the configured backend origin for native APK builds.
+    // Remote Gateway requests use the configured API client. Android Local Mode is
+    // resolved above to Native Direct and never reaches this authenticated route.
     const fetchImpl =
       runtime.fetchImpl ?? (await import('../../lib/apiClient')).apiFetch;
     const endpoint = runtime.webGatewayUrl || '/api/ai/generate';
