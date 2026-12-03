@@ -10,7 +10,7 @@ import {
   NativeDeviceIdentity,
   type NativeDeviceIdentityPlugin,
 } from './NativeDeviceIdentityPlugin';
-import { setNativeBridgeActiveOwnerState } from './ai/NativeAiHttpPlugin';
+import { getNativeBridgeActiveOwnerState, setNativeBridgeActiveOwnerState } from './ai/NativeAiHttpPlugin';
 import { isNativeStorageAvailable, NativeStorage, type NativeOwnerNamespaceInventory } from './storage/NativeStoragePlugin';
 
 export interface LocalSession {
@@ -117,7 +117,10 @@ export async function activateLocalSession(
     !isValidLocalOwner(result?.ownerUid)
   ) {
     activeLocalSession = null;
-    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    const returnedOwner = typeof result?.ownerUid === 'string' ? result.ownerUid.trim() : null;
+    if (returnedOwner && getNativeBridgeActiveOwnerState().ownerUid === returnedOwner) {
+      setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    }
     await plugin.clearLocalSession().catch(() => undefined);
     throw new Error(
       'Native Local Mode identity response was invalid. Local session remains locked.'
@@ -158,7 +161,9 @@ export async function activateLocalSession(
     }
   } catch (err) {
     await plugin.clearLocalSession().catch(() => undefined);
-    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    if (getNativeBridgeActiveOwnerState().ownerUid === result.ownerUid) {
+      setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    }
     activeLocalSession = null;
     throw err instanceof Error ? err : new Error('Unable to verify existing local data owners.');
   }
@@ -186,8 +191,14 @@ export function getActiveLocalSession(): LocalSession | null {
 export async function clearNativeLocalSession(
   runtime: LocalSessionRuntime = {}
 ): Promise<void> {
+  const ownerUidToClear = activeLocalSession?.ownerUid ?? null;
   activeLocalSession = null;
-  setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+  if (
+    ownerUidToClear &&
+    getNativeBridgeActiveOwnerState().ownerUid === ownerUidToClear
+  ) {
+    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+  }
   const isAvailable = runtime.isNativeAvailable ?? isNativeDeviceIdentityAvailable;
   if (!isAvailable()) return;
   const plugin = runtime.plugin ?? NativeDeviceIdentity;
