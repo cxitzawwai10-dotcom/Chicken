@@ -1,3 +1,4 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildMockTestingResultsExportPayload, clearMockTestData, loadMockLogsState, recordMockTestingResult, } from './mockModeStore';
