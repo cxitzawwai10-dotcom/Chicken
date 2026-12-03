@@ -7,8 +7,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Process-scoped holder tracking the active data owner and a monotonic session epoch.
- * Account sessions are Firebase-verified. Local Mode is separately marked and may use a
- * native-generated device UID or one existing on-device owner adopted for offline access.
+ * Local Mode is activated only by the native Keystore-backed Device Identity plugin and may
+ * use a native-generated device UID or one existing on-device owner adopted for offline access.
  * A local owner never implies remote/Gateway authentication. Epoch checks prevent races.
  */
 object ActiveSessionOwnerHolder {
