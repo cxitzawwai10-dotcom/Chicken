@@ -10,7 +10,6 @@ import {
   Compass,
   Database,
   Film,
-  FlaskConical,
   FolderOpen,
   KeyRound,
   Layers,
@@ -44,20 +43,15 @@ import {
 } from './core/studioEngine';
 import { createBagan400DemoProject } from './core/mockAiEngine';
 import {
-  clearMockTestData,
   createMockProjectInStore,
   deleteMockProjectFromStore,
-  getStudioExecutionMode,
   loadMockLogsState,
   loadMockWorkspaceState,
   resetMockProjectInStore,
   saveMockWorkspaceState,
-  setStudioExecutionMode,
-  subscribeMockStore,
   upsertMockProjectInStore,
   type MockFaultMode,
   type MockStreamSpeed,
-  type StudioExecutionMode,
 } from './core/mockModeStore';
 import {
   canGenerateSingleChapter,
@@ -380,14 +374,8 @@ export default function App() {
   } = useAuth();
   const useNativeStorage = isDualModeNativeEnvironment() || isNativeStorageAvailable();
   const initialSection: StudioSection = resolveInitialWorkflowSection();
-  const [studioMode, setStudioMode] = useState<StudioExecutionMode>(() => {
-    // Public browser preview enters the local mock workspace directly; Android uses
-    // the Keystore-backed Local Mode session initialized by AuthProvider.
-    if (!isDualModeNativeEnvironment() && !isNativeStorageAvailable()) return 'mock';
-    return getStudioExecutionMode();
-  });
-  const isMockMode = studioMode === 'mock';
-  const [showClearMockModal, setShowClearMockModal] = useState(false);
+  // Production always uses the real Native Local Mode workflow; mock execution is disabled.
+  const isMockMode = false;
   const [projects, setProjects] = useState<NovelProject[]>([]);
   const [activeId, setActiveId] = useState<string>('');
   const [legacyMigration, setLegacyMigration] = useState<LegacyMigrationStatus | null>(null);
@@ -1029,12 +1017,6 @@ export default function App() {
   }, [ownerUid, nativeSessionReady, nativeSessionError]);
 
   useEffect(() => {
-    return subscribeMockStore(() => {
-      setStudioMode(getStudioExecutionMode());
-    });
-  }, []);
-
-  useEffect(() => {
     if (isMockMode) {
       const ws = loadMockWorkspaceState();
       setProjects(ws.projects);
@@ -1196,52 +1178,6 @@ export default function App() {
     },
     [refreshProjects, upsertLocalProject]
   );
-
-  const handleSwitchStudioMode = useCallback(
-    (nextMode: StudioExecutionMode) => {
-      if (nextMode === studioMode) return;
-      abortAllInFlightAi();
-      dirtySectionsRef.current.clear();
-      setShowProfilePopover(false);
-      setShowNotifPopover(false);
-      setShowResetModal(false);
-      setShowClearMockModal(false);
-      setCancelTargetProcess(null);
-      setPendingNavPrompt(null);
-      setErrorMsg(null);
-      setIsMissingKeyError(false);
-      setLastRetryAction(null);
-      setStudioExecutionMode(nextMode);
-      setStudioMode(nextMode);
-      if (nextMode === 'mock') {
-        const ws = loadMockWorkspaceState();
-        setProjects(ws.projects.map((p) => normalizeProject({ ...p, project_mode: 'mock' })));
-        setActiveId(ws.active_project_id);
-        setLegacyMigration(null);
-        setLegacyNotice(null);
-        setIsLoading(false);
-        navigateTo('new_story');
-      } else {
-        setProjects([]);
-        setActiveId('');
-        setIsLoading(Boolean(ownerUid));
-        navigateTo('new_story');
-      }
-    },
-    [abortAllInFlightAi, navigateTo, studioMode, ownerUid]
-  );
-
-  const handleClearMockTestData = useCallback(() => {
-    abortAllInFlightAi();
-    dirtySectionsRef.current.clear();
-    const ws = clearMockTestData();
-    setProjects(ws.projects);
-    setActiveId(ws.active_project_id);
-    setShowClearMockModal(false);
-    setErrorMsg(null);
-    setIsMissingKeyError(false);
-    navigateTo('new_story');
-  }, [abortAllInFlightAi, navigateTo]);
 
   const persistNativeProjectUpdate = useCallback(
     async (
@@ -6390,42 +6326,6 @@ export default function App() {
     >
       {/* Majestic Bagan Twilight Atmosphere & Ancient Temple Silhouette */}
       <BaganAtmosphereBackdrop />
-      {/* Clear Mock Test Data Confirmation Modal */}
-      <StudioModal
-        isOpen={showClearMockModal}
-        onClose={() => setShowClearMockModal(false)}
-        titleId="clear-mock-modal-title"
-        title="Mock Test Data များကို ရှင်းလင်းမည်လား?"
-        icon={<Trash2 className="w-5 h-5 text-[#F59E0B]" strokeWidth={1.75} />}
-        closeLabel="ပိတ်ရန်"
-        maxWidthClass="max-w-md"
-        testId="clear-mock-data-dialog"
-        footer={
-          <>
-            <StudioButton
-              variant="secondary"
-              size="md"
-              onClick={() => setShowClearMockModal(false)}
-            >
-              မလုပ်တော့ပါ
-            </StudioButton>
-            <StudioButton
-              variant="danger"
-              size="md"
-              data-testid="confirm-clear-mock-data-btn"
-              onClick={handleClearMockTestData}
-              leftIcon={<Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />}
-            >
-              Mock Data အားလုံး ရှင်းမည်
-            </StudioButton>
-          </>
-        }
-      >
-        <p className="text-sm text-[#A1A1AA] leading-relaxed">
-          Mock Mode ထဲရှိ စမ်းသပ်ဝတ္ထုများ၊ API Process Results နှင့် Streaming Results မှတ်တမ်းများကိုသာ ရှင်းလင်းပါမည်။ Production ပရောဂျက်များကို ထိခိုက်မည်မဟုတ်ပါ။
-        </p>
-      </StudioModal>
-
       {/* Reset Demo Project Confirmation Modal */}
       <StudioModal
         isOpen={showResetModal}
@@ -6639,40 +6539,6 @@ export default function App() {
 
           {/* Mobile Quick New Story Action + Desktop Mode Switcher, Project Switcher & CTA */}
           <div className="flex lg:flex-col items-center lg:items-stretch gap-2 shrink-0">
-            <div
-              role="group"
-              aria-label="Execution Mode"
-              className="hidden lg:grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#130C08] border border-white/[0.08]"
-            >
-              <button
-                type="button"
-                data-testid="mode-toggle-production"
-                aria-pressed={!isMockMode}
-                onClick={() => handleSwitchStudioMode('production')}
-                className={`min-h-[30px] px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
-                  !isMockMode
-                    ? 'bg-[#C9A24D] text-[#120A07]'
-                    : 'text-[#9CA3AF] hover:text-[#F6F1E7]'
-                }`}
-              >
-                Production
-              </button>
-              <button
-                type="button"
-                data-testid="mode-toggle-mock"
-                aria-pressed={isMockMode}
-                onClick={() => handleSwitchStudioMode('mock')}
-                className={`min-h-[30px] px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
-                  isMockMode
-                    ? 'bg-[#10B981] text-[#051B11]'
-                    : 'text-[#9CA3AF] hover:text-[#F6F1E7]'
-                }`}
-              >
-                <FlaskConical className="w-3 h-3" />
-                <span>Mock</span>
-              </button>
-            </div>
-
             <button
               type="button"
               onClick={() => setShowProfilePopover((v) => !v)}
@@ -6759,40 +6625,6 @@ export default function App() {
               </div>
             )}
 
-            <div
-              role="group"
-              aria-label="Mobile Execution Mode"
-              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#130C08] border border-white/[0.08]"
-            >
-              <button
-                type="button"
-                data-testid="popover-mode-production"
-                aria-pressed={!isMockMode}
-                onClick={() => handleSwitchStudioMode('production')}
-                className={`min-h-[30px] px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
-                  !isMockMode
-                    ? 'bg-[#C9A24D] text-[#120A07]'
-                    : 'text-[#9CA3AF] hover:text-[#F6F1E7]'
-                }`}
-              >
-                Production
-              </button>
-              <button
-                type="button"
-                data-testid="popover-mode-mock"
-                aria-pressed={isMockMode}
-                onClick={() => handleSwitchStudioMode('mock')}
-                className={`min-h-[30px] px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
-                  isMockMode
-                    ? 'bg-[#10B981] text-[#051B11]'
-                    : 'text-[#9CA3AF] hover:text-[#F6F1E7]'
-                }`}
-              >
-                <FlaskConical className="w-3 h-3" />
-                <span>Mock</span>
-              </button>
-            </div>
-
             <div className="flex flex-col gap-1.5">
               <StudioButton
                 variant="secondary"
@@ -6830,21 +6662,7 @@ export default function App() {
               >
                 လက်ရှိပရောဂျက် ပြန်စရန်
               </StudioButton>
-              {isMockMode && (
-                <StudioButton
-                  variant="danger"
-                  size="sm"
-                  data-testid="popover-clear-mock-btn"
-                  onClick={() => {
-                    setShowProfilePopover(false);
-                    setShowClearMockModal(true);
-                  }}
-                  leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                  className="w-full justify-start"
-                >
-                  Clear Mock Test Data
-                </StudioButton>
-              )}
+}
               <StudioButton
                 variant="secondary"
                 size="sm"
