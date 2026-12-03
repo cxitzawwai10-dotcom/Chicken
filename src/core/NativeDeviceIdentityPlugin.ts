@@ -9,7 +9,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
  * authentication.
  */
 export interface NativeDeviceIdentityPlugin {
-  activateLocalSession(): Promise<{
+  activateLocalSession(options?: { legacyBrowserOwnerUid?: string }): Promise<{
     ownerUid: string;
     identityType: 'device-local';
     gatewayAuthorized: false;
