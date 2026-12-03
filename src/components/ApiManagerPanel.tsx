@@ -954,12 +954,12 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
             setServerGatewayEnabledState(nextEnabled);
           }}
           className={`inline-flex min-h-[42px] min-w-[112px] items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A24D] ${
-            serverGatewayEnabled
+            !isLocalMode && serverGatewayEnabled
               ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
               : 'border-white/15 bg-white/[0.04] text-[#D6D3D1]'
           }`}
         >
-          <span className={`h-2 w-2 rounded-full ${serverGatewayEnabled ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+          <span className={`h-2 w-2 rounded-full ${!isLocalMode && serverGatewayEnabled ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
           {isLocalMode ? 'OFF' : serverGatewayEnabled ? 'ON' : 'OFF'}
         </button>
       </StudioCard>
