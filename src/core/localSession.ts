@@ -88,8 +88,10 @@ function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
   }
 }
 
-function isValidDeviceOwner(value: unknown): value is string {
-  return typeof value === 'string' && /^device_[0-9a-f-]{36}$/i.test(value.trim());
+function isValidLocalOwner(value: unknown): value is string {
+  // Native may return a new device UID or adopt the single existing on-device owner
+  // so projects and API-key AAD remain readable without any remote authentication.
+  return typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(value.trim());
 }
 
 /**
@@ -112,7 +114,7 @@ export async function activateLocalSession(
   if (
     result?.identityType !== 'device-local' ||
     result?.gatewayAuthorized !== false ||
-    !isValidDeviceOwner(result?.ownerUid)
+    !isValidLocalOwner(result?.ownerUid)
   ) {
     activeLocalSession = null;
     setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
@@ -122,9 +124,8 @@ export async function activateLocalSession(
     );
   }
 
-  // Never silently switch owner namespaces when legacy Firebase-owned records exist.
-  // Inventory is read-only and reports counts only; actual migration requires a separate
-  // backup + transaction + API-key re-sealing flow.
+  // Native activation adopts a single existing on-device owner when possible. If any
+  // additional owner namespaces remain, fail closed; no rows or API-key AAD are rewritten.
   try {
     const legacyBrowserOwners = (runtime.inspectLegacyBrowserOwners ?? findLegacyBrowserStorageOwners)(result.ownerUid);
     if (legacyBrowserOwners.length > 0) {
