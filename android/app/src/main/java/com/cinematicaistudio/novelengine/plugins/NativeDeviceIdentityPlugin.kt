@@ -8,6 +8,11 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Native source of the device-local data namespace for Local Mode.
@@ -18,9 +23,12 @@ import com.getcapacitor.annotation.CapacitorPlugin
  */
 @CapacitorPlugin(name = "NativeDeviceIdentity")
 class NativeDeviceIdentityPlugin : Plugin() {
+  private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
   @PluginMethod
   fun activateLocalSession(call: PluginCall) {
-    try {
+    pluginScope.launch {
+      try {
       if (ActiveSessionOwnerHolder.getActiveOwner() != null) {
         throw SecurityException(
           "An active account session must be cleared before activating Local Mode."
@@ -50,12 +58,13 @@ class NativeDeviceIdentityPlugin : Plugin() {
           .put("identityType", "device-local")
           .put("gatewayAuthorized", false)
       )
-    } catch (err: Exception) {
-      ActiveSessionOwnerHolder.clearActiveOwner()
-      call.reject(
-        err.message ?: "Unable to initialize the secure local device identity.",
-        "LOCAL_IDENTITY_ERROR"
-      )
+      } catch (err: Exception) {
+        ActiveSessionOwnerHolder.clearActiveOwner()
+        call.reject(
+          err.message ?: "Unable to initialize the secure local device identity.",
+          "LOCAL_IDENTITY_ERROR"
+        )
+      }
     }
   }
 
@@ -71,5 +80,10 @@ class NativeDeviceIdentityPlugin : Plugin() {
     }
     ActiveSessionOwnerHolder.clearActiveOwner()
     call.resolve(JSObject().put("ownerUid", org.json.JSONObject.NULL))
+  }
+
+  override fun handleOnDestroy() {
+    pluginScope.cancel()
+    super.handleOnDestroy()
   }
 }
