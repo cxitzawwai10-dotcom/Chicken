@@ -42,6 +42,7 @@ function makeMinimalMemoryStoragePlugin(): NativeStoragePlugin {
   const workspaces = new Map<string, unknown>();
   const projects = new Map<string, Map<string, NovelProject>>();
   return {
+    async inspectOwnerNamespaces() { return { owners: [] }; },
     async getWorkspaceState({ ownerUid }) {
       return { state: (workspaces.get(ownerUid) as never) ?? null };
     },
