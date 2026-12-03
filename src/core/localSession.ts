@@ -53,7 +53,48 @@ function findLegacyBrowserOwnerCandidates(): string[] {
       for (const prefix of prefixes) {
         if (!key.startsWith(prefix)) continue;
         const ownerUid = key.slice(prefix.length).trim();
-        if (ownerUid) owners.add(ownerUid);
+        if (ownerUid) {
+          const raw = window.localStorage.getItem(key);
+          if (!raw) {
+            throw new Error(
+              'Legacy browser storage contains an empty owner cache. Local Mode remains locked to protect existing data.'
+            );
+          }
+          let cached: unknown;
+          try {
+            cached = JSON.parse(raw);
+          } catch {
+            throw new Error(
+              'Legacy browser storage contains damaged owner data. Local Mode remains locked to protect existing data.'
+            );
+          }
+          if (prefix === 'cinematic_ai_studio_projects_v1_') {
+            const projects = (cached as { projects?: unknown } | null)?.projects;
+            if (!Array.isArray(projects)) {
+              throw new Error(
+                'Legacy project cache has an unsupported format. Local Mode remains locked to protect existing data.'
+              );
+            }
+          } else if (prefix === 'cinematic_ai_studio_checkpoint_v1_') {
+            if (!cached || typeof cached !== 'object' || Array.isArray(cached)) {
+              throw new Error(
+                'Legacy checkpoint cache has an unsupported format. Local Mode remains locked to protect existing data.'
+              );
+            }
+          } else {
+            const backup = cached as { owner_uid?: unknown; projects?: unknown } | null;
+            if (
+              !backup ||
+              backup.owner_uid !== ownerUid ||
+              !Array.isArray(backup.projects)
+            ) {
+              throw new Error(
+                'Legacy migration recovery backup is invalid. Local Mode remains locked to protect existing data.'
+              );
+            }
+          }
+          owners.add(ownerUid);
+        }
       }
     }
 
