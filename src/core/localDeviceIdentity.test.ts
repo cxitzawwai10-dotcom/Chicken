@@ -21,12 +21,30 @@ test('creates a device-scoped owner identity and persists it', () => {
   assert.equal(first.schemaVersion, 1);
 });
 
-test('replaces malformed persisted identity', () => {
+test('does not silently replace a malformed persisted identity', () => {
   const storage = createStorage();
-  storage.setItem('chicken.local-device-identity.v1', '{broken-json');
+  const malformed = '{broken-json';
+  storage.setItem('chicken.local-device-identity.v1', malformed);
 
-  const identity = getOrCreateLocalDeviceIdentity(storage, globalThis.crypto);
+  assert.throws(
+    () => getOrCreateLocalDeviceIdentity(storage, globalThis.crypto),
+    /Existing local data was preserved/
+  );
+  assert.equal(storage.getItem('chicken.local-device-identity.v1'), malformed);
+});
 
-  assert.match(identity.ownerUid, /^device_[0-9a-f-]{36}$/i);
-  assert.equal(identity.schemaVersion, 1);
+test('does not silently replace an unsupported identity schema', () => {
+  const storage = createStorage();
+  const unsupported = JSON.stringify({
+    ownerUid: 'device_12345678-1234-1234-1234-123456789abc',
+    createdAt: new Date().toISOString(),
+    schemaVersion: 2,
+  });
+  storage.setItem('chicken.local-device-identity.v1', unsupported);
+
+  assert.throws(
+    () => getOrCreateLocalDeviceIdentity(storage, globalThis.crypto),
+    /Existing local data was preserved/
+  );
+  assert.equal(storage.getItem('chicken.local-device-identity.v1'), unsupported);
 });
