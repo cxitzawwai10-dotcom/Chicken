@@ -1,5 +1,5 @@
 import type { PublicApiKeyMetadata } from '../apiManager';
-import type { AiProviderId, ModelDefinition } from './types';
+import type { AiProviderId, ClientGenerationExecutionContext, ModelDefinition } from './types';
 import { getActiveAiSelection, getCachedDiscoveredModelsForKey, getCachedVaultKeysForUser } from './activeSelectionStore';
 import { ApiKeyPoolManager, WORKFLOW_OVERALL_TIMEOUT_MS, WORKFLOW_RESPONSE_START_TIMEOUT_MS } from './apiKeyPoolManager';
 import type { DirectAiClientRuntimeOptions } from './DirectAiClient';
@@ -99,7 +99,7 @@ export function attachByokPayload<T extends Record<string, unknown>>(
   };
 }
 
-function toExecutionContext(byok: StudioByokContext): ClientGenerationExecutionContext {
+export function toExecutionContext(byok: StudioByokContext): ClientGenerationExecutionContext {
   return {
     keyId: byok.keyId,
     keyName: byok.keyName ?? null,

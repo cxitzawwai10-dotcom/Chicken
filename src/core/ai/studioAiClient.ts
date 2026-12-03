@@ -62,6 +62,7 @@ import {
 import {
   createStudioPoolManager,
   getOrCreateStandaloneSessionPool,
+  toExecutionContext,
   type StudioByokContext,
 } from './studioAiSession';
 export {
