@@ -17,7 +17,13 @@ import {
 } from '../core/authLogic';
 import { handleAuthSessionTransition } from '../core/authNativeLifecycle';
 import type { UserProfileRecord } from '../core/types';
-import { activateLocalSession, clearNativeLocalSession, getActiveLocalSession, type LocalSession } from '../core/localSession';
+import {
+  activateLocalSession,
+  clearNativeLocalSession,
+  getActiveLocalSession,
+  invalidatePendingLocalSessionActivation,
+  type LocalSession,
+} from '../core/localSession';
 import { isNativeDeviceIdentityAvailable } from '../core/NativeDeviceIdentityPlugin';
 import { subscribeUnauthorized } from '../lib/apiClient';
 import { auth, googleProvider, testConnection } from '../lib/firebase';
@@ -91,6 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const synchronizeSessionForUser = useCallback(async (nextUser: User | null) => {
     const seq = ++authTransitionSeqRef.current;
+    invalidatePendingLocalSessionActivation();
 
     if (!nextUser) {
       await handleAuthSessionTransition(null, { previousUid: prevUidRef.current }).catch(
