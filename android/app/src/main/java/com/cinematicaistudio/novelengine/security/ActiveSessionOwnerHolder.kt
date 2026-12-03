@@ -6,10 +6,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Process-scoped holder tracking the active local data owner and a monotonic session epoch.
- * The owner may be a Firebase-verified account UID or a device-local identity activated
- * by NativeDeviceIdentityPlugin. A device-local UID is never server authentication.
- * Epoch checks prevent cross-owner races during in-flight native operations.
+ * Process-scoped holder tracking the active data owner and a monotonic session epoch.
+ * Account sessions are Firebase-verified. Local Mode is separately marked and may use a
+ * native-generated device UID or one existing on-device owner adopted for offline access.
+ * A local owner never implies remote/Gateway authentication. Epoch checks prevent races.
  */
 object ActiveSessionOwnerHolder {
   data class SessionSnapshot(
@@ -125,13 +125,13 @@ object ActiveSessionOwnerHolder {
   fun requireSessionOwner(): String {
     return activeOwnerUid.get()
       ?: throw SecurityException(
-        "Active authenticated session owner is not initialized or has signed out."
+        "Active session owner is not initialized or has signed out."
       )
   }
 
   /**
    * Validates that requestedOwnerUid is present AND matches the initialized
-   * active authenticated session owner (fail-closed when activeOwner is null).
+   * active session owner (fail-closed when activeOwner is null).
    */
   fun requireAuthorizedOwner(requestedOwnerUid: String?): String {
     val cleanRequested = requestedOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
@@ -154,11 +154,11 @@ object ActiveSessionOwnerHolder {
    */
   fun requireAuthorizedSession(requestedOwnerUid: String?): SessionSnapshot {
     val cleanRequested = requestedOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
-      ?: throw SecurityException("Authenticated ownerUid is required.")
+      ?: throw SecurityException("Active session ownerUid is required.")
     synchronized(transitionLock) {
       val active = activeOwnerUid.get()
         ?: throw SecurityException(
-          "Active authenticated session owner is required; native bridge is locked."
+          "Active session owner is required; native bridge is locked."
         )
       if (active != cleanRequested) {
         throw SecurityException(
