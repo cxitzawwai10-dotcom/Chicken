@@ -30,6 +30,7 @@ test('activates a native-only LocalSession without granting Gateway authenticati
   const runtime: LocalSessionRuntime = {
     isNativeAvailable: () => true,
     plugin: makePlugin(),
+    inspectOwnerNamespaces: async () => ({ owners: [] }),
     now: () => new Date('2026-12-03T00:00:00.000Z'),
   };
 
@@ -45,7 +46,7 @@ test('activates a native-only LocalSession without granting Gateway authenticati
 test('refuses browser-only LocalSession activation', async () => {
   resetLocalSessionForTests();
   await assert.rejects(
-    activateLocalSession({ isNativeAvailable: () => false, plugin: makePlugin() }),
+    activateLocalSession({ isNativeAvailable: () => false, plugin: makePlugin(), inspectOwnerNamespaces: async () => ({ owners: [] }) }),
     /requires the native Android Device Identity plugin/
   );
   assert.equal(getActiveLocalSession(), null);
@@ -64,7 +65,7 @@ test('rejects malformed native identity and leaves LocalSession locked', async (
   });
 
   await assert.rejects(
-    activateLocalSession({ isNativeAvailable: () => true, plugin }),
+    activateLocalSession({ isNativeAvailable: () => true, plugin, inspectOwnerNamespaces: async () => ({ owners: [] }) }),
     /response was invalid/
   );
   assert.equal(getActiveLocalSession(), null);
@@ -79,7 +80,7 @@ test('clears in-memory and native LocalSession state', async () => {
       return { ownerUid: null };
     },
   });
-  await activateLocalSession({ isNativeAvailable: () => true, plugin });
+  await activateLocalSession({ isNativeAvailable: () => true, plugin, inspectOwnerNamespaces: async () => ({ owners: [] }) });
   await clearNativeLocalSession({ isNativeAvailable: () => true, plugin });
   assert.equal(nativeClearCalled, true);
   assert.equal(getActiveLocalSession(), null);
@@ -99,3 +100,44 @@ test('native clear failure does not restore the in-memory session', async () => 
   );
   assert.equal(getActiveLocalSession(), null);
 });
+
+test('refuses Local Mode when legacy Firebase-owned rows are present', async () => {
+  resetLocalSessionForTests();
+  let nativeClearCalled = false;
+  const plugin = makePlugin({
+    async clearLocalSession() {
+      nativeClearCalled = true;
+      return { ownerUid: null };
+    },
+  });
+
+  await assert.rejects(
+    activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin,
+      inspectOwnerNamespaces: async () => ({
+        owners: [
+          {
+            owner_uid: 'firebase_legacy_owner',
+            workspace_state_count: 1,
+            projects_count: 2,
+            chapters_count: 8,
+            chapter_parts_count: 16,
+            cinematic_scenes_count: 0,
+            cinematic_shots_count: 0,
+            revision_snapshots_count: 0,
+            process_checkpoints_count: 1,
+            animation_references_count: 0,
+            backups_count: 1,
+            telemetry_events_count: 0,
+            api_keys_count: 2,
+          },
+        ],
+      }),
+    }),
+    /Existing account-owned local data was detected/
+  );
+  assert.equal(nativeClearCalled, true);
+  assert.equal(getActiveLocalSession(), null);
+});
+
