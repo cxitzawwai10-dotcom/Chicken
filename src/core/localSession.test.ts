@@ -4,6 +4,7 @@ import {
   activateLocalSession,
   clearNativeLocalSession,
   getActiveLocalSession,
+  invalidatePendingLocalSessionActivation,
   resetLocalSessionForTests,
   type LocalSessionRuntime,
 } from './localSession';
@@ -41,6 +42,36 @@ test('activates a native-only LocalSession without granting Gateway authenticati
   assert.equal(session.gatewayAuthorized, false);
   assert.equal(session.startedAt, '2026-12-03T00:00:00.000Z');
   assert.deepEqual(getActiveLocalSession(), session);
+});
+
+
+test('does not publish a stale LocalSession after a newer auth transition', async () => {
+  resetLocalSessionForTests();
+  let finishInventory: ((value: { owners: [] }) => void) | null = null;
+  let nativeClearCalled = false;
+  const plugin = makePlugin({
+    async clearLocalSession() {
+      nativeClearCalled = true;
+      return { ownerUid: null };
+    },
+  });
+  const activation = activateLocalSession({
+    isNativeAvailable: () => true,
+    plugin,
+    inspectLegacyBrowserOwners: () => [],
+    inspectOwnerNamespaces: () =>
+      new Promise((resolve) => {
+        finishInventory = resolve;
+      }),
+  });
+
+  await Promise.resolve();
+  invalidatePendingLocalSessionActivation();
+  finishInventory?.({ owners: [] });
+
+  await assert.rejects(activation, /superseded by a newer authentication transition/);
+  assert.equal(nativeClearCalled, true);
+  assert.equal(getActiveLocalSession(), null);
 });
 
 test('refuses browser-only LocalSession activation', async () => {
