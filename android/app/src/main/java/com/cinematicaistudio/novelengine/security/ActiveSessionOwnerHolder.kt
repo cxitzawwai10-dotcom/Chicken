@@ -88,7 +88,7 @@ object ActiveSessionOwnerHolder {
   fun getActiveOwner(): String? = activeOwnerUid.get()
 
   /**
-   * Returns the active authenticated session owner or throws SecurityException
+   * Returns the active session owner or throws SecurityException
    * when no session is active (fail-closed).
    */
   fun requireSessionOwner(): String {
@@ -104,10 +104,10 @@ object ActiveSessionOwnerHolder {
    */
   fun requireAuthorizedOwner(requestedOwnerUid: String?): String {
     val cleanRequested = requestedOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
-      ?: throw SecurityException("Authenticated ownerUid is required.")
+      ?: throw SecurityException("Active session ownerUid is required.")
     val active = activeOwnerUid.get()
       ?: throw SecurityException(
-        "Active authenticated session owner is required; native bridge is locked."
+        "Active session owner is required; native bridge is locked."
       )
     if (active != cleanRequested) {
       throw SecurityException(
@@ -148,7 +148,7 @@ object ActiveSessionOwnerHolder {
   fun requireSessionStillValid(snapshot: SessionSnapshot) {
     if (!isSessionValid(snapshot)) {
       throw SecurityException(
-        "Authenticated session changed or signed out before operation completed."
+        "Active session changed or signed out before operation completed."
       )
     }
   }
