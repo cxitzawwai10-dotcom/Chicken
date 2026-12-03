@@ -14,6 +14,11 @@ import {
   type StreamingResultRecord,
 } from './mockModeStore';
 import {
+  clearProductionLogsState,
+  recordProductionApiProcessResult,
+  upsertProductionStreamingResult,
+} from './productionResultsStore';
+import {
   mockGenerateBlueprintStep,
   mockGenerateIdeasStep,
   mockGenerateMacroOutlineStep,
@@ -187,7 +192,8 @@ test('mockGenerateIdeasStep, mockGenerateMacroOutlineStep, and mockGenerateBluep
 
 test('GenerationGlassLogOverlay renders nothing when closed and renders transparent glass scoped logs when open', () => {
   clearMockTestData();
-  recordApiProcessResult({
+  clearProductionLogsState();
+  recordProductionApiProcessResult({
     id: 'API_P01_ONLY',
     processScope: 'process_01',
     pageScope: 'page_01',
@@ -197,7 +203,7 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
     durationMs: 110,
     summary: 'P01_UNIQUE_SUMMARY',
   });
-  recordApiProcessResult({
+  recordProductionApiProcessResult({
     id: 'API_P15_ONLY',
     processScope: 'process_01',
     pageScope: 'page_1_5',
@@ -207,7 +213,7 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
     durationMs: 210,
     summary: 'P15_UNIQUE_SUMMARY',
   });
-  upsertStreamingResult({
+  upsertProductionStreamingResult({
     id: 'STRM_P01_ONLY',
     processScope: 'process_01',
     pageScope: 'page_01',
@@ -239,7 +245,6 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
       isOpen: false,
       pageScope: 'page_01',
       project: sample,
-      mode: 'mock',
     })
   );
   assert.equal(closedHtml, '');
