@@ -46,7 +46,7 @@ export default defineConfig(({mode}) => {
       },
     ],
     resolve: {
-      dedupe: ['react', 'react-dom', 'firebase/app', 'firebase/auth', 'firebase/firestore'],
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
@@ -56,9 +56,6 @@ export default defineConfig(({mode}) => {
         'react',
         'react-dom',
         'motion/react',
-        'firebase/app',
-        'firebase/auth',
-        'firebase/firestore',
       ],
     },
     server: {
