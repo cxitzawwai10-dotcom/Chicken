@@ -1,5 +1,51 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Clapperboard,
+  Compass,
+  Database,
+  Film,
+  FolderOpen,
+  KeyRound,
+  Layers,
+  ListTree,
+  Loader2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Trash2,
+  Wifi,
+  WifiOff,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  allocateId,
+  applyPartDraft,
+  approvePartTransaction,
+  buildNovelExport,
+  canConvertChapterToScreenplay,
+  canGeneratePart,
+  createBurmeseSampleInput,
+  createCompleteSampleStudioProject,
+  createEmptyProject,
+  normalizeProject,
+  nowIso,
+  updateCinematicIntelligenceTransaction,
+  validateSelectedChapterForProcess02,
+} from './core/studioEngine';
+import {
+  canGenerateSingleChapter,
+  markChapterGenerationInterruptedOrFailed,
+} from './core/chapterGenerationEngine';
+import {
   cancelProcessRunInProject,
   pauseProcessRunInProject,
   runCinematicProductionPipeline,
@@ -6340,7 +6386,6 @@ const executeNativePipeline = async (
             <WritingStudioPanel
               project={activeProject}
               isBusy={isBusy}
-              false={false}
               onGoToArchitecture={() => navigateTo('novel_dashboard')}
               onGoToScreenplay={() => navigateTo('cinematic_dashboard')}
               onNavigateSection={navigateTo}
