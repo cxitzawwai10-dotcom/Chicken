@@ -70,6 +70,7 @@ function createStatefulMockEnvironment() {
   };
 
   const storagePlugin: NativeStoragePlugin = {
+    async inspectOwnerNamespaces() { return { owners: [] }; },
     async getWorkspaceState({ ownerUid }) {
       requireNativeOwner(ownerUid);
       return { state: workspaces.get(ownerUid) ? structuredClone(workspaces.get(ownerUid)!) : null };
