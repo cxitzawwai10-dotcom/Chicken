@@ -68,6 +68,7 @@ export interface NativeAiHttpPlugin {
 export interface NativeBridgeActiveOwnerState {
   initialized: boolean;
   ownerUid: string | null;
+  sessionKind?: 'local';
 }
 
 let nativeBridgeActiveOwnerState: NativeBridgeActiveOwnerState = {
@@ -80,6 +81,7 @@ export function setNativeBridgeActiveOwnerState(state: NativeBridgeActiveOwnerSt
   nativeBridgeActiveOwnerState = {
     initialized: Boolean(state.initialized),
     ownerUid: cleanUid,
+    ...(cleanUid && state.sessionKind === 'local' ? { sessionKind: 'local' as const } : {}),
   };
 }
 
