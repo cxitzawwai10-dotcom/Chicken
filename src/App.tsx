@@ -375,7 +375,6 @@ export default function App() {
   const {
     user,
     ownerUid,
-    isLocalMode,
     profile,
     profileSynced,
     authLoading,
@@ -6315,10 +6314,6 @@ export default function App() {
     );
   }
 
-  if (!ownerUid && !isMockMode) {
-    return <AuthGateView onEnterMockMode={() => handleSwitchStudioMode('mock')} />;
-  }
-
   if (nativeSessionError && !isMockMode) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
@@ -6352,6 +6347,12 @@ export default function App() {
       </div>
     );
   }
+
+
+  if (!ownerUid && !isMockMode) {
+    return <AuthGateView onEnterMockMode={() => handleSwitchStudioMode('mock')} />;
+  }
+
 
   if (isLoading || !activeProject) {
     return (
