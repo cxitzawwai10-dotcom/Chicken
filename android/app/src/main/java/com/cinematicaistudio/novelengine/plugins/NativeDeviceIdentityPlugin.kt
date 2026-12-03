@@ -21,6 +21,11 @@ class NativeDeviceIdentityPlugin : Plugin() {
   @PluginMethod
   fun activateLocalSession(call: PluginCall) {
     try {
+      if (ActiveSessionOwnerHolder.getActiveOwner() != null) {
+        throw SecurityException(
+          "An active account session must be cleared before activating Local Mode."
+        )
+      }
       val appContext = context.applicationContext
       // Inventory stays inside the native boundary. If exactly one owner namespace
       // already exists on this device, adopt it as local-only instead of moving rows
@@ -56,6 +61,14 @@ class NativeDeviceIdentityPlugin : Plugin() {
 
   @PluginMethod
   fun clearLocalSession(call: PluginCall) {
+    val activeOwner = ActiveSessionOwnerHolder.getActiveOwner()
+    if (activeOwner != null && !ActiveSessionOwnerHolder.isActiveLocalSession()) {
+      call.reject(
+        "Local Mode cannot clear an active Firebase account session.",
+        "OWNER_UNAUTHORIZED"
+      )
+      return
+    }
     ActiveSessionOwnerHolder.clearActiveOwner()
     call.resolve(JSObject().put("ownerUid", org.json.JSONObject.NULL))
   }
