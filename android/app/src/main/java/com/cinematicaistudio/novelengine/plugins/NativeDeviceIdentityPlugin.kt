@@ -112,7 +112,11 @@ class NativeDeviceIdentityPlugin : Plugin() {
       )
       return
     }
-    ActiveSessionOwnerHolder.clearActiveOwner()
+    if (activeOwner == null) {
+      ActiveSessionOwnerHolder.invalidatePendingSessionTransitions()
+    } else {
+      ActiveSessionOwnerHolder.clearActiveOwner()
+    }
     call.resolve(JSObject().put("ownerUid", org.json.JSONObject.NULL))
   }
 
