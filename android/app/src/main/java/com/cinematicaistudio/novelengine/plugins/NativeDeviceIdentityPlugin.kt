@@ -28,7 +28,9 @@ class NativeDeviceIdentityPlugin : Plugin() {
   @PluginMethod
   fun activateLocalSession(call: PluginCall) {
     pluginScope.launch {
+      var activatedOwnerUid: String? = null
       try {
+        val expectedSessionEpoch = ActiveSessionOwnerHolder.getSessionEpoch()
         if (ActiveSessionOwnerHolder.getActiveOwner() != null) {
           throw SecurityException(
             "An active account session must be cleared before activating Local Mode."
@@ -57,7 +59,11 @@ class NativeDeviceIdentityPlugin : Plugin() {
           appContext,
           existingOwners.singleOrNull()
         )
-        ActiveSessionOwnerHolder.setActiveLocalOwner(ownerUid)
+        ActiveSessionOwnerHolder.setActiveLocalOwnerIfSessionUnchanged(
+          ownerUid,
+          expectedSessionEpoch
+        )
+        activatedOwnerUid = ownerUid
         call.resolve(
           JSObject()
             .put("ownerUid", ownerUid)
@@ -65,7 +71,13 @@ class NativeDeviceIdentityPlugin : Plugin() {
             .put("gatewayAuthorized", false)
         )
       } catch (err: Exception) {
-        ActiveSessionOwnerHolder.clearActiveOwner()
+        if (
+          activatedOwnerUid != null &&
+          ActiveSessionOwnerHolder.getActiveOwner() == activatedOwnerUid &&
+          ActiveSessionOwnerHolder.isActiveLocalSession()
+        ) {
+          ActiveSessionOwnerHolder.clearActiveOwner()
+        }
         call.reject(
           err.message ?: "Unable to initialize the secure local device identity.",
           "LOCAL_IDENTITY_ERROR"
