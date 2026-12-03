@@ -1,16 +1,15 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Sparkles, XCircle } from 'lucide-react';
-import type { StudioExecutionMode, StudioLogPageScope } from '../core/mockModeStore';
+import type { StudioLogPageScope } from '../core/mockModeStore';
 import type { NovelProject } from '../core/types';
-import { MockResultsCards } from './MockResultsCards';
+import { ProductionResultsCards } from './MockResultsCards';
 import { WorkflowLiveControlBar } from './WorkflowLiveControlBar';
 
 export interface GenerationGlassLogOverlayProps {
   isOpen: boolean;
   pageScope: Extract<StudioLogPageScope, 'page_01' | 'page_1_5' | 'page_1_6'>;
   project?: NovelProject | null;
-  mode: StudioExecutionMode;
   onCancel?: () => void;
   onOpenApiManager?: () => void;
 }
@@ -40,7 +39,6 @@ export const GenerationGlassLogOverlay: React.FC<GenerationGlassLogOverlayProps>
   isOpen,
   pageScope,
   project,
-  mode,
   onCancel,
   onOpenApiManager,
 }) => {
@@ -93,9 +91,8 @@ export const GenerationGlassLogOverlay: React.FC<GenerationGlassLogOverlayProps>
           onOpenApiManager={onOpenApiManager}
         />
 
-        <MockResultsCards
+        <ProductionResultsCards
           project={project}
-          mode={mode}
           pageScope={pageScope}
           appearance="glass"
           showStreamingCard={true}
