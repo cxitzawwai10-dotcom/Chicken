@@ -126,8 +126,8 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   project,
   mode,
 }) => {
-  const { user } = useAuth();
-  const activeUserId = user?.uid?.trim() || '';
+  const { ownerUid } = useAuth();
+  const activeUserId = ownerUid?.trim() || '';
 
   const [activeSelection, setActiveSelectionState] = useState<ActiveAiSelection | null>(() =>
     activeUserId ? getActiveAiSelection(activeUserId) : null
