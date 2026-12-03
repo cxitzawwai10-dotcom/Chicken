@@ -14,7 +14,6 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.time.Instant
 import java.util.Arrays
 import java.util.UUID
-import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,8 +39,6 @@ import org.json.JSONObject
 @CapacitorPlugin(name = "NativeKeyVault")
 class NativeKeyVaultPlugin : Plugin() {
   private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private val ownerVerificationLock = Any()
-  private var ownerVerificationGeneration = 0L
 
   private data class DiscoveryCacheEntry(
     val models: JSONArray,
@@ -52,7 +49,6 @@ class NativeKeyVaultPlugin : Plugin() {
   private val discoveryCacheTtlMs = 5 * 60_000L
 
   private val inFlightDiscoveryCalls = ConcurrentHashMap<String, okhttp3.Call>()
-  private val inFlightOwnerVerificationCalls = ConcurrentHashMap<String, okhttp3.Call>()
 
   private val ownerTransitionListener = ActiveSessionOwnerHolder.TransitionListener { previous, next, _ ->
     if (previous != null && previous != next) {
@@ -94,17 +90,6 @@ class NativeKeyVaultPlugin : Plugin() {
       }
     }
     inFlightDiscoveryCalls.clear()
-    inFlightOwnerVerificationCalls.values.forEach {
-      try {
-        it.cancel()
-      } catch (_: Exception) {
-      }
-    }
-    inFlightOwnerVerificationCalls.clear()
-    synchronized(ownerVerificationLock) {
-      ownerVerificationGeneration += 1L
-      ActiveSessionOwnerHolder.clearActiveOwner()
-    }
     discoveryCache.clear()
     pluginScope.cancel()
     super.handleOnDestroy()
@@ -114,109 +99,29 @@ class NativeKeyVaultPlugin : Plugin() {
   fun setActiveOwner(call: PluginCall) {
     val rawOwner = if (call.data.isNull("ownerUid")) null else call.getString("ownerUid")
     val requestedOwner = rawOwner?.trim()?.takeIf { it.isNotEmpty() }
-    val generation: Long
-
-    synchronized(ownerVerificationLock) {
-      ownerVerificationGeneration += 1L
-      generation = ownerVerificationGeneration
-      ActiveSessionOwnerHolder.clearActiveOwner()
-      inFlightOwnerVerificationCalls.values.forEach {
-        try {
-          it.cancel()
-        } catch (_: Exception) {
-        }
-      }
-      inFlightOwnerVerificationCalls.clear()
-    }
 
     if (requestedOwner == null) {
+      ActiveSessionOwnerHolder.clearActiveOwner()
       discoveryCache.clear()
       call.resolve(JSObject().put("ownerUid", JSONObject.NULL))
       return
     }
 
-    val idToken = call.getString("idToken")?.trim().orEmpty()
-    val firebaseApiKey = call.getString("firebaseApiKey")?.trim().orEmpty()
-    if (idToken.isEmpty() || idToken.length > 8_192 || firebaseApiKey.isEmpty() || firebaseApiKey.length > 256) {
+    // The only supported identity is the owner already activated by the native
+    // Keystore-backed Device Identity plugin. A JavaScript-supplied UID alone
+    // must never create or authenticate a vault session.
+    if (
+      !ActiveSessionOwnerHolder.isActiveLocalSession() ||
+      ActiveSessionOwnerHolder.getActiveOwner() != requestedOwner
+    ) {
       call.reject(
-        "A valid Firebase ID token and project API key are required to unlock the native API Key Vault.",
+        "The requested owner is not the active Keystore-backed local device session.",
         "OWNER_UNAUTHORIZED"
       )
       return
     }
 
-    pluginScope.launch {
-      try {
-        val verifiedUid = verifyFirebaseIdToken(idToken, firebaseApiKey, call.callbackId)
-        if (verifiedUid != requestedOwner) {
-          throw SecurityException("Firebase token UID does not match the requested vault owner.")
-        }
-
-        synchronized(ownerVerificationLock) {
-          if (generation != ownerVerificationGeneration) {
-            throw SecurityException("Firebase session changed during native vault verification.")
-          }
-          ActiveSessionOwnerHolder.setActiveOwner(verifiedUid)
-        }
-        call.resolve(JSObject().put("ownerUid", verifiedUid))
-      } catch (_: Exception) {
-        synchronized(ownerVerificationLock) {
-          if (generation == ownerVerificationGeneration) {
-            ActiveSessionOwnerHolder.clearActiveOwner()
-            discoveryCache.clear()
-          }
-        }
-        call.reject(
-          "Firebase identity verification failed. The native API Key Vault remains locked.",
-          "OWNER_UNAUTHORIZED"
-        )
-      }
-    }
-  }
-
-  /**
-   * Verify the Firebase ID token with Identity Toolkit before trusting a JavaScript-supplied UID.
-   * The Firebase Web API key is public project configuration; possession of it does not authenticate
-   * a user. The returned localId is the identity used for native owner scoping.
-   */
-  private fun verifyFirebaseIdToken(
-    idToken: String,
-    firebaseApiKey: String,
-    callId: String
-  ): String {
-    val encodedApiKey = URLEncoder.encode(firebaseApiKey, Charsets.UTF_8.name())
-    val endpoint = "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$encodedApiKey"
-    SsrfGuard.validateOutboundHttpsUrl(endpoint)
-
-    val requestBody = JSONObject().put("idToken", idToken).toString()
-      .toRequestBody("application/json; charset=utf-8".toMediaType())
-    val request = Request.Builder()
-      .url(endpoint)
-      .post(requestBody)
-      .build()
-
-    val verificationCall = SsrfGuard.createPinnedOkHttpClient(timeoutMs = 10_000L)
-      .newCall(request)
-    inFlightOwnerVerificationCalls[callId] = verificationCall
-    try {
-      return verificationCall.execute().use { response ->
-        val bodyText = NativeHttpSecurityPolicy.readBoundedBody(
-          response.body,
-          maxBytes = 256 * 1024
-        )
-        if (!response.isSuccessful) {
-          throw SecurityException("Firebase ID token is invalid, expired, or unavailable.")
-        }
-        val users = JSONObject(bodyText).optJSONArray("users")
-        val localId = users?.optJSONObject(0)?.optString("localId")?.trim().orEmpty()
-        if (localId.isEmpty()) {
-          throw SecurityException("Firebase identity response did not contain a user UID.")
-        }
-        localId
-      }
-    } finally {
-      inFlightOwnerVerificationCalls.remove(callId, verificationCall)
-    }
+    call.resolve(JSObject().put("ownerUid", requestedOwner))
   }
 
   @PluginMethod
