@@ -92,19 +92,17 @@ export async function activateLocalSession(
     );
   }
 
-  const legacyBrowserOwners = (runtime.inspectLegacyBrowserOwners ?? findLegacyBrowserStorageOwners)(result.ownerUid);
-  if (legacyBrowserOwners.length > 0) {
-    await plugin.clearLocalSession().catch(() => undefined);
-    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
-    throw new Error(
-      'Existing account-scoped browser project data was detected. Local Mode remains locked until a verified, non-destructive owner migration is completed.'
-    );
-  }
-
   // Never silently switch owner namespaces when legacy Firebase-owned records exist.
   // Inventory is read-only and reports counts only; actual migration requires a separate
   // backup + transaction + API-key re-sealing flow.
   try {
+    const legacyBrowserOwners = (runtime.inspectLegacyBrowserOwners ?? findLegacyBrowserStorageOwners)(result.ownerUid);
+    if (legacyBrowserOwners.length > 0) {
+      throw new Error(
+        'Existing account-scoped browser project data was detected. Local Mode remains locked until a verified, non-destructive owner migration is completed.'
+      );
+    }
+
     const inspect = runtime.inspectOwnerNamespaces ??
       (isNativeStorageAvailable()
         ? () => NativeStorage.inspectOwnerNamespaces()
