@@ -379,7 +379,6 @@ test('Native vault owner remains synchronized while Server Gateway is enabled so
         return { ownerUid: options.ownerUid };
       },
     }),
-    getIdToken: async (uid) => `firebase-test-token:${uid}`,
   };
 
   try {
