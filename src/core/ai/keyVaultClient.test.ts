@@ -15,6 +15,8 @@ import {
 } from './NativeAiHttpPlugin';
 import type { NativeKeyVaultPlugin } from './NativeKeyVaultPlugin';
 import { setServerGatewayEnabled } from './activeSelectionStore';
+import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 
 function makeMockPlugin(overrides: Partial<NativeKeyVaultPlugin> = {}): NativeKeyVaultPlugin {
   return {
@@ -427,3 +429,52 @@ test('Native vault owner remains synchronized while Server Gateway is enabled so
     resetNativeBridgeActiveOwnerStateForTests();
   }
 });
+
+test('Local Mode always uses Native Direct and rejects Server Gateway until device authentication exists', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  const ownerUid = 'device_12345678-1234-1234-1234-123456789abc';
+  const identityPlugin: NativeDeviceIdentityPlugin = {
+    async activateLocalSession() {
+      return { ownerUid, identityType: 'device-local', gatewayAuthorized: false };
+    },
+    async clearLocalSession() {
+      return { ownerUid: null };
+    },
+  };
+  let nativeListCalls = 0;
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin({
+      async listKeys() {
+        nativeListCalls += 1;
+        return { keys: [] };
+      },
+    }),
+  };
+
+  try {
+    await activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+    });
+    setServerGatewayEnabled(true);
+    await assert.rejects(
+      listVaultKeys(ownerUid, runtime),
+      /Server Gateway is unavailable in Local Mode/
+    );
+    assert.equal(nativeListCalls, 0);
+
+    setServerGatewayEnabled(false);
+    const keys = await listVaultKeys(ownerUid, runtime);
+    assert.deepEqual(keys, []);
+    assert.equal(nativeListCalls, 1);
+  } finally {
+    setServerGatewayEnabled(false);
+    await clearNativeLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+    });
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
+
