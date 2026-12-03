@@ -58,6 +58,17 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
 }
 
+function isFirebaseSessionCredentialFailure(err: unknown): boolean {
+  const code = extractAuthErrorCode(err).toLowerCase();
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    code.startsWith('auth/') ||
+    /firebase id token is invalid|firebase did not provide an id token|active firebase account does not match/i.test(
+      message
+    )
+  );
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -98,6 +109,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const synchronizeSessionForUser = useCallback(async (nextUser: User | null) => {
     const seq = ++authTransitionSeqRef.current;
     invalidatePendingLocalSessionActivation();
+    setAuthLoading(true);
 
     if (!nextUser) {
       await handleAuthSessionTransition(null, { previousUid: prevUidRef.current }).catch(
@@ -179,6 +191,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await handleAuthSessionTransition(nextUser.uid, { previousUid: prevUidRef.current });
     } catch (err) {
       if (seq !== authTransitionSeqRef.current) return;
+      if (isNativeDeviceIdentityAvailable() && isFirebaseSessionCredentialFailure(err)) {
+        // An expired/deleted Firebase session must not strand Android in the login gate.
+        // Clear only the remote auth session; the null-user transition then enters the
+        // native Local Mode path, which independently checks/adopts on-device data.
+        prevUidRef.current = null;
+        await firebaseSignOut(auth).catch(() => undefined);
+        return;
+      }
       const msg =
         err instanceof Error
           ? err.message
