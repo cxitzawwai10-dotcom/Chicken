@@ -57,7 +57,7 @@ test('rejects malformed native identity and leaves LocalSession locked', async (
   const plugin = makePlugin({
     async activateLocalSession() {
       return {
-        ownerUid: 'uid-from-javascript',
+        ownerUid: 'invalid owner/uid',
         identityType: 'device-local',
         gatewayAuthorized: false,
       };
@@ -99,6 +99,47 @@ test('native clear failure does not restore the in-memory session', async () => 
     /native lock failed/
   );
   assert.equal(getActiveLocalSession(), null);
+});
+
+
+test('accepts a native-adopted existing owner without granting remote authentication', async () => {
+  resetLocalSessionForTests();
+  const plugin = makePlugin({
+    async activateLocalSession() {
+      return {
+        ownerUid: 'legacy_firebase_uid_123',
+        identityType: 'device-local',
+        gatewayAuthorized: false,
+      };
+    },
+  });
+  const session = await activateLocalSession({
+    isNativeAvailable: () => true,
+    plugin,
+    inspectOwnerNamespaces: async () => ({
+      owners: [
+        {
+          owner_uid: 'legacy_firebase_uid_123',
+          workspace_state_count: 1,
+          projects_count: 1,
+          chapters_count: 2,
+          chapter_parts_count: 3,
+          cinematic_scenes_count: 0,
+          cinematic_shots_count: 0,
+          revision_snapshots_count: 0,
+          process_checkpoints_count: 0,
+          animation_references_count: 0,
+          backups_count: 1,
+          telemetry_events_count: 0,
+          api_keys_count: 1,
+        },
+      ],
+    }),
+    inspectLegacyBrowserOwners: () => [],
+  });
+  assert.equal(session.ownerUid, 'legacy_firebase_uid_123');
+  assert.equal(session.authenticated, false);
+  assert.equal(session.gatewayAuthorized, false);
 });
 
 test('refuses Local Mode when legacy Firebase-owned rows are present', async () => {
