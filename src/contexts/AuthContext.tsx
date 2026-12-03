@@ -257,6 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           hasCurrentUser: Boolean(auth.currentUser),
           trackedUid: prevUidRef.current,
           intentionalSignOutInProgress: intentionalSignOutRef.current,
+          isLocalSession: Boolean(getActiveLocalSession()),
         })
       ) {
         return;
