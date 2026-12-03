@@ -30,7 +30,7 @@ export type TokenVerifierFn = (token: string) => Promise<VerifiedAuthToken>;
 
 export function extractBearerToken(authHeader: string | undefined): string | null {
   if (!authHeader || typeof authHeader !== 'string') return null;
-  const match = authHeader.match(/^Bearer\\s+(.+)$/i);
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match) return null;
   const token = match[1].trim();
   return token.length > 0 ? token : null;
