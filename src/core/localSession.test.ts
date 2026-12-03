@@ -93,7 +93,7 @@ test('native clear failure does not restore the in-memory session', async () => 
       throw new Error('native lock failed');
     },
   });
-  await activateLocalSession({ isNativeAvailable: () => true, plugin });
+  await activateLocalSession({ isNativeAvailable: () => true, plugin, inspectOwnerNamespaces: async () => ({ owners: [] }) });
   await assert.rejects(
     clearNativeLocalSession({ isNativeAvailable: () => true, plugin }),
     /native lock failed/
