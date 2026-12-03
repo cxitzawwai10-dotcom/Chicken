@@ -27,9 +27,36 @@ export interface LocalSessionRuntime {
   plugin?: NativeDeviceIdentityPlugin;
   now?: () => Date;
   inspectOwnerNamespaces?: () => Promise<{ owners: NativeOwnerNamespaceInventory[] }>;
+  inspectLegacyBrowserOwners?: (ownerUid: string) => string[];
 }
 
 let activeLocalSession: LocalSession | null = null;
+
+function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const prefixes = [
+      'cinematic_ai_studio_projects_v1_',
+      'cinematic_ai_studio_checkpoint_v1_',
+    ];
+    const owners = new Set<string>();
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (!key) continue;
+      for (const prefix of prefixes) {
+        if (!key.startsWith(prefix)) continue;
+        const ownerUid = key.slice(prefix.length).trim();
+        if (ownerUid && ownerUid !== currentOwnerUid) owners.add(ownerUid);
+      }
+    }
+    return Array.from(owners);
+  } catch {
+    // Storage access failures are not proof that no legacy data exists.
+    throw new Error(
+      'Unable to inspect legacy browser storage. Local Mode remains locked to protect existing data.'
+    );
+  }
+}
 
 function isValidDeviceOwner(value: unknown): value is string {
   return typeof value === 'string' && /^device_[0-9a-f-]{36}$/i.test(value.trim());
@@ -62,6 +89,15 @@ export async function activateLocalSession(
     await plugin.clearLocalSession().catch(() => undefined);
     throw new Error(
       'Native Local Mode identity response was invalid. Local session remains locked.'
+    );
+  }
+
+  const legacyBrowserOwners = (runtime.inspectLegacyBrowserOwners ?? findLegacyBrowserStorageOwners)(result.ownerUid);
+  if (legacyBrowserOwners.length > 0) {
+    await plugin.clearLocalSession().catch(() => undefined);
+    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    throw new Error(
+      'Existing account-scoped browser project data was detected. Local Mode remains locked until a verified, non-destructive owner migration is completed.'
     );
   }
 
