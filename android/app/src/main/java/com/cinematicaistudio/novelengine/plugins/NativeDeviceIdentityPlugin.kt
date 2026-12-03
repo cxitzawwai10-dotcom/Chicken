@@ -2,6 +2,7 @@ package com.cinematicaistudio.novelengine.plugins
 
 import com.cinematicaistudio.novelengine.security.ActiveSessionOwnerHolder
 import com.cinematicaistudio.novelengine.security.KeystoreMasterKeyManager
+import com.cinematicaistudio.novelengine.storage.StudioSqlCipherOpenHelper
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -20,10 +21,24 @@ class NativeDeviceIdentityPlugin : Plugin() {
   @PluginMethod
   fun activateLocalSession(call: PluginCall) {
     try {
+      val appContext = context.applicationContext
+      // Inventory stays inside the native boundary. If exactly one owner namespace
+      // already exists on this device, adopt it as local-only instead of moving rows
+      // or re-encrypting API keys (whose AAD is bound to the original owner UID).
+      val inventory = StudioSqlCipherOpenHelper.getInstance(appContext).inspectOwnerNamespaces()
+      val existingOwners = (0 until inventory.length()).mapNotNull { index ->
+        inventory.optJSONObject(index)?.optString("owner_uid")?.trim()?.takeIf { it.isNotEmpty() }
+      }.distinct()
+      if (existingOwners.size > 1) {
+        throw IllegalStateException(
+          "Multiple existing local data owners were detected. Local Mode remains locked until the owners are safely reconciled."
+        )
+      }
       val ownerUid = KeystoreMasterKeyManager.getOrCreateLocalDeviceOwnerUid(
-        context.applicationContext
+        appContext,
+        existingOwners.singleOrNull()
       )
-      ActiveSessionOwnerHolder.setActiveOwner(ownerUid)
+      ActiveSessionOwnerHolder.setActiveLocalOwner(ownerUid)
       call.resolve(
         JSObject()
           .put("ownerUid", ownerUid)
