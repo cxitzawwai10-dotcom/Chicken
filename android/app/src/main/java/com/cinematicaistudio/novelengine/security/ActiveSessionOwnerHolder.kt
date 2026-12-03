@@ -48,6 +48,37 @@ object ActiveSessionOwnerHolder {
   fun setActiveLocalOwner(ownerUid: String?): String? =
     setActiveOwnerInternal(ownerUid, isLocalSession = true)
 
+  /**
+   * Activates Local Mode only if no account/session transition occurred while native
+   * storage was being inspected. This closes the async startup race with Firebase login.
+   */
+  fun setActiveLocalOwnerIfSessionUnchanged(
+    ownerUid: String?,
+    expectedEpoch: Long
+  ): String? {
+    val clean = ownerUid?.trim()?.takeIf { it.isNotEmpty() }
+      ?: throw IllegalArgumentException("Local ownerUid is required.")
+    val previous: String?
+    val newEpoch: Long
+    synchronized(transitionLock) {
+      if (activeOwnerUid.get() != null || sessionEpoch.get() != expectedEpoch) {
+        throw SecurityException("Session changed while Local Mode identity was initializing.")
+      }
+      previous = activeOwnerUid.get()
+      activeOwnerUid.set(clean)
+      activeOwnerIsLocal.set(true)
+      newEpoch = sessionEpoch.incrementAndGet()
+    }
+    for (listener in transitionListeners) {
+      try {
+        listener.onOwnerTransition(previous, clean, newEpoch)
+      } catch (_: Exception) {
+        // Never allow a listener exception to abort fail-closed owner transition
+      }
+    }
+    return clean
+  }
+
   private fun setActiveOwnerInternal(ownerUid: String?, isLocalSession: Boolean): String? {
     val clean = ownerUid?.trim()?.takeIf { it.isNotEmpty() }
     val nextIsLocal = clean != null && isLocalSession
