@@ -17,6 +17,8 @@ import {
 } from '../core/authLogic';
 import { handleAuthSessionTransition } from '../core/authNativeLifecycle';
 import type { UserProfileRecord } from '../core/types';
+import { activateLocalSession, clearNativeLocalSession, getActiveLocalSession, type LocalSession } from '../core/localSession';
+import { isNativeDeviceIdentityAvailable } from '../core/NativeDeviceIdentityPlugin';
 import { subscribeUnauthorized } from '../lib/apiClient';
 import { auth, googleProvider, testConnection } from '../lib/firebase';
 import {
@@ -27,6 +29,9 @@ import {
 
 interface AuthContextValue {
   user: User | null;
+  localSession: LocalSession | null;
+  ownerUid: string | null;
+  isLocalMode: boolean;
   profile: UserProfileRecord | null;
   profileSynced: boolean;
   authLoading: boolean;
@@ -51,6 +56,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [localSession, setLocalSession] = useState<LocalSession | null>(null);
+  const ownerUid = user?.uid ?? localSession?.ownerUid ?? null;
   const [profile, setProfile] = useState<UserProfileRecord | null>(null);
   const [profileSynced, setProfileSynced] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
@@ -91,14 +98,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (seq !== authTransitionSeqRef.current) return;
       prevUidRef.current = null;
       setUser(null);
+      setLocalSession(null);
       setProfile(null);
       setProfileSynced(false);
+      setNativeSessionReady(false);
       setNativeSessionError(null);
+
+      // Android Local Mode starts from a native Keystore-backed identity.
+      // It is intentionally separate from Firebase User and cannot authenticate Gateway.
+      if (isNativeDeviceIdentityAvailable()) {
+        try {
+          const local = await activateLocalSession();
+          if (seq !== authTransitionSeqRef.current) {
+            await clearNativeLocalSession().catch(() => undefined);
+            return;
+          }
+          await handleAuthSessionTransition(local.ownerUid, {
+            previousUid: null,
+            lifecycleRuntime: {
+              isNativeEnvironment: () => true,
+              syncNativeOwner: async (nextOwner) => {
+                if (nextOwner === null) await clearNativeLocalSession();
+                // activateLocalSession already activated this exact owner natively.
+              },
+            },
+          });
+          if (seq !== authTransitionSeqRef.current) {
+            await clearNativeLocalSession().catch(() => undefined);
+            return;
+          }
+          prevUidRef.current = local.ownerUid;
+          setLocalSession(local);
+          setNativeSessionReady(true);
+          setAuthLoading(false);
+          return;
+        } catch (err) {
+          if (seq !== authTransitionSeqRef.current) return;
+          const msg = err instanceof Error
+            ? err.message
+            : 'Unable to initialize the native Local Mode session.';
+          setLocalSession(null);
+          setNativeSessionError(msg);
+          setNativeSessionReady(false);
+          setAuthLoading(false);
+          return;
+        }
+      }
+
       setNativeSessionReady(true);
       setAuthLoading(false);
       return;
     }
 
+    if (getActiveLocalSession()) {
+      await clearNativeLocalSession().catch(() => undefined);
+    }
+    setLocalSession(null);
     setNativeSessionReady(false);
     setNativeSessionError(null);
 
@@ -111,6 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? err.message
           : 'Failed to initialize device-local security storage for this account.';
       prevUidRef.current = null;
+      setLocalSession(null);
       setUser(nextUser);
       setProfile(null);
       setProfileSynced(false);
@@ -122,6 +178,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (seq !== authTransitionSeqRef.current) return;
     prevUidRef.current = nextUser.uid;
+    setLocalSession(null);
     setUser(nextUser);
     setProfileSynced(false);
     setNativeSessionReady(true);
@@ -367,12 +424,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     clearError();
     setNotice(null);
     try {
-      await handleAuthSessionTransition(null, { previousUid: prevUidRef.current }).catch(
-        () => undefined
-      );
+      if (getActiveLocalSession()) {
+        await clearNativeLocalSession().catch(() => undefined);
+        await handleAuthSessionTransition(null, {
+          previousUid: prevUidRef.current,
+          lifecycleRuntime: {
+            isNativeEnvironment: () => true,
+            syncNativeOwner: async () => undefined,
+          },
+        }).catch(() => undefined);
+      } else {
+        await handleAuthSessionTransition(null, { previousUid: prevUidRef.current }).catch(
+          () => undefined
+        );
+      }
       prevUidRef.current = null;
       await firebaseSignOut(auth);
       setUser(null);
+      setLocalSession(null);
       setProfile(null);
       setProfileSynced(false);
       setNativeSessionError(null);
@@ -388,6 +457,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
+        localSession,
+        ownerUid,
+        isLocalMode: Boolean(localSession),
         profile,
         profileSynced,
         authLoading,
