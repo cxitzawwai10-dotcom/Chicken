@@ -1,0 +1,27 @@
+name: Refresh Bun Lockfile
+
+on:
+  push:
+    branches:
+      - feat/no-login-no-firebase-local-entry
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Regenerate lockfile from package.json
+        run: bun install --lockfile-only
+      - name: Upload refreshed lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: refreshed-bun-lock
+          path: bun.lock
+          retention-days: 1
