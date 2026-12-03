@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type http from 'node:http';
 import express from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { VerifiedAuthToken } from './authMiddleware';
 import { createAiGatewayRouter } from './aiGatewayRouter';
 import { executeGatewayGeneration, type GatewayRuntimeOverrides } from './aiGateway';
 import { clearDiscoveredModelsCache } from './aiModelDiscovery';
@@ -29,7 +29,7 @@ import type { GeminiClientFactory } from './aiProviders/geminiAdapter';
 
 const TEST_MASTER_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
-function makeDecodedToken(uid: string, email: string): DecodedIdToken {
+function makeDecodedToken(uid: string, email: string): VerifiedAuthToken {
   return {
     uid,
     email,
