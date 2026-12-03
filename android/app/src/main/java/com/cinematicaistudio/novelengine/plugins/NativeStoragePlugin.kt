@@ -67,7 +67,7 @@ class NativeStoragePlugin : Plugin() {
   fun inspectOwnerNamespaces(call: PluginCall) {
     runAsync(call) { helper ->
       val activeOwner = ActiveSessionOwnerHolder.requireSessionOwner()
-      if (!activeOwner.startsWith("device_")) {
+      if (!ActiveSessionOwnerHolder.isActiveLocalSession()) {
         throw SecurityException("Owner inventory is available only in a device-local session.")
       }
       val session = ActiveSessionOwnerHolder.requireAuthorizedSession(activeOwner)
