@@ -374,6 +374,8 @@ function resolveInitialWorkflowSection(): StudioSection {
 export default function App() {
   const {
     user,
+    ownerUid,
+    isLocalMode,
     profile,
     profileSynced,
     authLoading,
@@ -834,8 +836,8 @@ export default function App() {
     }
   }, [p1RunStatus, section, navigateTo]);
 
-  const userStorageKey = user?.uid ? `${LOCAL_STORAGE_KEY}_${user.uid}` : null;
-  const userCheckpointStorageKey = user?.uid ? `${CHECKPOINT_STORAGE_KEY}_${user.uid}` : null;
+  const userStorageKey = ownerUid ? `${LOCAL_STORAGE_KEY}_${ownerUid}` : null;
+  const userCheckpointStorageKey = ownerUid ? `${CHECKPOINT_STORAGE_KEY}_${ownerUid}` : null;
 
   useEffect(() => {
     // Native Android keeps project content, chapters, and checkpoints inside encrypted SQLCipher only.
@@ -907,7 +909,7 @@ export default function App() {
       setLegacyMigration(null);
       return;
     }
-    const reqUid = user?.uid;
+    const reqUid = ownerUid;
     if (!reqUid) return;
     const reqEpoch = getAuthSessionEpoch();
 
@@ -966,7 +968,7 @@ export default function App() {
       }
       throw err;
     }
-  }, [user?.uid, userStorageKey, useNativeStorage, isMockMode]);
+  }, [ownerUid, userStorageKey, useNativeStorage, isMockMode]);
 
   const abortAllInFlightAi = useCallback(() => {
     singleChapterSuppressPersistRef.current = true;
@@ -1030,7 +1032,7 @@ export default function App() {
     }
 
     return unsub;
-  }, [user?.uid, nativeSessionReady, nativeSessionError]);
+  }, [ownerUid, nativeSessionReady, nativeSessionError]);
 
   useEffect(() => {
     return subscribeMockStore(() => {
@@ -1051,7 +1053,7 @@ export default function App() {
       return;
     }
 
-    if (!user?.uid) {
+    if (!ownerUid) {
       abortAllInFlightAi();
       setProjects([]);
       setActiveId('');
@@ -1075,7 +1077,7 @@ export default function App() {
     refreshProjects()
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Initialization error.'))
       .finally(() => setIsLoading(false));
-  }, [isMockMode, user?.uid, nativeSessionReady, nativeSessionError, refreshProjects, abortAllInFlightAi]);
+  }, [isMockMode, ownerUid, nativeSessionReady, nativeSessionError, refreshProjects, abortAllInFlightAi]);
 
   const handleClaimLegacyProjects = async () => {
     const reqUid = user?.uid ?? null;
@@ -6302,7 +6304,7 @@ export default function App() {
     }
   };
 
-  if (!isMockMode && (authLoading || (Boolean(user) && !nativeSessionReady && !nativeSessionError))) {
+  if (!isMockMode && (authLoading || (Boolean(ownerUid) && !nativeSessionReady && !nativeSessionError))) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5]">
         <div className="flex items-center gap-3 text-sm font-medium">
@@ -6313,7 +6315,7 @@ export default function App() {
     );
   }
 
-  if (!user && !isMockMode) {
+  if (!ownerUid && !isMockMode) {
     return <AuthGateView onEnterMockMode={() => handleSwitchStudioMode('mock')} />;
   }
 
