@@ -5,8 +5,10 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Process-scoped holder tracking the active authenticated Firebase user UID and
- * a monotonic session epoch to prevent cross-account races during in-flight async operations.
+ * Process-scoped holder tracking the active local data owner and a monotonic session epoch.
+ * The owner may be a Firebase-verified account UID or a device-local identity activated
+ * by NativeDeviceIdentityPlugin. A device-local UID is never server authentication.
+ * Epoch checks prevent cross-owner races during in-flight native operations.
  */
 object ActiveSessionOwnerHolder {
   data class SessionSnapshot(
