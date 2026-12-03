@@ -1,4 +1,3 @@
-import { createCompleteSampleStudioProject } from './studioSampleProject';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMixedRecentTimeline, buildWorkflowActivitySummary, computeDashboardStatistics, computeFiveStagePipeline, computeProjectProgress, formatRelativeTime, getContinueTargetSection, getProjectStatusSummary, selectFeaturedAndOtherProjects, selectMixedTimelinePreview, } from './dashboardMetrics';

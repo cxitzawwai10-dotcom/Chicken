@@ -1,5 +1,15 @@
 import { createEmptyProject, nowIso } from './studioEngine';
-import type { NovelProject, StoryInputForm } from './types';
+import type { NovelProject, StoryInputForm, PartRecord } from './types';
+import {
+  applyCinematicIntelligenceToScenesAndShots,
+  buildCinematicIntelligenceFromProject,
+} from './cinematicIntelligence';
+import { analyzeAndApplyShotSequenceTransitions } from './shotTransitionEngine';
+import { buildApprovedNovelSnapshotFromProject } from './twoStageProcess';
+import { createDefaultProcessExecutionState } from './notificationStages';
+import { buildBlueprintFromProjectFields } from './blueprintEngine';
+import { computeBlueprintContentHash } from './blueprintHash';
+
 
 export function createBurmeseSampleInput(): StoryInputForm {
   return {
