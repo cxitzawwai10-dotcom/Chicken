@@ -31,6 +31,11 @@ export interface LocalSessionRuntime {
 }
 
 let activeLocalSession: LocalSession | null = null;
+let localSessionActivationEpoch = 0;
+
+export function invalidatePendingLocalSessionActivation(): void {
+  localSessionActivationEpoch += 1;
+}
 
 function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
   if (typeof window === 'undefined') return [];
@@ -109,6 +114,7 @@ export async function activateLocalSession(
     );
   }
 
+  const activationEpoch = localSessionActivationEpoch;
   const plugin = runtime.plugin ?? NativeDeviceIdentity;
   const result = await plugin.activateLocalSession();
   if (
@@ -175,6 +181,17 @@ export async function activateLocalSession(
     throw err instanceof Error ? err : new Error('Unable to verify existing local data owners.');
   }
 
+  if (activationEpoch !== localSessionActivationEpoch) {
+    await plugin.clearLocalSession().catch(() => undefined);
+    if (
+      getNativeBridgeActiveOwnerState().ownerUid === result.ownerUid &&
+      getNativeBridgeActiveOwnerState().sessionKind === 'local'
+    ) {
+      setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    }
+    throw new Error('Local Mode activation was superseded by a newer authentication transition.');
+  }
+
   activeLocalSession = {
     kind: 'local',
     ownerUid: result.ownerUid.trim(),
@@ -202,6 +219,7 @@ export function getActiveLocalSession(): LocalSession | null {
 export async function clearNativeLocalSession(
   runtime: LocalSessionRuntime = {}
 ): Promise<void> {
+  invalidatePendingLocalSessionActivation();
   const ownerUidToClear = activeLocalSession?.ownerUid ?? null;
   activeLocalSession = null;
   if (
@@ -219,5 +237,6 @@ export async function clearNativeLocalSession(
 
 export function resetLocalSessionForTests(): void {
   activeLocalSession = null;
+  localSessionActivationEpoch = 0;
   setNativeBridgeActiveOwnerState({ initialized: false, ownerUid: null });
 }
