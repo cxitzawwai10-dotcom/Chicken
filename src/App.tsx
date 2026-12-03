@@ -329,6 +329,7 @@ export default function App() {
     isLocalMode,
     authLoading,
     nativeSessionReady,
+    browserPreview,
     nativeSessionError,
     retryNativeSessionSync,
   } = useAuth();
@@ -968,7 +969,17 @@ export default function App() {
   }, [ownerUid, nativeSessionReady, nativeSessionError]);
 
   useEffect(() => {
-    
+    if (browserPreview) {
+      // Explicit browser preview uses an in-memory sample project only. It never
+      // creates a device identity, calls the Gateway, or writes personal data.
+      const previewProject = createCompleteSampleStudioProject('BROWSER_PREVIEW');
+      setProjects([previewProject]);
+      setActiveId(previewProject.project.project_id);
+      setLegacyMigration(null);
+      setLegacyNotice(null);
+      setIsLoading(false);
+      return;
+    }
 
     if (!ownerUid) {
       abortAllInFlightAi();
@@ -994,7 +1005,7 @@ export default function App() {
     refreshProjects()
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Initialization error.'))
       .finally(() => setIsLoading(false));
-  }, [false, ownerUid, nativeSessionReady, nativeSessionError, refreshProjects, abortAllInFlightAi]);
+  }, [browserPreview, ownerUid, nativeSessionReady, nativeSessionError, refreshProjects, abortAllInFlightAi]);
 
   const handleClaimLegacyProjects = async () => {
     const reqUid = ownerUid ?? null;
@@ -5630,7 +5641,7 @@ const executeNativePipeline = async (
     );
   }
 
-  if (!ownerUid && !false) {
+  if (!ownerUid && !browserPreview) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
         <div role="alert" className="max-w-md rounded-2xl border border-[#EF4444]/40 bg-[#1D130D] p-6">
@@ -5672,6 +5683,15 @@ const executeNativePipeline = async (
           : 'min-h-screen overflow-x-clip lg:overflow-x-visible'
       }`}
     >
+      {browserPreview && (
+        <div
+          role="status"
+          data-testid="browser-preview-banner"
+          className="fixed top-2 left-1/2 -translate-x-1/2 z-[100] max-w-[calc(100vw-1rem)] rounded-lg border border-amber-400/50 bg-[#1D130D]/95 px-4 py-2 text-center text-xs text-amber-100 shadow-xl"
+        >
+          Browser Preview — UI စမ်းသပ်ရန်သာ။ AI Generation နှင့် Native Storage အတွက် Android APK လိုအပ်သည်။
+        </div>
+      )}
       {/* Majestic Bagan Twilight Atmosphere & Ancient Temple Silhouette */}
       <BaganAtmosphereBackdrop />
       {/* Reset Demo Project Confirmation Modal */}

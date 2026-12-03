@@ -25,6 +25,7 @@ interface AuthContextValue {
   profileSynced: boolean;
   authLoading: boolean;
   nativeSessionReady: boolean;
+  browserPreview: boolean;
   nativeSessionError: string | null;
   isSubmitting: boolean;
   error: string | null;
@@ -70,6 +71,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<UserProfileRecord | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [nativeSessionReady, setNativeSessionReady] = useState(false);
+  const [browserPreview] = useState(() => {
+    if (typeof window === 'undefined' || isNativeDeviceIdentityAvailable()) return false;
+    return new URLSearchParams(window.location.search).get('preview') === 'browser';
+  });
   const [nativeSessionError, setNativeSessionError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -179,6 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     profileSynced: Boolean(profile),
     authLoading,
     nativeSessionReady,
+    browserPreview,
     nativeSessionError,
     isSubmitting: false,
     error,
