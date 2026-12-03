@@ -157,7 +157,10 @@ object KeystoreMasterKeyManager {
    * Existing values that are incomplete, malformed, or undecryptable fail closed rather
    * than silently generating a new owner and orphaning local data.
    */
-  fun getOrCreateLocalDeviceOwnerUid(context: Context): String = synchronized(lock) {
+  fun getOrCreateLocalDeviceOwnerUid(
+    context: Context,
+    existingOwnerUid: String? = null
+  ): String = synchronized(lock) {
     val appContext = context.applicationContext
     val prefs = runBlocking { appContext.studioSecureKeyDataStore.data.first() }
     val existingCiphertext = prefs[PREF_LOCAL_DEVICE_ID_SEALED]
@@ -180,7 +183,7 @@ object KeystoreMasterKeyManager {
       }
       try {
         val value = raw.toString(Charsets.UTF_8).trim()
-        if (!value.matches(Regex("^device_[0-9a-fA-F-]{36}$"))) {
+        if (!value.matches(Regex("^[A-Za-z0-9_.:-]{1,128}$"))) {
           throw IllegalStateException(
             "Local device identity is invalid. Existing local data was preserved."
           )
@@ -191,7 +194,13 @@ object KeystoreMasterKeyManager {
       }
     }
 
-    val identity = "device_${UUID.randomUUID()}"
+    val adoptedOwner = existingOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
+    if (adoptedOwner != null && !adoptedOwner.matches(Regex("^[A-Za-z0-9_.:-]{1,128}$"))) {
+      throw IllegalStateException(
+        "Existing local data owner identifier is unsupported. Existing local data was preserved."
+      )
+    }
+    val identity = adoptedOwner ?: "device_${UUID.randomUUID()}"
     val raw = identity.toByteArray(Charsets.UTF_8)
     try {
       val sealed = encryptWithAad(raw, aad)
