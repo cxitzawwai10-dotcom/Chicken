@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
  *
  * The identity is generated and sealed natively; JavaScript cannot choose an owner UID.
  * It is only a local storage namespace, never proof of identity for a remote server or Gateway.
- * Firebase-backed identities remain separate until an explicit, tested data migration exists.
+ * A single existing on-device owner may be adopted unchanged for offline access; multiple owners fail closed.
  */
 @CapacitorPlugin(name = "NativeDeviceIdentity")
 class NativeDeviceIdentityPlugin : Plugin() {
@@ -30,42 +30,42 @@ class NativeDeviceIdentityPlugin : Plugin() {
     pluginScope.launch {
       try {
       if (ActiveSessionOwnerHolder.getActiveOwner() != null) {
-        throw SecurityException(
-          "An active account session must be cleared before activating Local Mode."
+          throw SecurityException(
+            "An active account session must be cleared before activating Local Mode."
+          )
+        }
+        val appContext = context.applicationContext
+        // Inventory stays inside the native boundary. If exactly one owner namespace
+        // already exists on this device, adopt it as local-only instead of moving rows
+        // or re-encrypting API keys (whose AAD is bound to the original owner UID).
+        val inventory = StudioSqlCipherOpenHelper.getInstance(appContext).inspectOwnerNamespaces()
+        val existingOwners = (0 until inventory.length()).mapNotNull { index ->
+          inventory.optJSONObject(index)?.optString("owner_uid")?.trim()?.takeIf { it.isNotEmpty() }
+        }.distinct()
+        if (existingOwners.size > 1) {
+          throw IllegalStateException(
+            "Multiple existing local data owners were detected. Local Mode remains locked until the owners are safely reconciled."
+          )
+        }
+        val ownerUid = KeystoreMasterKeyManager.getOrCreateLocalDeviceOwnerUid(
+          appContext,
+          existingOwners.singleOrNull()
         )
-      }
-      val appContext = context.applicationContext
-      // Inventory stays inside the native boundary. If exactly one owner namespace
-      // already exists on this device, adopt it as local-only instead of moving rows
-      // or re-encrypting API keys (whose AAD is bound to the original owner UID).
-      val inventory = StudioSqlCipherOpenHelper.getInstance(appContext).inspectOwnerNamespaces()
-      val existingOwners = (0 until inventory.length()).mapNotNull { index ->
-        inventory.optJSONObject(index)?.optString("owner_uid")?.trim()?.takeIf { it.isNotEmpty() }
-      }.distinct()
-      if (existingOwners.size > 1) {
-        throw IllegalStateException(
-          "Multiple existing local data owners were detected. Local Mode remains locked until the owners are safely reconciled."
+        ActiveSessionOwnerHolder.setActiveLocalOwner(ownerUid)
+        call.resolve(
+          JSObject()
+            .put("ownerUid", ownerUid)
+            .put("identityType", "device-local")
+            .put("gatewayAuthorized", false)
         )
+        } catch (err: Exception) {
+          ActiveSessionOwnerHolder.clearActiveOwner()
+          call.reject(
+            err.message ?: "Unable to initialize the secure local device identity.",
+            "LOCAL_IDENTITY_ERROR"
+          )
+        }
       }
-      val ownerUid = KeystoreMasterKeyManager.getOrCreateLocalDeviceOwnerUid(
-        appContext,
-        existingOwners.singleOrNull()
-      )
-      ActiveSessionOwnerHolder.setActiveLocalOwner(ownerUid)
-      call.resolve(
-        JSObject()
-          .put("ownerUid", ownerUid)
-          .put("identityType", "device-local")
-          .put("gatewayAuthorized", false)
-      )
-      } catch (err: Exception) {
-        ActiveSessionOwnerHolder.clearActiveOwner()
-        call.reject(
-          err.message ?: "Unable to initialize the secure local device identity.",
-          "LOCAL_IDENTITY_ERROR"
-        )
-      }
-    }
   }
 
   @PluginMethod
