@@ -333,11 +333,8 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
     try {
       const { isDualModeNativeEnvironment } = await import('../core/storage');
       const { isNativeStorageAvailable } = await import('../core/storage/NativeStoragePlugin');
-      const { getStudioExecutionMode } = await import('../core/mockModeStore');
       if (
-        project.project_mode === 'mock' ||
-        getStudioExecutionMode() === 'mock' ||
-        isDualModeNativeEnvironment() ||
+                isDualModeNativeEnvironment() ||
         isNativeStorageAvailable()
       ) {
         const {
