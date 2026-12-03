@@ -1,3 +1,4 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allocateId, applyPartDraft, approveChapterTransaction, approveCompleteNovelTransaction, approvePartTransaction, approveStoryArchitecture, areAllChaptersApproved, buildFlowAllShotsExport, buildNovelExport, canApproveCompleteNovel, canConvertChapterToScreenplay, canGeneratePart, createBlankScene, createBlankShot, createEmptyProject, formatFlowShotText, getDisplayApprovalStatus, rejectChapterTransaction, rejectCompleteNovelTransaction, rejectPartTransaction, rejectStoryArchitecture } from './studioEngine';

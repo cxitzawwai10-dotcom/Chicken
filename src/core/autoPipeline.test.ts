@@ -1,3 +1,4 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NOTIFICATION_STAGES, PROCESS_01_STAGES, PROCESS_02_STAGES, cancelProcessRunInProject, formatShotBox1FirstFrame, formatShotBox2LastFrame, formatShotBox3CompleteCinematic, formatShotThreeBoxes, pauseProcessRunInProject, runCinematicProductionPipeline, runNovelCreationPipeline, runSingleChapterPipeline, validateShotForAutomation, } from './autoPipeline';

@@ -1,3 +1,4 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeAndApplyShotSequenceTransitions, autoCorrectAndRevalidateShotSequence, formatShotTransitionSectionText, validateShotSequenceContinuity, } from './shotTransitionEngine';
