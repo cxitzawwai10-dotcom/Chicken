@@ -163,6 +163,7 @@ test('Local Mode owner adoption remains native-only and never rewrites legacy ow
   assert.ok(identityKt.includes('existingOwners.singleOrNull()'));
   assert.ok(identityKt.includes('databaseOwner != browserOwnerCandidate'));
   assert.ok(identityKt.includes('ActiveSessionOwnerHolder.setActiveLocalOwnerIfSessionUnchanged'));
+  assert.ok(identityKt.includes('ActiveSessionOwnerHolder.invalidatePendingSessionTransitions'));
   assert.ok(identityKt.includes('ActiveSessionOwnerHolder.getActiveOwner() != null'));
   assert.ok(identityKt.includes('!ActiveSessionOwnerHolder.isActiveLocalSession()'));
   assert.ok(!identityKt.includes('call.getString("ownerUid")'));
