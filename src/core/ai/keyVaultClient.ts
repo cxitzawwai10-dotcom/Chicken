@@ -57,11 +57,8 @@ function resolveUseNative(runtime?: KeyVaultClientRuntime): boolean {
   // key operations through the Firebase-protected Server Gateway, even if the saved
   // preference is ON; fail explicitly rather than silently changing the user's mode.
   if (getActiveLocalSession()) {
-    if (getServerGatewayEnabled()) {
-      throw new Error(
-        'Server Gateway is unavailable in Local Mode until secure device-key authentication is configured. Turn Gateway OFF to use Native Direct.'
-      );
-    }
+    // Preserve the user's Gateway preference for a future account session, but force
+    // Native Direct while Local Mode is active. A device-local ID is not server auth.
     const localNativeAvailable = (runtime?.nativeAvailable ?? isNativeKeyVaultAvailable)();
     if (!localNativeAvailable) {
       throw new Error('Native Android KeyVault is required for Local Mode. Refusing server fallback.');
