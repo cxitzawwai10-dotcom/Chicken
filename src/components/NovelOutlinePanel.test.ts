@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from '../core/novelOutlineEngine';
 import {
   applyGeneratedStoryBlueprint, buildBlueprintFromProjectFields, } from '../core/blueprintEngine';
-import { createEmptyProject } from './studioEngine';
+import { createEmptyProject } from '../core/studioEngine';
 import { NovelOutlinePanel } from './NovelOutlinePanel';
 import { StoryBlueprintPanel } from './StoryBlueprintPanel';
 
