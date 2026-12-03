@@ -138,10 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (isNativeDeviceIdentityAvailable()) {
         try {
           const local = await activateLocalSession();
-          if (seq !== authTransitionSeqRef.current) {
-            await clearNativeLocalSession().catch(() => undefined);
-            return;
-          }
+          if (seq !== authTransitionSeqRef.current) return;
           await handleAuthSessionTransition(local.ownerUid, {
             previousUid: null,
             lifecycleRuntime: {
@@ -152,17 +149,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               },
             },
           });
-          if (seq !== authTransitionSeqRef.current) {
-            await clearNativeLocalSession().catch(() => undefined);
-            return;
-          }
+          if (seq !== authTransitionSeqRef.current) return;
           prevUidRef.current = local.ownerUid;
           setLocalSession(local);
           setNativeSessionReady(true);
           setAuthLoading(false);
           return;
         } catch (err) {
-          await clearNativeLocalSession().catch(() => undefined);
           if (seq !== authTransitionSeqRef.current) return;
           const msg = err instanceof Error
             ? err.message
