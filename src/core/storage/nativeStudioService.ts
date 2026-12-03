@@ -59,7 +59,7 @@ import {
   upsertChapterCinematicJobRecord,
   type CompleteNovelAssemblyReport,
 } from '../chapterGenerationEngine';
-import { normalizeGenerationBudgetSettings } from '../apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from '../generationBudgetSettings';
 import type {
   BlueprintSectionKey,
   ChapterOutlineItem,

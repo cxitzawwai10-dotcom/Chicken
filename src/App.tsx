@@ -152,7 +152,7 @@ import {
   type NovelOutlineDraft,
   type Page01ToOutlineOptions,
 } from './core/novelOutlineEngine';
-import { normalizeGenerationBudgetSettings } from './core/apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from './core/generationBudgetSettings';
 import {
   applyStoryBlueprintDraftToProject,
   type StoryBlueprintDraft,
