@@ -430,7 +430,7 @@ test('Native vault owner remains synchronized while Server Gateway is enabled so
   }
 });
 
-test('Local Mode always uses Native Direct and rejects Server Gateway until device authentication exists', async () => {
+test('Local Mode forces Native Direct while preserving the saved Gateway preference', async () => {
   resetNativeBridgeActiveOwnerStateForTests();
   const ownerUid = 'device_12345678-1234-1234-1234-123456789abc';
   const identityPlugin: NativeDeviceIdentityPlugin = {
