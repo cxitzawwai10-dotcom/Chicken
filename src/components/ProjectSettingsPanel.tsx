@@ -206,8 +206,8 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   onRestoreBackupDatabase,
   onStatusNotice,
 }) => {
-  const { user } = useAuth();
-  const activeUid = user?.uid?.trim() || '';
+  const { ownerUid } = useAuth();
+  const activeUid = ownerUid?.trim() || '';
   const useNativeLocal = isDualModeNativeEnvironment() || isNativeStorageAvailable();
 
   const [activeSectionTab, setActiveSectionTab] =
