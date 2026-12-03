@@ -1,4 +1,4 @@
-import { createCompleteSampleStudioProject } from './studioSampleProject';
+import { createBurmeseSampleInput, createCompleteSampleStudioProject } from './studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
@@ -13,7 +13,7 @@ import {
   mockGenerateBlueprintStep, mockGenerateIdeasStep, mockGenerateMacroOutlineStep, } from './mockStreamingEngine';
 import {
   filterApiResultsByPageScope, filterStreamingResultsByPageScope, } from './processResultsFilter';
-import { createBurmeseSampleInput, createEmptyProject } from './studioEngine';
+import { createEmptyProject } from './studioEngine';
 
 test('filterApiResultsByPageScope and filterStreamingResultsByPageScope strictly isolate each studio page', () => {
   const apiRecords: ApiProcessResultRecord[] = [
