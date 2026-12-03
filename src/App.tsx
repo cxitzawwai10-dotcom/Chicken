@@ -6662,7 +6662,6 @@ export default function App() {
               >
                 လက်ရှိပရောဂျက် ပြန်စရန်
               </StudioButton>
-}
               <StudioButton
                 variant="secondary"
                 size="sm"
