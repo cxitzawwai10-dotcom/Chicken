@@ -169,6 +169,27 @@ test('planLegacyMigration associates unclaimed projects without overwriting owne
 });
 
 
+test('401 responses do not sign out a device-local session', () => {
+  assert.equal(
+    shouldTriggerUnauthorizedSignOut({
+      hasCurrentUser: false,
+      trackedUid: 'device_local_owner',
+      intentionalSignOutInProgress: false,
+      isLocalSession: true,
+    }),
+    false
+  );
+  assert.equal(
+    shouldTriggerUnauthorizedSignOut({
+      hasCurrentUser: true,
+      trackedUid: 'firebase_account',
+      intentionalSignOutInProgress: false,
+      isLocalSession: false,
+    }),
+    true
+  );
+});
+
 test('Local Mode fallback is limited to invalid Firebase credentials', () => {
   assert.equal(isFirebaseSessionCredentialFailure({ code: 'auth/user-token-expired' }), true);
   assert.equal(isFirebaseSessionCredentialFailure(new Error('Firebase ID token is invalid')), true);
