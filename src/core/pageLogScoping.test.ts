@@ -225,7 +225,7 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
     status: 'STREAMING',
     previewSnippet: 'P01_STREAM_SNIPPET',
   });
-  upsertStreamingResult({
+  upsertProductionStreamingResult({
     id: 'STRM_P15_ONLY',
     processScope: 'process_01',
     pageScope: 'page_1_5',
@@ -254,7 +254,6 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
       isOpen: true,
       pageScope: 'page_01',
       project: sample,
-      mode: 'mock',
     })
   );
   assert.match(p01Html, /data-testid="generation-glass-log-overlay"/);
@@ -270,7 +269,6 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
   const p02Html = renderToStaticMarkup(
     React.createElement(MockResultsCards, {
       project: sample,
-      mode: 'mock',
       pageScope: 'page_02',
       appearance: 'glass',
       showStreamingCard: true,
@@ -286,7 +284,6 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
   const p05Html = renderToStaticMarkup(
     React.createElement(MockResultsCards, {
       project: sample,
-      mode: 'mock',
       processFilter: 'process_02',
       pageScope: 'page_05',
       appearance: 'glass',
