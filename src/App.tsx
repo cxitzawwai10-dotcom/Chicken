@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -219,23 +219,24 @@ import {
   shouldIgnoreSwipeTarget,
   type PageSlideDirection,
 } from './core/swipeNavigation';
-import { ApiManagerPanel } from './components/ApiManagerPanel';
 import { BaganAtmosphereBackdrop } from './components/BaganAtmosphereBackdrop';
-import { CinematicProductionDashboard } from './components/CinematicProductionDashboard';
 import { type StudioSection } from './components/DashboardPanel';
 import { type ActiveToastItem } from './components/FloatingNotificationCenter';
-import { FlowExportPanel } from './components/FlowExportPanel';
-import { GenerationGlassLogOverlay } from './components/GenerationGlassLogOverlay';
-import { NovelCreationDashboard } from './components/NovelCreationDashboard';
-import { NovelOutlinePanel } from './components/NovelOutlinePanel';
-import { ProjectLibraryPanel } from './components/ProjectLibraryPanel';
-import { ProjectSettingsPanel } from './components/ProjectSettingsPanel';
-import { StoryBlueprintPanel } from './components/StoryBlueprintPanel';
-import { StoryInputPanel } from './components/StoryInputPanel';
-import { WritingStudioPanel } from './components/WritingStudioPanel';
 import { WorkflowLiveControlBar } from './components/WorkflowLiveControlBar';
 import { StudioWorkflowNav } from './components/StudioWorkflowNav';
 import { StudioButton, StudioModal, StudioSelect } from './components/ui/StudioPrimitives';
+
+const ApiManagerPanel = lazy(() => import('./components/ApiManagerPanel').then((module) => ({ default: module.ApiManagerPanel })));
+const CinematicProductionDashboard = lazy(() => import('./components/CinematicProductionDashboard').then((module) => ({ default: module.CinematicProductionDashboard })));
+const FlowExportPanel = lazy(() => import('./components/FlowExportPanel').then((module) => ({ default: module.FlowExportPanel })));
+const GenerationGlassLogOverlay = lazy(() => import('./components/GenerationGlassLogOverlay').then((module) => ({ default: module.GenerationGlassLogOverlay })));
+const NovelCreationDashboard = lazy(() => import('./components/NovelCreationDashboard').then((module) => ({ default: module.NovelCreationDashboard })));
+const NovelOutlinePanel = lazy(() => import('./components/NovelOutlinePanel').then((module) => ({ default: module.NovelOutlinePanel })));
+const ProjectLibraryPanel = lazy(() => import('./components/ProjectLibraryPanel').then((module) => ({ default: module.ProjectLibraryPanel })));
+const ProjectSettingsPanel = lazy(() => import('./components/ProjectSettingsPanel').then((module) => ({ default: module.ProjectSettingsPanel })));
+const StoryBlueprintPanel = lazy(() => import('./components/StoryBlueprintPanel').then((module) => ({ default: module.StoryBlueprintPanel })));
+const StoryInputPanel = lazy(() => import('./components/StoryInputPanel').then((module) => ({ default: module.StoryInputPanel })));
+const WritingStudioPanel = lazy(() => import('./components/WritingStudioPanel').then((module) => ({ default: module.WritingStudioPanel })));
 import { useAuth } from './contexts/AuthContext';
 import { apiFetch } from './lib/apiClient';
 
@@ -6296,6 +6297,7 @@ const executeNativePipeline = async (
                   }`
             }
           >
+          <Suspense fallback={null}>
           {/* PAGE 01 — STORY INPUT */}
           {section === 'new_story' && (
             <>
@@ -6524,6 +6526,7 @@ const executeNativePipeline = async (
               project={activeProject}
             />
           )}
+          </Suspense>
           </div>
         </main>
       </div>
