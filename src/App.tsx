@@ -6928,37 +6928,9 @@ export default function App() {
             </span>
           </button>
 
-          <div className="pt-2 mt-1 border-t border-white/[0.06] flex items-center justify-between gap-2 px-1.5">
-            <div className="flex items-center gap-2 min-w-0">
-              {resolvedAvatarUrl ? (
-                <img
-                  src={resolvedAvatarUrl}
-                  alt={resolvedDisplayName}
-                  referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-lg object-cover border border-[#C9A24D]/40 shrink-0"
-                />
-              ) : (
-                <div className="w-7 h-7 rounded-lg bg-[#19150C] border border-[#C9A24D]/40 flex items-center justify-center shrink-0">
-                  <User className="w-3.5 h-3.5 text-[#DFC070]" strokeWidth={1.75} />
-                </div>
-              )}
-              <div className="min-w-0">
-                <p className="text-[11.5px] font-medium text-[#F6F1E7] truncate">
-                  {resolvedDisplayName}
-                </p>
-                <p className="text-[10px] text-[#8E93A2] truncate">{resolvedEmail}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              data-testid="sidebar-logout-btn"
-              aria-label="အကောင့်မှ ထွက်မည်"
-              title="အကောင့်မှ ထွက်မည်"
-              onClick={() => void handleLogout()}
-              className="min-w-[30px] min-h-[30px] flex items-center justify-center rounded-lg text-[#A1A1AA] hover:text-[#FCA5A5] hover:bg-[#EF4444]/10 transition-colors shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
+          <div className="pt-2 mt-1 border-t border-white/[0.07] flex items-center gap-2 px-1.5 text-[11px] text-[#86EFAC]">
+            <Database className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Device Local Mode</span>
           </div>
 
           <div className="pt-1.5 mt-0.5 border-t border-white/[0.05] flex items-center justify-end px-2 text-[11px] text-[#7D8291]">
