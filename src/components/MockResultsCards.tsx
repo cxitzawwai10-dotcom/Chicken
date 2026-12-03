@@ -11,16 +11,11 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import {
-  buildMockResultsExportPayload,
-  clearMockApiProcessResults,
-  getStudioExecutionMode,
-  loadMockLogsState,
-  subscribeMockStore,
-  type ApiProcessResultRecord,
-  type StreamingResultRecord,
-  type StudioExecutionMode,
-  type StudioLogPageScope,
+import type {
+  ApiProcessResultRecord,
+  StreamingResultRecord,
+  StudioLogPageScope,
+  TestingResultRecord,
 } from '../core/mockModeStore';
 import {
   buildProductionResultsExportPayload,
@@ -38,9 +33,8 @@ import {
 import { resolveLoggedKeyName } from '../core/apiKeyNaming';
 import type { NovelProject } from '../core/types';
 
-interface MockResultsCardsProps {
+interface ProductionResultsCardsProps {
   project?: NovelProject | null;
-  mode?: StudioExecutionMode;
   processFilter?: 'all' | 'process_02';
   pageScope?: StudioLogPageScope;
   appearance?: 'default' | 'glass';
@@ -105,22 +99,18 @@ function getPageScopeBadgeLabel(pageScope?: StudioLogPageScope): string | null {
   return pageScope.toUpperCase();
 }
 
-export const MockResultsCards: React.FC<MockResultsCardsProps> = ({
+export const ProductionResultsCards: React.FC<ProductionResultsCardsProps> = ({
   project,
-  mode,
   processFilter = 'all',
   pageScope,
   appearance = 'default',
   showStreamingCard = true,
   className = '',
 }) => {
-  const activeMode: StudioExecutionMode = mode ?? getStudioExecutionMode();
-  const isMock = activeMode === 'mock';
   const isProcess02Only = processFilter === 'process_02';
   const isGlass = appearance === 'glass';
   const pageScopeBadge = getPageScopeBadgeLabel(pageScope);
 
-  const [mockLogs, setMockLogs] = useState(() => loadMockLogsState());
   const [prodLogs, setProdLogs] = useState(() => loadProductionLogsState());
   const [exportedHint, setExportedHint] = useState(false);
   const [apiFilterMode, setApiFilterMode] = useState<'all' | 'issues'>('all');
@@ -130,28 +120,15 @@ export const MockResultsCards: React.FC<MockResultsCardsProps> = ({
   const streamScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setMockLogs(loadMockLogsState());
-    return subscribeMockStore(() => {
-      setMockLogs(loadMockLogsState());
-    });
-  }, []);
-
-  useEffect(() => {
     setProdLogs(loadProductionLogsState());
     return subscribeProductionResults(() => {
       setProdLogs(loadProductionLogsState());
     });
   }, []);
 
-  const unfilteredApiProcessResults = isMock
-    ? mockLogs.apiProcessResults
-    : prodLogs.apiProcessResults;
-  const unfilteredStreamingResults = isMock
-    ? mockLogs.streamingResults
-    : prodLogs.streamingResults;
-  const unfilteredTestingResults = isMock
-    ? mockLogs.testingResults
-    : prodLogs.testingResults;
+  const unfilteredApiProcessResults = prodLogs.apiProcessResults;
+  const unfilteredStreamingResults = prodLogs.streamingResults;
+  const unfilteredTestingResults: TestingResultRecord[] = prodLogs.testingResults;
 
   const rawApiProcessResults = useMemo(() => {
     let scoped = isProcess02Only
@@ -203,31 +180,19 @@ export const MockResultsCards: React.FC<MockResultsCardsProps> = ({
   }, [latestStreamMarker]);
 
   const handleClearApiResults = () => {
-    if (isMock) {
-      clearMockApiProcessResults();
-    } else {
-      clearProductionApiProcessResults();
-    }
+    clearProductionApiProcessResults();
   };
 
   const handleExportResults = () => {
     const payload = isProcess02Only
       ? buildProcess02ResultsExportPayload(
-          activeMode,
+          'production',
           unfilteredApiProcessResults,
           unfilteredTestingResults,
           project
         )
-      : isMock
-      ? buildMockResultsExportPayload(project)
       : buildProductionResultsExportPayload(project);
-    const prefix = isProcess02Only
-      ? isMock
-        ? 'mock_process02_results'
-        : 'process02_results'
-      : isMock
-      ? 'mock_studio_results'
-      : 'production_studio_results';
+    const prefix = isProcess02Only ? 'process02_results' : 'production_studio_results';
     triggerJsonDownload(payload, prefix);
     setExportedHint(true);
     setTimeout(() => setExportedHint(false), 2000);
@@ -235,8 +200,8 @@ export const MockResultsCards: React.FC<MockResultsCardsProps> = ({
 
   return (
     <div
-      data-testid="mock-results-stacked-cards"
-      data-results-mode={activeMode}
+      data-testid="production-results-stacked-cards"
+      data-results-mode="production"
       data-process-filter={processFilter}
       data-page-scope={pageScope ?? 'all'}
       data-appearance={appearance}
@@ -393,14 +358,10 @@ export const MockResultsCards: React.FC<MockResultsCardsProps> = ({
                 {apiFilterMode === 'issues' && rawApiProcessResults.length > 0
                   ? 'No errors or key rotations recorded. Switch to All to inspect completed API calls.'
                   : isProcess02Only
-                  ? isMock
-                    ? 'No Process 2 mock API records yet. Run or resume Flow AI Prompt generation to inspect Process 2 logs.'
-                    : 'No Process 2 API process records yet. Run Flow AI Prompt generation in Process 2 to view logs.'
+                  ? 'No Process 2 API process records yet. Run Flow AI Prompt generation in Process 2 to view logs.'
                   : pageScopeBadge
                   ? `No ${pageScopeBadge} API records yet. Trigger generation on this page to view live logs.`
-                  : isMock
-                  ? 'No mock API process records yet. Run any step or the 25-scenario edge-case suite.'
-                  : 'No API process records yet. Start Novel Creation or run any AI step in Production Mode.'}
+                  : 'No API process records yet. Start Novel Creation or run any AI step.'}
               </p>
             </div>
           ) : (
@@ -546,7 +507,7 @@ export const MockResultsCards: React.FC<MockResultsCardsProps> = ({
                   </span>
                 )}
                 <span className="text-[10.5px] font-mono text-white/75 uppercase">
-                  {isMock ? `Speed: ${mockLogs.streamSpeed}` : 'LIVE API'}
+                  LIVE API
                 </span>
               </div>
             </div>
@@ -562,13 +523,9 @@ export const MockResultsCards: React.FC<MockResultsCardsProps> = ({
                 <div className="h-full px-3.5 flex items-center">
                   <p className="text-[11px] text-white/85 leading-snug">
                     {isProcess02Only
-                      ? isMock
-                        ? 'No Process 2 streaming sessions yet. Run Process 2 to inspect live screenplay & shot prompt chunks.'
-                        : 'No Process 2 streaming sessions yet. Live Process 2 screenplay & shot generation streams will appear here.'
+                      ? 'No Process 2 streaming sessions yet. Live Process 2 screenplay & shot generation streams will appear here.'
                       : pageScopeBadge
                       ? `No ${pageScopeBadge} streaming sessions yet. Live AI stream progress for this page will appear here.`
-                      : isMock
-                      ? 'No mock streaming sessions yet. Generate a novel part or run a pipeline stream to inspect chunks.'
                       : 'No streaming sessions yet. Live AI generation and pipeline streams will appear here.'}
                   </p>
                 </div>
@@ -651,3 +608,7 @@ export const MockResultsCards: React.FC<MockResultsCardsProps> = ({
     </div>
   );
 };
+
+
+// Backward-compatible export for existing tests; production UI uses ProductionResultsCards.
+export const MockResultsCards = ProductionResultsCards;
