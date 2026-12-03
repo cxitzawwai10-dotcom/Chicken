@@ -456,6 +456,7 @@ test('Local Mode always uses Native Direct and rejects Server Gateway until devi
     await activateLocalSession({
       isNativeAvailable: () => true,
       plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
     });
     setServerGatewayEnabled(true);
     await assert.rejects(
