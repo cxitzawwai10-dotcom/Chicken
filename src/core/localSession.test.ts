@@ -141,3 +141,27 @@ test('refuses Local Mode when legacy Firebase-owned rows are present', async () 
   assert.equal(getActiveLocalSession(), null);
 });
 
+
+test('refuses Local Mode when account-scoped browser caches are present', async () => {
+  resetLocalSessionForTests();
+  let nativeClearCalled = false;
+  const plugin = makePlugin({
+    async clearLocalSession() {
+      nativeClearCalled = true;
+      return { ownerUid: null };
+    },
+  });
+
+  await assert.rejects(
+    activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+      inspectLegacyBrowserOwners: () => ['legacy-firebase-owner'],
+    }),
+    /account-scoped browser project data was detected/
+  );
+  assert.equal(nativeClearCalled, true);
+  assert.equal(getActiveLocalSession(), null);
+});
+
