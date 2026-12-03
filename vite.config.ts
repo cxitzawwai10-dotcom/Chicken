@@ -100,7 +100,7 @@ export default defineConfig(({mode}) => {
                 test: (id) => id.includes('/src/') && /\.[jt]sx?$/.test(id),
                 priority: 1,
                 minSize: 100 * 1024,
-                maxSize: 300 * 1024,
+                maxSize: 2 * 1024 * 1024,
               },
             ],
           },
