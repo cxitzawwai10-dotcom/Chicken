@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
 /**
  * Native source of the device-local data namespace for Local Mode.
  *
- * The identity is generated and sealed natively; JavaScript cannot choose an owner UID.
+ * The identity is sealed natively. JavaScript may propose one legacy browser owner only when
+ * SQLCipher is empty; an existing SQLCipher owner always takes precedence and mismatches fail closed.
  * It is only a local storage namespace, never proof of identity for a remote server or Gateway.
  * A single existing on-device owner may be adopted unchanged for offline access; multiple owners fail closed.
  */
