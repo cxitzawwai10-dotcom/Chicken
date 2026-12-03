@@ -31,8 +31,6 @@ import {
   approvePartTransaction,
   approveStoryArchitecture,
   buildNovelExport,
-  createBurmeseSampleInput,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -342,6 +340,7 @@ export async function nativeLoadSampleProject(
     throw new Error('Project not found for active account.');
   }
   if (mode === 'input') {
+    const { createBurmeseSampleInput } = await import('../studioSampleProject');
     const sample = createBurmeseSampleInput();
     const updated = normalizeProject({
       ...existing,
@@ -361,6 +360,7 @@ export async function nativeLoadSampleProject(
     return repo.saveProjectAtomic(uid, updated);
   }
   if (mode === 'full') {
+    const { createCompleteSampleStudioProject } = await import('../studioSampleProject');
     const fullSample = normalizeProject({
       ...createCompleteSampleStudioProject(existing.project.project_id),
       owner_uid: uid,

@@ -33,8 +33,6 @@ import {
   buildNovelExport,
   canConvertChapterToScreenplay,
   canGeneratePart,
-  createBurmeseSampleInput,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -974,13 +972,26 @@ export default function App() {
     if (browserPreview) {
       // Explicit browser preview uses an in-memory sample project only. It never
       // creates a device identity, calls the Gateway, or writes personal data.
-      const previewProject = createCompleteSampleStudioProject('BROWSER_PREVIEW');
-      setProjects([previewProject]);
-      setActiveId(previewProject.project.project_id);
-      setLegacyMigration(null);
-      setLegacyNotice(null);
-      setIsLoading(false);
-      return;
+      let cancelled = false;
+      setIsLoading(true);
+      void import('./core/studioSampleProject')
+        .then(({ createCompleteSampleStudioProject }) => {
+          if (cancelled) return;
+          const previewProject = createCompleteSampleStudioProject('BROWSER_PREVIEW');
+          setProjects([previewProject]);
+          setActiveId(previewProject.project.project_id);
+          setLegacyMigration(null);
+          setLegacyNotice(null);
+          setIsLoading(false);
+        })
+        .catch((error) => {
+          if (cancelled) return;
+          setErrorMsg(error instanceof Error ? error.message : 'Browser Preview initialization failed.');
+          setIsLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (!ownerUid) {

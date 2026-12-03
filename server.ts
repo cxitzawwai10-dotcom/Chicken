@@ -1,3 +1,4 @@
+import { createBurmeseSampleInput, createCompleteSampleStudioProject } from './src/core/studioSampleProject';
 import 'dotenv/config';
 import express from 'express';
 import path from 'path';
@@ -15,8 +16,6 @@ import {
   buildNovelExport,
   canConvertChapterToScreenplay,
   canGeneratePart,
-  createBurmeseSampleInput,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   nowIso,
