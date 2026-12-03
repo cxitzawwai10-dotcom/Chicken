@@ -38,6 +38,7 @@ function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
     const prefixes = [
       'cinematic_ai_studio_projects_v1_',
       'cinematic_ai_studio_checkpoint_v1_',
+      'cinematic_ai_studio_migration_recovery_v1_',
     ];
     const owners = new Set<string>();
     for (let index = 0; index < window.localStorage.length; index += 1) {
@@ -47,6 +48,35 @@ function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
         if (!key.startsWith(prefix)) continue;
         const ownerUid = key.slice(prefix.length).trim();
         if (ownerUid && ownerUid !== currentOwnerUid) owners.add(ownerUid);
+      }
+    }
+    const unscopedProjects = window.localStorage.getItem('cinematic_ai_studio_projects_v1');
+    if (unscopedProjects) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(unscopedProjects);
+      } catch {
+        throw new Error(
+          'Unscoped legacy project storage is damaged. Local Mode remains locked to protect existing data.'
+        );
+      }
+      const projects = (parsed as { projects?: unknown } | null)?.projects;
+      if (Array.isArray(projects)) {
+        for (const project of projects) {
+          const declaredOwner =
+            project && typeof project === 'object' && !Array.isArray(project)
+              ? (project as { owner_uid?: unknown }).owner_uid
+              : null;
+          if (typeof declaredOwner !== 'string' || !declaredOwner.trim()) {
+            owners.add('unscoped-legacy-data');
+          } else if (declaredOwner.trim() !== currentOwnerUid) {
+            owners.add(declaredOwner.trim());
+          }
+        }
+      } else if (parsed && typeof parsed === 'object') {
+        throw new Error(
+          'Unscoped legacy project storage has an unsupported format. Local Mode remains locked to protect existing data.'
+        );
       }
     }
     return Array.from(owners);
@@ -165,4 +195,5 @@ export async function clearNativeLocalSession(
 
 export function resetLocalSessionForTests(): void {
   activeLocalSession = null;
+  setNativeBridgeActiveOwnerState({ initialized: false, ownerUid: null });
 }
