@@ -45,7 +45,7 @@ test('activates a native-only LocalSession without granting Gateway authenticati
 });
 
 
-test('does not publish a stale LocalSession after a newer auth transition', async () => {
+test('does not publish or clear a newer session after an auth transition', async () => {
   resetLocalSessionForTests();
   let finishInventory: (() => void) | null = null;
   let nativeClearCalled = false;
