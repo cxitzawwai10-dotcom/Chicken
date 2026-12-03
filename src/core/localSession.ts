@@ -11,6 +11,7 @@ import {
   type NativeDeviceIdentityPlugin,
 } from './NativeDeviceIdentityPlugin';
 import { setNativeBridgeActiveOwnerState } from './ai/NativeAiHttpPlugin';
+import { isNativeStorageAvailable, NativeStorage, type NativeOwnerNamespaceInventory } from './storage/NativeStoragePlugin';
 
 export interface LocalSession {
   kind: 'local';
@@ -25,6 +26,7 @@ export interface LocalSessionRuntime {
   isNativeAvailable?: () => boolean;
   plugin?: NativeDeviceIdentityPlugin;
   now?: () => Date;
+  inspectOwnerNamespaces?: () => Promise<{ owners: NativeOwnerNamespaceInventory[] }>;
 }
 
 let activeLocalSession: LocalSession | null = null;
@@ -56,9 +58,44 @@ export async function activateLocalSession(
     !isValidDeviceOwner(result?.ownerUid)
   ) {
     activeLocalSession = null;
+    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    await plugin.clearLocalSession().catch(() => undefined);
     throw new Error(
       'Native Local Mode identity response was invalid. Local session remains locked.'
     );
+  }
+
+  // Never silently switch owner namespaces when legacy Firebase-owned records exist.
+  // Inventory is read-only and reports counts only; actual migration requires a separate
+  // backup + transaction + API-key re-sealing flow.
+  try {
+    const inspect = runtime.inspectOwnerNamespaces ??
+      (isNativeStorageAvailable()
+        ? () => NativeStorage.inspectOwnerNamespaces()
+        : null);
+    if (inspect) {
+      const inventory = await inspect();
+      const legacyOwners = inventory.owners.filter((entry) => {
+        if (entry.owner_uid === result.ownerUid) return false;
+        return Object.entries(entry).some(
+          ([key, value]) => key.endsWith('_count') && typeof value === 'number' && value > 0
+        );
+      });
+      if (legacyOwners.length > 0) {
+        throw new Error(
+          'Existing account-owned local data was detected. Local Mode remains locked until a verified, non-destructive owner migration is completed.'
+        );
+      }
+    } else if (!runtime.inspectOwnerNamespaces) {
+      throw new Error(
+        'Encrypted storage inventory is unavailable. Local Mode remains locked to protect existing data.'
+      );
+    }
+  } catch (err) {
+    await plugin.clearLocalSession().catch(() => undefined);
+    setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    activeLocalSession = null;
+    throw err instanceof Error ? err : new Error('Unable to verify existing local data owners.');
   }
 
   activeLocalSession = {
