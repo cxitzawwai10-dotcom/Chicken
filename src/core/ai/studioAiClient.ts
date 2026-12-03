@@ -532,9 +532,24 @@ Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleCo
     runtimeOverrides
   );
 
-  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.ideas ?? []), 'idea');
-  await reviewStoryStageDirect('Author Story Input', 'Generate Idea', { storyInput: project.story_input, authorConstraints }, raw.ideas ?? [], byok, client, runtimeOverrides);
-  const item = raw.ideas?.[0];
+  const generatedIdeas = raw.ideas ?? [];
+  if (generatedIdeas.length !== 1) {
+    throw new Error(
+      `AI_IDEA_COUNT_INVALID: Expected exactly one story idea, received ${generatedIdeas.length}. The output was not accepted; generate again.`
+    );
+  }
+
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(generatedIdeas), 'idea');
+  await reviewStoryStageDirect(
+    'Author Story Input',
+    'Generate Idea',
+    { storyInput: project.story_input, authorConstraints },
+    generatedIdeas,
+    byok,
+    client,
+    runtimeOverrides
+  );
+  const item = generatedIdeas[0];
   if (!item || ![item.title, item.genre, item.core_premise, item.setting_and_era, item.main_theme, item.main_character_concept, item.central_conflict, item.planned_ending].every((value) => typeof value === 'string' && value.trim().length > 0)) {
     throw new Error('AI_EMPTY_IDEA_OUTPUT: AI did not return one complete, usable story idea. Please try Generate Again.');
   }
