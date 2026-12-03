@@ -55,9 +55,24 @@ class NativeDeviceIdentityPlugin : Plugin() {
           )
         }
 
+        val browserOwnerCandidate = call.getString("legacyBrowserOwnerUid")?.trim()
+          ?.takeIf { it.isNotEmpty() }
+        val databaseOwner = existingOwners.singleOrNull()
+        if (
+          databaseOwner != null &&
+          browserOwnerCandidate != null &&
+          databaseOwner != browserOwnerCandidate
+        ) {
+          throw IllegalStateException(
+            "The encrypted database owner does not match the legacy browser cache owner. Local Mode remains locked to protect both data sets."
+          )
+        }
+
+        // A browser-cache owner can be adopted only when SQLCipher has no existing
+        // owner rows. If SQLCipher has data, its native inventory is authoritative.
         val ownerUid = KeystoreMasterKeyManager.getOrCreateLocalDeviceOwnerUid(
           appContext,
-          existingOwners.singleOrNull()
+          databaseOwner ?: browserOwnerCandidate
         )
         ActiveSessionOwnerHolder.setActiveLocalOwnerIfSessionUnchanged(
           ownerUid,
