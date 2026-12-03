@@ -235,6 +235,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribeAuth = onAuthStateChanged(auth, (nextUser) => {
       if (nextUser) {
         intentionalSignOutRef.current = false;
+        skipLocalModeAfterSignOutRef.current = false;
       }
       void synchronizeSessionForUser(nextUser);
     });
@@ -443,7 +444,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setNotice(null);
     try {
       if (getActiveLocalSession()) {
-        skipLocalModeAfterSignOutRef.current = Boolean(auth.currentUser);
+        skipLocalModeAfterSignOutRef.current = true;
         await clearNativeLocalSession().catch(() => undefined);
         await handleAuthSessionTransition(null, {
           previousUid: prevUidRef.current,
