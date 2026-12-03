@@ -29,8 +29,8 @@ import {
   buildSelectiveChapterContext,
   evaluateChapterBudget,
   executeWithRetryPolicy,
-  normalizeGenerationBudgetSettings,
 } from '../src/core/apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from '../src/core/generationBudgetSettings';
 import type { BlueprintPayloadInput } from '../src/core/blueprintEngine';
 import {
   resolveApprovedCanonContext,
@@ -40,10 +40,10 @@ import {
   stampShotCanonProvenance,
   tryResolveApprovedCanonContext,
 } from '../src/core/canonContext';
+import { planChapterChunks } from '../src/core/chapterBudgetPlanner';
 import type { NovelOutlineDraft } from '../src/core/novelOutlineEngine';
 import {
   createEmptyMemoryUpdateProposal,
-  planChapterChunks,
   type SingleChapterDraftPayload,
 } from '../src/core/chapterGenerationEngine';
 import type { SingleChapterStreamProgress } from '../src/core/autoPipeline';

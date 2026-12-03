@@ -20,10 +20,10 @@ import {
   canGenerateSingleChapter,
   createEmptyMemoryUpdateProposal,
   markChapterGenerationInterruptedOrFailed,
-  planChapterChunks,
   upsertChapterCinematicJobRecord,
   type SingleChapterDraftPayload,
 } from './chapterGenerationEngine';
+import { planChapterChunks } from './chapterBudgetPlanner';
 import {
   buildMockStoryArchitecture,
   convertMockChapterToScenes,

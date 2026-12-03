@@ -105,7 +105,6 @@ import {
   buildCompleteNovelAssemblyReport,
   canGenerateSingleChapter,
   markChapterGenerationInterruptedOrFailed,
-  planChapterChunks,
   rejectSingleChapterTransaction,
   restoreChapterVersionTransaction,
   upsertChapterCinematicJobRecord,
@@ -113,8 +112,9 @@ import {
 import {
   buildSelectiveChapterContext,
   evaluateChapterBudget,
-  normalizeGenerationBudgetSettings,
 } from './src/core/apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from './src/core/generationBudgetSettings';
+import { planChapterChunks } from './src/core/chapterBudgetPlanner';
 import {
   getMimeTypeForFilename,
   getReferenceFileAbsolutePath,

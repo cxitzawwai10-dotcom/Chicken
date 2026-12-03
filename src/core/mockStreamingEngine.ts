@@ -38,18 +38,18 @@ import {
   canGenerateSingleChapter,
   createEmptyMemoryUpdateProposal,
   markChapterGenerationInterruptedOrFailed,
-  planChapterChunks,
   rejectSingleChapterTransaction,
   restoreChapterVersionTransaction,
   type CompleteNovelAssemblyReport,
   type SingleChapterDraftPayload,
 } from './chapterGenerationEngine';
 import { validateChapterContinuityAgainstMemory } from './continuityMemoryEngine';
+import { planChapterChunks } from './chapterBudgetPlanner';
 import {
   executeWithRetryPolicy,
-  normalizeGenerationBudgetSettings,
   type FailureRecoveryDecision,
 } from './apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from './generationBudgetSettings';
 import {
   runCinematicProductionPipeline,
   runNovelCreationPipeline,

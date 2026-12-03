@@ -10,15 +10,15 @@ import type { PipelineAiGenerators, SingleChapterStreamProgress } from '../autoP
 import {
   buildSelectiveChapterContext,
   evaluateChapterBudget,
-  normalizeGenerationBudgetSettings,
 } from '../apiBudgetEngine';
 import type { PublicApiKeyMetadata } from '../apiManager';
 import type { BlueprintPayloadInput } from '../blueprintEngine';
 import {
   createEmptyMemoryUpdateProposal,
-  planChapterChunks,
   type SingleChapterDraftPayload,
 } from '../chapterGenerationEngine';
+import { planChapterChunks } from '../chapterBudgetPlanner';
+import { normalizeGenerationBudgetSettings } from '../generationBudgetSettings';
 import type { NovelOutlineDraft } from '../novelOutlineEngine';
 import {
   allocateId,
