@@ -71,6 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const prevUidRef = useRef<string | null>(null);
   const authTransitionSeqRef = useRef<number>(0);
   const intentionalSignOutRef = useRef<boolean>(false);
+  const skipLocalModeAfterSignOutRef = useRef<boolean>(false);
   const pendingSignupNameByEmailRef = useRef<Map<string, string>>(new Map());
 
   const clearError = useCallback(() => {
@@ -103,6 +104,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setProfileSynced(false);
       setNativeSessionReady(false);
       setNativeSessionError(null);
+
+      // Explicitly signing out of a device-local session must not immediately
+      // recreate that same session from the ensuing Firebase null-user callback.
+      if (skipLocalModeAfterSignOutRef.current) {
+        skipLocalModeAfterSignOutRef.current = false;
+        setNativeSessionReady(true);
+        setAuthLoading(false);
+        return;
+      }
 
       // Android Local Mode starts from a native Keystore-backed identity.
       // It is intentionally separate from Firebase User and cannot authenticate Gateway.
@@ -426,6 +436,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setNotice(null);
     try {
       if (getActiveLocalSession()) {
+        skipLocalModeAfterSignOutRef.current = true;
         await clearNativeLocalSession().catch(() => undefined);
         await handleAuthSessionTransition(null, {
           previousUid: prevUidRef.current,
