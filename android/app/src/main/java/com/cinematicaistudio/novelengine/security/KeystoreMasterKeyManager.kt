@@ -190,6 +190,12 @@ object KeystoreMasterKeyManager {
             "Local device identity is invalid. Existing local data was preserved."
           )
         }
+        val expectedExistingOwner = existingOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
+        if (expectedExistingOwner != null && value != expectedExistingOwner) {
+          throw IllegalStateException(
+            "The sealed local device identity does not match the existing data owner. Existing local data was preserved."
+          )
+        }
         return@synchronized value
       } finally {
         Arrays.fill(raw, 0.toByte())
