@@ -75,6 +75,18 @@ function findLegacyBrowserOwnerCandidates(): string[] {
                 'Legacy project cache has an unsupported format. Local Mode remains locked to protect existing data.'
               );
             }
+            for (const project of projects) {
+              if (!project || typeof project !== 'object' || Array.isArray(project)) continue;
+              const declaredOwner = (project as { owner_uid?: unknown }).owner_uid;
+              if (declaredOwner !== undefined && declaredOwner !== null) {
+                if (typeof declaredOwner !== 'string' || !declaredOwner.trim()) {
+                  throw new Error(
+                    'Legacy project cache contains an ambiguous owner. Local Mode remains locked to protect existing data.'
+                  );
+                }
+                if (declaredOwner.trim() !== ownerUid) owners.add(declaredOwner.trim());
+              }
+            }
           } else if (prefix === 'cinematic_ai_studio_checkpoint_v1_') {
             if (!cached || typeof cached !== 'object' || Array.isArray(cached)) {
               throw new Error(
