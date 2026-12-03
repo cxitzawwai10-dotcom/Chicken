@@ -10,6 +10,7 @@ import {
   NativeDeviceIdentity,
   type NativeDeviceIdentityPlugin,
 } from './NativeDeviceIdentityPlugin';
+import { setNativeBridgeActiveOwnerState } from './ai/NativeAiHttpPlugin';
 
 export interface LocalSession {
   kind: 'local';
@@ -68,6 +69,7 @@ export async function activateLocalSession(
     gatewayAuthorized: false,
     startedAt: (runtime.now ?? (() => new Date()))().toISOString(),
   };
+  setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: activeLocalSession.ownerUid });
   return { ...activeLocalSession };
 }
 
@@ -83,6 +85,7 @@ export async function clearNativeLocalSession(
   runtime: LocalSessionRuntime = {}
 ): Promise<void> {
   activeLocalSession = null;
+  setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
   const isAvailable = runtime.isNativeAvailable ?? isNativeDeviceIdentityAvailable;
   if (!isAvailable()) return;
   const plugin = runtime.plugin ?? NativeDeviceIdentity;
