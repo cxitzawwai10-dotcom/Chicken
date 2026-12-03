@@ -371,11 +371,8 @@ function resolveInitialWorkflowSection(): StudioSection {
 
 export default function App() {
   const {
-    user,
     ownerUid,
     isLocalMode,
-    profile,
-    profileSynced,
     authLoading,
     nativeSessionReady,
     nativeSessionError,
