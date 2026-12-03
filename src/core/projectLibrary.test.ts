@@ -1,4 +1,3 @@
-import { createCompleteSampleStudioProject } from './studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildProjectLibraryCardMeta, classifyProjectLibraryCategory, computeHomeProjectsOverview, computeProjectLibraryCounts, filterAndSortProjectLibrary, getProjectLibraryOpenTarget, hasValidTimestamp, selectRecentProjectsForHome, } from './projectLibrary';

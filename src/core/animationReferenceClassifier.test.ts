@@ -1,18 +1,7 @@
-import { createCompleteSampleStudioProject } from './studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  ANIMATION_TYPE_RUBRICS,
-  approveAnimationReferenceLibrary,
-  assignImageToAnimationSlot,
-  buildActiveReferenceBinding,
-  buildReferenceStyleOnlyInstruction,
-  clearAnimationSlotReference,
-  createEmptyStyleProfile,
-  enforceOneToOneClassification,
-  syncVisualStyleWithReferenceLibrary,
-  validateReferenceImageUpload,
-} from './animationReferenceClassifier';
+  ANIMATION_TYPE_RUBRICS, approveAnimationReferenceLibrary, assignImageToAnimationSlot, buildActiveReferenceBinding, buildReferenceStyleOnlyInstruction, clearAnimationSlotReference, createEmptyStyleProfile, enforceOneToOneClassification, syncVisualStyleWithReferenceLibrary, validateReferenceImageUpload, } from './animationReferenceClassifier';
 import { createCompleteSampleStudioProject } from './studioEngine';
 import type {
   ImageAnalysisResult,
