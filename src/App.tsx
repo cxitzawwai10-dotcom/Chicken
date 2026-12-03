@@ -16,14 +16,12 @@ import {
   Layers,
   ListTree,
   Loader2,
-  LogOut,
   Plus,
   RefreshCw,
   RotateCcw,
   Settings,
   Sparkles,
   Trash2,
-  User,
   Wifi,
   WifiOff,
   X,
@@ -382,9 +380,6 @@ export default function App() {
     nativeSessionReady,
     nativeSessionError,
     retryNativeSessionSync,
-    notice: authNotice,
-    clearNotice: clearAuthNotice,
-    signOut,
   } = useAuth();
   const useNativeStorage = isDualModeNativeEnvironment() || isNativeStorageAvailable();
   const initialSection: StudioSection = resolveInitialWorkflowSection();
@@ -1142,19 +1137,6 @@ export default function App() {
         setIsClaimingLegacy(false);
       }
     }
-  };
-
-  const handleLogout = async () => {
-    abortAllInFlightAi();
-    setShowProfilePopover(false);
-    setShowNotifPopover(false);
-    setProjects([]);
-    setActiveId('');
-    setLegacyMigration(null);
-    setLegacyNotice(null);
-    setErrorMsg(null);
-    setIsMissingKeyError(false);
-    await signOut();
   };
 
   const upsertLocalProject = useCallback(
@@ -6334,16 +6316,13 @@ export default function App() {
               <p className="text-xs text-[#C7C2B6] leading-relaxed">{nativeSessionError}</p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-            <StudioButton variant="secondary" size="sm" onClick={() => void handleLogout()}>
-              အကောင့်မှ ထွက်မည်
-            </StudioButton>
+          <div className="flex justify-end pt-2">
             <StudioButton
               variant="primary"
               size="sm"
               onClick={() => void retryNativeSessionSync()}
             >
-              ပြန်လည်ချိတ်ဆက်မည်
+              စက်တွင်းဝန်ဆောင်မှု ပြန်စစ်ရန်
             </StudioButton>
           </div>
         </div>
@@ -6365,11 +6344,6 @@ export default function App() {
           <p className="text-xs text-[#C7C2B6] leading-relaxed">
             Local Mode တွင် SQLCipher Storage၊ Native Key Vault နှင့် Native Android AI HTTPS transport လိုအပ်သည်။ Gateway သို့မဟုတ် Browser API fallback မလုပ်ဘဲ လုံခြုံရေးအတွက် လုပ်ဆောင်မှုကို ရပ်ထားသည်။
           </p>
-          <div className="flex justify-end">
-            <StudioButton variant="secondary" size="sm" onClick={() => void handleLogout()}>
-              Local Mode မှ ထွက်မည်
-            </StudioButton>
-          </div>
         </div>
       </div>
     );
@@ -6397,17 +6371,6 @@ export default function App() {
       </div>
     );
   }
-
-  const resolvedAvatarUrl = (() => {
-    const raw = (profile?.photoURL || user?.photoURL || '').trim();
-    return raw.startsWith('https://') || raw.startsWith('http://') ? raw : '';
-  })();
-  const resolvedDisplayName = isMockMode && !user
-    ? 'Mock Test Operator'
-    : profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Studio Creator';
-  const resolvedEmail = isMockMode && !user
-    ? 'mock-local@offline.studio'
-    : profile?.email || user?.email || '';
 
   const isZeroScrollViewport = section === 'project_library';
 
@@ -6738,50 +6701,18 @@ export default function App() {
           </div>
         </header>
 
-        {/* Utility Popover (User Account / Project Switcher / Library / Settings / Reset) */}
+        {/* Studio Utilities (Project Switcher / Library / Settings / Reset) */}
         {showProfilePopover && (
           <div
             role="dialog"
             aria-label="စတူဒီယို ရွေးချယ်စရာများ"
             className="fixed top-[54px] lg:top-[56px] right-3 lg:right-auto lg:left-4 z-50 w-[calc(100vw-24px)] max-w-xs lg:w-[236px] bg-[#20150E]/98 border border-white/[0.12] rounded-xl shadow-2xl p-3.5 space-y-2.5 studio-popover-enter studio-motion-safe"
           >
-            {/* Authenticated User Profile Header */}
-            <div className="flex items-center gap-2.5 rounded-lg bg-[#120B08] border border-white/[0.08] p-2">
-              {resolvedAvatarUrl ? (
-                <img
-                  src={resolvedAvatarUrl}
-                  alt={resolvedDisplayName}
-                  referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-lg object-cover border border-[#C9A24D]/40 shrink-0"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-lg bg-[#19150C] border border-[#C9A24D]/40 flex items-center justify-center shrink-0">
-                  <User className="w-4 h-4 text-[#DFC070]" strokeWidth={1.75} />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[#F6F1E7] truncate">
-                  {resolvedDisplayName}
-                </p>
-                {resolvedEmail && (
-                  <p
-                    data-testid="auth-user-email"
-                    className="text-[11px] text-[#A4A19A] truncate"
-                  >
-                    {resolvedEmail}
-                  </p>
-                )}
-
-              </div>
+            <div className="flex items-center gap-2 rounded-lg bg-[#120B08] border border-white/[0.08] px-3 py-2">
+              <Database className="w-4 h-4 text-[#DFC070]" strokeWidth={1.75} />
+              <span className="text-xs font-semibold text-[#F6F1E7]">Device Local Mode</span>
+              <span className="ml-auto text-[10px] text-[#86EFAC]">LOCAL</span>
             </div>
-            {authNotice && (
-              <div
-                role="status"
-                className="rounded-lg bg-[#0F1812] border border-[#4ADE80]/30 px-2.5 py-1.5 text-[11px] text-[#86EFAC]"
-              >
-                {authNotice}
-              </div>
-            )}
 
             <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
               <div className="min-w-0">
@@ -6929,16 +6860,6 @@ export default function App() {
                 className="w-full justify-start"
               >
                 API Manager
-              </StudioButton>
-              <StudioButton
-                variant="ghost"
-                size="sm"
-                data-testid="popover-logout-btn"
-                onClick={() => void handleLogout()}
-                leftIcon={<LogOut className="w-3.5 h-3.5 text-[#FCA5A5]" />}
-                className="w-full justify-start text-[#FCA5A5] hover:text-[#FECACA] hover:bg-[#EF4444]/10 border border-white/[0.06]"
-              >
-                အကောင့်မှ ထွက်မည်
               </StudioButton>
             </div>
           </div>
@@ -7153,45 +7074,6 @@ export default function App() {
             </div>
           )}
 
-          {legacyMigration?.availableToClaim && (
-            <div
-              data-testid="legacy-migration-banner"
-              className="bg-[#15120A] border border-[#C9A24D]/45 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#F5E7C0]"
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Database className="w-4 h-4 text-[#DFC070] mt-0.5 shrink-0" strokeWidth={1.75} />
-                <div className="space-y-0.5 min-w-0">
-                  <p className="font-semibold text-[#F6F1E7]">
-                    ယခင် Cinematic AI Studio ပရောဂျက် {legacyMigration.unclaimedCount} ခုကို ထိန်းသိမ်းထားပါသည်
-                  </p>
-                  <p className="text-[#C7C2B6] leading-relaxed">
-                    အခန်းများ၊ ဇာတ်ကောင်များနှင့် ရလဒ်များ မပျောက်ဆုံးဘဲ သင့်အကောင့် ({resolvedEmail || resolvedDisplayName}) နှင့် ချိတ်ဆက်နိုင်ပါသည်။
-                    {legacyMigration.unclaimedTitles.length > 0 && (
-                      <span className="text-[#DFC070] ml-1">
-                        ({legacyMigration.unclaimedTitles.slice(0, 3).join(' • ')})
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </div>
-              <StudioButton
-                variant="primary"
-                size="sm"
-                data-testid="claim-legacy-projects-btn"
-                disabled={isClaimingLegacy}
-                onClick={() => void handleClaimLegacyProjects()}
-                leftIcon={
-                  isClaimingLegacy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  )
-                }
-              >
-                {isClaimingLegacy ? 'ချိတ်ဆက်နေသည်...' : 'သင့်အကောင့်သို့ ပြောင်းရွှေ့ချိတ်ဆက်မည်'}
-              </StudioButton>
-            </div>
-          )}
 
           {legacyNotice && (
             <div
