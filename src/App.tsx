@@ -375,6 +375,7 @@ export default function App() {
   const {
     user,
     ownerUid,
+    isLocalMode,
     profile,
     profileSynced,
     authLoading,
@@ -6348,6 +6349,26 @@ export default function App() {
     );
   }
 
+
+  if (isLocalMode && (!useNativeStorage || !isNativeAiHttpAvailable())) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
+        <div role="alert" className="max-w-md w-full rounded-2xl bg-[#1D130D] border border-[#EF4444]/40 p-6 space-y-4">
+          <h1 className="text-base font-semibold text-[#F6F1E7]">
+            Local Mode Native Services မပြည့်စုံပါ
+          </h1>
+          <p className="text-xs text-[#C7C2B6] leading-relaxed">
+            Local Mode တွင် SQLCipher Storage နှင့် Native Android AI HTTPS transport လိုအပ်သည်။ Gateway သို့မဟုတ် Browser API fallback မလုပ်ဘဲ လုံခြုံရေးအတွက် လုပ်ဆောင်မှုကို ရပ်ထားသည်။
+          </p>
+          <div className="flex justify-end">
+            <StudioButton variant="secondary" size="sm" onClick={() => void handleLogout()}>
+              Local Mode မှ ထွက်မည်
+            </StudioButton>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!ownerUid && !isMockMode) {
     return <AuthGateView onEnterMockMode={() => handleSwitchStudioMode('mock')} />;
