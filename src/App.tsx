@@ -6418,12 +6418,7 @@ const executeNativePipeline = async (
                 onNavigateSection={navigateTo}
                 onFullOutputVisibilityChange={setIsFinalOutputViewerOpen}
               />
-              {shouldShowPage05ProcessLogs({
-                isExportSection: true,
-                isFullOutputOpen: isFinalOutputViewerOpen,
-              }) && (
-                
-              )}
+
             </>
           )}
 
