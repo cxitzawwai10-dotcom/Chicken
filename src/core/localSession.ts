@@ -104,6 +104,18 @@ function findLegacyBrowserOwnerCandidates(): string[] {
                 'Legacy migration recovery backup is invalid. Local Mode remains locked to protect existing data.'
               );
             }
+            for (const project of backup.projects) {
+              if (!project || typeof project !== 'object' || Array.isArray(project)) continue;
+              const declaredOwner = (project as { owner_uid?: unknown }).owner_uid;
+              if (declaredOwner !== undefined && declaredOwner !== null) {
+                if (typeof declaredOwner !== 'string' || !declaredOwner.trim()) {
+                  throw new Error(
+                    'Legacy migration recovery backup contains an ambiguous owner. Local Mode remains locked to protect existing data.'
+                  );
+                }
+                if (declaredOwner.trim() !== ownerUid) owners.add(declaredOwner.trim());
+              }
+            }
           }
           owners.add(ownerUid);
         }
