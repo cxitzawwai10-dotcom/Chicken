@@ -81,6 +81,25 @@ class SecurityPoliciesTest {
     }
   }
 
+
+  @Test
+  fun activeSessionOwnerHolder_marksAdoptedOwnerAsLocalOnlyAndSeparatesItFromFirebaseAuth() {
+    assertEquals("legacy_firebase_uid_123", ActiveSessionOwnerHolder.setActiveLocalOwner("legacy_firebase_uid_123"))
+    assertTrue(ActiveSessionOwnerHolder.isActiveLocalSession())
+    val localSnapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("legacy_firebase_uid_123")
+
+    // Even when the owner string is identical, switching from local-only to a
+    // Firebase-verified account session must advance the epoch and invalidate work.
+    ActiveSessionOwnerHolder.setActiveOwner("legacy_firebase_uid_123")
+    assertFalse(ActiveSessionOwnerHolder.isActiveLocalSession())
+    assertFalse(ActiveSessionOwnerHolder.isSessionValid(localSnapshot))
+
+    ActiveSessionOwnerHolder.setActiveLocalOwner("legacy_firebase_uid_123")
+    assertTrue(ActiveSessionOwnerHolder.isActiveLocalSession())
+    ActiveSessionOwnerHolder.clearActiveOwner()
+    assertFalse(ActiveSessionOwnerHolder.isActiveLocalSession())
+  }
+
   @Test
   fun ssrfGuard_blocksPrivateLocalMetadataAndObfuscatedAddresses() {
     val blockedHosts = listOf(
