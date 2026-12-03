@@ -12,6 +12,7 @@ import {
 } from 'firebase/auth';
 import {
   extractAuthErrorCode,
+  isFirebaseSessionCredentialFailure,
   mapFirebaseAuthError,
   shouldTriggerUnauthorizedSignOut,
 } from '../core/authLogic';
@@ -58,24 +59,6 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
 }
 
-function isFirebaseSessionCredentialFailure(err: unknown): boolean {
-  const code = extractAuthErrorCode(err).toLowerCase();
-  const message = err instanceof Error ? err.message : String(err ?? '');
-  const invalidCredentialCodes = new Set([
-    'auth/invalid-user-token',
-    'auth/user-token-expired',
-    'auth/user-disabled',
-    'auth/invalid-api-key',
-    'auth/project-not-found',
-    'auth/invalid-credential',
-  ]);
-  return (
-    invalidCredentialCodes.has(code) ||
-    /firebase id token is invalid|firebase did not provide an id token|active firebase account does not match/i.test(
-      message
-    )
-  );
-}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
