@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Sparkles, XCircle } from 'lucide-react';
-import type { StudioExecutionMode, StudioLogPageScope } from '../core/mockModeStore';
+import type { StudioLogPageScope } from '../core/mockModeStore';
 import type { NovelProject } from '../core/types';
 import { ProductionResultsCards } from './ProductionResultsCards';
 import { WorkflowLiveControlBar } from './WorkflowLiveControlBar';
@@ -10,7 +10,6 @@ export interface GenerationGlassLogOverlayProps {
   isOpen: boolean;
   pageScope: Extract<StudioLogPageScope, 'page_01' | 'page_1_5' | 'page_1_6'>;
   project?: NovelProject | null;
-  mode?: StudioExecutionMode;
   onCancel?: () => void;
   onOpenApiManager?: () => void;
 }
