@@ -267,7 +267,6 @@ import {
   type PageSlideDirection,
 } from './core/swipeNavigation';
 import { ApiManagerPanel } from './components/ApiManagerPanel';
-import { AuthGateView } from './components/AuthGateView';
 import { BaganAtmosphereBackdrop } from './components/BaganAtmosphereBackdrop';
 import { CinematicProductionDashboard } from './components/CinematicProductionDashboard';
 import { type StudioSection } from './components/DashboardPanel';
@@ -390,9 +389,12 @@ export default function App() {
   } = useAuth();
   const useNativeStorage = isDualModeNativeEnvironment() || isNativeStorageAvailable();
   const initialSection: StudioSection = resolveInitialWorkflowSection();
-  const [studioMode, setStudioMode] = useState<StudioExecutionMode>(() =>
-    getStudioExecutionMode()
-  );
+  const [studioMode, setStudioMode] = useState<StudioExecutionMode>(() => {
+    // Public browser preview enters the local mock workspace directly; Android uses
+    // the Keystore-backed Local Mode session initialized by AuthProvider.
+    if (!isDualModeNativeEnvironment() && !isNativeStorageAvailable()) return 'mock';
+    return getStudioExecutionMode();
+  });
   const isMockMode = studioMode === 'mock';
   const [showClearMockModal, setShowClearMockModal] = useState(false);
   const [projects, setProjects] = useState<NovelProject[]>([]);
@@ -6375,7 +6377,14 @@ export default function App() {
   }
 
   if (!ownerUid && !isMockMode) {
-    return <AuthGateView onEnterMockMode={() => handleSwitchStudioMode('mock')} />;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
+        <div role="alert" className="max-w-md rounded-2xl border border-[#EF4444]/40 bg-[#1D130D] p-6">
+          <h1 className="text-base font-semibold text-[#F6F1E7]">Local Device Identity မရရှိနိုင်ပါ</h1>
+          <p className="mt-2 text-sm text-[#C7C2B6]">Account Login မရှိပါ။ Android Native Local Mode ကို စတင်နိုင်မှသာ ကိုယ်ပိုင်ဒေတာသိုလှောင်မှုကို ဖွင့်နိုင်ပါသည်။</p>
+        </div>
+      </div>
+    );
   }
 
 
