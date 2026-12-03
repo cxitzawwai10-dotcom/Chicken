@@ -23,7 +23,6 @@ import {
   upsertChapterCinematicJobRecord,
   type SingleChapterDraftPayload,
 } from './chapterGenerationEngine';
-import { planChapterChunks } from './chapterBudgetPlanner';
 import {
   buildMockStoryArchitecture,
   convertMockChapterToScenes,
@@ -2266,7 +2265,7 @@ async function generateMockSingleChapterFallback(
   const baseChunks =
     options.existingChunks && options.existingChunks.length > 0
       ? structuredClone(options.existingChunks)
-      : planChapterChunks(project, chapterId);
+      : (await import('./chapterBudgetPlanner')).planChapterChunks(project, chapterId);
 
   const existingChapter = project.chapters.find((c) => c.chapter_id === chapterId);
   const existingPart = existingChapter?.parts[0];
@@ -2409,7 +2408,7 @@ export async function runSingleChapterPipeline(
     existingChapter?.chunks &&
     existingChapter.chunks.length > 0
       ? structuredClone(existingChapter.chunks)
-      : planChapterChunks(project, chapterId);
+      : (await import('./chapterBudgetPlanner')).planChapterChunks(project, chapterId);
 
   let latestChunks: ChapterChunkState[] = structuredClone(existingChunks);
   const jobId = `CHJOB_${chapterId}_${Date.now().toString(36).slice(-5)}`;
