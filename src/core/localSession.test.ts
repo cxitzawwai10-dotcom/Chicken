@@ -26,6 +26,40 @@ function makePlugin(overrides: Partial<NativeDeviceIdentityPlugin> = {}): Native
   };
 }
 
+
+async function withMockLocalStorage(
+  entries: Record<string, string>,
+  run: () => Promise<void>
+): Promise<void> {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const store = new Map(Object.entries(entries));
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: {
+        get length() {
+          return store.size;
+        },
+        key(index: number) {
+          return Array.from(store.keys())[index] ?? null;
+        },
+        getItem(key: string) {
+          return store.get(key) ?? null;
+        },
+      },
+    },
+  });
+  try {
+    await run();
+  } finally {
+    if (previousWindow) {
+      Object.defineProperty(globalThis, 'window', previousWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  }
+}
+
 test('activates a native-only LocalSession without granting Gateway authentication', async () => {
   resetLocalSessionForTests();
   const runtime: LocalSessionRuntime = {
@@ -74,6 +108,74 @@ test('does not publish or clear a newer session after an auth transition', async
   assert.equal(getActiveLocalSession(), null);
 });
 
+
+
+test('adopts one valid scoped browser owner candidate when SQLCipher is empty', async () => {
+  resetLocalSessionForTests();
+  let receivedCandidate: string | undefined;
+  await withMockLocalStorage(
+    {
+      'cinematic_ai_studio_projects_v1_legacy_uid_123': JSON.stringify({
+        active_project_id: 'project-1',
+        projects: [{ owner_uid: 'legacy_uid_123' }],
+      }),
+      'cinematic_ai_studio_checkpoint_v1_legacy_uid_123': JSON.stringify({}),
+    },
+    async () => {
+      const plugin = makePlugin({
+        async activateLocalSession(options) {
+          receivedCandidate = options?.legacyBrowserOwnerUid;
+          return {
+            ownerUid: 'legacy_uid_123',
+            identityType: 'device-local',
+            gatewayAuthorized: false,
+          };
+        },
+      });
+      const session = await activateLocalSession({
+        isNativeAvailable: () => true,
+        plugin,
+        inspectOwnerNamespaces: async () => ({ owners: [] }),
+      });
+      assert.equal(receivedCandidate, 'legacy_uid_123');
+      assert.equal(session.ownerUid, 'legacy_uid_123');
+    }
+  );
+});
+
+test('blocks a scoped browser cache that contains projects owned by another UID', async () => {
+  resetLocalSessionForTests();
+  let nativeActivationCalled = false;
+  await withMockLocalStorage(
+    {
+      'cinematic_ai_studio_projects_v1_legacy_uid_123': JSON.stringify({
+        active_project_id: 'project-1',
+        projects: [{ owner_uid: 'different_uid_456' }],
+      }),
+    },
+    async () => {
+      const plugin = makePlugin({
+        async activateLocalSession() {
+          nativeActivationCalled = true;
+          return {
+            ownerUid: 'legacy_uid_123',
+            identityType: 'device-local',
+            gatewayAuthorized: false,
+          };
+        },
+      });
+      await assert.rejects(
+        activateLocalSession({
+          isNativeAvailable: () => true,
+          plugin,
+          inspectOwnerNamespaces: async () => ({ owners: [] }),
+        }),
+        /Multiple legacy browser data owners/
+      );
+      assert.equal(nativeActivationCalled, false);
+    }
+  );
+});
 
 test('passes one legacy browser owner candidate to native validation', async () => {
   resetLocalSessionForTests();
