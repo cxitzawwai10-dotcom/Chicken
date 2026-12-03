@@ -47,7 +47,7 @@ test('activates a native-only LocalSession without granting Gateway authenticati
 
 test('does not publish or clear a newer session after an auth transition', async () => {
   resetLocalSessionForTests();
-  let finishInventory: (() => void) | null = null;
+  let finishInventory: () => void = () => undefined;
   let nativeClearCalled = false;
   const plugin = makePlugin({
     async clearLocalSession() {
@@ -67,7 +67,7 @@ test('does not publish or clear a newer session after an auth transition', async
 
   await Promise.resolve();
   invalidatePendingLocalSessionActivation();
-  finishInventory?.();
+  finishInventory();
 
   await assert.rejects(activation, /superseded by a newer authentication transition/);
   assert.equal(nativeClearCalled, true);
