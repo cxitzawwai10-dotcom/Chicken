@@ -29,24 +29,30 @@ class NativeDeviceIdentityPlugin : Plugin() {
   fun activateLocalSession(call: PluginCall) {
     pluginScope.launch {
       try {
-      if (ActiveSessionOwnerHolder.getActiveOwner() != null) {
+        if (ActiveSessionOwnerHolder.getActiveOwner() != null) {
           throw SecurityException(
             "An active account session must be cleared before activating Local Mode."
           )
         }
+
         val appContext = context.applicationContext
         // Inventory stays inside the native boundary. If exactly one owner namespace
         // already exists on this device, adopt it as local-only instead of moving rows
         // or re-encrypting API keys (whose AAD is bound to the original owner UID).
         val inventory = StudioSqlCipherOpenHelper.getInstance(appContext).inspectOwnerNamespaces()
         val existingOwners = (0 until inventory.length()).mapNotNull { index ->
-          inventory.optJSONObject(index)?.optString("owner_uid")?.trim()?.takeIf { it.isNotEmpty() }
+          inventory.optJSONObject(index)
+            ?.optString("owner_uid")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
         }.distinct()
+
         if (existingOwners.size > 1) {
           throw IllegalStateException(
             "Multiple existing local data owners were detected. Local Mode remains locked until the owners are safely reconciled."
           )
         }
+
         val ownerUid = KeystoreMasterKeyManager.getOrCreateLocalDeviceOwnerUid(
           appContext,
           existingOwners.singleOrNull()
@@ -58,14 +64,14 @@ class NativeDeviceIdentityPlugin : Plugin() {
             .put("identityType", "device-local")
             .put("gatewayAuthorized", false)
         )
-        } catch (err: Exception) {
-          ActiveSessionOwnerHolder.clearActiveOwner()
-          call.reject(
-            err.message ?: "Unable to initialize the secure local device identity.",
-            "LOCAL_IDENTITY_ERROR"
-          )
-        }
+      } catch (err: Exception) {
+        ActiveSessionOwnerHolder.clearActiveOwner()
+        call.reject(
+          err.message ?: "Unable to initialize the secure local device identity.",
+          "LOCAL_IDENTITY_ERROR"
+        )
       }
+    }
   }
 
   @PluginMethod
