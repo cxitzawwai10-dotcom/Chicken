@@ -436,7 +436,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setNotice(null);
     try {
       if (getActiveLocalSession()) {
-        skipLocalModeAfterSignOutRef.current = true;
+        skipLocalModeAfterSignOutRef.current = Boolean(auth.currentUser);
         await clearNativeLocalSession().catch(() => undefined);
         await handleAuthSessionTransition(null, {
           previousUid: prevUidRef.current,
