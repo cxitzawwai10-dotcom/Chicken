@@ -126,7 +126,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   project,
   mode,
 }) => {
-  const { ownerUid } = useAuth();
+  const { ownerUid, isLocalMode } = useAuth();
   const activeUserId = ownerUid?.trim() || '';
 
   const [activeSelection, setActiveSelectionState] = useState<ActiveAiSelection | null>(() =>
@@ -933,18 +933,22 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         <div className="min-w-0 space-y-1">
           <div className="text-sm font-semibold text-[#F6F1E7]">Server Gateway</div>
           <p className="text-xs leading-relaxed text-[#9A9AA4]">
-            {serverGatewayEnabled
-              ? 'ON — AI requests and API keys use the Chicken backend encrypted vault. Device-local keys are not copied automatically; add/select a key while Gateway is ON.'
-              : 'OFF — Android uses Native Direct with the device-local Android Keystore vault. Server-vault keys remain separate.'}
+            {isLocalMode
+              ? 'Local Mode — Gateway is forced OFF. Native Direct uses the Android Keystore vault; your saved Gateway preference is retained for a future account session.'
+              : serverGatewayEnabled
+                ? 'ON — AI requests and API keys use the Chicken backend encrypted vault. Device-local keys are not copied automatically; add/select a key while Gateway is ON.'
+                : 'OFF — Android uses Native Direct with the device-local Android Keystore vault. Server-vault keys remain separate.'}
           </p>
         </div>
         <button
           type="button"
           role="switch"
-          aria-checked={serverGatewayEnabled}
+          aria-checked={!isLocalMode && serverGatewayEnabled}
           aria-label="Server Gateway"
+          disabled={isLocalMode}
           data-testid="server-gateway-toggle"
           onClick={() => {
+            if (isLocalMode) return;
             const nextEnabled = !serverGatewayEnabled;
             setServerGatewayEnabled(nextEnabled);
             setServerGatewayEnabledState(nextEnabled);
@@ -956,7 +960,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
           }`}
         >
           <span className={`h-2 w-2 rounded-full ${serverGatewayEnabled ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
-          {serverGatewayEnabled ? 'ON' : 'OFF'}
+          {isLocalMode ? 'OFF' : serverGatewayEnabled ? 'ON' : 'OFF'}
         </button>
       </StudioCard>
 
