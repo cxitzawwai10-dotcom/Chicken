@@ -442,6 +442,7 @@ test('Local Mode always uses Native Direct and rejects Server Gateway until devi
     },
   };
   let nativeListCalls = 0;
+  let gatewayCalls = 0;
   const runtime: KeyVaultClientRuntime = {
     nativeAvailable: () => true,
     nativePlugin: makeMockPlugin({
@@ -450,6 +451,10 @@ test('Local Mode always uses Native Direct and rejects Server Gateway until devi
         return { keys: [] };
       },
     }),
+    fetchImpl: (async () => {
+      gatewayCalls += 1;
+      return new Response(JSON.stringify({ keys: [] }), { status: 200 });
+    }) as typeof import('../../lib/apiClient').apiFetch,
   };
 
   try {
@@ -459,16 +464,16 @@ test('Local Mode always uses Native Direct and rejects Server Gateway until devi
       inspectOwnerNamespaces: async () => ({ owners: [] }),
     });
     setServerGatewayEnabled(true);
-    await assert.rejects(
-      listVaultKeys(ownerUid, runtime),
-      /Server Gateway is unavailable in Local Mode/
-    );
-    assert.equal(nativeListCalls, 0);
+    const keysWhileGatewayPreferenceOn = await listVaultKeys(ownerUid, runtime);
+    assert.deepEqual(keysWhileGatewayPreferenceOn, []);
+    assert.equal(nativeListCalls, 1);
+    assert.equal(gatewayCalls, 0);
 
     setServerGatewayEnabled(false);
     const keys = await listVaultKeys(ownerUid, runtime);
     assert.deepEqual(keys, []);
-    assert.equal(nativeListCalls, 1);
+    assert.equal(nativeListCalls, 2);
+    assert.equal(gatewayCalls, 0);
   } finally {
     setServerGatewayEnabled(false);
     await clearNativeLocalSession({
