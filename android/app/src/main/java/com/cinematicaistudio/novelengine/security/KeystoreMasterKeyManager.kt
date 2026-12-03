@@ -50,6 +50,8 @@ object KeystoreMasterKeyManager {
 
   private val PREF_DB_KEY_SEALED = stringPreferencesKey("db_key_sealed_b64")
   private val PREF_DB_KEY_IV = stringPreferencesKey("db_key_iv_b64")
+  private val PREF_LOCAL_DEVICE_ID_SEALED = stringPreferencesKey("local_device_id_sealed_b64")
+  private val PREF_LOCAL_DEVICE_ID_IV = stringPreferencesKey("local_device_id_iv_b64")
   private val lock = Any()
   private val secureRandom = SecureRandom()
 
@@ -145,6 +147,63 @@ object KeystoreMasterKeyManager {
       }
     }
     return@synchronized rawKey
+  }
+
+  /**
+   * Returns a stable, Android-Keystore-sealed device-local namespace identifier.
+   *
+   * This identifier is NOT a server credential and must never authorize Gateway requests.
+   * Existing values that are incomplete, malformed, or undecryptable fail closed rather
+   * than silently generating a new owner and orphaning local data.
+   */
+  fun getOrCreateLocalDeviceOwnerUid(context: Context): String = synchronized(lock) {
+    val appContext = context.applicationContext
+    val prefs = runBlocking { appContext.studioSecureKeyDataStore.data.first() }
+    val existingCiphertext = prefs[PREF_LOCAL_DEVICE_ID_SEALED]
+    val existingIv = prefs[PREF_LOCAL_DEVICE_ID_IV]
+    val aad = "CinematicAiStudioLocalDeviceIdentityV1".toByteArray(Charsets.UTF_8)
+
+    if (existingCiphertext != null || existingIv != null) {
+      if (existingCiphertext.isNullOrBlank() || existingIv.isNullOrBlank()) {
+        throw IllegalStateException(
+          "Local device identity record is incomplete. Existing local data was preserved."
+        )
+      }
+      val raw = try {
+        decryptWithAad(SealedSecret(existingCiphertext, existingIv), aad)
+      } catch (err: Exception) {
+        throw IllegalStateException(
+          "Unable to unseal the local device identity. Existing local data was preserved.",
+          err
+        )
+      }
+      try {
+        val value = raw.toString(Charsets.UTF_8).trim()
+        if (!value.matches(Regex("^device_[0-9a-fA-F-]{36}$"))) {
+          throw IllegalStateException(
+            "Local device identity is invalid. Existing local data was preserved."
+          )
+        }
+        return@synchronized value
+      } finally {
+        Arrays.fill(raw, 0.toByte())
+      }
+    }
+
+    val identity = "device_${UUID.randomUUID()}"
+    val raw = identity.toByteArray(Charsets.UTF_8)
+    try {
+      val sealed = encryptWithAad(raw, aad)
+      runBlocking {
+        appContext.studioSecureKeyDataStore.edit { mutablePrefs ->
+          mutablePrefs[PREF_LOCAL_DEVICE_ID_SEALED] = sealed.ciphertextB64
+          mutablePrefs[PREF_LOCAL_DEVICE_ID_IV] = sealed.ivB64
+        }
+      }
+    } finally {
+      Arrays.fill(raw, 0.toByte())
+    }
+    identity
   }
 
   fun sealApiKeySecret(ownerUid: String, keyId: String, rawSecretBytes: ByteArray): SealedSecret {
