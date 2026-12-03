@@ -5,8 +5,7 @@ import { approveStoryBlueprintTransaction } from './blueprintEngine';
 import { resolveScreenplaySceneContext } from './canonContext';
 import { approveSingleChapterTransaction } from './chapterGenerationEngine';
 import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
-import {
-  applyCompleteNovelEditsTransaction, areAllChaptersApproved, approveCompleteNovelTransaction, createEmptyProject, normalizeProject, rejectCompleteNovelTransaction } from './studioEngine';
+import { applyCompleteNovelEditsTransaction, areAllChaptersApproved, approveCompleteNovelTransaction, createEmptyProject, normalizeProject, rejectCompleteNovelTransaction } from './studioEngine';
 import { getProcessExecutionState, importStandaloneApprovedNovelIntoProject, isFinalOutputAvailable, validateApprovedNovelSnapshotForProcess02, } from './twoStageProcess';
 import { validateSelectedChapterForProcess02 } from './studioEngine';
 import { createBagan400DemoProject, generateMockShotsForScene, generateMockStoryIdeas } from './mockAiEngine';

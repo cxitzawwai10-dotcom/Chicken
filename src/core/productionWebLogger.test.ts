@@ -1,3 +1,4 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AiClientError } from './ai/errors';
@@ -7,7 +8,7 @@ import {
   clearProductionLogsState, loadProductionLogsState, } from './productionResultsStore';
 import {
   createWebStreamLogSession, recordChapterValidationTestingLogs, recordPartValidationTestingLogs, recordProcess02ValidationTestingLogs, runTrackedWebAiStep, sanitizeStreamPreview, } from './productionWebLogger';
-import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
+import { createEmptyProject } from './studioEngine';
 import type { ChapterChunkState } from './types';
 
 function makeChunkState(

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildProjectLibraryCardMeta, classifyProjectLibraryCategory, computeHomeProjectsOverview, computeProjectLibraryCounts, filterAndSortProjectLibrary, getProjectLibraryOpenTarget, hasValidTimestamp, selectRecentProjectsForHome, } from './projectLibrary';
-import {
-  approveCompleteNovelTransaction, createEmptyProject } from './studioEngine';
+import { approveCompleteNovelTransaction, createEmptyProject } from './studioEngine';
 import { createDefaultProcessExecutionState } from './notificationStages';
 
 test('classifyProjectLibraryCategory accurately partitions all 5 project statuses', () => {

@@ -4,8 +4,7 @@ import { analyzeAndApplyShotSequenceTransitions, autoCorrectAndRevalidateShotSeq
 import {
   formatShotThreeBoxes, runCinematicProductionPipeline, } from './autoPipeline';
 import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
-import {
-  approveCompleteNovelTransaction, createEmptyProject } from './studioEngine';
+import { approveCompleteNovelTransaction, createEmptyProject } from './studioEngine';
 
 test('sequence transition engine assigns contextual opening, middle, and ending transitions without phantom references', () => {
   const sample = createCompleteSampleStudioProject('PROJECT_SEQ_1');
