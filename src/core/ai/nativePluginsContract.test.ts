@@ -168,6 +168,8 @@ test('Local Mode owner adoption remains native-only and never rewrites legacy ow
   assert.ok(identityKt.includes('!ActiveSessionOwnerHolder.isActiveLocalSession()'));
   assert.ok(!identityKt.includes('call.getString("ownerUid")'));
   assert.ok(keyManagerKt.includes('existingOwnerUid: String? = null'));
+  assert.ok(keyManagerKt.includes('expectedExistingOwner != null && value != expectedExistingOwner'));
+  assert.ok(keyManagerKt.includes('sealed local device identity does not match the existing data owner'));
   assert.ok(keyManagerKt.includes('PREF_LOCAL_DEVICE_ID_SEALED'));
   assert.ok(ownerHolderKt.includes('fun isActiveLocalSession()'));
 });
