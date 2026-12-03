@@ -60,6 +60,12 @@ test('Stage 3 Step 3: all TypeScript Capacitor plugin methods have matching Kotl
       ktPath: 'android/app/src/main/java/com/cinematicaistudio/novelengine/plugins/NativeAiHttpPlugin.kt',
       pluginName: 'NativeAiHttp',
     },
+    {
+      tsPath: 'src/core/NativeDeviceIdentityPlugin.ts',
+      interfaceName: 'NativeDeviceIdentityPlugin',
+      ktPath: 'android/app/src/main/java/com/cinematicaistudio/novelengine/plugins/NativeDeviceIdentityPlugin.kt',
+      pluginName: 'NativeDeviceIdentity',
+    },
   ];
 
   for (const check of checks) {
@@ -84,11 +90,11 @@ test('Stage 3 Step 3: all TypeScript Capacitor plugin methods have matching Kotl
   }
 });
 
-test('Stage 3 Step 3: MainActivity registers all three native plugins without duplicates and security invariants hold', () => {
+test('Stage 3 Step 3: MainActivity registers all four native plugins without duplicates and security invariants hold', () => {
   const mainActivity = readRepoFile(
     'android/app/src/main/java/com/cinematicaistudio/novelengine/MainActivity.kt'
   );
-  for (const pluginClass of ['NativeStoragePlugin', 'NativeKeyVaultPlugin', 'NativeAiHttpPlugin']) {
+  for (const pluginClass of ['NativeStoragePlugin', 'NativeKeyVaultPlugin', 'NativeAiHttpPlugin', 'NativeDeviceIdentityPlugin']) {
     const occurrences = mainActivity.split(`registerPlugin(${pluginClass}::class.java)`).length - 1;
     assert.equal(occurrences, 1, `MainActivity.kt must register ${pluginClass} exactly once`);
   }
@@ -141,6 +147,25 @@ test('Stage 3 Step 3: MainActivity registers all three native plugins without du
   // NativeStoragePlugin must never fall back to unencrypted SQLite
   assert.ok(!storageKt.includes('SQLiteOpenHelper'));
   assert.ok(storageKt.includes('StudioSqlCipherOpenHelper.getInstance'));
+});
+
+test('Local Mode owner adoption remains native-only and never rewrites legacy owner data', () => {
+  const identityKt = readRepoFile(
+    'android/app/src/main/java/com/cinematicaistudio/novelengine/plugins/NativeDeviceIdentityPlugin.kt'
+  );
+  const keyManagerKt = readRepoFile(
+    'android/app/src/main/java/com/cinematicaistudio/novelengine/security/KeystoreMasterKeyManager.kt'
+  );
+  const ownerHolderKt = readRepoFile(
+    'android/app/src/main/java/com/cinematicaistudio/novelengine/security/ActiveSessionOwnerHolder.kt'
+  );
+  assert.ok(identityKt.includes('StudioSqlCipherOpenHelper.getInstance'));
+  assert.ok(identityKt.includes('existingOwners.singleOrNull()'));
+  assert.ok(identityKt.includes('ActiveSessionOwnerHolder.setActiveLocalOwner'));
+  assert.ok(!identityKt.includes('call.getString("ownerUid")'));
+  assert.ok(keyManagerKt.includes('existingOwnerUid: String? = null'));
+  assert.ok(keyManagerKt.includes('PREF_LOCAL_DEVICE_ID_SEALED'));
+  assert.ok(ownerHolderKt.includes('fun isActiveLocalSession()'));
 });
 
 test('Stage 3 Step 5: Kotlin security, SSRF, SQLCipher, and ProGuard hardening invariants hold', () => {
