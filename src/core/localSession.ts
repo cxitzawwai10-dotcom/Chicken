@@ -28,6 +28,7 @@ export interface LocalSessionRuntime {
   now?: () => Date;
   inspectOwnerNamespaces?: () => Promise<{ owners: NativeOwnerNamespaceInventory[] }>;
   inspectLegacyBrowserOwners?: (ownerUid: string) => string[];
+  inspectLegacyBrowserOwnerCandidates?: () => string[];
 }
 
 let activeLocalSession: LocalSession | null = null;
@@ -37,7 +38,7 @@ export function invalidatePendingLocalSessionActivation(): void {
   localSessionActivationEpoch += 1;
 }
 
-function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
+function findLegacyBrowserOwnerCandidates(): string[] {
   if (typeof window === 'undefined') return [];
   try {
     const prefixes = [
@@ -52,9 +53,10 @@ function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
       for (const prefix of prefixes) {
         if (!key.startsWith(prefix)) continue;
         const ownerUid = key.slice(prefix.length).trim();
-        if (ownerUid && ownerUid !== currentOwnerUid) owners.add(ownerUid);
+        if (ownerUid) owners.add(ownerUid);
       }
     }
+
     const unscopedProjects = window.localStorage.getItem('cinematic_ai_studio_projects_v1');
     if (unscopedProjects) {
       let parsed: unknown;
@@ -73,10 +75,11 @@ function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
               ? (project as { owner_uid?: unknown }).owner_uid
               : null;
           if (typeof declaredOwner !== 'string' || !declaredOwner.trim()) {
-            owners.add('unscoped-legacy-data');
-          } else if (declaredOwner.trim() !== currentOwnerUid) {
-            owners.add(declaredOwner.trim());
+            throw new Error(
+              'Unscoped legacy project data has no verifiable owner. Local Mode remains locked to protect existing data.'
+            );
           }
+          owners.add(declaredOwner.trim());
         }
       } else if (parsed && typeof parsed === 'object') {
         throw new Error(
@@ -84,13 +87,25 @@ function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
         );
       }
     }
-    return Array.from(owners);
-  } catch {
+
+    const candidates = Array.from(owners);
+    if (candidates.some((ownerUid) => !/^[A-Za-z0-9_.:-]{1,128}$/.test(ownerUid))) {
+      throw new Error(
+        'Legacy browser storage contains an unsupported owner identifier. Local Mode remains locked to protect existing data.'
+      );
+    }
+    return candidates;
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('Local Mode remains locked')) throw err;
     // Storage access failures are not proof that no legacy data exists.
     throw new Error(
       'Unable to inspect legacy browser storage. Local Mode remains locked to protect existing data.'
     );
   }
+}
+
+function findLegacyBrowserStorageOwners(currentOwnerUid: string): string[] {
+  return findLegacyBrowserOwnerCandidates().filter((ownerUid) => ownerUid !== currentOwnerUid);
 }
 
 function isValidLocalOwner(value: unknown): value is string {
@@ -116,7 +131,21 @@ export async function activateLocalSession(
 
   const activationEpoch = localSessionActivationEpoch;
   const plugin = runtime.plugin ?? NativeDeviceIdentity;
-  const result = await plugin.activateLocalSession();
+  const browserOwnerCandidates = (
+    runtime.inspectLegacyBrowserOwnerCandidates ?? findLegacyBrowserOwnerCandidates
+  )();
+  if (browserOwnerCandidates.length > 1) {
+    throw new Error(
+      'Multiple legacy browser data owners were detected. Local Mode remains locked until the owners are safely reconciled.'
+    );
+  }
+  // The native plugin may adopt this candidate only when SQLCipher has no owner rows.
+  // If SQLCipher already contains one owner, its native inventory remains authoritative.
+  const result = await plugin.activateLocalSession(
+    browserOwnerCandidates[0]
+      ? { legacyBrowserOwnerUid: browserOwnerCandidates[0] }
+      : undefined
+  );
   if (
     result?.identityType !== 'device-local' ||
     result?.gatewayAuthorized !== false ||
