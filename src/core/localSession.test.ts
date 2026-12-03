@@ -74,6 +74,55 @@ test('does not publish a stale LocalSession after a newer auth transition', asyn
   assert.equal(getActiveLocalSession(), null);
 });
 
+
+test('passes one legacy browser owner candidate to native validation', async () => {
+  resetLocalSessionForTests();
+  let receivedCandidate: string | undefined;
+  const plugin = makePlugin({
+    async activateLocalSession(options) {
+      receivedCandidate = options?.legacyBrowserOwnerUid;
+      return {
+        ownerUid: 'legacy_browser_uid_123',
+        identityType: 'device-local',
+        gatewayAuthorized: false,
+      };
+    },
+  });
+  const session = await activateLocalSession({
+    isNativeAvailable: () => true,
+    plugin,
+    inspectLegacyBrowserOwnerCandidates: () => ['legacy_browser_uid_123'],
+    inspectLegacyBrowserOwners: () => [],
+    inspectOwnerNamespaces: async () => ({ owners: [] }),
+  });
+  assert.equal(receivedCandidate, 'legacy_browser_uid_123');
+  assert.equal(session.ownerUid, 'legacy_browser_uid_123');
+});
+
+test('refuses multiple browser owner candidates before native activation', async () => {
+  resetLocalSessionForTests();
+  let nativeActivationCalled = false;
+  const plugin = makePlugin({
+    async activateLocalSession() {
+      nativeActivationCalled = true;
+      return {
+        ownerUid: 'device_12345678-1234-1234-1234-123456789abc',
+        identityType: 'device-local',
+        gatewayAuthorized: false,
+      };
+    },
+  });
+  await assert.rejects(
+    activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin,
+      inspectLegacyBrowserOwnerCandidates: () => ['legacy_a', 'legacy_b'],
+    }),
+    /Multiple legacy browser data owners/
+  );
+  assert.equal(nativeActivationCalled, false);
+});
+
 test('refuses browser-only LocalSession activation', async () => {
   resetLocalSessionForTests();
   await assert.rejects(
