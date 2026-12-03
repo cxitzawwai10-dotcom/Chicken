@@ -1,3 +1,4 @@
+import { createCompleteSampleStudioProject } from '../core/studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
@@ -5,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from '../core/novelOutlineEngine';
 import {
   applyGeneratedStoryBlueprint, buildBlueprintFromProjectFields, } from '../core/blueprintEngine';
-import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
+import { createEmptyProject } from './studioEngine';
 import { NovelOutlinePanel } from './NovelOutlinePanel';
 import { StoryBlueprintPanel } from './StoryBlueprintPanel';
 

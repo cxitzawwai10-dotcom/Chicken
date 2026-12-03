@@ -1,4 +1,3 @@
-import { createBurmeseSampleInput } from './studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';

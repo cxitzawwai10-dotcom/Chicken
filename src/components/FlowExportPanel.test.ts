@@ -1,10 +1,11 @@
+import { createCompleteSampleStudioProject } from '../core/studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   clearMockTestData, upsertStreamingResult, } from '../core/mockModeStore';
-import { createCompleteSampleStudioProject } from '../core/studioEngine';
+
 import { FlowExportPanel } from './FlowExportPanel';
 import { MockResultsCards } from './MockResultsCards';
 
