@@ -58,6 +58,25 @@ class NativeStoragePlugin : Plugin() {
     super.handleOnDestroy()
   }
 
+  /**
+   * Read-only owner inventory for a native Local Mode migration preview.
+   * It returns aggregate row counts only and is unavailable to Firebase account
+   * sessions, preventing this diagnostic from becoming a cross-account API.
+   */
+  @PluginMethod
+  fun inspectOwnerNamespaces(call: PluginCall) {
+    runAsync(call) { helper ->
+      val activeOwner = ActiveSessionOwnerHolder.requireSessionOwner()
+      if (!activeOwner.startsWith("device_")) {
+        throw SecurityException("Owner inventory is available only in a device-local session.")
+      }
+      val session = ActiveSessionOwnerHolder.requireAuthorizedSession(activeOwner)
+      val owners = helper.inspectOwnerNamespaces()
+      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      call.resolve(JSObject().put("owners", owners))
+    }
+  }
+
   @PluginMethod
   fun getWorkspaceState(call: PluginCall) {
     runAsync(call) { helper ->
