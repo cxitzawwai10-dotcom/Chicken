@@ -52,7 +52,7 @@ function isRunningOnNativePlatform(runtime?: KeyVaultClientRuntime): boolean {
 
 function resolveUseNative(runtime?: KeyVaultClientRuntime): boolean {
   // A device-local session has no remote authentication credential. Never route its
-  // key operations through the Firebase-protected Server Gateway, even if the saved
+  // key operations through the authenticated Server Gateway, even if the saved
   // preference is ON; fail explicitly rather than silently changing the user's mode.
   if (getActiveLocalSession()) {
     // Preserve the user's Gateway preference for a future account session, but force
