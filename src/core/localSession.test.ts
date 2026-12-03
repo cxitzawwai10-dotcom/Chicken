@@ -70,7 +70,7 @@ test('does not publish or clear a newer session after an auth transition', async
   finishInventory();
 
   await assert.rejects(activation, /superseded by a newer authentication transition/);
-  assert.equal(nativeClearCalled, true);
+  assert.equal(nativeClearCalled, false);
   assert.equal(getActiveLocalSession(), null);
 });
 
