@@ -116,6 +116,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         () => undefined
       );
       if (seq !== authTransitionSeqRef.current) return;
+      if (isNativeDeviceIdentityAvailable()) {
+        await clearNativeLocalSession().catch(() => undefined);
+      }
+      if (seq !== authTransitionSeqRef.current) return;
       prevUidRef.current = null;
       setUser(null);
       setLocalSession(null);
@@ -173,7 +177,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    if (getActiveLocalSession()) {
+    if (isNativeDeviceIdentityAvailable()) {
+      // Also invalidates a native Local Mode activation still inspecting SQLCipher.
+      // If a Firebase account owner is already active, the native plugin rejects this
+      // local-only clear and the normal Firebase transition below owns the switch.
       await clearNativeLocalSession().catch(() => undefined);
     }
     setLocalSession(null);
