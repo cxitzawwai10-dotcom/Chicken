@@ -2,6 +2,7 @@ package com.cinematicaistudio.novelengine.security
 
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -21,6 +22,7 @@ object ActiveSessionOwnerHolder {
   }
 
   private val activeOwnerUid = AtomicReference<String?>(null)
+  private val activeOwnerIsLocal = AtomicBoolean(false)
   private val sessionEpoch = AtomicLong(0L)
   private val transitionLock = Any()
   private val transitionListeners = CopyOnWriteArraySet<TransitionListener>()
@@ -35,14 +37,29 @@ object ActiveSessionOwnerHolder {
 
   fun getSessionEpoch(): Long = sessionEpoch.get()
 
-  fun setActiveOwner(ownerUid: String?): String? {
+  fun setActiveOwner(ownerUid: String?): String? =
+    setActiveOwnerInternal(ownerUid, isLocalSession = false)
+
+  /**
+   * Activates a device-local session. The owner UID may be a newly generated device
+   * namespace or a single existing on-device account namespace adopted for offline
+   * access. This flag never grants remote/Gateway authentication.
+   */
+  fun setActiveLocalOwner(ownerUid: String?): String? =
+    setActiveOwnerInternal(ownerUid, isLocalSession = true)
+
+  private fun setActiveOwnerInternal(ownerUid: String?, isLocalSession: Boolean): String? {
     val clean = ownerUid?.trim()?.takeIf { it.isNotEmpty() }
+    val nextIsLocal = clean != null && isLocalSession
     val previous: String?
     val newEpoch: Long
     val changed: Boolean
     synchronized(transitionLock) {
-      previous = activeOwnerUid.getAndSet(clean)
-      changed = previous != clean
+      previous = activeOwnerUid.get()
+      val previousIsLocal = activeOwnerIsLocal.get()
+      changed = previous != clean || previousIsLocal != nextIsLocal
+      activeOwnerUid.set(clean)
+      activeOwnerIsLocal.set(nextIsLocal)
       newEpoch = if (changed) {
         sessionEpoch.incrementAndGet()
       } else {
@@ -60,6 +77,9 @@ object ActiveSessionOwnerHolder {
     }
     return clean
   }
+
+  fun isActiveLocalSession(): Boolean =
+    activeOwnerUid.get() != null && activeOwnerIsLocal.get()
 
   fun clearActiveOwner() {
     setActiveOwner(null)
