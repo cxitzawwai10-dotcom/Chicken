@@ -14,6 +14,8 @@ import {
   subscribeActiveAiSelection,
 } from './activeSelectionStore';
 import { DirectAiClient } from './DirectAiClient';
+import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 import { AiClientError, scrubSecretsFromText } from './errors';
 import {
   getProviderModelsCatalog,
@@ -1430,4 +1432,71 @@ test('DirectAiClient classifies internal response-start timeout as REQUEST_TIMEO
   assert.equal(nativeStreamResult.usage.totalTokens, 12);
 });
 
+
+
+test('Local Mode forces Native Direct even when the saved Server Gateway preference is ON', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  const ownerUid = 'device_12345678-1234-1234-1234-123456789abc';
+  const identityPlugin: NativeDeviceIdentityPlugin = {
+    async activateLocalSession() {
+      return { ownerUid, identityType: 'device-local', gatewayAuthorized: false };
+    },
+    async clearLocalSession() {
+      return { ownerUid: null };
+    },
+  };
+  const client = new DirectAiClient();
+
+  try {
+    await activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+      inspectLegacyBrowserOwners: () => [],
+    });
+    setServerGatewayEnabled(true);
+    assert.equal(
+      client.resolveTransportMode({
+        transportMode: 'auto',
+        isNativePlatform: () => true,
+        nativeAvailable: () => true,
+      }),
+      'native'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'web_gateway',
+          isNativePlatform: () => true,
+          nativeAvailable: () => true,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'direct_fetch',
+          isNativePlatform: () => true,
+          nativeAvailable: () => true,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'auto',
+          isNativePlatform: () => true,
+          nativeAvailable: () => false,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+  } finally {
+    setServerGatewayEnabled(false);
+    await clearNativeLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+    });
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
 
