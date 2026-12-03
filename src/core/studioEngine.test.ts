@@ -1,38 +1,8 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  allocateId,
-  applyPartDraft,
-  approveChapterTransaction,
-  approveCompleteNovelTransaction,
-  approvePartTransaction,
-  approveStoryArchitecture,
-  areAllChaptersApproved,
-  buildFlowAllShotsExport,
-  buildNovelExport,
-  canApproveCompleteNovel,
-  canConvertChapterToScreenplay,
-  canGeneratePart,
-  createBlankScene,
-  createBlankShot,
-  createCompleteSampleStudioProject,
-  createEmptyProject,
-  formatFlowShotText,
-  getDisplayApprovalStatus,
-  rejectChapterTransaction,
-  rejectCompleteNovelTransaction,
-  rejectPartTransaction,
-  rejectStoryArchitecture,
-} from './studioEngine';
-import {
-  buildMockStoryArchitecture,
-  convertMockChapterToScenes,
-  generateMockNovelPartWithValidation,
-  generateMockShotsForScene,
-  generateMockStoryConcept,
-  generateMockStoryIdeas,
-  interpretMockStoryInput,
-} from './mockAiEngine';
+import { allocateId, applyPartDraft, approveChapterTransaction, approveCompleteNovelTransaction, approvePartTransaction, approveStoryArchitecture, areAllChaptersApproved, buildFlowAllShotsExport, buildNovelExport, canApproveCompleteNovel, canConvertChapterToScreenplay, canGeneratePart, createBlankScene, createBlankShot, createEmptyProject, formatFlowShotText, getDisplayApprovalStatus, rejectChapterTransaction, rejectCompleteNovelTransaction, rejectPartTransaction, rejectStoryArchitecture } from './studioEngine';
+import { buildMockStoryArchitecture, convertMockChapterToScenes, generateMockNovelPartWithValidation, generateMockShotsForScene, generateMockStoryConcept, generateMockStoryIdeas, interpretMockStoryInput, } from './mockAiEngine';
 import type { PartPayload } from './studioEngine';
 import type { NovelProject } from './types';
 

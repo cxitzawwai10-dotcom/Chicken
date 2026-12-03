@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { buildMockTestingResultsExportPayload, clearMockTestData, loadMockLogsState, recordMockTestingResult, } from './mockModeStore';
 import {
-  buildMockTestingResultsExportPayload,
-  clearMockTestData,
-  loadMockLogsState,
-  recordMockTestingResult,
-} from './mockModeStore';
+  buildProductionTestingResultsExportPayload, clearProductionLogsState, loadProductionLogsState, recordProductionTestingResult, } from './productionResultsStore';
 import {
-  buildProductionTestingResultsExportPayload,
-  clearProductionLogsState,
-  loadProductionLogsState,
-  recordProductionTestingResult,
-} from './productionResultsStore';
-import {
-  evaluateProjectTestingDiagnostics,
-  runProjectTestingDiagnostics,
-} from './projectTestingDiagnostics';
+  evaluateProjectTestingDiagnostics, runProjectTestingDiagnostics, } from './projectTestingDiagnostics';
 import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
 
 test('Testing Results Log stays strictly isolated between Production and Mock stores', () => {

@@ -1,3 +1,4 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
@@ -5,29 +6,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { GenerationGlassLogOverlay } from '../components/GenerationGlassLogOverlay';
 import { MockResultsCards } from '../components/MockResultsCards';
 import {
-  clearMockTestData,
-  loadMockLogsState,
-  recordApiProcessResult,
-  setMockStreamSpeed,
-  upsertStreamingResult,
-  type ApiProcessResultRecord,
-  type StreamingResultRecord,
-} from './mockModeStore';
+  clearMockTestData, loadMockLogsState, recordApiProcessResult, setMockStreamSpeed, upsertStreamingResult, type ApiProcessResultRecord, type StreamingResultRecord, } from './mockModeStore';
 import {
-  clearProductionLogsState,
-  recordProductionApiProcessResult,
-  upsertProductionStreamingResult,
-} from './productionResultsStore';
+  clearProductionLogsState, recordProductionApiProcessResult, upsertProductionStreamingResult, } from './productionResultsStore';
 import {
-  mockGenerateBlueprintStep,
-  mockGenerateIdeasStep,
-  mockGenerateMacroOutlineStep,
-} from './mockStreamingEngine';
+  mockGenerateBlueprintStep, mockGenerateIdeasStep, mockGenerateMacroOutlineStep, } from './mockStreamingEngine';
 import {
-  filterApiResultsByPageScope,
-  filterStreamingResultsByPageScope,
-} from './processResultsFilter';
-import { createBurmeseSampleInput, createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
+  filterApiResultsByPageScope, filterStreamingResultsByPageScope, } from './processResultsFilter';
+import { createBurmeseSampleInput, createEmptyProject } from './studioEngine';
 
 test('filterApiResultsByPageScope and filterStreamingResultsByPageScope strictly isolate each studio page', () => {
   const apiRecords: ApiProcessResultRecord[] = [
