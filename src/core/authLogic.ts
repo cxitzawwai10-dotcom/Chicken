@@ -73,6 +73,29 @@ export function extractAuthErrorCode(error: unknown): string {
   return match ? match[1].toLowerCase() : '';
 }
 
+/**
+ * Only credentials known to be invalid should trigger an automatic switch to Local Mode.
+ * Transient network, throttling, and service errors must not silently sign users out.
+ */
+export function isFirebaseSessionCredentialFailure(error: unknown): boolean {
+  const code = extractAuthErrorCode(error).toLowerCase();
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  const invalidCredentialCodes = new Set([
+    'auth/invalid-user-token',
+    'auth/user-token-expired',
+    'auth/user-disabled',
+    'auth/invalid-api-key',
+    'auth/project-not-found',
+    'auth/invalid-credential',
+  ]);
+  return (
+    invalidCredentialCodes.has(code) ||
+    /firebase id token is invalid|firebase did not provide an id token|active firebase account does not match/i.test(
+      message
+    )
+  );
+}
+
 export function shouldTriggerUnauthorizedSignOut(params: {
   hasCurrentUser: boolean;
   trackedUid: string | null;
