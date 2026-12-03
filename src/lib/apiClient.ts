@@ -1,9 +1,7 @@
 import { Capacitor } from '@capacitor/core';
-import { auth } from './firebase';
 import {
   executeApiFetch,
   subscribeUnauthorized,
-  type ApiFetchUserLike,
 } from './apiClientCore';
 
 export { subscribeUnauthorized };
@@ -66,7 +64,7 @@ export async function apiFetch(
   init?: RequestInit
 ): Promise<Response> {
   return executeApiFetch(input, init, {
-    getCurrentUser: () => auth.currentUser as ApiFetchUserLike | null,
+    getCurrentUser: () => null,
     fetchImpl: (reqInput, reqInit) => fetch(resolveApiInput(reqInput), reqInit),
   });
 }
