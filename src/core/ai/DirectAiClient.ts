@@ -8,6 +8,7 @@ import {
 import type { StudioLogPageScope } from '../mockModeStore';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
+import { getActiveLocalSession } from '../localSession';
 import {
   AiClientError,
   classifyHttpProviderError,
@@ -161,6 +162,30 @@ export class DirectAiClient {
       onNativePlatform = Boolean(platformCheck());
     } catch {
       onNativePlatform = false;
+    }
+
+    if (getActiveLocalSession()) {
+      // A LocalSession has no remote server credential. Preserve the stored Gateway
+      // preference for later account sessions, but force every Local Mode AI request
+      // through the native Android transport.
+      if (requested === 'web_gateway' || requested === 'direct_fetch') {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Local Mode requires Native Direct. Server Gateway and browser direct-fetch transports are unavailable without a verified remote session.',
+        });
+      }
+      const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
+      if (!nativeCheck()) {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Native Android HTTPS transport (NativeAiHttp) is unavailable. Local Mode refuses Gateway or browser fallback.',
+        });
+      }
+      return 'native';
     }
 
     if (requested !== 'auto') {
