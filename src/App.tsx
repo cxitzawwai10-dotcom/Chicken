@@ -124,25 +124,26 @@ import {
   persistProcessCheckpointToRepo,
 } from './core/storage/nativeStudioService';
 import {
-  attachByokPayload,
-  buildByokHeaders,
-  buildStoryArchitectureDirect,
-  convertChapterToScenesDirect,
-  createDirectClientPipelineGenerators,
-  generateNovelPartWithValidationDirect,
-  generateFullStoryBlueprintDirect,
-  generateMacroOutlineDirect,
-  generateShotsForSceneDirect,
-  generateStoryConceptDirect,
-  generateStoryIdeasDirect,
-  getOrCreateStandaloneSessionPool,
-  getStudioByokContext,
-  interpretStoryInputDirect,
-  refineShotPromptsDirect,
-  requireStudioByokContext,
-  resetStudioProviderPools,
-  revalidateEditedPartDirect,
-} from './core/ai/studioAiClient';
+  attachByokPayload, buildByokHeaders, getOrCreateStandaloneSessionPool,
+  getStudioByokContext, requireStudioByokContext, resetStudioProviderPools,
+  type StudioByokContext,
+} from './core/ai/studioAiSession';
+
+type StudioAiModule = typeof import('./core/ai/studioAiClient');
+const loadStudioAiClient = () => import('./core/ai/studioAiClient');
+const buildStoryArchitectureDirect: StudioAiModule['buildStoryArchitectureDirect'] = (...args) => loadStudioAiClient().then((m) => m.buildStoryArchitectureDirect(...args));
+const convertChapterToScenesDirect: StudioAiModule['convertChapterToScenesDirect'] = (...args) => loadStudioAiClient().then((m) => m.convertChapterToScenesDirect(...args));
+const generateNovelPartWithValidationDirect: StudioAiModule['generateNovelPartWithValidationDirect'] = (...args) => loadStudioAiClient().then((m) => m.generateNovelPartWithValidationDirect(...args));
+const generateFullStoryBlueprintDirect: StudioAiModule['generateFullStoryBlueprintDirect'] = (...args) => loadStudioAiClient().then((m) => m.generateFullStoryBlueprintDirect(...args));
+const generateMacroOutlineDirect: StudioAiModule['generateMacroOutlineDirect'] = (...args) => loadStudioAiClient().then((m) => m.generateMacroOutlineDirect(...args));
+const generateShotsForSceneDirect: StudioAiModule['generateShotsForSceneDirect'] = (...args) => loadStudioAiClient().then((m) => m.generateShotsForSceneDirect(...args));
+const generateStoryConceptDirect: StudioAiModule['generateStoryConceptDirect'] = (...args) => loadStudioAiClient().then((m) => m.generateStoryConceptDirect(...args));
+const generateStoryIdeasDirect: StudioAiModule['generateStoryIdeasDirect'] = (...args) => loadStudioAiClient().then((m) => m.generateStoryIdeasDirect(...args));
+const interpretStoryInputDirect: StudioAiModule['interpretStoryInputDirect'] = (...args) => loadStudioAiClient().then((m) => m.interpretStoryInputDirect(...args));
+const refineShotPromptsDirect: StudioAiModule['refineShotPromptsDirect'] = (...args) => loadStudioAiClient().then((m) => m.refineShotPromptsDirect(...args));
+const revalidateEditedPartDirect: StudioAiModule['revalidateEditedPartDirect'] = (...args) => loadStudioAiClient().then((m) => m.revalidateEditedPartDirect(...args));
+const createDirectClientPipelineGenerators = (...args: Parameters<StudioAiModule['createDirectClientPipelineGenerators']>) =>
+  loadStudioAiClient().then((m) => m.createDirectClientPipelineGenerators(...args));
 import { applyGeneratedStoryBlueprint } from './core/blueprintEngine';
 import {
   applyNovelOutlineDraftToProject,
@@ -2989,7 +2990,7 @@ export default function App() {
             userInstruction: instruction,
             resumeFromCheckpoint: genOptions?.resumeFromCheckpoint,
             retryChunkIndex: genOptions?.retryChunkIndex,
-            aiGenerators: createDirectClientPipelineGenerators(byok),
+            aiGenerators: await createDirectClientPipelineGenerators(byok),
             allowMockFallback: false,
             onProgress: async (event, snapshot) => {
               const allowCancelledPersist =
@@ -4722,7 +4723,7 @@ const executeNativePipeline = async (
     let nativeEventCount = 0;
 
     try {
-      const generators = createDirectClientPipelineGenerators({
+      const generators = await createDirectClientPipelineGenerators({
         ...byok,
         signal: abortController.signal,
       });
