@@ -3,9 +3,10 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 /**
  * Native Android Local Mode identity bridge.
  *
- * The native layer generates and persists the owner namespace in Android Keystore-backed
- * storage. The returned identifier is local-only and MUST NOT be used as Gateway/server
- * authentication. Existing Firebase owner data is not migrated by this bridge.
+ * The native layer persists the owner namespace in Android Keystore-backed storage. It
+ * generates a device UID for an empty database or adopts one existing on-device owner
+ * unchanged. The returned identifier is local-only and MUST NOT be used as Gateway/server
+ * authentication.
  */
 export interface NativeDeviceIdentityPlugin {
   activateLocalSession(): Promise<{
