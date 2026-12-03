@@ -2641,8 +2641,7 @@ export default function App() {
         project_mode: p.project_mode ?? 'production',
       })
     );
-    const nextActiveId = db.active_project_id || normalized[0]?.project.project_id || '';);
-    }
+    const nextActiveId = db.active_project_id || normalized[0]?.project.project_id || '';
     setProjects(normalized);
     if (nextActiveId) {
       setActiveId(nextActiveId);
