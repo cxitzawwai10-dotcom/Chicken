@@ -382,7 +382,6 @@ export default function App() {
     nativeSessionReady,
     nativeSessionError,
     retryNativeSessionSync,
-    sendVerificationEmail,
     notice: authNotice,
     clearNotice: clearAuthNotice,
     signOut,
