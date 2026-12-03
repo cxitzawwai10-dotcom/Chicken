@@ -192,16 +192,18 @@ export async function activateLocalSession(
     result?.gatewayAuthorized !== false ||
     !isValidLocalOwner(result?.ownerUid)
   ) {
-    activeLocalSession = null;
-    const returnedOwner = typeof result?.ownerUid === 'string' ? result.ownerUid.trim() : null;
-    if (
-      returnedOwner &&
-      getNativeBridgeActiveOwnerState().ownerUid === returnedOwner &&
-      getNativeBridgeActiveOwnerState().sessionKind === 'local'
-    ) {
-      setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+    if (activationEpoch === localSessionActivationEpoch) {
+      activeLocalSession = null;
+      const returnedOwner = typeof result?.ownerUid === 'string' ? result.ownerUid.trim() : null;
+      if (
+        returnedOwner &&
+        getNativeBridgeActiveOwnerState().ownerUid === returnedOwner &&
+        getNativeBridgeActiveOwnerState().sessionKind === 'local'
+      ) {
+        setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
+      }
+      await plugin.clearLocalSession().catch(() => undefined);
     }
-    await plugin.clearLocalSession().catch(() => undefined);
     throw new Error(
       'Native Local Mode identity response was invalid. Local session remains locked.'
     );
@@ -240,6 +242,9 @@ export async function activateLocalSession(
       );
     }
   } catch (err) {
+    if (activationEpoch !== localSessionActivationEpoch) {
+      throw err instanceof Error ? err : new Error('Local Mode activation was superseded.');
+    }
     await plugin.clearLocalSession().catch(() => undefined);
     if (
       getNativeBridgeActiveOwnerState().ownerUid === result.ownerUid &&
@@ -252,13 +257,7 @@ export async function activateLocalSession(
   }
 
   if (activationEpoch !== localSessionActivationEpoch) {
-    await plugin.clearLocalSession().catch(() => undefined);
-    if (
-      getNativeBridgeActiveOwnerState().ownerUid === result.ownerUid &&
-      getNativeBridgeActiveOwnerState().sessionKind === 'local'
-    ) {
-      setNativeBridgeActiveOwnerState({ initialized: true, ownerUid: null });
-    }
+    // The newer auth transition owns native teardown/activation. Do not clear its owner.
     throw new Error('Local Mode activation was superseded by a newer authentication transition.');
   }
 
