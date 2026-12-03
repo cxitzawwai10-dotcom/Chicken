@@ -1,17 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  buildMixedRecentTimeline,
-  buildWorkflowActivitySummary,
-  computeDashboardStatistics,
-  computeFiveStagePipeline,
-  computeProjectProgress,
-  formatRelativeTime,
-  getContinueTargetSection,
-  getProjectStatusSummary,
-  selectFeaturedAndOtherProjects,
-  selectMixedTimelinePreview,
-} from './dashboardMetrics';
+import { buildMixedRecentTimeline, buildWorkflowActivitySummary, computeDashboardStatistics, computeFiveStagePipeline, computeProjectProgress, formatRelativeTime, getContinueTargetSection, getProjectStatusSummary, selectFeaturedAndOtherProjects, selectMixedTimelinePreview, } from './dashboardMetrics';
 import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
 
 test('computeDashboardStatistics calculates real totals without fabricated numbers', () => {

@@ -1,21 +1,12 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { analyzeAndApplyShotSequenceTransitions, autoCorrectAndRevalidateShotSequence, formatShotTransitionSectionText, validateShotSequenceContinuity, } from './shotTransitionEngine';
 import {
-  analyzeAndApplyShotSequenceTransitions,
-  autoCorrectAndRevalidateShotSequence,
-  formatShotTransitionSectionText,
-  validateShotSequenceContinuity,
-} from './shotTransitionEngine';
-import {
-  formatShotThreeBoxes,
-  runCinematicProductionPipeline,
-} from './autoPipeline';
+  formatShotThreeBoxes, runCinematicProductionPipeline, } from './autoPipeline';
 import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
 import {
-  approveCompleteNovelTransaction,
-  createCompleteSampleStudioProject,
-  createEmptyProject,
-} from './studioEngine';
+  approveCompleteNovelTransaction, createEmptyProject } from './studioEngine';
 
 test('sequence transition engine assigns contextual opening, middle, and ending transitions without phantom references', () => {
   const sample = createCompleteSampleStudioProject('PROJECT_SEQ_1');
