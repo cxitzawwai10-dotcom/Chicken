@@ -145,15 +145,15 @@ export function subscribeMockStore(listener: () => void): () => void {
 }
 
 export function getStudioExecutionMode(): StudioExecutionMode {
-  const raw = readStorageItem(EXECUTION_MODE_STORAGE_KEY);
-  return raw === 'mock' ? 'mock' : 'production';
+  // Mock execution is permanently disabled; ignore legacy persisted mode flags.
+  return 'production';
 }
 
-export function setStudioExecutionMode(mode: StudioExecutionMode): StudioExecutionMode {
-  const normalized: StudioExecutionMode = mode === 'mock' ? 'mock' : 'production';
-  writeStorageItem(EXECUTION_MODE_STORAGE_KEY, normalized);
+export function setStudioExecutionMode(_mode: StudioExecutionMode): StudioExecutionMode {
+  // Never persist or activate mock execution, including from legacy UI callers.
+  writeStorageItem(EXECUTION_MODE_STORAGE_KEY, 'production');
   notifyListeners();
-  return normalized;
+  return 'production';
 }
 
 export function createInitialMockProject(
