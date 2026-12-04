@@ -45,6 +45,15 @@ import {
 
 
 /** Test-only AI boundary for visual-style integration; production has no mock fallback. */
+function ensureSampleChapterRecord(project: NovelProject): NovelProject {
+  if (project.chapters.some((chapter) => chapter.chapter_id === 'CH_001')) return project;
+  const sampleChapter = createProductionSampleStudioProject('VISUAL_STYLE_CHAPTER_FIXTURE').chapters[0];
+  return {
+    ...project,
+    chapters: [...project.chapters, structuredClone(sampleChapter)],
+  };
+}
+
 function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
   const template = createProductionSampleStudioProject('VISUAL_STYLE_AI_FIXTURE');
   return {
@@ -88,10 +97,26 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
         || 'The archivist must expose a hidden truth without endangering the people who preserved it.';
       seeded.story_input.central_conflict = centralConflict;
       seeded.story_bible.central_conflict = centralConflict;
+      seeded.story_input.planned_ending ||= 'The archivist reveals the preserved evidence and restores the missing history.';
+      seeded.story_bible.planned_ending ||= seeded.story_input.planned_ending;
+      seeded.story_bible.climax_arc ||= 'The archivist confronts the source of the concealed evidence.';
       if (seeded.characters.length === 0) seeded.characters = template.characters;
       if (seeded.world.locations.length === 0) seeded.world.locations = template.world.locations;
       if (seeded.chapter_outline.length === 0) seeded.chapter_outline = template.chapter_outline;
-      const blueprint = buildBlueprintFromProjectFields(seeded);
+      const blueprint = buildBlueprintFromProjectFields(seeded, {
+        ending_architecture: {
+          ending_type: 'Meaningful Resolution',
+          planned_ending: seeded.story_input.planned_ending,
+          climax_payoff: seeded.story_bible.climax_arc,
+          final_character_states: seeded.characters.map((character) => ({
+            character_id: character.character_id,
+            character_name: character.character_name,
+            final_state: character.identity.arc_goal || 'The truth is safely documented.',
+          })),
+          final_emotional_resonance: 'A restrained sense of truth, memory, and reconciliation.',
+          final_scene_direction: 'The recovered film is archived with its full provenance.',
+        },
+      });
       return {
         main_story_info: blueprint.main_story_info,
         story_structure: blueprint.story_structure,
@@ -328,9 +353,9 @@ test('Legacy projects normalize backward-compatibly and custom/Auto visual refin
 test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, and shapes Process 02 3-Box Shot Prompts', async () => {
   const baseProject = createEmptyProject('PROJ_VIS_01');
   const chosenStyle = normalizeVisualStyleConfig({
-    animationType: 'Anime',
-    artStyle: 'Watercolor',
-    animationStyle: 'Dynamic Anime Motion',
+    animationType: '2D Animation',
+    artStyle: 'Ink Wash',
+    animationStyle: 'Hand-Drawn',
     visualRefinement: {
       lighting: 'Volumetric Lighting',
       colorPalette: 'Warm',
@@ -350,18 +375,18 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
     });
 
   assert.equal(p1Res.awaitingUserApproval, true);
-  assert.equal(p1Res.project.visualStyleConfig?.animationType, 'Anime');
-  assert.equal(p1Res.project.visualStyleConfig?.artStyle, 'Watercolor');
-  assert.ok(p1Res.project.story_concept.visual_direction.includes('Anime'));
-  assert.ok(p1Res.project.story_concept.visual_direction.includes('Watercolor'));
-  assert.ok((p1Res.project.story_bible.custom_instructions ?? '').includes('Dynamic Anime Motion'));
+  assert.equal(p1Res.project.visualStyleConfig?.animationType, '2D Animation');
+  assert.equal(p1Res.project.visualStyleConfig?.artStyle, 'Ink Wash');
+  assert.ok(p1Res.project.story_concept.visual_direction.includes('2D Animation'));
+  assert.ok(p1Res.project.story_concept.visual_direction.includes('Ink Wash'));
+  assert.ok((p1Res.project.story_bible.custom_instructions ?? '').includes('Hand-Drawn'));
 
   // Approve Complete Novel -> snapshot freezes chosen visualStyleConfig
-  const approvedProj = approveCompleteNovelTransaction(p1Res.project);
+  const approvedProj = approveCompleteNovelTransaction(ensureSampleChapterRecord(p1Res.project));
   const snap = approvedProj.process_architecture?.process_02_source_snapshot;
   assert.ok(snap);
-  assert.equal(snap.visualStyleConfig?.animationType, 'Anime');
-  assert.equal(snap.visualStyleConfig?.artStyle, 'Watercolor');
+  assert.equal(snap.visualStyleConfig?.animationType, '2D Animation');
+  assert.equal(snap.visualStyleConfig?.artStyle, 'Ink Wash');
 
   // Mutate working project.visualStyleConfig AFTER approval -> snapshot must stay immutable!
   approvedProj.visualStyleConfig = normalizeVisualStyleConfig({
@@ -384,23 +409,23 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
   assert.ok(p2Res.project.shots.length >= 2);
 
   for (const shot of p2Res.project.shots) {
-    assert.ok(shot.first_frame_prompt.includes('Anime'), 'Box 1 should reflect frozen Anime style');
+    assert.ok(shot.first_frame_prompt.includes('2D Animation'), 'Box 1 should reflect frozen Anime style');
     assert.ok(
-      shot.first_frame_prompt.includes('Watercolor'),
+      shot.first_frame_prompt.includes('Ink Wash'),
       'Box 1 should reflect frozen Watercolor art style'
     );
     assert.ok(
       !shot.first_frame_prompt.toLowerCase().includes('pixel art'),
       'Box 1 must NOT reflect post-approval mutated style'
     );
-    assert.ok(shot.last_frame_prompt.includes('Anime'));
-    assert.ok(shot.last_frame_prompt.includes('Watercolor'));
-    assert.ok(shot.motion_prompt.includes('Dynamic Anime Motion'));
+    assert.ok(shot.last_frame_prompt.includes('2D Animation'));
+    assert.ok(shot.last_frame_prompt.includes('Ink Wash'));
+    assert.ok(shot.motion_prompt.includes('Hand-Drawn'));
 
     const boxes = formatShotThreeBoxes(shot);
-    assert.ok(boxes.box1FirstFrame.includes('[Visual Style: Anime · Watercolor]'));
-    assert.ok(boxes.box2LastFrame.includes('[Visual Style: Anime · Watercolor]'));
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('Dynamic Anime Motion'));
+    assert.ok(boxes.box1FirstFrame.includes('[Visual Style: 2D Animation · Ink Wash]'));
+    assert.ok(boxes.box2LastFrame.includes('[Visual Style: 2D Animation · Ink Wash]'));
+    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('Hand-Drawn'));
     assert.ok(boxes.box3CompleteMotionAndCinematic.toLowerCase().includes('volumetric'));
   }
 });
@@ -599,15 +624,15 @@ test('Action & Motion Continuity decomposes door opening steps and auto-repairs 
 test('Stylized presets never receive hardcoded photorealistic or 35mm film markers from sequence transition repairs or prompt refinement', async () => {
   const baseProject = createEmptyProject('PROJ_NO_PHOTOREAL', 'Stylized Watercolor Anime');
   const stylizedConfig = normalizeVisualStyleConfig({
-    animationType: 'Anime',
-    artStyle: 'Watercolor',
-    animationStyle: 'Stop Motion Movement',
+    animationType: '2D Animation',
+    artStyle: 'Ink Wash',
+    animationStyle: 'Hand-Drawn',
     visualRefinement: {
       lighting: 'Soft Lighting',
       colorPalette: 'Pastel',
-      texture: 'Paper Texture',
-      lineArt: 'Sketch Lines',
-      rendering: '2D Flat',
+      texture: 'Painterly Texture',
+      lineArt: 'Sketch-like Lines',
+      rendering: 'Stylized Render',
     },
   });
 
@@ -618,7 +643,7 @@ test('Stylized presets never receive hardcoded photorealistic or 35mm film marke
     stepDelayMs: 0,
     aiGenerators: visualStyleAiGenerators,
     });
-  const approved = approveCompleteNovelTransaction(p1.project);
+  const approved = approveCompleteNovelTransaction(ensureSampleChapterRecord(p1.project));
   const p2 = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
@@ -665,8 +690,8 @@ test('Stylized presets never receive hardcoded photorealistic or 35mm film marke
       false,
       `Box 1 must not contain Cinematic 35mm: ${shot.first_frame_prompt}`
     );
-    assert.ok(shot.first_frame_prompt.includes('Anime'));
-    assert.ok(shot.first_frame_prompt.includes('Watercolor'));
+    assert.ok(shot.first_frame_prompt.includes('2D Animation'));
+    assert.ok(shot.first_frame_prompt.includes('Ink Wash'));
   }
 
 });
@@ -790,7 +815,7 @@ test('Shared library stylized selections suppress contradictory photorealistic C
     stepDelayMs: 0,
     aiGenerators: visualStyleAiGenerators,
     });
-  const approvedA = approveCompleteNovelTransaction(p1A.project);
+  const approvedA = approveCompleteNovelTransaction(ensureSampleChapterRecord(p1A.project));
   const p2A = await runCinematicProductionPipeline(approvedA, {
     chapterId: 'CH_001',
     stepDelayMs: 0,

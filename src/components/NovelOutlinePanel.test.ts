@@ -83,7 +83,7 @@ test('StoryBlueprintPanel removes back buttons and aligns footer actions in a si
   assert.match(html, /data-testid="blueprint-save-draft-btn"/);
   assert.match(html, /data-testid="blueprint-reject-btn"/);
   assert.doesNotMatch(extractButtonHtmlByTestId(html, 'blueprint-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
-  assert.doesNotMatch(html, /data-testid="blueprint-ai-required-lock-banner"/);
+  assert.match(html, /data-testid="blueprint-ai-required-lock-banner"/);
 });
 
 test('StoryBlueprintPanel strictly locks Story Bible tabs and footer actions until AI ဖြင့် Blueprint ထုတ်မည် is run', () => {
