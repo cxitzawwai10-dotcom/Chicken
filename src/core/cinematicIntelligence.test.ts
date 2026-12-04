@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
-import { buildBlueprintFromProjectFields } from './blueprintEngine';
+import { buildBlueprintFromProjectFields, type BlueprintPayloadInput } from './blueprintEngine';
 import type { NovelProject, SceneRecord, StoryInputForm } from './types';
 import {
   applyCinematicIntelligenceToScenesAndShots,
