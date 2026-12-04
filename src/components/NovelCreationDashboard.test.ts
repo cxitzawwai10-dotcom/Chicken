@@ -29,8 +29,8 @@ test('NovelCreationDashboard removes chapter-by-chapter write/review button whil
   );
 
   assert.match(readyHtml, /data-testid="p1-start-ch1-btn"/);
-  assert.match(readyHtml, /အခန်း \\(၁\\) စတင်ရေးသားမည်/);
-  assert.doesNotMatch(readyHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\\/စစ်ဆေးရန်/);
+  assert.match(readyHtml, /အခန်း \(၁\) စတင်ရေးသားမည်/);
+  assert.doesNotMatch(readyHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\/စစ်ဆေးရန်/);
   assert.doesNotMatch(readyHtml, /data-testid="p1-goto-review-btn"/);
 
   const completeProject: NovelProject = {
@@ -81,5 +81,5 @@ test('NovelCreationDashboard removes chapter-by-chapter write/review button whil
 
   assert.match(completeHtml, /data-testid="p1-goto-review-btn"/);
   assert.match(completeHtml, /ဝတ္ထုစစ်ဆေးဖတ်ရှုရန်/);
-  assert.doesNotMatch(completeHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\\/စစ်ဆေးရန်/);
+  assert.doesNotMatch(completeHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\/စစ်ဆေးရန်/);
 });
