@@ -56,8 +56,6 @@ interface StoryInputPanelProps {
     visualStyleConfig?: VisualStyleConfig
   ) => Promise<void>;
   onLoadSample?: () => Promise<void>;
-  onLoadFullSample?: () => Promise<void>;
-  onLoadDemo400?: () => Promise<void>;
   onGenerateIdeas: (
     hint?: string,
     batchIndex?: number,
