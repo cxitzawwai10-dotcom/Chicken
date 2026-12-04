@@ -1,6 +1,6 @@
 import test, { mock } from 'node:test';
-import { buildBlueprintFromProjectFields } from './blueprintEngine';
-import type { NovelProject, SceneRecord, StoryInputForm } from './types';
+import { buildBlueprintFromProjectFields, type BlueprintPayloadInput } from './blueprintEngine';
+import type { NovelProject, SceneRecord, StoryInputForm, StoryIdeaItem, StoryConceptState } from './types';
 import assert from 'node:assert/strict';
 import {
   AUDIENCE_RATING_OPTIONS,
@@ -52,7 +52,7 @@ import { approveCompleteNovelTransaction, createEmptyProject } from './studioEng
 function createTestAiGenerators(): Partial<PipelineAiGenerators> {
   const template = createProductionSampleStudioProject('AI_GENERATOR_FIXTURE');
   return {
-    generateStoryIdeas: mock.fn((_project: NovelProject, hint?: string) => [{
+    generateStoryIdeas: mock.fn<NonNullable<PipelineAiGenerators['generateStoryIdeas']>>((_project: NovelProject, hint?: string): StoryIdeaItem[] => [{
       idea_id: 'IDEA_TEST_001', title: hint?.trim() || 'The Yangon Film Mystery',
       genre: 'Mystery', main_theme: 'Truth and memory',
       core_premise: 'An archivist discovers a hidden truth inside an old film reel.',
@@ -77,7 +77,7 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
       initial_story_concept: input.raw_idea || 'An archivist discovers a hidden truth.',
       missing_information_report: [], validated_at: '2026-12-01T00:00:00.000Z',
     })),
-    generateStoryConcept: mock.fn((project: NovelProject) => ({
+    generateStoryConcept: mock.fn<NonNullable<PipelineAiGenerators['generateStoryConcept']>>((project: NovelProject): StoryConceptState => ({
       concept_summary: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
@@ -85,10 +85,12 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
       approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
       updated_at: '2026-12-01T00:00:00.000Z',
     })),
-    generateFullStoryBlueprint: mock.fn((project: NovelProject) => {
+    generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject): BlueprintPayloadInput => {
       const seeded = structuredClone(project);
+      const storyConfig = seeded.my_own_story_config;
+      assert.ok(storyConfig);
       if (seeded.characters.length === 0) {
-        const profiles = seeded.my_own_story_config.characters_config.profiles;
+        const profiles = storyConfig.characters_config.profiles;
         seeded.characters = profiles.length > 0
           ? profiles.map((profile, index) => ({
               character_id: profile.profile_id || 'CHAR_TEST_' + (index + 1),
@@ -124,7 +126,7 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
             }];
       }
       if (seeded.world.locations.length === 0) {
-        const configuredLocations = seeded.my_own_story_config.world_building.locations;
+        const configuredLocations = storyConfig.world_building.locations;
         seeded.world.locations = configuredLocations.length > 0
           ? configuredLocations.map((location, index) => ({
               location_id: location.location_id || 'LOC_CONFIG_' + (index + 1),
