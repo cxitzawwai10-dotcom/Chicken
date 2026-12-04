@@ -2,27 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DirectAiClient } from './ai/DirectAiClient';
 import { getDefaultModelForProvider } from './ai/models';
-import { clearMockTestData, loadMockLogsState, recordApiProcessResult } from './mockModeStore';
 import {
   buildProductionResultsExportPayload,
+  clearProductionApiProcessResults,
   clearProductionLogsState,
   loadProductionLogsState,
   recordProductionApiProcessResult,
+  recordProductionTestingResult,
   upsertProductionStreamingResult,
 } from './productionResultsStore';
 
-test('productionResultsStore stays strictly isolated from mockModeStore', () => {
+test('productionResultsStore persists API, streaming, and testing records for the active workspace', () => {
   clearProductionLogsState();
-  clearMockTestData();
-
-  recordApiProcessResult({
-    operation: 'Mock Only Op',
-    stage: 'MOCK_STAGE',
-    status: 'PASS',
-    durationMs: 12,
-    summary: 'Mock run should never enter production logs.',
-  });
-
   recordProductionApiProcessResult({
     operation: 'Production Only Op',
     stage: 'WEB_GATEWAY',
@@ -30,7 +21,6 @@ test('productionResultsStore stays strictly isolated from mockModeStore', () => 
     durationMs: 245,
     summary: 'Real API call finished cleanly.',
   });
-
   upsertProductionStreamingResult({
     id: 'STREAM_PROD_1',
     operation: 'Gemini · gemini-2.5-pro',
@@ -40,18 +30,21 @@ test('productionResultsStore stays strictly isolated from mockModeStore', () => 
     status: 'COMPLETED',
     previewSnippet: 'Live streamed prose chunk...',
   });
+  recordProductionTestingResult({
+    testCode: 'T01',
+    testName: 'Production Validation',
+    category: 'SCHEMA_VALIDATION',
+    status: 'PASS',
+    durationMs: 5,
+    summary: 'Validation passed.',
+  });
 
   const prod = loadProductionLogsState();
-  const mock = loadMockLogsState();
-
   assert.equal(prod.apiProcessResults.length, 1);
   assert.equal(prod.apiProcessResults[0].operation, 'Production Only Op');
   assert.equal(prod.streamingResults.length, 1);
   assert.equal(prod.streamingResults[0].status, 'COMPLETED');
-
-  assert.equal(mock.apiProcessResults.length, 1);
-  assert.equal(mock.apiProcessResults[0].operation, 'Mock Only Op');
-  assert.equal(mock.streamingResults.length, 0);
+  assert.equal(prod.testingResults.length, 1);
 
   const exportPayload = buildProductionResultsExportPayload();
   assert.equal(exportPayload.studio_mode, 'production');
@@ -59,10 +52,8 @@ test('productionResultsStore stays strictly isolated from mockModeStore', () => 
   assert.equal(exportPayload.streaming_results_count, 1);
 });
 
-test('DirectAiClient records Production API & streaming results without touching Mock logs', async () => {
+test('DirectAiClient records successful API and streaming results without exposing the ephemeral key', async () => {
   clearProductionLogsState();
-  clearMockTestData();
-
   const defaultModel = getDefaultModelForProvider('OpenAI');
   const client = new DirectAiClient({
     transportMode: 'direct_fetch',
@@ -78,37 +69,22 @@ test('DirectAiClient records Production API & streaming results without touching
   });
 
   const res = await client.generate(
-    {
-      userPrompt: 'Write scene',
-      stream: false,
-      onChunk: () => undefined,
-    },
-    {
-      keyId: 'key_prod_1',
-      provider: 'OpenAI',
-      modelId: defaultModel.modelId,
-    }
+    { userPrompt: 'Write scene', stream: false, onChunk: () => undefined },
+    { keyId: 'key_prod_1', provider: 'OpenAI', modelId: defaultModel.modelId }
   );
 
   assert.equal(res.text, 'Burmese live response');
-  const prod = loadProductionLogsState();
-  assert.equal(prod.apiProcessResults.length, 1);
-  assert.equal(prod.apiProcessResults[0].status, 'PASS');
-  assert.equal(prod.streamingResults.length, 1);
-  assert.equal(prod.streamingResults[0].status, 'COMPLETED');
-  assert.equal(loadMockLogsState().apiProcessResults.length, 0);
+  const logs = loadProductionLogsState();
+  assert.equal(logs.apiProcessResults.length, 1);
+  assert.equal(logs.apiProcessResults[0].status, 'PASS');
+  assert.equal(logs.streamingResults.length, 1);
+  assert.equal(logs.streamingResults[0].status, 'COMPLETED');
+  const serialized = JSON.stringify(logs);
+  assert.doesNotMatch(serialized, /sk-test-secret-do-not-leak/);
 });
 
-import { clearMockApiProcessResults } from './mockModeStore';
-import {
-  clearProductionApiProcessResults,
-  recordProductionTestingResult,
-} from './productionResultsStore';
-
-test('clearProductionApiProcessResults and clearMockApiProcessResults only clear API results', () => {
+test('clearProductionApiProcessResults removes API rows while preserving testing results', () => {
   clearProductionLogsState();
-  clearMockTestData();
-
   recordProductionApiProcessResult({
     operation: 'Prod Op',
     stage: 'BLUEPRINT',
@@ -125,19 +101,8 @@ test('clearProductionApiProcessResults and clearMockApiProcessResults only clear
     durationMs: 5,
     summary: 'Keep this row.',
   });
-  recordApiProcessResult({
-    operation: 'Mock Op',
-    stage: 'MOCK',
-    status: 'PASS',
-    durationMs: 12,
-    summary: 'Mock done',
-  });
 
-  const clearedProd = clearProductionApiProcessResults();
-  assert.equal(clearedProd.apiProcessResults.length, 0);
-  assert.equal(clearedProd.testingResults.length, 1);
-  assert.equal(loadMockLogsState().apiProcessResults.length, 1);
-
-  const clearedMock = clearMockApiProcessResults();
-  assert.equal(clearedMock.apiProcessResults.length, 0);
+  const cleared = clearProductionApiProcessResults();
+  assert.equal(cleared.apiProcessResults.length, 0);
+  assert.equal(cleared.testingResults.length, 1);
 });
