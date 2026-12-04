@@ -8,6 +8,7 @@ import {
 import type { StudioLogPageScope } from '../mockModeStore';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
+import { getActiveLocalSession } from '../localSession';
 import {
   AiClientError,
   classifyHttpProviderError,
@@ -163,11 +164,34 @@ export class DirectAiClient {
       onNativePlatform = false;
     }
 
+    if (getActiveLocalSession()) {
+      // A LocalSession has no remote server credential. Preserve the stored Gateway
+      // preference for later account sessions, but force every Local Mode AI request
+      // through the native Android transport.
+      if (requested === 'web_gateway' || requested === 'direct_fetch') {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Local Mode requires Native Direct. Server Gateway and browser direct-fetch transports are unavailable without a verified remote session.',
+        });
+      }
+      const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
+      if (!nativeCheck()) {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Native Android HTTPS transport (NativeAiHttp) is unavailable. Local Mode refuses Gateway or browser fallback.',
+        });
+      }
+      return 'native';
+    }
+
     const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
 
-    // Android must never fall back to JavaScript fetch: persisted provider secrets are
-    // resolved inside the native Keystore bridge and must not cross into the JS runtime.
-    // The explicit Server Gateway setting remains supported as the only Android fallback.
+    // Android provider secrets must never be sent through JavaScript fetch.
+    // Account sessions may use the explicitly enabled Server Gateway; Local Mode above never may.
     if (onNativePlatform) {
       if (requested === 'direct_fetch' || requested === 'web_gateway') {
         throw new AiClientError({
@@ -194,8 +218,6 @@ export class DirectAiClient {
     if (requested !== 'auto') {
       return requested;
     }
-
-    // Explicitly enabling the gateway overrides the default Native Direct route on web.
     if (getServerGatewayEnabled()) {
       return 'web_gateway';
     }

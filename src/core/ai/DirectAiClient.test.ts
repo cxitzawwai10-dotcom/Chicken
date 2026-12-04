@@ -14,6 +14,8 @@ import {
   subscribeActiveAiSelection,
 } from './activeSelectionStore';
 import { DirectAiClient } from './DirectAiClient';
+import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 import { AiClientError, scrubSecretsFromText } from './errors';
 import {
   getProviderModelsCatalog,
@@ -653,6 +655,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   const client = new DirectAiClient();
   const project = createEmptyProject('PROJ_PROP', 'Test Studio');
   project.story_input.raw_idea = 'ရန်ကုန်မြို့ဟောင်းထဲက မိုးညလျှို့ဝှက်ချက်';
+  project.story_input.target_chapters = 2;
   project.story_bible.premise = 'A noir mystery in monsoon Yangon';
   project.chapter_outline = [
     {
@@ -730,6 +733,9 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   const makeCapturingFetch = (payload: unknown): typeof fetch => {
     return async (_url, init) => {
       const parsed = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      const responsePayload = String(parsed.systemInstruction ?? '').includes('strict story continuity and semantic compliance auditor')
+        ? { status: 'pass', findings: [] }
+        : payload;
       seenContexts.push({
         providerId: parsed.providerId,
         modelId: parsed.modelId,
@@ -739,7 +745,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         provider: 'Claude',
         modelId: 'claude-sonnet-5-5',
         modelDisplayName: 'Claude Sonnet 5.5',
-        text: JSON.stringify(payload),
+        text: JSON.stringify(responsePayload),
         finishReason: 'end_turn',
         usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
         latencyMs: 5,
@@ -806,7 +812,46 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
       },
       characters: [],
       world: { era_and_geography: 'Yangon', social_context: '1998', rules: [], locations: [], important_objects: [] },
-      chapter_outline: [],
+      chapter_outline: [
+        {
+          chapter_id: 'CH_001',
+          chapter_number: 1,
+          title: 'Chapter 1',
+          objective: 'Introduce the mystery',
+          key_turning_point: 'A clue is discovered',
+          estimated_parts_count: 1,
+          planned_parts: [
+            {
+              part_number: 1,
+              title: 'Part 1',
+              narrative_objective: 'Open the story',
+              expected_characters: [],
+              location_id: null,
+            },
+          ],
+          status: 'not_started',
+          approval_status: 'not_required',
+        },
+        {
+          chapter_id: 'CH_002',
+          chapter_number: 2,
+          title: 'Chapter 2',
+          objective: 'Investigate the clue',
+          key_turning_point: 'A second lead is found',
+          estimated_parts_count: 1,
+          planned_parts: [
+            {
+              part_number: 1,
+              title: 'Part 1',
+              narrative_objective: 'Follow the new lead',
+              expected_characters: [],
+              location_id: null,
+            },
+          ],
+          status: 'not_started',
+          approval_status: 'not_required',
+        },
+      ],
       initial_plot_threads: [],
     }),
   });
@@ -850,7 +895,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         location: 'Bookstore',
         interior_or_exterior: 'INT',
         day_or_night: 'NIGHT',
-        characters: ['Ko Thet Naing'],
+        characters: [],
         action: 'Enters',
         dialogue: [],
         emotional_tone: 'Tense',
@@ -887,6 +932,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         background_music: 'Low cello',
         negative_prompt: 'blur',
         continuity_notes: 'Wet coat',
+        character_ids: [],
         approval_status: 'pending_user_approval',
       },
     ]),
@@ -941,7 +987,8 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     }
   );
 
-  assert.equal(seenContexts.length, 9);
+  // Includes the additional semantic-review requests for idea and concept generation.
+  assert.equal(seenContexts.length, 11);
   for (const ctx of seenContexts) {
     assert.equal(ctx.keyId, 'key_prop_1');
     assert.equal(ctx.providerId, 'Claude');
@@ -1165,7 +1212,7 @@ test('Cancellation prevents partial or incomplete generation from committing and
           characters: [],
           world: { era_and_geography: '', social_context: '', rules: [], locations: [], important_objects: [] },
           chapter_outline: [],
-          initial_plot_threads: [],
+           initial_plot_threads: [],
         };
       },
     },
@@ -1385,6 +1432,98 @@ test('DirectAiClient classifies internal response-start timeout as REQUEST_TIMEO
   assert.equal(nativeStreamResult.usage.totalTokens, 12);
 });
 
+
+
+test('Local Mode forces Native Direct even when the saved Server Gateway preference is ON', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  const ownerUid = 'device_12345678-1234-1234-1234-123456789abc';
+  const identityPlugin: NativeDeviceIdentityPlugin = {
+    async activateLocalSession() {
+      return { ownerUid, identityType: 'device-local', gatewayAuthorized: false };
+    },
+    async clearLocalSession() {
+      return { ownerUid: null };
+    },
+  };
+  const client = new DirectAiClient();
+
+  try {
+    await activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+      inspectLegacyBrowserOwners: () => [],
+    });
+    setServerGatewayEnabled(true);
+    assert.equal(
+      client.resolveTransportMode({
+        transportMode: 'auto',
+        isNativePlatform: () => true,
+        nativeAvailable: () => true,
+      }),
+      'native'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'web_gateway',
+          isNativePlatform: () => true,
+          nativeAvailable: () => true,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'direct_fetch',
+          isNativePlatform: () => true,
+          nativeAvailable: () => true,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'auto',
+          isNativePlatform: () => true,
+          nativeAvailable: () => false,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+  } finally {
+    setServerGatewayEnabled(false);
+    await clearNativeLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+    });
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
+
+
+test('Android account session fails closed without NativeAiHttp even when an ephemeral key is present', async () => {
+  const client = new DirectAiClient();
+  let fetchCalls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    fetchCalls += 1;
+    return makeJsonResponse({ choices: [{ message: { content: 'must not run' } }] });
+  };
+  await assert.rejects(
+    client.generate(
+      { userPrompt: 'Do not expose key' },
+      { keyId: 'key_android_no_plugin', ownerUid: 'uid_account', provider: 'OpenAI', modelId: 'gpt-6.2-sol' },
+      {
+        transportMode: 'auto',
+        isNativePlatform: () => true,
+        nativeAvailable: () => false,
+        ephemeralApiKey: 'sk-test-never-send-from-js',
+        fetchImpl,
+      }
+    ),
+    (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+  );
+  assert.equal(fetchCalls, 0);
+});
 
 test('Android Native Direct fails closed when NativeAiHttp is unavailable, even with an ephemeral key or direct_fetch override', async () => {
   const client = new DirectAiClient();

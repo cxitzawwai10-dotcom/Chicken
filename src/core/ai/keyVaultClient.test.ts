@@ -15,6 +15,8 @@ import {
 } from './NativeAiHttpPlugin';
 import type { NativeKeyVaultPlugin } from './NativeKeyVaultPlugin';
 import { setServerGatewayEnabled } from './activeSelectionStore';
+import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 
 function makeMockPlugin(overrides: Partial<NativeKeyVaultPlugin> = {}): NativeKeyVaultPlugin {
   return {
@@ -427,3 +429,60 @@ test('Native vault owner remains synchronized while Server Gateway is enabled so
     resetNativeBridgeActiveOwnerStateForTests();
   }
 });
+
+test('Local Mode forces Native Direct while preserving the saved Gateway preference', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  const ownerUid = 'device_12345678-1234-1234-1234-123456789abc';
+  const identityPlugin: NativeDeviceIdentityPlugin = {
+    async activateLocalSession() {
+      return { ownerUid, identityType: 'device-local', gatewayAuthorized: false };
+    },
+    async clearLocalSession() {
+      return { ownerUid: null };
+    },
+  };
+  let nativeListCalls = 0;
+  let gatewayCalls = 0;
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin({
+      async listKeys() {
+        nativeListCalls += 1;
+        return { keys: [] };
+      },
+    }),
+    fetchImpl: (async () => {
+      gatewayCalls += 1;
+      return new Response(JSON.stringify({ keys: [] }), { status: 200 });
+    }) as typeof import('../../lib/apiClient').apiFetch,
+  };
+
+  try {
+    await activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+    });
+    setServerGatewayEnabled(true);
+    const keysWhileGatewayPreferenceOn = await listVaultKeys(ownerUid, runtime);
+    assert.deepEqual(keysWhileGatewayPreferenceOn, []);
+    assert.equal(nativeListCalls, 1);
+    assert.equal(gatewayCalls, 0);
+
+    setServerGatewayEnabled(false);
+    const keys = await listVaultKeys(ownerUid, runtime);
+    assert.deepEqual(keys, []);
+    assert.equal(nativeListCalls, 2);
+    assert.equal(gatewayCalls, 0);
+  } finally {
+    setServerGatewayEnabled(false);
+    await clearNativeLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+      inspectLegacyBrowserOwners: () => [],
+    });
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
+

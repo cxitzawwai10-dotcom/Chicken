@@ -16,6 +16,7 @@ import {
 import { assignSequentialKeyNames } from '../apiKeyNaming';
 import { getCachedVaultKeysForUser, getServerGatewayEnabled, setCachedVaultKeysForUser } from './activeSelectionStore';
 import { scrubSecretsFromText } from './errors';
+import { getActiveLocalSession } from '../localSession';
 import { getProviderModelsCatalog } from './models';
 import {
   getNativeBridgeActiveOwnerState,
@@ -52,6 +53,19 @@ function isRunningOnNativePlatform(runtime?: KeyVaultClientRuntime): boolean {
 }
 
 function resolveUseNative(runtime?: KeyVaultClientRuntime): boolean {
+  // A device-local session has no remote authentication credential. Never route its
+  // key operations through the Firebase-protected Server Gateway, even if the saved
+  // preference is ON; fail explicitly rather than silently changing the user's mode.
+  if (getActiveLocalSession()) {
+    // Preserve the user's Gateway preference for a future account session, but force
+    // Native Direct while Local Mode is active. A device-local ID is not server auth.
+    const localNativeAvailable = (runtime?.nativeAvailable ?? isNativeKeyVaultAvailable)();
+    if (!localNativeAvailable) {
+      throw new Error('Native Android KeyVault is required for Local Mode. Refusing server fallback.');
+    }
+    return true;
+  }
+
   // Gateway mode uses the authenticated server-side encrypted vault. Android's local
   // Keystore records are intentionally not assumed to exist in the server vault.
   if (getServerGatewayEnabled()) return false;

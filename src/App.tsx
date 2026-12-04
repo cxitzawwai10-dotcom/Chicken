@@ -121,6 +121,7 @@ import {
 } from './core/ai/errors';
 import { listVaultKeys } from './core/ai/keyVaultClient';
 import { isNativeAiHttpAvailable } from './core/ai/NativeAiHttpPlugin';
+import { isNativeKeyVaultAvailable } from './core/ai/NativeKeyVaultPlugin';
 import {
   getAuthSessionEpoch,
   isAuthSessionActive,
@@ -374,6 +375,8 @@ function resolveInitialWorkflowSection(): StudioSection {
 export default function App() {
   const {
     user,
+    ownerUid,
+    isLocalMode,
     profile,
     profileSynced,
     authLoading,
@@ -455,7 +458,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMissingKeyError, setIsMissingKeyError] = useState<boolean>(false);
   const [activeAiSelection, setActiveAiSelectionState] = useState<ActiveAiSelection | null>(() =>
-    getActiveAiSelection(user?.uid)
+    getActiveAiSelection(ownerUid)
   );
   const [lastRetryAction, setLastRetryAction] = useState<(() => Promise<unknown>) | null>(null);
   const [, setActiveToasts] = useState<ActiveToastItem[]>([]);
@@ -834,8 +837,8 @@ export default function App() {
     }
   }, [p1RunStatus, section, navigateTo]);
 
-  const userStorageKey = user?.uid ? `${LOCAL_STORAGE_KEY}_${user.uid}` : null;
-  const userCheckpointStorageKey = user?.uid ? `${CHECKPOINT_STORAGE_KEY}_${user.uid}` : null;
+  const userStorageKey = ownerUid ? `${LOCAL_STORAGE_KEY}_${ownerUid}` : null;
+  const userCheckpointStorageKey = ownerUid ? `${CHECKPOINT_STORAGE_KEY}_${ownerUid}` : null;
 
   useEffect(() => {
     // Native Android keeps project content, chapters, and checkpoints inside encrypted SQLCipher only.
@@ -907,7 +910,7 @@ export default function App() {
       setLegacyMigration(null);
       return;
     }
-    const reqUid = user?.uid;
+    const reqUid = ownerUid;
     if (!reqUid) return;
     const reqEpoch = getAuthSessionEpoch();
 
@@ -966,7 +969,7 @@ export default function App() {
       }
       throw err;
     }
-  }, [user?.uid, userStorageKey, useNativeStorage, isMockMode]);
+  }, [ownerUid, userStorageKey, useNativeStorage, isMockMode]);
 
   const abortAllInFlightAi = useCallback(() => {
     singleChapterSuppressPersistRef.current = true;
@@ -1007,7 +1010,7 @@ export default function App() {
 
   useEffect(() => {
     const syncSelection = () => {
-      const next = getActiveAiSelection(user?.uid);
+      const next = getActiveAiSelection(ownerUid);
       setActiveAiSelectionState(next);
       if (next?.keyId) {
         setIsMissingKeyError(false);
@@ -1016,7 +1019,7 @@ export default function App() {
     syncSelection();
     const unsub = subscribeActiveAiSelection(syncSelection);
 
-    const activeUid = user?.uid;
+    const activeUid = ownerUid;
     if (activeUid && nativeSessionReady && !nativeSessionError) {
       const reqEpoch = getAuthSessionEpoch();
       listVaultKeys(activeUid)
@@ -1030,7 +1033,7 @@ export default function App() {
     }
 
     return unsub;
-  }, [user?.uid, nativeSessionReady, nativeSessionError]);
+  }, [ownerUid, nativeSessionReady, nativeSessionError]);
 
   useEffect(() => {
     return subscribeMockStore(() => {
@@ -1051,7 +1054,7 @@ export default function App() {
       return;
     }
 
-    if (!user?.uid) {
+    if (!ownerUid) {
       abortAllInFlightAi();
       setProjects([]);
       setActiveId('');
@@ -1075,10 +1078,10 @@ export default function App() {
     refreshProjects()
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Initialization error.'))
       .finally(() => setIsLoading(false));
-  }, [isMockMode, user?.uid, nativeSessionReady, nativeSessionError, refreshProjects, abortAllInFlightAi]);
+  }, [isMockMode, ownerUid, nativeSessionReady, nativeSessionError, refreshProjects, abortAllInFlightAi]);
 
   const handleClaimLegacyProjects = async () => {
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     if (!reqUid || isClaimingLegacy) return;
     setIsClaimingLegacy(true);
@@ -1241,12 +1244,19 @@ export default function App() {
       } else {
         setProjects([]);
         setActiveId('');
-        setIsLoading(Boolean(user?.uid));
+        setIsLoading(Boolean(ownerUid));
         navigateTo('new_story');
       }
     },
-    [abortAllInFlightAi, navigateTo, studioMode, user?.uid]
+    [abortAllInFlightAi, navigateTo, studioMode, ownerUid]
   );
+
+  // Unauthenticated web/Vercel sessions enter the isolated Mock workspace directly.
+  // Keep Firebase account sessions and Android native Local Mode unchanged.
+  useEffect(() => {
+    if (authLoading || ownerUid || useNativeStorage || isMockMode) return;
+    handleSwitchStudioMode('mock');
+  }, [authLoading, ownerUid, useNativeStorage, isMockMode, handleSwitchStudioMode]);
 
   const handleClearMockTestData = useCallback(() => {
     abortAllInFlightAi();
@@ -1274,7 +1284,7 @@ export default function App() {
         return mockProj;
       }
 
-      const reqUid = sessionGuard ? sessionGuard.uid : user?.uid ?? null;
+      const reqUid = sessionGuard ? sessionGuard.uid : ownerUid ?? null;
       const reqEpoch = sessionGuard ? sessionGuard.epoch : getAuthSessionEpoch();
 
       if (useNativeStorage) {
@@ -1321,7 +1331,7 @@ export default function App() {
       upsertLocalProject(saved, switchActive);
       return saved;
     },
-    [isMockMode, projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
+    [isMockMode, projectApiFetch, upsertLocalProject, useNativeStorage, ownerUid]
   );
 
   const isAbortedError = (err: unknown): boolean => {
@@ -1427,7 +1437,7 @@ export default function App() {
     retryOverride?: () => Promise<unknown>
   ): Promise<T | null> => {
     if (isBusy) return null;
-    const startUid = user?.uid ?? null;
+    const startUid = ownerUid ?? null;
     const startEpoch = getAuthSessionEpoch();
     setIsBusy(true);
     setErrorMsg(null);
@@ -1475,7 +1485,7 @@ export default function App() {
   };
 
   const handleNewProject = async () => {
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     await runAction(async () => {
@@ -1507,7 +1517,7 @@ export default function App() {
 
   const handleResetDemoProject = async () => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     setShowResetModal(false);
@@ -1547,7 +1557,7 @@ export default function App() {
   };
 
   const handleSelectProject = async (projectId: string) => {
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     await runAction(async () => {
@@ -1584,7 +1594,7 @@ export default function App() {
     target: StudioSection,
     sceneId?: string
   ) => {
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     if (activeProject?.project.project_id !== projectId) {
       await handleSelectProject(projectId);
@@ -1598,7 +1608,7 @@ export default function App() {
 
   const handleDeleteProject = async () => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     await runAction(async () => {
@@ -1649,7 +1659,7 @@ export default function App() {
   };
 
   const handleImportProject = async (rawJson: unknown) => {
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     await runAction(async () => {
@@ -1701,7 +1711,7 @@ export default function App() {
     visualStyleConfig?: VisualStyleConfig
   ) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const nextWritingPreferences = my_own_story_config
       ? extractWritingPreferences(my_own_story_config, story_input)
@@ -1786,7 +1796,7 @@ export default function App() {
 
   const handleLoadSample = async () => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
@@ -1834,7 +1844,7 @@ export default function App() {
 
   const handleLoadFullSample = async () => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
@@ -1873,7 +1883,7 @@ export default function App() {
 
   const handleLoadDemo400 = async () => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
@@ -1935,10 +1945,10 @@ export default function App() {
           return;
         }
 
-        const reqUid = user?.uid ?? null;
+        const reqUid = ownerUid ?? null;
         const reqEpoch = getAuthSessionEpoch();
         const signal = createSingleStepSignal();
-        const byok = requireStudioByokContext(user?.uid, signal);
+        const byok = requireStudioByokContext(ownerUid, signal);
 
         if (isNativeAiHttpAvailable()) {
           const ts = nowIso();
@@ -1967,7 +1977,7 @@ export default function App() {
           nextProject.novel_ideas = [
             ...generated,
             ...preservedFavorites.filter((fav) => !generated.some((g) => g.title === fav.title)),
-          ].slice(0, 2);
+          ];
           if (nextProject.workflow.current_stage === 'story_input') {
             nextProject.workflow.current_stage = 'story_idea';
           }
@@ -2046,7 +2056,7 @@ export default function App() {
     payload?: { patch?: Partial<StoryIdeaItem>; reason?: string }
   ) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       if (isMockMode) {
@@ -2105,7 +2115,7 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const needsAi = action === 'GENERATE' || action === 'REGENERATE';
 
@@ -2126,8 +2136,8 @@ export default function App() {
 
       const signal = needsAi ? createSingleStepSignal() : undefined;
       const byok = needsAi
-        ? requireStudioByokContext(user?.uid, signal)
-        : getStudioByokContext(user?.uid, signal);
+        ? requireStudioByokContext(ownerUid, signal)
+        : getStudioByokContext(ownerUid, signal);
 
       if (needsAi && isNativeAiHttpAvailable() && byok) {
         const ts = nowIso();
@@ -2205,10 +2215,10 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const signal = createSingleStepSignal();
-      const byok = requireStudioByokContext(user?.uid, signal);
+      const byok = requireStudioByokContext(ownerUid, signal);
 
       if (isNativeAiHttpAvailable()) {
         if (!story_input?.raw_idea?.trim()) {
@@ -2316,10 +2326,10 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const signal = createSingleStepSignal();
-      const byok = requireStudioByokContext(user?.uid, signal);
+      const byok = requireStudioByokContext(ownerUid, signal);
 
       if (isNativeAiHttpAvailable()) {
         const workingProject = structuredClone(targetProj);
@@ -2426,7 +2436,7 @@ export default function App() {
 
   const handleUpdateProject = async (patch: Partial<NovelProject>) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
@@ -2480,7 +2490,7 @@ export default function App() {
       sessionGuard?: { uid: string | null; epoch: number },
       expectedUpdatedAt?: string
     ): Promise<NovelProject> => {
-      const reqUid = sessionGuard ? sessionGuard.uid : user?.uid ?? null;
+      const reqUid = sessionGuard ? sessionGuard.uid : ownerUid ?? null;
       const reqEpoch = sessionGuard ? sessionGuard.epoch : getAuthSessionEpoch();
 
       if (isMockMode) {
@@ -2533,12 +2543,12 @@ export default function App() {
       upsertLocalProject(normalized);
       return normalized;
     },
-    [isMockMode, persistNativeProjectUpdate, projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
+    [isMockMode, persistNativeProjectUpdate, projectApiFetch, upsertLocalProject, useNativeStorage, ownerUid]
   );
 
   const handleProceedToOutline = async (options?: Page01ToOutlineOptions) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     setSectionDirty('new_story', false);
     setLastProcess01Options(options);
@@ -2560,7 +2570,7 @@ export default function App() {
 
   const handleSaveOutlineDraft = async (draft: NovelOutlineDraft): Promise<boolean> => {
     if (!activeProject) return false;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     const result = await runAction(async () => {
@@ -2579,9 +2589,12 @@ export default function App() {
     return result === true;
   };
 
-  const handleAiGenerateOutline = async (currentDraft: NovelOutlineDraft) => {
+  const handleAiGenerateOutline = async (
+    currentDraft: NovelOutlineDraft,
+    continuation?: { existingChapterCount: number }
+  ) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       setIsGeneratingOutline(true);
@@ -2590,6 +2603,9 @@ export default function App() {
           approve: false,
           sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
         });
+        const outlineNotes = continuation
+          ? `CONTINUE THE EXISTING NOVEL. Preserve chapters CH_001 through CH_${String(continuation.existingChapterCount).padStart(3, '0')} exactly in their established order and causal events. Do not rewrite or summarize them. Develop only the newly added chapters CH_${String(continuation.existingChapterCount + 1).padStart(3, '0')} through CH_${String(currentDraft.chapters.length).padStart(3, '0')}, continuing directly from the last existing chapter's ending hook. Escalate the existing conflict and advance character arcs; do not introduce an unrelated new premise.`
+          : '';
 
         if (isMockMode) {
           if (
@@ -2603,7 +2619,7 @@ export default function App() {
               createBurmeseSampleInput().raw_idea;
           }
           const signal = createSingleStepSignal();
-          const generated = await mockGenerateMacroOutlineStep(working, '', undefined, signal);
+          const generated = await mockGenerateMacroOutlineStep(working, outlineNotes, undefined, signal);
           upsertMockProjectInStore(generated);
           upsertLocalProject(generated);
           setSectionDirty('story_outline', false);
@@ -2611,7 +2627,7 @@ export default function App() {
         }
 
         const signal = createSingleStepSignal();
-        const byok = requireStudioByokContext(user?.uid, signal);
+        const byok = requireStudioByokContext(ownerUid, signal);
         if (
           !working.story_input.raw_idea.trim() &&
           !working.story_concept.concept_summary.trim()
@@ -2628,7 +2644,7 @@ export default function App() {
         }
 
         if (isNativeAiHttpAvailable()) {
-          const macroDraft = await generateMacroOutlineDirect(working, '', byok);
+          const macroDraft = await generateMacroOutlineDirect(working, outlineNotes, byok);
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
             throw createAbortedRequestError(byok.providerId);
           }
@@ -2670,7 +2686,7 @@ export default function App() {
                 body: JSON.stringify(
                   attachByokPayload(
                     {
-                      notes: '',
+                      notes: outlineNotes,
                       visual_style_config: savedDraft.visualStyleConfig,
                     },
                     byok
@@ -2698,7 +2714,7 @@ export default function App() {
 
   const handleApproveOutlineAndStart02 = async (draft: NovelOutlineDraft): Promise<boolean> => {
     if (!activeProject) return false;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     const result = await runAction(async () => {
@@ -2721,7 +2737,7 @@ export default function App() {
 
   const handleSaveBlueprintDraft = async (draft: StoryBlueprintDraft): Promise<boolean> => {
     if (!activeProject) return false;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     const result = await runAction(async () => {
@@ -2742,7 +2758,7 @@ export default function App() {
 
   const handleAiGenerateBlueprint = async (currentDraft: StoryBlueprintDraft) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       setIsGeneratingBlueprint(true);
@@ -2772,7 +2788,7 @@ export default function App() {
         }
 
         const signal = createSingleStepSignal();
-        const byok = requireStudioByokContext(user?.uid, signal);
+        const byok = requireStudioByokContext(ownerUid, signal);
         if (
           !working.story_input.raw_idea.trim() &&
           !working.story_concept.concept_summary.trim()
@@ -2861,7 +2877,7 @@ export default function App() {
 
   const handleApproveBlueprintAndStart02 = async (draft: StoryBlueprintDraft): Promise<boolean> => {
     if (!activeProject) return false;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     const result = await runAction(async () => {
@@ -2887,7 +2903,7 @@ export default function App() {
       return true;
     }
     if (dirtySectionsRef.current.has('story_blueprint')) {
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
       const result = await runAction(async () => {
@@ -2911,7 +2927,7 @@ export default function App() {
 
   const handleSkipOutlineAndAuto = async (draft: NovelOutlineDraft) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     let targetProject = activeProject;
     if (dirtySectionsRef.current.has('story_outline')) {
@@ -2938,7 +2954,7 @@ export default function App() {
       return true;
     }
     if (dirtySectionsRef.current.has('story_outline')) {
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
       const result = await runAction(async () => {
@@ -3040,7 +3056,7 @@ export default function App() {
 
   const handleSaveVisualStyle = useCallback(
     async (projectId: string, nextStyle: VisualStyleConfig) => {
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const normalizedStyle = normalizeVisualStyleConfig(nextStyle);
       const nextSeq = (visualStyleSaveSeqRef.current.get(projectId) ?? 0) + 1;
@@ -3116,12 +3132,12 @@ export default function App() {
         // Keep local normalized style in state if offline or transient error
       }
     },
-    [isMockMode, projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
+    [isMockMode, projectApiFetch, upsertLocalProject, useNativeStorage, ownerUid]
   );
 
   const handleApproveArchitecture = async (scope: 'story_bible' | 'chapter_outline' | 'all') => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       if (isMockMode) {
@@ -3164,7 +3180,7 @@ export default function App() {
     reason: string
   ) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       if (isMockMode) {
@@ -3205,7 +3221,7 @@ export default function App() {
 
   const handleApproveBlueprint = async (notes?: string) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       if (isMockMode) {
@@ -3245,7 +3261,7 @@ export default function App() {
 
   const handleRejectBlueprint = async (reason?: string) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       if (isMockMode) {
@@ -3301,7 +3317,7 @@ export default function App() {
       return false;
     }
 
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const retryFailedChunkOnly = async () => {
       const latestProj = activeProjectRef.current ?? targetProj;
@@ -3355,7 +3371,7 @@ export default function App() {
         }
 
         const signal = createSingleStepSignal();
-        const byok = requireStudioByokContext(user?.uid, signal);
+        const byok = requireStudioByokContext(ownerUid, signal);
 
         const nativeStartedAt = Date.now();
         if (isNativeAiHttpAvailable()) {
@@ -3671,7 +3687,7 @@ export default function App() {
           targetChapter.chunks
         );
         await persistNativeProjectUpdate(cancelledProj, false, {
-          uid: user?.uid ?? null,
+          uid: ownerUid ?? null,
           epoch: getAuthSessionEpoch(),
         });
       }
@@ -3698,7 +3714,7 @@ export default function App() {
     payload?: { summary?: string; reason?: string; edited_text?: string; issue_id?: string }
   ) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const shouldNavigateToPage04 = await runAction(async () => {
       if (isMockMode) {
@@ -3736,7 +3752,7 @@ export default function App() {
 
       const needsAi = action === 'EDIT';
       const signal = needsAi ? createSingleStepSignal() : undefined;
-      const byok = needsAi ? getStudioByokContext(user?.uid, signal) : null;
+      const byok = needsAi ? getStudioByokContext(ownerUid, signal) : null;
 
       if (needsAi && isNativeAiHttpAvailable() && useNativeStorage && reqUid) {
         if (!payload?.edited_text?.trim()) {
@@ -3837,10 +3853,10 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const signal = createSingleStepSignal();
-      const byok = requireStudioByokContext(user?.uid, signal);
+      const byok = requireStudioByokContext(ownerUid, signal);
 
       if (isNativeAiHttpAvailable()) {
         if (mode === 'generate') {
@@ -3946,7 +3962,7 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
 
       if (
@@ -3975,9 +3991,9 @@ export default function App() {
       const needsAiForContinue = action === 'APPROVE_AND_CONTINUE';
       const signal = needsAiRequired || needsAiForContinue ? createSingleStepSignal() : undefined;
       const byok = needsAiRequired
-        ? requireStudioByokContext(user?.uid, signal)
+        ? requireStudioByokContext(ownerUid, signal)
         : needsAiForContinue
-        ? getStudioByokContext(user?.uid, signal)
+        ? getStudioByokContext(ownerUid, signal)
         : null;
 
       if (isNativeAiHttpAvailable() && action === 'EDIT') {
@@ -3987,7 +4003,7 @@ export default function App() {
         const ch = activeProject.chapters.find((c) => c.chapter_id === chapterId);
         const pt = ch?.parts.find((p) => p.part_id === partId);
         if (!pt) throw new Error('Part not found.');
-        const activeByok = byok ?? requireStudioByokContext(user?.uid, signal);
+        const activeByok = byok ?? requireStudioByokContext(ownerUid, signal);
         const reval = await revalidateEditedPartDirect(
           activeProject,
           chapterId,
@@ -4030,7 +4046,7 @@ export default function App() {
         const nextPartNumber = approvedCount + 1;
         const gate = canGeneratePart(updated, chapterId, nextPartNumber);
         if (gate.allowed) {
-          const activeByok = byok ?? requireStudioByokContext(user?.uid, signal);
+          const activeByok = byok ?? requireStudioByokContext(ownerUid, signal);
           const nextPayload = await generateNovelPartWithValidationDirect(
             updated,
             chapterId,
@@ -4106,7 +4122,7 @@ export default function App() {
 
   const handleApproveChapter = async (chapterId: string, summary?: string) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const approved = await runAction(async () => {
       if (isMockMode) {
@@ -4152,7 +4168,7 @@ export default function App() {
 
   const handleRejectChapter = async (chapterId: string, reason?: string) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       if (isMockMode) {
@@ -4200,7 +4216,7 @@ export default function App() {
     }
   ): Promise<boolean> => {
     if (!activeProject) return false;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const result = await runAction(async () => {
       if (isMockMode) {
@@ -4257,7 +4273,7 @@ export default function App() {
     reason?: string
   ): Promise<boolean> => {
     if (!activeProject) return false;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const result = await runAction(async () => {
       if (isMockMode) {
@@ -4319,10 +4335,10 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const signal = createSingleStepSignal();
-      const byok = requireStudioByokContext(user?.uid, signal);
+      const byok = requireStudioByokContext(ownerUid, signal);
 
       if (isNativeAiHttpAvailable()) {
         const gate = canConvertChapterToScreenplay(activeProject, chapterId);
@@ -4392,7 +4408,7 @@ export default function App() {
     reason?: string
   ) => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       if (isMockMode) {
@@ -4459,7 +4475,7 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const needsAi = action === 'REGENERATE';
 
@@ -4477,7 +4493,7 @@ export default function App() {
       }
 
       const signal = needsAi ? createSingleStepSignal() : undefined;
-      const byok = needsAi ? requireStudioByokContext(user?.uid, signal) : null;
+      const byok = needsAi ? requireStudioByokContext(ownerUid, signal) : null;
 
       if (needsAi && isNativeAiHttpAvailable() && byok) {
         const workingProject = structuredClone(activeProject);
@@ -4560,10 +4576,10 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const signal = createSingleStepSignal();
-      const byok = requireStudioByokContext(user?.uid, signal);
+      const byok = requireStudioByokContext(ownerUid, signal);
 
       if (isNativeAiHttpAvailable()) {
         const workingProject = structuredClone(activeProject);
@@ -4636,7 +4652,7 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const needsAi = action === 'REGENERATE';
 
@@ -4654,7 +4670,7 @@ export default function App() {
       }
 
       const signal = needsAi ? createSingleStepSignal() : undefined;
-      const byok = needsAi ? requireStudioByokContext(user?.uid, signal) : null;
+      const byok = needsAi ? requireStudioByokContext(ownerUid, signal) : null;
 
       if (needsAi && isNativeAiHttpAvailable() && byok) {
         const workingProject = structuredClone(activeProject);
@@ -4739,10 +4755,10 @@ export default function App() {
         return;
       }
 
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       const signal = createSingleStepSignal();
-      const byok = requireStudioByokContext(user?.uid, signal);
+      const byok = requireStudioByokContext(ownerUid, signal);
 
       if (isNativeAiHttpAvailable()) {
         if (!instruction.trim()) {
@@ -4814,7 +4830,7 @@ export default function App() {
     if (!activeProject) {
       throw new Error('No active project.');
     }
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const res = await runAction(async () => {
       if (isMockMode) {
@@ -4883,7 +4899,7 @@ export default function App() {
 
   const handleClearJob = async () => {
     if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       if (isMockMode) {
@@ -4956,7 +4972,7 @@ export default function App() {
         upsertLocalProject(saved);
         return;
       }
-      const reqUid = user?.uid ?? null;
+      const reqUid = ownerUid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       try {
         if (useNativeStorage && reqUid) {
@@ -4990,7 +5006,7 @@ export default function App() {
         // Ignore network warning after local dismissal
       }
     },
-    [activeProject, isMockMode, upsertLocalProject, useNativeStorage, user?.uid]
+    [activeProject, isMockMode, upsertLocalProject, useNativeStorage, ownerUid]
   );
 
   const consumeProcessStream = async (
@@ -5000,7 +5016,7 @@ export default function App() {
     signal?: AbortSignal,
     sessionGuard?: { uid: string | null; epoch: number }
   ) => {
-    const reqUid = sessionGuard ? sessionGuard.uid : user?.uid ?? null;
+    const reqUid = sessionGuard ? sessionGuard.uid : ownerUid ?? null;
     const reqEpoch = sessionGuard ? sessionGuard.epoch : getAuthSessionEpoch();
     if (!res.body) {
       throw new Error('Streaming response unavailable.');
@@ -5335,7 +5351,7 @@ export default function App() {
       chapterId?: string;
     }
   ) => {
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const controlState: {
       action: ProductionControlAction;
@@ -5556,7 +5572,7 @@ export default function App() {
     let byok: ReturnType<typeof requireStudioByokContext> | null = null;
     if (!isMockMode) {
       try {
-        byok = requireStudioByokContext(user?.uid, controller.signal);
+        byok = requireStudioByokContext(ownerUid, controller.signal);
       } catch (err) {
         setIsMissingKeyError(isMissingApiKeyErr(err));
         setErrorMsg(err instanceof Error ? err.message : 'API key is required.');
@@ -5610,7 +5626,7 @@ export default function App() {
       },
     });
 
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
 
     await runAction(async () => {
@@ -5801,7 +5817,7 @@ export default function App() {
     let byok: ReturnType<typeof requireStudioByokContext> | null = null;
     if (!isMockMode) {
       try {
-        byok = requireStudioByokContext(user?.uid, controller.signal);
+        byok = requireStudioByokContext(ownerUid, controller.signal);
       } catch (err) {
         setIsMissingKeyError(isMissingApiKeyErr(err));
         setErrorMsg(err instanceof Error ? err.message : 'API key is required.');
@@ -5853,7 +5869,7 @@ export default function App() {
       },
     });
 
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
 
     await runAction(async () => {
@@ -5998,7 +6014,7 @@ export default function App() {
 
   const handlePauseProcess = async (kind: ProcessKind) => {
     if (!activeProject || isControlPending) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     setIsControlPending(true);
     setErrorMsg(null);
@@ -6077,7 +6093,7 @@ export default function App() {
     let byok: ReturnType<typeof requireStudioByokContext> | null = null;
     if (!isMockMode) {
       try {
-        byok = requireStudioByokContext(user?.uid, controller.signal);
+        byok = requireStudioByokContext(ownerUid, controller.signal);
       } catch (err) {
         setIsMissingKeyError(isMissingApiKeyErr(err));
         setErrorMsg(err instanceof Error ? err.message : 'API key is required to resume.');
@@ -6127,7 +6143,7 @@ export default function App() {
       true
     );
 
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     setIsControlPending(false);
     const slug = kind === 'process_01' ? 'process-01' : 'process-02';
@@ -6225,7 +6241,7 @@ export default function App() {
 
   const handleCancelProcess = async (kind: ProcessKind) => {
     if (!activeProject || isControlPending) return;
-    const reqUid = user?.uid ?? null;
+    const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     setCancelTargetProcess(null);
     setIsControlPending(true);
@@ -6296,7 +6312,7 @@ export default function App() {
     }
   };
 
-  if (!isMockMode && (authLoading || (Boolean(user) && !nativeSessionReady && !nativeSessionError))) {
+  if (!isMockMode && (authLoading || (Boolean(ownerUid) && !nativeSessionReady && !nativeSessionError))) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5]">
         <div className="flex items-center gap-3 text-sm font-medium">
@@ -6305,10 +6321,6 @@ export default function App() {
         </div>
       </div>
     );
-  }
-
-  if (!user && !isMockMode) {
-    return <AuthGateView onEnterMockMode={() => handleSwitchStudioMode('mock')} />;
   }
 
   if (nativeSessionError && !isMockMode) {
@@ -6344,6 +6356,35 @@ export default function App() {
       </div>
     );
   }
+
+
+  if (
+    isLocalMode &&
+    (!useNativeStorage || !isNativeAiHttpAvailable() || !isNativeKeyVaultAvailable())
+  ) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
+        <div role="alert" className="max-w-md w-full rounded-2xl bg-[#1D130D] border border-[#EF4444]/40 p-6 space-y-4">
+          <h1 className="text-base font-semibold text-[#F6F1E7]">
+            Local Mode Native Services မပြည့်စုံပါ
+          </h1>
+          <p className="text-xs text-[#C7C2B6] leading-relaxed">
+            Local Mode တွင် SQLCipher Storage၊ Native Key Vault နှင့် Native Android AI HTTPS transport လိုအပ်သည်။ Gateway သို့မဟုတ် Browser API fallback မလုပ်ဘဲ လုံခြုံရေးအတွက် လုပ်ဆောင်မှုကို ရပ်ထားသည်။
+          </p>
+          <div className="flex justify-end">
+            <StudioButton variant="secondary" size="sm" onClick={() => void handleLogout()}>
+              Local Mode မှ ထွက်မည်
+            </StudioButton>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ownerUid && !isMockMode) {
+    return <AuthGateView onEnterMockMode={() => handleSwitchStudioMode('mock')} />;
+  }
+
 
   if (isLoading || !activeProject) {
     return (

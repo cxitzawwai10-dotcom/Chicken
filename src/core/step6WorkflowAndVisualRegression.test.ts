@@ -42,6 +42,7 @@ function makeMinimalMemoryStoragePlugin(): NativeStoragePlugin {
   const workspaces = new Map<string, unknown>();
   const projects = new Map<string, Map<string, NovelProject>>();
   return {
+    async inspectOwnerNamespaces() { return { owners: [] }; },
     async getWorkspaceState({ ownerUid }) {
       return { state: (workspaces.get(ownerUid) as never) ?? null };
     },
@@ -308,9 +309,9 @@ test('Step 6 Novel Workflow Regression [Mocked Integration]: Phase 1-4 full life
         location: 'Yangon Bookstore',
         interior_or_exterior: 'INT',
         day_or_night: 'NIGHT',
-        characters: ['ကိုမင်းသန့်'],
+        characters: p.characters[0] ? [p.characters[0].character_name] : [],
         action: 'Enters bookstore holding brass lantern',
-        dialogue: [{ character: 'ကိုမင်းသန့်', line: 'ဒီနေရာမှာ သဲလွန်စရှိရမယ်။' }],
+        dialogue: p.characters[0] ? [{ character: p.characters[0].character_name, line: 'ဒီနေရာမှာ သဲလွန်စရှိရမယ်။' }] : [],
         emotional_tone: 'Tense',
         scene_description: 'Rain-soaked bookstore interior',
         approval_status: 'generated',
@@ -336,13 +337,14 @@ test('Step 6 Novel Workflow Regression [Mocked Integration]: Phase 1-4 full life
         character_position: 'Doorway center-left',
         character_action: 'Steps inside shaking rain off coat',
         facial_expression: 'Alert',
-        dialogue: 'ဒီနေရာမှာ သဲလွန်စရှိရမယ်။',
-        voice_direction: 'Calm, intense Burmese whisper',
+        dialogue: scene.characters.length > 0 ? 'ဒီနေရာမှာ သဲလွန်စရှိရမယ်။' : '',
+        voice_direction: scene.characters.length > 0 ? 'Calm, intense Burmese whisper' : 'Silent environment-only shot',
         sound_effects: 'Rain on tin roof, wooden floor creak',
         ambient_sound: 'Steady monsoon rain',
         background_music: 'Subtle cello drone',
         negative_prompt: 'blurry, extra limbs, watermark',
         continuity_notes: 'Damp trench coat',
+        character_ids: scene.character_ids ?? [],
         first_frame_prompt: 'Wide still of wet detective at bookstore threshold in Yangon',
         last_frame_prompt: 'Close still of detective lifting brass lantern toward dusty shelves',
         motion_prompt: '0.0s-2.0s: Enters doorway slowly. 2.0s-4.0s: Raises lantern.',
@@ -359,6 +361,7 @@ test('Step 6 Novel Workflow Regression [Mocked Integration]: Phase 1-4 full life
     stepDelayMs: 0,
     aiGenerators: p2Generators,
   });
+  assert.equal(p2Result.completed, true, p2Result.blockedReason || 'Step 6 Process 02 did not complete.');
   proj = await repo.saveProjectAtomic(uid, p2Result.project);
 
   // CRITICAL ASSERTION: Only CH_001 converted, CH_002 untouched
