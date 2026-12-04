@@ -1592,7 +1592,6 @@ async function startServer() {
             },
           }
         ),
-        allowMockFallback: false,
         controlSignal: controller.signal,
         onChapterChunkProgress: (update) => {
           if (!clientClosed && !res.writableEnded) {
@@ -2844,7 +2843,6 @@ async function startServer() {
             },
           }
         ),
-        allowMockFallback: false,
         controlSignal: controller.signal,
         faultInjector: pipelineOptions.simulateFault?.corruptStage
           ? {
