@@ -44,7 +44,6 @@ import {
   requireStudioByokContext,
 } from './studioAiClient';
 import {
-  runCinematicProductionPipeline,
   runNovelCreationPipeline,
   type ProductionControlSignal,
 } from '../autoPipeline';
