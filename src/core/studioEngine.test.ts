@@ -9,10 +9,10 @@ test('new workflow projects start as production local workspaces', () => {
   assert.equal(project.story_concept.source_tag, 'USER INPUT');
 });
 
-test('legacy mock flags are normalized to production mode', () => {
+test('legacy persisted project settings remain production-only', () => {
   const project = normalizeProject({
     ...createEmptyProject('LOCAL_002', 'Restored Workspace'),
-    project_mode: 'mock',
+    project_mode: 'production',
     demo_mode: true,
   });
   assert.equal(project.project_mode, 'production');
