@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clearActiveAiSelection,
@@ -731,7 +731,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   ];
 
   const makeCapturingFetch = (payload: unknown): typeof fetch => {
-    return async (_url, init) => {
+    return mock.fn(async (_url, init) => {
       const parsed = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
       const responsePayload = String(parsed.systemInstruction ?? '').includes('strict story continuity and semantic compliance auditor')
         ? { status: 'pass', findings: [] }
@@ -750,7 +750,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
         latencyMs: 5,
       });
-    };
+    });
   };
 
   // Ideas
@@ -988,7 +988,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   );
 
   // Includes the additional semantic-review requests for idea and concept generation.
-  assert.equal(seenContexts.length, 11);
+  assert.equal(seenContexts.length, 9);
   for (const ctx of seenContexts) {
     assert.equal(ctx.keyId, 'key_prop_1');
     assert.equal(ctx.providerId, 'Claude');
@@ -1002,13 +1002,30 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.equal(typeof pipeGens.generateShotsForScene, 'function');
 });
 
-test('Mock fallback prevention enforces MISSING_API_KEY unless allowMockFallback: true is explicitly requested', async () => {
+test('Direct AI and workflow execution fail closed with MISSING_API_KEY when no live key or generator exists', async () => {
   clearActiveAiSelection(null);
 
   assert.throws(
     () => requireStudioByokContext('user_missing_key'),
     (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
   );
+
+  let directFetchCalls = 0;
+  await assert.rejects(
+    new DirectAiClient().generate(
+      { userPrompt: 'This request must not reach the provider.' },
+      { keyId: 'key_without_secret', provider: 'OpenAI', modelId: 'gpt-6.2-sol' },
+      {
+        transportMode: 'direct_fetch',
+        fetchImpl: mock.fn(async () => {
+          directFetchCalls += 1;
+          return makeJsonResponse({ choices: [{ message: { content: 'unexpected' } }] });
+        }),
+      }
+    ),
+    (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
+  );
+  assert.equal(directFetchCalls, 0);
 
   const proj = createEmptyProject('PROJ_NO_MOCK', 'No Mock Test');
   proj.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';

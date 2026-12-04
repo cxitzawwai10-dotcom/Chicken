@@ -176,7 +176,10 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
     convertChapterToScenes: mock.fn((project: NovelProject, chapterId: string) => {
       const partId = project.chapters.find((chapter) => chapter.chapter_id === chapterId)?.parts[0]?.part_id ?? (chapterId + '_PART_001');
       return template.scenes.map((scene) => ({
-        ...scene, source_chapter_id: chapterId, source_part_id: partId,
+        ...scene,
+        source_chapter_id: chapterId,
+        source_part_id: partId,
+        characters: project.characters.slice(0, 2).map((character) => character.character_name),
       }));
     }),
     generateShotsForScene: mock.fn((_project: NovelProject, scene: SceneRecord) =>
