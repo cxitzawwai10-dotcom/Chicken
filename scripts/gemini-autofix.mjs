@@ -206,6 +206,12 @@ async function notifyInvalidKey(prNumber, key, detail) {
     detail.slice(0, 500));
 }
 
+async function notifyDailyQuota(prNumber, key, detail) {
+  await commentOnPr(prNumber,
+    "Gemini API key warning: Key slot #" + key.slot +
+    " exhausted its daily quota (HTTP 429) and was disabled for this run. Detail: " + detail.slice(0, 500));
+}
+
 async function callModelOnAllActiveKeys(model, prompt, prNumber) {
   const attemptedSlots = new Set();
   while (true) {
@@ -254,8 +260,10 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
       if (!response) continue;
       if (response.status === 429) {
         const detail = await response.text();
-        if (isDailyQuotaError(detail)) key.status = "exhausted";
-        else {
+        if (isDailyQuotaError(detail)) {
+          key.status = "exhausted";
+          await notifyDailyQuota(prNumber, key, detail);
+        } else {
           key.status = "cooldown";
           key.cooldownUntil = Date.now() + getRetryAfterMs(response.headers.get("Retry-After"));
           attemptedSlots.delete(key.slot);
@@ -430,6 +438,10 @@ async function main() {
       const cleaned = result.text.trim().replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
       updated = validateEdits(JSON.parse(cleaned), available, originals);
     } catch (error) {
+      if (/GUARDRAIL:/.test(error.message)) {
+        await gracefulExit("Guardrail ချိုးဖောက်မှုကြောင့် ပြင်ဆင်မှုကို ပယ်ချခဲ့သည်။ " + error.message);
+        return;
+      }
       previousError = "Layer 2 JSON/Patch parsing: " + error.message;
       spawnSync("git", ["checkout", "--", "."], { encoding: "utf8", stdio: "inherit" });
       if (!attempt) continue;
