@@ -21,7 +21,6 @@ import {
   type LocalResourceControls,
   type LocalStorageStatsInfo,
 } from '../localFoundation';
-import { createBagan400DemoProject } from '../mockAiEngine';
 import { createDefaultMyOwnStoryConfig } from '../storyStudioConfig';
 import { normalizeVisualStyleConfig } from '../visualStyleConfig';
 import {
@@ -369,7 +368,7 @@ export async function nativeLoadSampleProject(
     return repo.saveProjectAtomic(uid, fullSample);
   }
   const demo400 = normalizeProject({
-    ...createBagan400DemoProject(existing.project.project_id),
+    ...createCompleteSampleStudioProject(existing.project.project_id),
     owner_uid: uid,
     migrated_at: existing.migrated_at ?? null,
   });
