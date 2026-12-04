@@ -3,6 +3,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createEmptyProject } from '../core/studioEngine';
+import type { NovelProject } from '../core/types';
 import { NovelCreationDashboard } from './NovelCreationDashboard';
 
 function createProductionDashboardFixture() {
@@ -28,18 +29,46 @@ test('NovelCreationDashboard removes chapter-by-chapter write/review button whil
   );
 
   assert.match(readyHtml, /data-testid="p1-start-ch1-btn"/);
-  assert.match(readyHtml, /အခန်း \(၁\) စတင်ရေးသားမည်/);
-  assert.doesNotMatch(readyHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\/စစ်ဆေးရန်/);
+  assert.match(readyHtml, /အခန်း \\(၁\\) စတင်ရေးသားမည်/);
+  assert.doesNotMatch(readyHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\\/စစ်ဆေးရန်/);
   assert.doesNotMatch(readyHtml, /data-testid="p1-goto-review-btn"/);
 
-  const completeProject = createCompleteSampleStudioProject();
-  completeProject.workflow.architecture_approved = true;
-  completeProject.workflow.outline_approved = true;
+  const completeProject: NovelProject = {
+    ...createEmptyProject('DASHBOARD_COMPLETE_FIXTURE', 'Production Complete Dashboard Fixture'),
+    workflow: {
+      ...createEmptyProject('DASHBOARD_COMPLETE_FIXTURE', 'Production Complete Dashboard Fixture').workflow,
+      architecture_approved: true,
+      outline_approved: true,
+    },
+    chapter_outline: [{
+      chapter_id: 'CH_001',
+      chapter_number: 1,
+      title: 'Completed Chapter',
+      objective: 'Complete the production story.',
+      key_turning_point: 'The central conflict resolves.',
+      estimated_parts_count: 1,
+      planned_parts: [],
+      status: 'completed',
+      approval_status: 'approved',
+    }],
+    chapters: [{
+      chapter_id: 'CH_001',
+      chapter_number: 1,
+      title: 'Completed Chapter',
+      objective: 'Complete the production story.',
+      status: 'completed',
+      approval_status: 'approved',
+      parts: [],
+      chapter_summary: 'A production chapter fixture.',
+      chapter_ending: 'The conflict resolves.',
+      approved_version_id: null,
+      approved_at: null,
+      chapter_lifecycle_status: 'APPROVED',
+    }],
+  };
   if (completeProject.story_blueprint) {
     completeProject.story_blueprint.status = 'approved';
   }
-  completeProject.chapter_outline = [{ chapter_id: 'CH_001', chapter_number: 1, title: 'Completed Chapter', summary: 'Production outline.' } as never];
-  completeProject.chapters = [{ chapter_id: 'CH_001', chapter_number: 1, title: 'Completed Chapter', approval_status: 'approved', chapter_lifecycle_status: 'APPROVED', parts: [] } as never];
 
   const completeHtml = renderToStaticMarkup(
     React.createElement(NovelCreationDashboard, {
@@ -52,5 +81,5 @@ test('NovelCreationDashboard removes chapter-by-chapter write/review button whil
 
   assert.match(completeHtml, /data-testid="p1-goto-review-btn"/);
   assert.match(completeHtml, /ဝတ္ထုစစ်ဆေးဖတ်ရှုရန်/);
-  assert.doesNotMatch(completeHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\/စစ်ဆေးရန်/);
+  assert.doesNotMatch(completeHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\\/စစ်ဆေးရန်/);
 });
