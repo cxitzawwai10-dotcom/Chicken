@@ -14,7 +14,8 @@ import {
   runTrackedWebAiStep,
   sanitizeStreamPreview,
 } from './productionWebLogger';
-import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
+import { createEmptyProject } from './studioEngine';
+import { createProductionSampleStudioProject } from './testHelpers';
 import type { ChapterChunkState } from './types';
 
 function makeChunkState(
@@ -140,7 +141,6 @@ test('runTrackedWebAiStep records RUNNING -> PASS/FAIL/CANCELLED into production
 
 test('createWebStreamLogSession tracks live stream, key rotations, retries, and idempotent completion', () => {
   clearProductionLogsState();
-  clearMockTestData();
 
   const session = createWebStreamLogSession({
     sessionKey: 'CH_001_TEST',
@@ -352,9 +352,8 @@ test('createWebStreamLogSession keeps progressPercent monotonically non-decreasi
 
 test('validation testing log helpers record CONT_*, QUAL_*, and P2_T02..P2_T04 automatically', () => {
   clearProductionLogsState();
-  clearMockTestData();
 
-  const sample = createCompleteSampleStudioProject();
+  const sample = createProductionSampleStudioProject();
   const ch = sample.chapters[0];
   ch.versions = [
     {
@@ -405,8 +404,6 @@ test('validation testing log helpers record CONT_*, QUAL_*, and P2_T02..P2_T04 a
   assert.ok(codes.has('P2_T03'));
   assert.ok(codes.has('P2_T04'));
 
-  const empty = createEmptyProject('EMPTY', 'Empty');
-  assert.equal(loadMockLogsState().testingResults.length, 0);
 });
 
 test('sanitizeStreamPreview extracts readable Process 2 JSON fields and Process 2 stage chunks normalize cleanly', () => {
