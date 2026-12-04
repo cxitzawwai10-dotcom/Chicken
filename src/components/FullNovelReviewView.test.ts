@@ -2,11 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createCompleteSampleStudioProject } from '../core/studioEngine';
+import { createEmptyProject } from '../core/studioEngine';
 import { FullNovelReviewView } from './FullNovelReviewView';
 
+function createProductionReviewFixture() {
+  const project = createEmptyProject('REVIEW_PRODUCTION_FIXTURE', 'Production Review Fixture');
+  project.workflow.architecture_approved = true;
+  project.workflow.outline_approved = true;
+  project.chapter_outline = [{ chapter_id: 'CH_001', chapter_number: 1, title: 'Opening Chapter', summary: 'Production outline.' } as never];
+  return project;
+}
+
 test('FullNovelReviewView removes Process 02 chapter-select button and Final Complete Novel Review sticky bar', () => {
-  const pendingProject = createCompleteSampleStudioProject();
+  const pendingProject = createProductionReviewFixture();
   pendingProject.workflow.architecture_approved = true;
   pendingProject.workflow.outline_approved = true;
   if (pendingProject.story_blueprint) {
