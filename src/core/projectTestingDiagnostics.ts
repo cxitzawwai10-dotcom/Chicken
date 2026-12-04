@@ -1,8 +1,7 @@
 import {
-  recordMockTestingResult,
   type StudioExecutionMode,
   type TestingResultRecord,
-} from './mockModeStore';
+} from './studioLogTypes';
 import { recordProductionTestingResult } from './productionResultsStore';
 import { canConvertChapterToScreenplay, nowIso } from './studioEngine';
 import { deriveProcess02State, isFinalOutputAvailable } from './twoStageProcess';
@@ -398,8 +397,7 @@ export function runProjectTestingDiagnostics(
 ): ProjectTestingDiagnosticsSummary {
   const checks = evaluateProjectTestingDiagnostics(project, scope);
   const runStamp = Date.now().toString(36);
-  const recorder =
-    mode === 'mock' ? recordMockTestingResult : recordProductionTestingResult;
+  const recorder = recordProductionTestingResult;
 
   const recorded: TestingResultRecord[] = [];
   for (const chk of checks) {
