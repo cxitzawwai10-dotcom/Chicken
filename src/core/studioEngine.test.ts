@@ -24,15 +24,6 @@ import {
   rejectPartTransaction,
   rejectStoryArchitecture,
 } from './studioEngine';
-import {
-  buildMockStoryArchitecture,
-  convertMockChapterToScenes,
-  generateMockNovelPartWithValidation,
-  generateMockShotsForScene,
-  generateMockStoryConcept,
-  generateMockStoryIdeas,
-  interpretMockStoryInput,
-} from './mockAiEngine';
 import type { PartPayload } from './studioEngine';
 import type { NovelProject } from './types';
 
