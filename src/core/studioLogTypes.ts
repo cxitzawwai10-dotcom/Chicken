@@ -1,4 +1,4 @@
-export type StudioExecutionMode = 'production';
+export type StudioExecutionMode = 'production' | 'mock';
 export type StudioLogPageScope =
   | 'page_01'
   | 'page_1_5'
