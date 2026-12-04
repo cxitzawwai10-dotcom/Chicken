@@ -86,7 +86,12 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
       concept_summary: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
-      visual_direction: '2D Animation with rain-soaked Yangon streets and warm amber practical lighting',
+      visual_direction: [
+        project.visualStyleConfig?.animationType,
+        project.visualStyleConfig?.animationStyle,
+        project.visualStyleConfig?.artStyle,
+      ].filter((style) => style && style !== 'Auto' && style !== 'Custom Description').join(' with ')
+        + ' with rain-soaked Yangon streets and warm amber practical lighting',
       approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
       updated_at: '2026-12-01T00:00:00.000Z',
     })),
