@@ -1187,20 +1187,10 @@ export default function App() {
       setLastRetryAction(null);
       setStudioExecutionMode(nextMode);
       setStudioMode(nextMode);
-      if (nextMode === 'mock') {
-        const ws = loadMockWorkspaceState();
-        setProjects(ws.projects.map((p) => normalizeProject({ ...p, project_mode: 'mock' })));
-        setActiveId(ws.active_project_id);
-        setLegacyMigration(null);
-        setLegacyNotice(null);
-        setIsLoading(false);
-        navigateTo('new_story');
-      } else {
-        setProjects([]);
-        setActiveId('');
-        setIsLoading(Boolean(user?.uid));
-        navigateTo('new_story');
-      }
+      setProjects([]);
+      setActiveId('');
+      setIsLoading(Boolean(user?.uid));
+      navigateTo('new_story');
     },
     [abortAllInFlightAi, navigateTo, studioMode, user?.uid]
   );
