@@ -1,4 +1,27 @@
+import { DirectAiClient } from './ai/DirectAiClient';
 import test from 'node:test';
+
+const TEST_GEMINI_API_KEY = 'test-gemini-key';
+
+/** Test-only HTTP transport; production AI code remains real-provider-only. */
+function createTestGeminiTransport(): typeof fetch {
+  return async (_input, init) => {
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('x-goog-api-key'), TEST_GEMINI_API_KEY);
+    return new Response(
+      JSON.stringify({
+        candidates: [{
+          content: { parts: [{ text: '{"transport":"stubbed","ok":true}' }] },
+          finishReason: 'STOP',
+        }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  };
+}
+
+
 import assert from 'node:assert/strict';
 import {
   CHATGPT_ANDROID_INTENT_URL,
@@ -202,6 +225,23 @@ Use 35mm anamorphic framing with rain streaks along amber Fresnel beam edges.
 19. COMPOSER AUDIO CUES
 Solo cello ostinato blended with distant harbor foghorns.
 ${CHATGPT_EXPORT_END_MARKER}`;
+
+
+test('ChatGPT import suite retains a test-only Gemini HTTP transport fixture', async () => {
+  const client = new DirectAiClient();
+  const response = await client.generate(
+    { userPrompt: 'Return a small JSON health response.', responseFormat: 'json' },
+    { keyId: 'test-gemini-key', provider: 'Gemini', modelId: 'gemini-4-hydrogen' },
+    {
+      transportMode: 'direct_fetch',
+      ephemeralApiKey: TEST_GEMINI_API_KEY,
+      fetchImpl: createTestGeminiTransport(),
+    }
+  );
+
+  assert.equal(response.provider, 'Gemini');
+  assert.equal(response.text, '{"transport":"stubbed","ok":true}');
+});
 
 test('Versioned ChatGPT Assistant v1.0.1 Burmese Part 1 & Part 2 prompts include exact 7 Animation Types without AI auto-selection', () => {
   assert.equal(CHATGPT_PROMPT_VERSION, '1.0.1');
