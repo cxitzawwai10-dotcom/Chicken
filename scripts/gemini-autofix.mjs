@@ -174,13 +174,15 @@ async function notifyInvalidKey(prNumber, key, detail) {
 }
 
 async function callModelOnAllActiveKeys(model, prompt, prNumber) {
+  const attemptedSlots = new Set();
   while (true) {
-    const candidates = activeKeysInRotation();
+    const candidates = activeKeysInRotation().filter((key) => !attemptedSlots.has(key.slot));
     if (!candidates.length) {
       if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
       return null;
     }
     for (const key of candidates) {
+      attemptedSlots.add(key.slot);
       const url = \`https://generativelanguage.googleapis.com/v1beta/models/\${model.name}:generateContent?key=\${encodeURIComponent(key.value)}\`;
       let response;
       try {
@@ -210,6 +212,7 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
         } else {
           key.status = "cooldown";
           key.cooldownUntil = Date.now() + retryAfterMs(response.headers.get("Retry-After"));
+          attemptedSlots.delete(key.slot);
           console.warn(\`Key slot #\${key.slot} cooling down until \${new Date(key.cooldownUntil).toISOString()}.\`);
         }
         continue;
@@ -234,8 +237,7 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
       if (!text) throw new Error(\`Gemini \${model.name} returned an empty response.\`);
       return { text, model: model.name, keySlot: key.slot };
     }
-    // All active keys are attempted at this model before fallback to the next model.
-    if (keys.some((key) => key.status === "active")) continue;
+    // Every active slot is attempted once at this model; cooldown slots re-enter after their deadline.
     if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
     return null;
   }
