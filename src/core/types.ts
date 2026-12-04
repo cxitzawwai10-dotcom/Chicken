@@ -67,7 +67,7 @@ export interface StoryConceptState {
   visual_direction: string;
   approval_status: ApprovalStatus;
   rejection_reason: string | null;
-  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
   updated_at: string | null;
 }
 
@@ -1188,7 +1188,7 @@ export interface SceneRecord {
   emotional_tone: string;
   scene_description: string;
   approval_status: 'draft' | 'generated' | 'pending_user_approval' | 'needs_revision' | 'rejected' | 'approved';
-  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
   source_blueprint_version?: number | null;
   source_blueprint_version_id?: string | null;
   source_blueprint_hash?: string | null;
@@ -1254,7 +1254,7 @@ export interface ShotRecord {
   end_frame_state_id?: string | null;
   action_sequence_ids?: string[];
   approval_status?: ApprovalStatus;
-  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
   source_blueprint_version?: number | null;
   source_blueprint_version_id?: string | null;
   source_blueprint_hash?: string | null;
