@@ -45,22 +45,6 @@ import {
   validateSelectedChapterForProcess02,
 } from './core/studioEngine';
 import {
-  clearMockTestData,
-  createMockProjectInStore,
-  deleteMockProjectFromStore,
-  getStudioExecutionMode,
-  loadMockLogsState,
-  loadMockWorkspaceState,
-  resetMockProjectInStore,
-  saveMockWorkspaceState,
-  setStudioExecutionMode,
-  subscribeMockStore,
-  upsertMockProjectInStore,
-  type MockFaultMode,
-  type MockStreamSpeed,
-  type StudioExecutionMode,
-} from './core/mockModeStore';
-import {
   canGenerateSingleChapter,
   markChapterGenerationInterruptedOrFailed,
 } from './core/chapterGenerationEngine';
@@ -360,11 +344,6 @@ export default function App() {
   } = useAuth();
   const useNativeStorage = isDualModeNativeEnvironment() || isNativeStorageAvailable();
   const initialSection: StudioSection = resolveInitialWorkflowSection();
-  const [studioMode, setStudioMode] = useState<StudioExecutionMode>(() =>
-    getStudioExecutionMode()
-  );
-  const isMockMode = false;
-  const [showClearMockModal, setShowClearMockModal] = useState(false);
   const [projects, setProjects] = useState<NovelProject[]>([]);
   const [activeId, setActiveId] = useState<string>('');
   const [legacyMigration, setLegacyMigration] = useState<LegacyMigrationStatus | null>(null);
@@ -812,8 +791,7 @@ export default function App() {
 
   useEffect(() => {
     // Native Android keeps project content, chapters, and checkpoints inside encrypted SQLCipher only.
-    // Mock Mode isolates its own workspace inside MOCK_WORKSPACE_STORAGE_KEY.
-    if (useNativeStorage || isMockMode) return;
+    if (useNativeStorage) return;
     if (!userStorageKey || !userCheckpointStorageKey || projects.length === 0) return;
     try {
       localStorage.setItem(
@@ -870,7 +848,7 @@ export default function App() {
     } catch {
       // Ignore storage quota warnings
     }
-  }, [projects, activeId, userStorageKey, userCheckpointStorageKey, useNativeStorage, isMockMode]);
+  }, [projects, activeId, userStorageKey, userCheckpointStorageKey, useNativeStorage]);
 
   const refreshProjects = useCallback(async () => {
     
@@ -933,7 +911,7 @@ export default function App() {
       }
       throw err;
     }
-  }, [user?.uid, userStorageKey, useNativeStorage, isMockMode]);
+  }, [user?.uid, userStorageKey, useNativeStorage]);
 
   const abortAllInFlightAi = useCallback(() => {
     singleChapterSuppressPersistRef.current = true;
@@ -1000,12 +978,6 @@ export default function App() {
   }, [user?.uid, nativeSessionReady, nativeSessionError]);
 
   useEffect(() => {
-    return subscribeMockStore(() => {
-      setStudioMode(getStudioExecutionMode());
-    });
-  }, []);
-
-  useEffect(() => {
     
 
     if (!user?.uid) {
@@ -1032,7 +1004,7 @@ export default function App() {
     refreshProjects()
       .catch((err) => setErrorMsg(err instanceof Error ? err.message : 'Initialization error.'))
       .finally(() => setIsLoading(false));
-  }, [isMockMode, user?.uid, nativeSessionReady, nativeSessionError, refreshProjects, abortAllInFlightAi]);
+  }, [user?.uid, nativeSessionReady, nativeSessionError, refreshProjects, abortAllInFlightAi]);
 
   const handleClaimLegacyProjects = async () => {
     const reqUid = user?.uid ?? null;
@@ -1112,9 +1084,7 @@ export default function App() {
 
   const upsertLocalProject = useCallback(
     (raw: NovelProject, switchActive = false) => {
-      const updated = normalizeProject(
-        isMockMode ? { ...raw, project_mode: 'mock' } : raw
-      );
+      const updated = normalizeProject(raw);
       setProjects((prev) => {
         const exists = prev.some((p) => p.project.project_id === updated.project.project_id);
         const nextList = exists
@@ -1132,7 +1102,7 @@ export default function App() {
         activeProjectRef.current = updated;
       }
     },
-    [isMockMode]
+    []
   );
 
   const projectApiFetch = useCallback(
@@ -1170,42 +1140,6 @@ export default function App() {
     },
     [refreshProjects, upsertLocalProject]
   );
-
-  const handleSwitchStudioMode = useCallback(
-    (nextMode: StudioExecutionMode) => {
-      if (nextMode === 'mock' || nextMode === studioMode) return;
-      abortAllInFlightAi();
-      dirtySectionsRef.current.clear();
-      setShowProfilePopover(false);
-      setShowNotifPopover(false);
-      setShowResetModal(false);
-      setShowClearMockModal(false);
-      setCancelTargetProcess(null);
-      setPendingNavPrompt(null);
-      setErrorMsg(null);
-      setIsMissingKeyError(false);
-      setLastRetryAction(null);
-      setStudioExecutionMode(nextMode);
-      setStudioMode(nextMode);
-      setProjects([]);
-      setActiveId('');
-      setIsLoading(Boolean(user?.uid));
-      navigateTo('new_story');
-    },
-    [abortAllInFlightAi, navigateTo, studioMode, user?.uid]
-  );
-
-  const handleClearMockTestData = useCallback(() => {
-    abortAllInFlightAi();
-    dirtySectionsRef.current.clear();
-    const ws = clearMockTestData();
-    setProjects(ws.projects);
-    setActiveId(ws.active_project_id);
-    setShowClearMockModal(false);
-    setErrorMsg(null);
-    setIsMissingKeyError(false);
-    navigateTo('new_story');
-  }, [abortAllInFlightAi, navigateTo]);
 
   const persistNativeProjectUpdate = useCallback(
     async (
@@ -1263,7 +1197,7 @@ export default function App() {
       upsertLocalProject(saved, switchActive);
       return saved;
     },
-    [isMockMode, projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
+    [projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
   );
 
   const isAbortedError = (err: unknown): boolean => {
@@ -1513,7 +1447,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     if (activeProject?.project.project_id !== projectId) {
       await handleSelectProject(projectId);
-      if (!isMockMode && !isAuthSessionActive(reqUid, reqEpoch)) return;
+      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
     }
     if (target === 'shots' && sceneId) {
       setSelectedShotSceneId(sceneId);
@@ -2291,7 +2225,7 @@ export default function App() {
       upsertLocalProject(normalized);
       return normalized;
     },
-    [isMockMode, persistNativeProjectUpdate, projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
+    [persistNativeProjectUpdate, projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
   );
 
   const handleProceedToOutline = async (options?: Page01ToOutlineOptions) => {
@@ -2324,7 +2258,7 @@ export default function App() {
     const result = await runAction(async () => {
       const updated = applyNovelOutlineDraftToProject(activeProject, draft, {
         approve: false,
-        sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+        sourceTag: 'USER INPUT',
       });
       await persistFullProjectForOutline(
         updated,
@@ -2349,7 +2283,7 @@ export default function App() {
       try {
         const working = applyNovelOutlineDraftToProject(activeProject, currentDraft, {
           approve: false,
-          sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+          sourceTag: 'USER INPUT',
         });
         const outlineNotes = continuation
           ? `CONTINUE THE EXISTING NOVEL. Preserve chapters CH_001 through CH_${String(continuation.existingChapterCount).padStart(3, '0')} exactly in their established order and causal events. Do not rewrite or summarize them. Develop only the newly added chapters CH_${String(continuation.existingChapterCount + 1).padStart(3, '0')} through CH_${String(currentDraft.chapters.length).padStart(3, '0')}, continuing directly from the last existing chapter's ending hook. Escalate the existing conflict and advance character arcs; do not introduce an unrelated new premise.`
@@ -2451,7 +2385,7 @@ export default function App() {
     const result = await runAction(async () => {
       const updated = applyNovelOutlineDraftToProject(activeProject, draft, {
         approve: false,
-        sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+        sourceTag: 'USER INPUT',
       });
       await persistFullProjectForOutline(
         updated,
@@ -2474,7 +2408,7 @@ export default function App() {
     const result = await runAction(async () => {
       const updated = applyStoryBlueprintDraftToProject(activeProject, draft, {
         approve: false,
-        sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+        sourceTag: 'USER INPUT',
       });
       await persistFullProjectForOutline(
         updated,
@@ -2496,7 +2430,7 @@ export default function App() {
       try {
         const working = applyStoryBlueprintDraftToProject(activeProject, currentDraft, {
           approve: false,
-          sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+          sourceTag: 'USER INPUT',
         });
 
         
@@ -2597,7 +2531,7 @@ export default function App() {
     const result = await runAction(async () => {
       const approved = applyStoryBlueprintDraftToProject(activeProject, draft, {
         approve: true,
-        sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+        sourceTag: 'USER INPUT',
       });
       await persistFullProjectForOutline(
         approved,
@@ -2623,7 +2557,7 @@ export default function App() {
       const result = await runAction(async () => {
         const updated = applyStoryBlueprintDraftToProject(activeProject, draft, {
           approve: false,
-          sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+          sourceTag: 'USER INPUT',
         });
         await persistFullProjectForOutline(
           updated,
@@ -2648,7 +2582,7 @@ export default function App() {
       const savedDraft = await runAction(async () => {
         const updated = applyNovelOutlineDraftToProject(activeProject, draft, {
           approve: false,
-          sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+          sourceTag: 'USER INPUT',
         });
         return await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch });
       });
@@ -2674,7 +2608,7 @@ export default function App() {
       const result = await runAction(async () => {
         const updated = applyNovelOutlineDraftToProject(activeProject, draft, {
           approve: false,
-          sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
+          sourceTag: 'USER INPUT',
         });
         await persistFullProjectForOutline(
           updated,
@@ -2738,20 +2672,13 @@ export default function App() {
     projects: NovelProject[];
   }) => {
     abortAllInFlightAi();
-    const isMock = isMockMode;
     const normalized = db.projects.map((p) =>
       normalizeProject({
         ...p,
-        project_mode: isMock ? 'mock' : p.project_mode ?? 'production',
+        project_mode: p.project_mode ?? 'production',
       })
     );
     const nextActiveId = db.active_project_id || normalized[0]?.project.project_id || '';
-    if (isMock) {
-      saveMockWorkspaceState({
-        active_project_id: nextActiveId,
-        projects: normalized,
-      });
-    }
     setProjects(normalized);
     if (nextActiveId) {
       setActiveId(nextActiveId);
@@ -2794,7 +2721,6 @@ export default function App() {
             ...p,
             visualStyleConfig: normalizedStyle,
             ...(nextArch ? { process_architecture: nextArch } : {}),
-            ...(isMockMode ? { project_mode: 'mock' as const } : {}),
           });
           
           return nextProj;
@@ -2842,7 +2768,7 @@ export default function App() {
         // Keep local normalized style in state if offline or transient error
       }
     },
-    [isMockMode, projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
+    [projectApiFetch, upsertLocalProject, useNativeStorage, user?.uid]
   );
 
   const handleApproveArchitecture = async (scope: 'story_bible' | 'chapter_outline' | 'all') => {
@@ -3042,7 +2968,6 @@ export default function App() {
             resumeFromCheckpoint: genOptions?.resumeFromCheckpoint,
             retryChunkIndex: genOptions?.retryChunkIndex,
             aiGenerators: createDirectClientPipelineGenerators(byok),
-            allowMockFallback: false,
             onProgress: async (event, snapshot) => {
               const allowCancelledPersist =
                 event.status === 'cancelled' && !singleChapterSuppressPersistRef.current;
@@ -3479,8 +3404,6 @@ export default function App() {
     instruction?: string,
     streamHooks?: {
       signal?: AbortSignal;
-      speed?: MockStreamSpeed;
-      faultMode?: MockFaultMode;
       onChunk?: (chunk: string, accumulated: string, pct: number) => void;
     }
   ) => {
@@ -4491,7 +4414,7 @@ export default function App() {
         // Ignore network warning after local dismissal
       }
     },
-    [activeProject, isMockMode, upsertLocalProject, useNativeStorage, user?.uid]
+    [activeProject, upsertLocalProject, useNativeStorage, user?.uid]
   );
 
   const consumeProcessStream = async (
@@ -4794,7 +4717,6 @@ export default function App() {
         chapterId: pipelineOptions.chapterId,
         stepDelayMs: 60,
         aiGenerators: generators,
-        allowMockFallback: false,
         controlSignal,
         onProgress: async (event: WorkflowNotificationEvent, snapshot: NovelProject) => {
           nativeEventCount += 1;
@@ -4956,7 +4878,7 @@ export default function App() {
 
     const controller = new AbortController();
     let byok: ReturnType<typeof requireStudioByokContext> | null = null;
-    if (!isMockMode) {
+    {
       try {
         byok = requireStudioByokContext(user?.uid, controller.signal);
       } catch (err) {
@@ -5183,7 +5105,7 @@ export default function App() {
 
     const controller = new AbortController();
     let byok: ReturnType<typeof requireStudioByokContext> | null = null;
-    if (!isMockMode) {
+    {
       try {
         byok = requireStudioByokContext(user?.uid, controller.signal);
       } catch (err) {
@@ -5438,7 +5360,7 @@ export default function App() {
 
     const controller = new AbortController();
     let byok: ReturnType<typeof requireStudioByokContext> | null = null;
-    if (!isMockMode) {
+    {
       try {
         byok = requireStudioByokContext(user?.uid, controller.signal);
       } catch (err) {
@@ -5636,7 +5558,7 @@ export default function App() {
     }
   };
 
-  if (!isMockMode && (authLoading || (Boolean(user) && !nativeSessionReady && !nativeSessionError))) {
+  if (authLoading || (Boolean(user) && !nativeSessionReady && !nativeSessionError)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5]">
         <div className="flex items-center gap-3 text-sm font-medium">
@@ -5647,11 +5569,11 @@ export default function App() {
     );
   }
 
-  if (!user && !isMockMode) {
+  if (!user) {
     return <AuthGateView />;
   }
 
-  if (nativeSessionError && !isMockMode) {
+  if (nativeSessionError) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
         <div
@@ -5700,12 +5622,8 @@ export default function App() {
     const raw = (profile?.photoURL || user?.photoURL || '').trim();
     return raw.startsWith('https://') || raw.startsWith('http://') ? raw : '';
   })();
-  const resolvedDisplayName = isMockMode && !user
-    ? 'Mock Test Operator'
-    : profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Studio Creator';
-  const resolvedEmail = isMockMode && !user
-    ? 'mock-local@offline.studio'
-    : profile?.email || user?.email || '';
+  const resolvedDisplayName = profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Studio Creator';
+  const resolvedEmail = profile?.email || user?.email || '';
 
   const isZeroScrollViewport = section === 'project_library';
 
@@ -6001,7 +5919,7 @@ export default function App() {
                     {resolvedEmail}
                   </p>
                 )}
-                {!isMockMode &&
+                {
                   user &&
                   user.providerData.some((p) => p.providerId === 'password') && (
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -6577,7 +6495,6 @@ export default function App() {
             <WritingStudioPanel
               project={activeProject}
               isBusy={isBusy}
-              isMockMode={isMockMode}
               onGoToArchitecture={() => navigateTo('novel_dashboard')}
               onGoToScreenplay={() => navigateTo('cinematic_dashboard')}
               onNavigateSection={navigateTo}
