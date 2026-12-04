@@ -61,7 +61,7 @@ import {
 import {
   DEFAULT_GENERATION_BUDGET_SETTINGS,
   normalizeGenerationBudgetSettings,
-} from './generationBudgetSettings';
+} from './apiBudgetEngine';
 import {
   buildApprovedChaptersOnlySnapshot,
   buildCompleteNovelAssemblyReport,
