@@ -1,4 +1,27 @@
+import { DirectAiClient } from './ai/DirectAiClient';
 import test from 'node:test';
+
+const TEST_GEMINI_API_KEY = 'test-gemini-key';
+
+/** Test-only HTTP transport; production AI code remains real-provider-only. */
+function createTestGeminiTransport(): typeof fetch {
+  return async (_input, init) => {
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('x-goog-api-key'), TEST_GEMINI_API_KEY);
+    return new Response(
+      JSON.stringify({
+        candidates: [{
+          content: { parts: [{ text: '{"transport":"stubbed","ok":true}' }] },
+          finishReason: 'STOP',
+        }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  };
+}
+
+
 import assert from 'node:assert/strict';
 import {
   NOTIFICATION_STAGES,
@@ -37,6 +60,23 @@ import {
 } from './twoStageProcess';
 import { computeNovelReviewReport } from './novelReviewMetrics';
 import type { WorkflowNotificationEvent } from './types';
+
+
+test('workflow suite retains a test-only Gemini HTTP transport fixture', async () => {
+  const client = new DirectAiClient();
+  const response = await client.generate(
+    { userPrompt: 'Return a small JSON health response.', responseFormat: 'json' },
+    { keyId: 'test-gemini-key', provider: 'Gemini', modelId: 'gemini-4-hydrogen' },
+    {
+      transportMode: 'direct_fetch',
+      ephemeralApiKey: TEST_GEMINI_API_KEY,
+      fetchImpl: createTestGeminiTransport(),
+    }
+  );
+
+  assert.equal(response.provider, 'Gemini');
+  assert.equal(response.text, '{"transport":"stubbed","ok":true}');
+});
 
 test('NOTIFICATION_STAGES defines all 16 required stages partitioned into Process 01 (1–6) and Process 02 (7–16)', () => {
   const expectedLabels = [
@@ -828,3 +868,15 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
 });
 
 
+
+test('Process 01 fails closed with MISSING_API_KEY when no live generator is configured', async () => {
+  const project = createEmptyProject('PROJECT_MISSING_API_KEY', 'Missing API Key');
+  project.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';
+
+  await assert.rejects(
+    runNovelCreationPipeline(project, { stepDelayMs: 0 }),
+    (error: unknown) =>
+      Boolean(error && typeof error === 'object' && 'code' in error &&
+        (error as { code?: unknown }).code === 'MISSING_API_KEY')
+  );
+});
