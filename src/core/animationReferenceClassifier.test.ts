@@ -15,6 +15,7 @@ import {
 import { createEmptyProject } from './studioEngine';
 import type {
   ImageAnalysisResult,
+  ShotRecord,
   UploadedReferenceImageRecord,
 } from './types';
 import {
@@ -285,7 +286,7 @@ test('Manual reassignment, approval, and style-only prompt integration preserve 
   // Apply to a shot: visual prompt includes style guidance while dialogue and shot scene continuity stay untouched
   const sampleProj = createEmptyProject('PROJ_REF_TEST', 'Production Reference Fixture');
   sampleProj.visualStyleConfig = syncedStyle;
-  const origShot = {
+  const origShot: ShotRecord = {
     shot_id: 'SHOT_REF_001', scene_id: 'SCENE_REF_001', shot_number: 1,
     shot_duration: '5 seconds', shot_type: 'Medium', camera_angle: 'Eye level',
     camera_movement: 'Static', lens: '35mm', composition: 'Centered',
@@ -294,7 +295,7 @@ test('Manual reassignment, approval, and style-only prompt integration preserve 
     first_frame_prompt: 'Opening frame', last_frame_prompt: 'Closing frame', motion_prompt: 'Subtle movement',
     dialogue: '', voice_direction: '', sound_effects: '', ambient_sound: '', background_music: '',
     negative_prompt: '', continuity_notes: '', updated_at: '2026-12-04T00:00:00.000Z',
-  } as never;
+  };
   const styledShot = applyVisualStyleToShotRecord(origShot, sampleProj);
   assert.equal(styledShot.dialogue, origShot.dialogue);
   assert.equal(styledShot.continuity_notes, origShot.continuity_notes);
