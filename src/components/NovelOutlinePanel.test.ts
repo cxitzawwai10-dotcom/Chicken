@@ -13,6 +13,10 @@ import { StoryBlueprintPanel } from './StoryBlueprintPanel';
 
 const noopAsync = async () => undefined;
 
+function assertLocalFirstUi(html: string): void {
+  assert.doesNotMatch(html, /firebase|google sign.?in|sign in to continue|mock ai|mock mode|demo mode/i);
+}
+
 function extractButtonHtmlByTestId(html: string, testId: string): string {
   const marker = `data-testid="${testId}"`;
   const idx = html.indexOf(marker);
@@ -37,6 +41,7 @@ test('NovelOutlinePanel removes back button and aligns 3 footer actions in a sin
     })
   );
 
+  assertLocalFirstUi(html);
   assert.doesNotMatch(html, /data-testid="outline-back-to-input-btn"/);
   assert.doesNotMatch(html, /01 သို့ ပြန်မည်/);
   assert.match(html, /data-testid="outline-footer-actions"/);
@@ -69,6 +74,7 @@ test('StoryBlueprintPanel removes back buttons and aligns footer actions in a si
     })
   );
 
+  assertLocalFirstUi(html);
   assert.doesNotMatch(html, /data-testid="blueprint-back-to-outline-btn"/);
   assert.doesNotMatch(html, /1\.5 Outline သို့ ပြန်မည်/);
   assert.doesNotMatch(html, /1\.5 Outline တွင် ပြင်မည်/);
@@ -102,6 +108,7 @@ test('StoryBlueprintPanel strictly locks Story Bible tabs and footer actions unt
     })
   );
 
+  assertLocalFirstUi(lockedHtml);
   assert.match(lockedHtml, /data-testid="blueprint-press-first-badge"/);
   assert.doesNotMatch(lockedHtml, />အရင်နှိပ်</);
   assert.match(lockedHtml, /lucide-bell[^"]*text-\[#EF4444\][^"]*fill-\[#EF4444\]/);
@@ -132,6 +139,7 @@ test('StoryBlueprintPanel strictly locks Story Bible tabs and footer actions unt
     })
   );
 
+  assertLocalFirstUi(unlockedHtml);
   assert.doesNotMatch(unlockedHtml, /data-testid="blueprint-press-first-badge"/);
   assert.doesNotMatch(unlockedHtml, /data-testid="blueprint-ai-required-lock-banner"/);
   assert.doesNotMatch(unlockedHtml, /data-testid="blueprint-lock-wave-overlay"/);
@@ -164,6 +172,7 @@ test('NovelOutlinePanel strictly locks Story Arc, chapters, save, and Save & 1.6
     })
   );
 
+  assertLocalFirstUi(lockedHtml);
   assert.match(lockedHtml, /data-testid="outline-press-first-badge"/);
   assert.doesNotMatch(lockedHtml, />အရင်နှိပ်</);
   assert.match(lockedHtml, /lucide-bell[^"]*text-\[#EF4444\][^"]*fill-\[#EF4444\]/);
@@ -208,6 +217,7 @@ test('NovelOutlinePanel strictly locks Story Arc, chapters, save, and Save & 1.6
     })
   );
 
+  assertLocalFirstUi(unlockedHtml);
   assert.doesNotMatch(unlockedHtml, /data-testid="outline-press-first-badge"/);
   assert.doesNotMatch(unlockedHtml, /data-testid="outline-ai-required-lock-banner"/);
   assert.doesNotMatch(unlockedHtml, /data-testid="outline-lock-wave-overlay"/);
