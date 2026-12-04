@@ -3002,7 +3002,6 @@ export default function App() {
             resumeFromCheckpoint: genOptions?.resumeFromCheckpoint,
             retryChunkIndex: genOptions?.retryChunkIndex,
             aiGenerators: await createDirectClientPipelineGenerators(byok),
-            allowMockFallback: false,
             onProgress: async (event, snapshot) => {
               const allowCancelledPersist =
                 event.status === 'cancelled' && !singleChapterSuppressPersistRef.current;
@@ -4751,7 +4750,6 @@ const executeNativePipeline = async (
         chapterId: pipelineOptions.chapterId,
         stepDelayMs: 60,
         aiGenerators: generators,
-        allowMockFallback: false,
         controlSignal,
         onProgress: async (event: WorkflowNotificationEvent, snapshot: NovelProject) => {
           nativeEventCount += 1;
