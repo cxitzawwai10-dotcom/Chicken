@@ -5,9 +5,9 @@ import {
   recordProductionApiProcessResult,
   upsertProductionStreamingResult,
 } from '../productionResultsStore';
-import type { StudioLogPageScope } from '../mockModeStore';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
+import { getActiveLocalSession } from '../localSession';
 import {
   AiClientError,
   classifyHttpProviderError,
@@ -55,7 +55,7 @@ export interface DirectAiGenerateRequest {
   signal?: AbortSignal;
   preserveVaultStatus?: boolean;
   processScope?: 'process_01' | 'process_02' | 'shared';
-  pageScope?: StudioLogPageScope;
+  pageScope?: Parameters<typeof upsertProductionStreamingResult>[0]['pageScope'];
   operationLabel?: string;
 }
 
@@ -163,37 +163,69 @@ export class DirectAiClient {
       onNativePlatform = false;
     }
 
-    if (requested !== 'auto') {
-      if (requested === 'web_gateway' && onNativePlatform) {
+    if (getActiveLocalSession()) {
+      // A LocalSession has no remote server credential. Preserve the stored Gateway
+      // preference for later account sessions, but force every Local Mode AI request
+      // through the native Android transport.
+      if (requested === 'web_gateway' || requested === 'direct_fetch') {
         throw new AiClientError({
           code: 'PROVIDER_UNAVAILABLE',
           statusCode: 503,
           message:
-            'Android native runtime must send AI requests directly to providers via NativeAiHttp and cannot use web gateway fallback.',
+            'Local Mode requires Native Direct. Server Gateway and browser direct-fetch transports are unavailable without a verified remote session.',
         });
       }
+      const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
+      if (!nativeCheck()) {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Native Android HTTPS transport (NativeAiHttp) is unavailable. Local Mode refuses Gateway or browser fallback.',
+        });
+      }
+      return 'native';
+    }
+
+    const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
+
+    // Android provider secrets must never be sent through JavaScript fetch.
+    // Account sessions may use the explicitly enabled Server Gateway; Local Mode above never may.
+    if (onNativePlatform) {
+      if (requested === 'direct_fetch' || requested === 'web_gateway') {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Android requires NativeAiHttp for direct provider requests; JavaScript fetch and explicit web gateway overrides are blocked.',
+        });
+      }
+      if (requested === 'auto' && getServerGatewayEnabled()) {
+        return 'web_gateway';
+      }
+      if (!nativeCheck()) {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Native Android HTTPS transport (NativeAiHttp) is unavailable. Refusing JavaScript fetch fallback on Android.',
+        });
+      }
+      return 'native';
+    }
+
+    if (requested !== 'auto') {
       return requested;
     }
-    // Explicitly enabling the gateway overrides Android's normal Native Direct route.
-    // With the setting OFF, Android remains Native Direct and still fails closed if its plugin is missing.
     if (getServerGatewayEnabled()) {
       return 'web_gateway';
     }
-    const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
     if (nativeCheck()) {
       return 'native';
     }
     const hasEphemeralKey = Boolean((override?.ephemeralApiKey ?? this.defaults.ephemeralApiKey)?.trim());
     if (hasEphemeralKey) {
       return 'direct_fetch';
-    }
-    if (onNativePlatform) {
-      throw new AiClientError({
-        code: 'PROVIDER_UNAVAILABLE',
-        statusCode: 503,
-        message:
-          'Native Android HTTPS transport (NativeAiHttp) is unavailable. Refusing Render/web gateway fallback on Android.',
-      });
     }
     return 'web_gateway';
   }
@@ -576,8 +608,7 @@ export class DirectAiClient {
     runtime: DirectAiClientRuntimeOptions;
   }): Promise<AiGenerationResult> {
     const { request, resolved, runtime } = params;
-    // Use the authenticated API client by default: it attaches/refreshes Firebase ID tokens
-    // and applies the configured backend origin for native APK builds.
+    // Use the configured web API client for gateway requests; native Local Mode uses Native Direct.
     const fetchImpl =
       runtime.fetchImpl ?? (await import('../../lib/apiClient')).apiFetch;
     const endpoint = runtime.webGatewayUrl || '/api/ai/generate';

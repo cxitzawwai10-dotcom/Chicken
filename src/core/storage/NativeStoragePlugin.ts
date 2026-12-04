@@ -18,12 +18,29 @@ import type {
   WorkspaceStateRecord,
 } from './StorageRepository';
 
+export interface NativeOwnerNamespaceInventory {
+  owner_uid: string;
+  workspace_state_count: number;
+  projects_count: number;
+  chapters_count: number;
+  chapter_parts_count: number;
+  cinematic_scenes_count: number;
+  cinematic_shots_count: number;
+  revision_snapshots_count: number;
+  process_checkpoints_count: number;
+  animation_references_count: number;
+  backups_count: number;
+  telemetry_events_count: number;
+  api_keys_count: number;
+}
+
 export interface StoredNativeBackupRow {
   manifest: BackupManifestRecord;
   envelopeJson: string;
 }
 
 export interface NativeStoragePlugin {
+  inspectOwnerNamespaces(): Promise<{ owners: NativeOwnerNamespaceInventory[] }>;
   getWorkspaceState(options: { ownerUid: string }): Promise<{ state: WorkspaceStateRecord | null }>;
   saveWorkspaceState(options: { state: WorkspaceStateRecord }): Promise<{ state: WorkspaceStateRecord }>;
 

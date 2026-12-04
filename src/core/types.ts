@@ -67,7 +67,7 @@ export interface StoryConceptState {
   visual_direction: string;
   approval_status: ApprovalStatus;
   rejection_reason: string | null;
-  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
   updated_at: string | null;
 }
 
@@ -1188,7 +1188,7 @@ export interface SceneRecord {
   emotional_tone: string;
   scene_description: string;
   approval_status: 'draft' | 'generated' | 'pending_user_approval' | 'needs_revision' | 'rejected' | 'approved';
-  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
   source_blueprint_version?: number | null;
   source_blueprint_version_id?: string | null;
   source_blueprint_hash?: string | null;
@@ -1254,7 +1254,7 @@ export interface ShotRecord {
   end_frame_state_id?: string | null;
   action_sequence_ids?: string[];
   approval_status?: ApprovalStatus;
-  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
   source_blueprint_version?: number | null;
   source_blueprint_version_id?: string | null;
   source_blueprint_hash?: string | null;
@@ -1867,7 +1867,7 @@ export interface NovelProject {
   story_blueprint?: StoryBlueprintRecord | null;
   generation_budget_settings?: GenerationBudgetSettings;
   chapter_cinematic_jobs?: ChapterCinematicJobRecord[];
-  project_mode?: 'production' | 'mock';
+  project_mode?: 'production';
   owner_uid?: string | null;
   migrated_at?: string | null;
 }
@@ -1889,3 +1889,47 @@ export interface LegacyMigrationStatus {
   availableToClaim: boolean;
 }
 
+/** Production-only execution and diagnostics contracts. */
+export type StudioExecutionMode = 'production';
+
+export type StudioLogPageScope =
+  | 'page_01'
+  | 'page_1_5'
+  | 'page_1_6'
+  | 'page_02'
+  | 'page_03'
+  | 'page_04'
+  | 'page_05';
+
+export interface ApiProcessResultRecord {
+  id: string;
+  timestamp: string;
+  scenarioCode?: string;
+  processScope?: 'process_01' | 'process_02' | 'shared';
+  pageScope?: StudioLogPageScope;
+  keyId?: string | null;
+  keyName?: string | null;
+  keyTrail?: string[];
+  provider?: string | null;
+  modelId?: string | null;
+  tokens?: number | null;
+  operation: string;
+  stage: string;
+  status: 'PASS' | 'FAIL' | 'BLOCKED' | 'CANCELLED' | 'RUNNING';
+  durationMs: number;
+  summary: string;
+  details?: string;
+}
+
+export interface TestingResultRecord {
+  id: string;
+  timestamp: string;
+  testCode?: string;
+  processScope?: 'process_01' | 'process_02' | 'shared';
+  testName: string;
+  category: string;
+  status: 'PASS' | 'FAIL' | 'WARN' | 'RUNNING';
+  durationMs: number;
+  summary: string;
+  details?: string;
+}

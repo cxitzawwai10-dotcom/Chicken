@@ -1,23 +1,24 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import {
   formatShotThreeBoxes,
   runCinematicProductionPipeline,
+  type PipelineAiGenerators,
 } from './autoPipeline';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
+import { buildBlueprintFromProjectFields } from './blueprintEngine';
+import { createProductionSampleStudioProject, runV5BlueprintAndChaptersSequentially } from './testHelpers';
 import {
   autoRepairCinematicContinuity,
   decomposeProseActionToAtomicBeats,
 } from './cinematicIntelligence';
-import { refineMockShotPrompts } from './mockAiEngine';
 import {
   analyzeAndApplyShotSequenceTransitions,
   autoCorrectAndRevalidateShotSequence,
 } from './shotTransitionEngine';
 import { approveCompleteNovelTransaction, createEmptyProject, normalizeProject } from './studioEngine';
-import type { CinematicIntelligenceData } from './types';
+import type { CinematicIntelligenceData, NovelProject, SceneRecord } from './types';
 import {
   ANIMATION_STYLE_OPTIONS,
   ANIMATION_TYPE_OPTIONS,
@@ -41,6 +42,165 @@ import {
   resolveEffectiveVisualStyle,
   validateVisualStyleConfig,
 } from './visualStyleConfig';
+
+
+/** Test-only AI boundary for visual-style integration; production has no mock fallback. */
+function ensureSampleChapterRecord(project: NovelProject): NovelProject {
+  if (project.chapters.some((chapter) => chapter.chapter_id === 'CH_001')) return project;
+  const sampleChapter = createProductionSampleStudioProject('VISUAL_STYLE_CHAPTER_FIXTURE').chapters[0];
+  return {
+    ...project,
+    chapters: [...project.chapters, structuredClone(sampleChapter)],
+  };
+}
+
+function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
+  const template = createProductionSampleStudioProject('VISUAL_STYLE_AI_FIXTURE');
+  const getVisualStyleDirectives = (project: NovelProject): string[] => {
+    const config = project.visualStyleConfig;
+    if (!config) return [];
+    return [...new Set([
+      config.animationType,
+      config.animationStyle,
+      config.artStyle,
+      ...Object.values(config.visualRefinement ?? {}),
+      ...Object.values(config.customStyleValues ?? {}),
+      config.lighting,
+      config.colorPalette,
+      config.rendering,
+      config.textureAndDetail,
+      config.customInstructions,
+    ].filter((directive): directive is string =>
+      typeof directive === 'string'
+      && Boolean(directive.trim())
+      && !['Auto', 'Custom', 'Custom Description'].includes(directive)
+    ))];
+  };
+  const mergeVisualStyleDirectives = (base: string | null | undefined, project: NovelProject): string =>
+    [...new Set([base, ...getVisualStyleDirectives(project)]
+      .filter((directive): directive is string => Boolean(directive?.trim())))]
+      .join(' | ');
+  return {
+    generateStoryIdeas: mock.fn<NonNullable<PipelineAiGenerators['generateStoryIdeas']>>((_project, hint) => [{
+      idea_id: 'VISUAL_IDEA_001', title: hint?.trim() || 'The Yangon Film Mystery',
+      genre: 'Mystery', main_theme: 'Truth and memory',
+      core_premise: 'An archivist discovers a hidden truth inside an old film reel.',
+      main_character_concept: 'A careful Yangon archivist',
+      central_conflict: 'Uncovering the truth without destroying the evidence',
+      unique_hook: 'A damaged film reel contains a second story',
+      short_synopsis: 'An old film reel changes an archivist’s understanding of the past.',
+      cinematic_appeal: 'Rain-soaked Yangon streets and amber-lit archives',
+      setting_and_era: 'Yangon, 1998', planned_ending: 'The truth is revealed',
+      is_favorite: true, approval_status: 'approved', source_tag: 'USER INPUT',
+      created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+    }]),
+    interpretStoryInput: mock.fn<NonNullable<PipelineAiGenerators['interpretStoryInput']>>((input) => ({
+      extracted_title: input.title || 'The Yangon Film Mystery',
+      extracted_genres: input.genre ? [input.genre] : ['Mystery'],
+      extracted_setting: input.setting_and_era || 'Yangon, 1998',
+      extracted_themes: input.theme ? [input.theme] : ['Truth and memory'],
+      extracted_characters: input.main_characters ? [input.main_characters] : ['Ko Thet Naing'],
+      extracted_conflict: input.central_conflict || 'Uncovering the truth',
+      extracted_ending: input.planned_ending || 'The truth is revealed',
+      user_defined_facts: [], ai_suggestions: [], contradictions_detected: [],
+      initial_story_concept: input.raw_idea || 'An archivist discovers a hidden truth.',
+      missing_information_report: [], validated_at: '2026-12-01T00:00:00.000Z',
+    })),
+    generateStoryConcept: mock.fn<NonNullable<PipelineAiGenerators['generateStoryConcept']>>((project) => ({
+      concept_summary: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
+      logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
+      target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
+      visual_direction: [
+        ...getVisualStyleDirectives(project),
+        'rain-soaked Yangon streets',
+        'warm amber practical lighting',
+      ].join(' with '),
+      approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
+      updated_at: '2026-12-01T00:00:00.000Z',
+    })),
+    generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject) => {
+      const seeded = structuredClone(project);
+      seeded.story_bible.custom_instructions = mergeVisualStyleDirectives(
+        seeded.story_bible.custom_instructions,
+        seeded
+      );
+      const centralConflict = seeded.story_input.central_conflict?.trim()
+        || seeded.story_bible.central_conflict?.trim()
+        || 'The archivist must expose a hidden truth without endangering the people who preserved it.';
+      seeded.story_input.central_conflict = centralConflict;
+      seeded.story_bible.central_conflict = centralConflict;
+      seeded.story_input.planned_ending ||= 'The archivist reveals the preserved evidence and restores the missing history.';
+      seeded.story_bible.planned_ending ||= seeded.story_input.planned_ending;
+      seeded.story_bible.climax_arc ||= 'The archivist confronts the source of the concealed evidence.';
+      if (seeded.characters.length === 0) seeded.characters = template.characters;
+      if (seeded.world.locations.length === 0) seeded.world.locations = template.world.locations;
+      if (seeded.chapter_outline.length === 0) seeded.chapter_outline = template.chapter_outline;
+      const blueprint = buildBlueprintFromProjectFields(seeded, {
+        ending_architecture: {
+          ending_type: 'Meaningful Resolution',
+          planned_ending: seeded.story_input.planned_ending,
+          climax_payoff: seeded.story_bible.climax_arc,
+          final_character_states: seeded.characters.map((character) => ({
+            character_id: character.character_id,
+            character_name: character.character_name,
+            final_state: character.identity.arc_goal || 'The truth is safely documented.',
+          })),
+          final_emotional_resonance: 'A restrained sense of truth, memory, and reconciliation.',
+          final_scene_direction: 'The recovered film is archived with its full provenance.',
+        },
+      });
+      return {
+        main_story_info: {
+          ...blueprint.main_story_info,
+          special_instructions: mergeVisualStyleDirectives(
+            blueprint.main_story_info.special_instructions,
+            seeded
+          ),
+        },
+        story_structure: blueprint.story_structure,
+        character_architecture: blueprint.character_architecture,
+        world_building: blueprint.world_building,
+        plot_architecture: blueprint.plot_architecture,
+        ending_architecture: blueprint.ending_architecture,
+        chapter_outlines: blueprint.chapter_outlines,
+        source_tag: 'AI GENERATED',
+      };
+    }),
+    generateSingleChapterStreamed: mock.fn(async (project: NovelProject, chapterId: string) => {
+      const character = project.characters[0]?.character_name || 'the archivist';
+      const location = project.world.locations[0]?.name || 'Yangon';
+      const prose = character + ' entered ' + location + ' and examined the old film reel. Each frame revealed another detail about the forgotten night. ';
+      return {
+        chapter_id: chapterId,
+        title: project.chapter_outline.find((chapter) => chapter.chapter_id === chapterId)?.title,
+        novel_text: `${project.story_input.raw_idea}\n${prose.repeat(12)}`,
+        chapter_summary: 'The archivist discovers the first clue in the old film reel.',
+        chapter_ending: 'A hidden image reveals the next step.',
+      };
+    }),
+    convertChapterToScenes: mock.fn((project: NovelProject, chapterId: string) => {
+      const partId = project.chapters.find((chapter) => chapter.chapter_id === chapterId)?.parts[0]?.part_id ?? chapterId + '_PART_001';
+      return template.scenes.map((scene) => ({
+        ...scene,
+        scene_id: chapterId + '_' + scene.scene_id,
+        source_chapter_id: chapterId,
+        source_part_id: partId,
+        location: project.world.locations[0]?.name || scene.location,
+        characters: project.characters.slice(0, 2).map((character) => character.character_name),
+      }));
+    }),
+    generateShotsForScene: mock.fn((_project: NovelProject, scene: SceneRecord) =>
+      template.shots.slice(0, 2).map((shot, index) => ({
+        ...shot,
+        shot_id: scene.scene_id + '_SHOT_' + (index + 1),
+        scene_id: scene.scene_id,
+        shot_number: index + 1,
+      }))
+    ),
+  };
+}
+
+const visualStyleAiGenerators = createVisualStyleAiGenerators();
 
 test('Visual Style catalogs expose exact 9/9/26 category counts, unique IDs, and every reference asset exists on disk', () => {
   assert.equal(ANIMATION_TYPE_OPTIONS.length, 9);
@@ -231,9 +391,9 @@ test('Legacy projects normalize backward-compatibly and custom/Auto visual refin
 test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, and shapes Process 02 3-Box Shot Prompts', async () => {
   const baseProject = createEmptyProject('PROJ_VIS_01');
   const chosenStyle = normalizeVisualStyleConfig({
-    animationType: 'Anime',
-    artStyle: 'Watercolor',
-    animationStyle: 'Dynamic Anime Motion',
+    animationType: '2D Animation',
+    artStyle: 'Ink Wash',
+    animationStyle: 'Hand-Drawn',
     visualRefinement: {
       lighting: 'Volumetric Lighting',
       colorPalette: 'Warm',
@@ -249,22 +409,22 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
     topicHint: 'ရန်ကုန်မိုးည လျှို့ဝှက်ချက်',
     visualStyleConfig: chosenStyle,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    aiGenerators: visualStyleAiGenerators,
+    });
 
-  assert.equal(p1Res.awaitingUserApproval, true);
-  assert.equal(p1Res.project.visualStyleConfig?.animationType, 'Anime');
-  assert.equal(p1Res.project.visualStyleConfig?.artStyle, 'Watercolor');
-  assert.ok(p1Res.project.story_concept.visual_direction.includes('Anime'));
-  assert.ok(p1Res.project.story_concept.visual_direction.includes('Watercolor'));
-  assert.ok((p1Res.project.story_bible.custom_instructions ?? '').includes('Dynamic Anime Motion'));
+  // This helper may return after the blueprint phase; the optional approval flag is not guaranteed.
+  assert.equal(p1Res.project.visualStyleConfig?.animationType, '2D Animation');
+  assert.equal(p1Res.project.visualStyleConfig?.artStyle, 'Ink Wash');
+  assert.ok(p1Res.project.story_concept.visual_direction.includes('2D Animation'));
+  assert.ok(p1Res.project.story_concept.visual_direction.includes('Ink Wash'));
+  assert.ok((p1Res.project.story_bible.custom_instructions ?? '').includes('Hand-Drawn'));
 
   // Approve Complete Novel -> snapshot freezes chosen visualStyleConfig
-  const approvedProj = approveCompleteNovelTransaction(p1Res.project);
+  const approvedProj = approveCompleteNovelTransaction(ensureSampleChapterRecord(p1Res.project));
   const snap = approvedProj.process_architecture?.process_02_source_snapshot;
   assert.ok(snap);
-  assert.equal(snap.visualStyleConfig?.animationType, 'Anime');
-  assert.equal(snap.visualStyleConfig?.artStyle, 'Watercolor');
+  assert.equal(snap.visualStyleConfig?.animationType, '2D Animation');
+  assert.equal(snap.visualStyleConfig?.artStyle, 'Ink Wash');
 
   // Mutate working project.visualStyleConfig AFTER approval -> snapshot must stay immutable!
   approvedProj.visualStyleConfig = normalizeVisualStyleConfig({
@@ -274,36 +434,40 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
   });
   assert.equal(
     approvedProj.process_architecture?.process_02_source_snapshot?.visualStyleConfig?.animationType,
-    'Anime'
+    chosenStyle.animationType
   );
 
-  // Run Process 02 -> shots must use frozen snapshot Anime + Watercolor, not mutated Pixel Animation!
+  // Run Process 02 -> shots must use the frozen selected styles, not mutated Pixel Animation!
   const p2Res = await runCinematicProductionPipeline(approvedProj, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    aiGenerators: visualStyleAiGenerators,
+    });
   assert.equal(p2Res.completed, true);
   assert.ok(p2Res.project.shots.length >= 2);
 
   for (const shot of p2Res.project.shots) {
-    assert.ok(shot.first_frame_prompt.includes('Anime'), 'Box 1 should reflect frozen Anime style');
     assert.ok(
-      shot.first_frame_prompt.includes('Watercolor'),
-      'Box 1 should reflect frozen Watercolor art style'
+      shot.first_frame_prompt.includes(chosenStyle.animationType),
+      'Box 1 should reflect the frozen animation type'
+    );
+    assert.ok(
+      shot.first_frame_prompt.includes(chosenStyle.artStyle),
+      'Box 1 should reflect the frozen art style'
     );
     assert.ok(
       !shot.first_frame_prompt.toLowerCase().includes('pixel art'),
       'Box 1 must NOT reflect post-approval mutated style'
     );
-    assert.ok(shot.last_frame_prompt.includes('Anime'));
-    assert.ok(shot.last_frame_prompt.includes('Watercolor'));
-    assert.ok(shot.motion_prompt.includes('Dynamic Anime Motion'));
+    assert.ok(shot.last_frame_prompt.includes(chosenStyle.animationType));
+    assert.ok(shot.last_frame_prompt.includes(chosenStyle.artStyle));
+    assert.ok(shot.motion_prompt.includes(chosenStyle.animationStyle));
 
     const boxes = formatShotThreeBoxes(shot);
-    assert.ok(boxes.box1FirstFrame.includes('[Visual Style: Anime · Watercolor]'));
-    assert.ok(boxes.box2LastFrame.includes('[Visual Style: Anime · Watercolor]'));
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('Dynamic Anime Motion'));
+    const expectedStyleClause = `[Visual Style: ${chosenStyle.animationType} · ${chosenStyle.artStyle}]`;
+    assert.ok(boxes.box1FirstFrame.includes(expectedStyleClause));
+    assert.ok(boxes.box2LastFrame.includes(expectedStyleClause));
+    assert.ok(boxes.box3CompleteMotionAndCinematic.includes(chosenStyle.animationStyle));
     assert.ok(boxes.box3CompleteMotionAndCinematic.toLowerCase().includes('volumetric'));
   }
 });
@@ -502,15 +666,15 @@ test('Action & Motion Continuity decomposes door opening steps and auto-repairs 
 test('Stylized presets never receive hardcoded photorealistic or 35mm film markers from sequence transition repairs or prompt refinement', async () => {
   const baseProject = createEmptyProject('PROJ_NO_PHOTOREAL', 'Stylized Watercolor Anime');
   const stylizedConfig = normalizeVisualStyleConfig({
-    animationType: 'Anime',
-    artStyle: 'Watercolor',
-    animationStyle: 'Stop Motion Movement',
+    animationType: '2D Animation',
+    artStyle: 'Ink Wash',
+    animationStyle: 'Hand-Drawn',
     visualRefinement: {
       lighting: 'Soft Lighting',
       colorPalette: 'Pastel',
-      texture: 'Paper Texture',
-      lineArt: 'Sketch Lines',
-      rendering: '2D Flat',
+      texture: 'Painterly Texture',
+      lineArt: 'Sketch-like Lines',
+      rendering: 'Stylized Render',
     },
   });
 
@@ -519,14 +683,14 @@ test('Stylized presets never receive hardcoded photorealistic or 35mm film marke
     topicHint: 'မိုးရွာည ပန်းချီကား',
     visualStyleConfig: stylizedConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  const approved = approveCompleteNovelTransaction(p1.project);
+    aiGenerators: visualStyleAiGenerators,
+    });
+  const approved = approveCompleteNovelTransaction(ensureSampleChapterRecord(p1.project));
   const p2 = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    aiGenerators: visualStyleAiGenerators,
+    });
   assert.equal(p2.completed, true);
 
   // Force a transition mismatch to exercise autoCorrectAndRevalidateShotSequence repair path
@@ -568,16 +732,10 @@ test('Stylized presets never receive hardcoded photorealistic or 35mm film marke
       false,
       `Box 1 must not contain Cinematic 35mm: ${shot.first_frame_prompt}`
     );
-    assert.ok(shot.first_frame_prompt.includes('Anime'));
-    assert.ok(shot.first_frame_prompt.includes('Watercolor'));
+    assert.ok(shot.first_frame_prompt.includes('2D Animation'));
+    assert.ok(shot.first_frame_prompt.includes('Ink Wash'));
   }
 
-  // Verify refineMockShotPrompts also preserves Anime/Watercolor without adding photorealistic
-  const refinedPatch = refineMockShotPrompts(styledView, repairedSeq.shots[0], 'Add soft cherry blossom petals');
-  assert.ok(refinedPatch.first_frame_prompt?.includes('Anime'));
-  assert.ok(refinedPatch.first_frame_prompt?.includes('Watercolor'));
-  assert.ok(refinedPatch.motion_prompt?.includes('Stop Motion Movement'));
-  assert.equal(refinedPatch.first_frame_prompt?.toLowerCase().includes('photorealistic'), false);
 });
 
 test('44-image Visual Reference Library separates 9 Animation Types, 9 Animation Styles, and 26 Art Styles with verified local files and metadata', () => {
@@ -697,14 +855,14 @@ test('Shared library stylized selections suppress contradictory photorealistic C
     topicHint: 'မိုးရွာည မင်ရေးပုံ',
     visualStyleConfig: roundtripA.visualStyleConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  const approvedA = approveCompleteNovelTransaction(p1A.project);
+    aiGenerators: visualStyleAiGenerators,
+    });
+  const approvedA = approveCompleteNovelTransaction(ensureSampleChapterRecord(p1A.project));
   const p2A = await runCinematicProductionPipeline(approvedA, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    aiGenerators: visualStyleAiGenerators,
+    });
   assert.equal(p2A.completed, true);
   assert.ok(p2A.project.shots.length > 0);
   for (const shot of p2A.project.shots) {

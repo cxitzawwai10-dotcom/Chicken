@@ -1,9 +1,7 @@
 import { Capacitor } from '@capacitor/core';
-import { auth } from './firebase';
 import {
   executeApiFetch,
   subscribeUnauthorized,
-  type ApiFetchUserLike,
 } from './apiClientCore';
 
 export { subscribeUnauthorized };
@@ -65,8 +63,14 @@ export async function apiFetch(
   input: RequestInfo | URL,
   init?: RequestInit
 ): Promise<Response> {
+  if (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('preview') === 'browser'
+  ) {
+    throw new Error('Browser Preview is read-only. Use the Android APK for AI generation and Native Local Mode.');
+  }
   return executeApiFetch(input, init, {
-    getCurrentUser: () => auth.currentUser as ApiFetchUserLike | null,
+    getCurrentUser: () => null,
     fetchImpl: (reqInput, reqInit) => fetch(resolveApiInput(reqInput), reqInit),
   });
 }

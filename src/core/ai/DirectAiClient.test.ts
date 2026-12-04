@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clearActiveAiSelection,
@@ -14,6 +14,8 @@ import {
   subscribeActiveAiSelection,
 } from './activeSelectionStore';
 import { DirectAiClient } from './DirectAiClient';
+import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 import { AiClientError, scrubSecretsFromText } from './errors';
 import {
   getProviderModelsCatalog,
@@ -67,14 +69,14 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
   {
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
-    const fetchImpl: typeof fetch = async (input, init) => {
+    const fetchImpl = mock.fn<typeof fetch>(async (input, init) => {
       capturedUrl = String(input);
       capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
       return makeJsonResponse({
         choices: [{ message: { content: '{"greeting":"မင်္ဂလာပါ"}' }, finish_reason: 'stop' }],
         usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
       });
-    };
+    });
     const res = await client.generate(
       { userPrompt: 'Say hello', responseFormat: 'json' },
       { keyId: 'key_openai_1', provider: 'OpenAI', modelId: 'gpt-6.2-sol' },
@@ -92,14 +94,14 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
   {
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
-    const fetchImpl: typeof fetch = async (input, init) => {
+    const fetchImpl = mock.fn<typeof fetch>(async (input, init) => {
       capturedUrl = String(input);
       capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
       return makeJsonResponse({
         candidates: [{ content: { parts: [{ text: 'Gemini Burmese response' }] }, finishReason: 'STOP' }],
         usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 4, totalTokenCount: 12 },
       });
-    };
+    });
     const res = await client.generate(
       { userPrompt: 'Write scene', thinkingLevel: 'LOW' },
       { keyId: 'key_gemini_1', provider: 'Gemini', modelId: 'gemini-4-hydrogen' },
@@ -115,7 +117,7 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
   {
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
-    const fetchImpl: typeof fetch = async (input, init) => {
+    const fetchImpl = mock.fn<typeof fetch>(async (input, init) => {
       capturedUrl = String(input);
       capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
       return makeJsonResponse({
@@ -123,7 +125,7 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
         stop_reason: 'end_turn',
         usage: { input_tokens: 14, output_tokens: 9 },
       });
-    };
+    });
     const res = await client.generate(
       { userPrompt: 'Draft dialogue' },
       { keyId: 'key_claude_1', provider: 'Claude', modelId: 'claude-sonnet-5-5' },
@@ -140,13 +142,13 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
   {
     let capturedUrl = '';
     let capturedBody = '';
-    const fetchImpl: typeof fetch = async (input, init) => {
+    const fetchImpl = mock.fn<typeof fetch>(async (input, init) => {
       capturedUrl = String(input);
       capturedBody = String(init?.body || '');
       return makeJsonResponse({
         choices: [{ message: { content: 'Custom model output' }, finish_reason: 'stop' }],
       });
-    };
+    });
     const res = await client.generate(
       { userPrompt: 'Hello custom' },
       {
@@ -653,6 +655,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   const client = new DirectAiClient();
   const project = createEmptyProject('PROJ_PROP', 'Test Studio');
   project.story_input.raw_idea = 'ရန်ကုန်မြို့ဟောင်းထဲက မိုးညလျှို့ဝှက်ချက်';
+  project.story_input.target_chapters = 2;
   project.story_bible.premise = 'A noir mystery in monsoon Yangon';
   project.chapter_outline = [
     {
@@ -728,8 +731,11 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   ];
 
   const makeCapturingFetch = (payload: unknown): typeof fetch => {
-    return async (_url, init) => {
+    return mock.fn(async (_url, init) => {
       const parsed = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      const responsePayload = String(parsed.systemInstruction ?? '').includes('strict story continuity and semantic compliance auditor')
+        ? { status: 'pass', findings: [] }
+        : payload;
       seenContexts.push({
         providerId: parsed.providerId,
         modelId: parsed.modelId,
@@ -739,12 +745,12 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         provider: 'Claude',
         modelId: 'claude-sonnet-5-5',
         modelDisplayName: 'Claude Sonnet 5.5',
-        text: JSON.stringify(payload),
+        text: JSON.stringify(responsePayload),
         finishReason: 'end_turn',
         usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
         latencyMs: 5,
       });
-    };
+    });
   };
 
   // Ideas
@@ -806,7 +812,46 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
       },
       characters: [],
       world: { era_and_geography: 'Yangon', social_context: '1998', rules: [], locations: [], important_objects: [] },
-      chapter_outline: [],
+      chapter_outline: [
+        {
+          chapter_id: 'CH_001',
+          chapter_number: 1,
+          title: 'Chapter 1',
+          objective: 'Introduce the mystery',
+          key_turning_point: 'A clue is discovered',
+          estimated_parts_count: 1,
+          planned_parts: [
+            {
+              part_number: 1,
+              title: 'Part 1',
+              narrative_objective: 'Open the story',
+              expected_characters: [],
+              location_id: null,
+            },
+          ],
+          status: 'not_started',
+          approval_status: 'not_required',
+        },
+        {
+          chapter_id: 'CH_002',
+          chapter_number: 2,
+          title: 'Chapter 2',
+          objective: 'Investigate the clue',
+          key_turning_point: 'A second lead is found',
+          estimated_parts_count: 1,
+          planned_parts: [
+            {
+              part_number: 1,
+              title: 'Part 1',
+              narrative_objective: 'Follow the new lead',
+              expected_characters: [],
+              location_id: null,
+            },
+          ],
+          status: 'not_started',
+          approval_status: 'not_required',
+        },
+      ],
       initial_plot_threads: [],
     }),
   });
@@ -850,7 +895,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         location: 'Bookstore',
         interior_or_exterior: 'INT',
         day_or_night: 'NIGHT',
-        characters: ['Ko Thet Naing'],
+        characters: [],
         action: 'Enters',
         dialogue: [],
         emotional_tone: 'Tense',
@@ -887,6 +932,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         background_music: 'Low cello',
         negative_prompt: 'blur',
         continuity_notes: 'Wet coat',
+        character_ids: [],
         approval_status: 'pending_user_approval',
       },
     ]),
@@ -941,6 +987,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     }
   );
 
+  // Includes the additional semantic-review requests for idea and concept generation.
   assert.equal(seenContexts.length, 9);
   for (const ctx of seenContexts) {
     assert.equal(ctx.keyId, 'key_prop_1');
@@ -955,13 +1002,30 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.equal(typeof pipeGens.generateShotsForScene, 'function');
 });
 
-test('Mock fallback prevention enforces MISSING_API_KEY unless allowMockFallback: true is explicitly requested', async () => {
+test('Direct AI and workflow execution fail closed with MISSING_API_KEY when no live key or generator exists', async () => {
   clearActiveAiSelection(null);
 
   assert.throws(
     () => requireStudioByokContext('user_missing_key'),
     (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
   );
+
+  let directFetchCalls = 0;
+  await assert.rejects(
+    new DirectAiClient().generate(
+      { userPrompt: 'This request must not reach the provider.' },
+      { keyId: 'key_without_secret', provider: 'OpenAI', modelId: 'gpt-6.2-sol' },
+      {
+        transportMode: 'direct_fetch',
+        fetchImpl: mock.fn(async () => {
+          directFetchCalls += 1;
+          return makeJsonResponse({ choices: [{ message: { content: 'unexpected' } }] });
+        }),
+      }
+    ),
+    (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
+  );
+  assert.equal(directFetchCalls, 0);
 
   const proj = createEmptyProject('PROJ_NO_MOCK', 'No Mock Test');
   proj.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';
@@ -971,55 +1035,12 @@ test('Mock fallback prevention enforces MISSING_API_KEY unless allowMockFallback
     (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
   );
 
-  // Also test Process 02 without aiGenerators or allowMockFallback
+  // Process 02 also remains fail-closed when no production API key is configured.
   const p2Proj = createEmptyProject('PROJ_P2_NO_MOCK', 'P2 No Mock');
-  const mockResult = await runV5BlueprintAndChaptersSequentially(proj, {
-    stepDelayMs: 0,
-    allowMockFallback: true,
-    storyInput: { raw_idea: 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း', target_chapters: 2 },
-  });
-  assert.equal(mockResult.awaitingUserApproval, true);
-  assert.ok(mockResult.project.chapters.length > 0);
-
-  // Prepare approved snapshot so P2 actually reaches convertChapterToScenes generator gate
-  p2Proj.chapters = mockResult.project.chapters;
-  p2Proj.story_bible = mockResult.project.story_bible;
-  p2Proj.chapter_outline = mockResult.project.chapter_outline;
-  p2Proj.characters = mockResult.project.characters;
-  p2Proj.world = mockResult.project.world;
-  p2Proj.complete_novel_review.approval_status = 'approved';
-  p2Proj.process_architecture!.process_02_source_snapshot = {
-    snapshot_id: 'SNAP_1',
-    version_id: 'NVER_1',
-    draft_revision: 1,
-    content_digest: 'digest_1',
-    source_project_id: 'PROJ_P2_NO_MOCK',
-    source_mode: 'process_01_approval',
-    novel_title: 'Title',
-    genre: ['Drama'],
-    approved_at: '2026-01-01T00:00:00Z',
-    approval_notes: 'Approved',
-    chapters_count: p2Proj.chapters.length,
-    parts_count: p2Proj.chapters.reduce((sum, ch) => sum + ch.parts.length, 0),
-    word_count: 500,
-    char_count: 1500,
-    story_bible_summary: 'Summary',
-    character_names: p2Proj.characters.map((c) => c.character_name),
-    visualStyleConfig: p2Proj.visualStyleConfig,
-    chapters: p2Proj.chapters.map((ch) => ({
-      chapter_id: ch.chapter_id,
-      chapter_number: ch.chapter_number,
-      title: ch.title,
-      summary: ch.chapter_summary,
-      compiled_text: ch.parts.map((p) => p.novel_text).join('\n\n'),
-      word_count: ch.parts.reduce((sum, p) => sum + p.novel_text.length, 0),
-    })),
-  };
-
   await assert.rejects(
-    runCinematicProductionPipeline(p2Proj, {
+    runV5BlueprintAndChaptersSequentially(p2Proj, {
       stepDelayMs: 0,
-      chapterId: p2Proj.chapters[0].chapter_id,
+      storyInput: { raw_idea: 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း', target_chapters: 2 },
     }),
     (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
   );
@@ -1165,7 +1186,7 @@ test('Cancellation prevents partial or incomplete generation from committing and
           characters: [],
           world: { era_and_geography: '', social_context: '', rules: [], locations: [], important_objects: [] },
           chapter_outline: [],
-          initial_plot_threads: [],
+           initial_plot_threads: [],
         };
       },
     },
@@ -1386,3 +1407,130 @@ test('DirectAiClient classifies internal response-start timeout as REQUEST_TIMEO
 });
 
 
+
+test('Local Mode forces Native Direct even when the saved Server Gateway preference is ON', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  const ownerUid = 'device_12345678-1234-1234-1234-123456789abc';
+  const identityPlugin: NativeDeviceIdentityPlugin = {
+    async activateLocalSession() {
+      return { ownerUid, identityType: 'device-local', gatewayAuthorized: false };
+    },
+    async clearLocalSession() {
+      return { ownerUid: null };
+    },
+  };
+  const client = new DirectAiClient();
+
+  try {
+    await activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+      inspectLegacyBrowserOwners: () => [],
+    });
+    setServerGatewayEnabled(true);
+    assert.equal(
+      client.resolveTransportMode({
+        transportMode: 'auto',
+        isNativePlatform: () => true,
+        nativeAvailable: () => true,
+      }),
+      'native'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'web_gateway',
+          isNativePlatform: () => true,
+          nativeAvailable: () => true,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'direct_fetch',
+          isNativePlatform: () => true,
+          nativeAvailable: () => true,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'auto',
+          isNativePlatform: () => true,
+          nativeAvailable: () => false,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+  } finally {
+    setServerGatewayEnabled(false);
+    await clearNativeLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+    });
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
+
+
+test('Android account session fails closed without NativeAiHttp even when an ephemeral key is present', async () => {
+  const client = new DirectAiClient();
+  let fetchCalls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    fetchCalls += 1;
+    return makeJsonResponse({ choices: [{ message: { content: 'must not run' } }] });
+  };
+  await assert.rejects(
+    client.generate(
+      { userPrompt: 'Do not expose key' },
+      { keyId: 'key_android_no_plugin', ownerUid: 'uid_account', provider: 'OpenAI', modelId: 'gpt-6.2-sol' },
+      {
+        transportMode: 'auto',
+        isNativePlatform: () => true,
+        nativeAvailable: () => false,
+        ephemeralApiKey: 'sk-test-never-send-from-js',
+        fetchImpl,
+      }
+    ),
+    (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+  );
+  assert.equal(fetchCalls, 0);
+});
+
+test('Android Native Direct fails closed when NativeAiHttp is unavailable, even with an ephemeral key or direct_fetch override', async () => {
+  const client = new DirectAiClient();
+  let fetchCalls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    fetchCalls += 1;
+    return makeJsonResponse({ choices: [{ message: { content: 'must not run' } }] });
+  };
+
+  const request = { userPrompt: 'Must remain native' };
+  const context = { keyId: 'key_native_missing_plugin', ownerUid: 'uid_android', provider: 'OpenAI' as const, modelId: 'gpt-6.2-sol' };
+
+  await assert.rejects(
+    client.generate(request, context, {
+      transportMode: 'auto',
+      isNativePlatform: () => true,
+      nativeAvailable: () => false,
+      ephemeralApiKey: 'sk-test-must-not-enter-js',
+      fetchImpl,
+    }),
+    (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+  );
+
+  await assert.rejects(
+    client.generate(request, context, {
+      transportMode: 'direct_fetch',
+      isNativePlatform: () => true,
+      nativeAvailable: () => false,
+      ephemeralApiKey: 'sk-test-must-not-enter-js',
+      fetchImpl,
+    }),
+    (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+  );
+
+  assert.equal(fetchCalls, 0);
+});

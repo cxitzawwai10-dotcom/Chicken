@@ -21,7 +21,6 @@ import {
   type LocalResourceControls,
   type LocalStorageStatsInfo,
 } from '../localFoundation';
-import { createBagan400DemoProject } from '../mockAiEngine';
 import { createDefaultMyOwnStoryConfig } from '../storyStudioConfig';
 import { normalizeVisualStyleConfig } from '../visualStyleConfig';
 import {
@@ -31,8 +30,6 @@ import {
   approvePartTransaction,
   approveStoryArchitecture,
   buildNovelExport,
-  createBurmeseSampleInput,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -341,39 +338,8 @@ export async function nativeLoadSampleProject(
   if (!existing) {
     throw new Error('Project not found for active account.');
   }
-  if (mode === 'input') {
-    const sample = createBurmeseSampleInput();
-    const updated = normalizeProject({
-      ...existing,
-      owner_uid: uid,
-      story_input: sample,
-      my_own_story_config: createDefaultMyOwnStoryConfig(sample),
-      project: {
-        ...existing.project,
-        title: sample.title,
-        genre: sample.genre
-          .split(',')
-          .map((g) => g.trim())
-          .filter(Boolean),
-        updated_at: nowIso(),
-      },
-    });
-    return repo.saveProjectAtomic(uid, updated);
-  }
-  if (mode === 'full') {
-    const fullSample = normalizeProject({
-      ...createCompleteSampleStudioProject(existing.project.project_id),
-      owner_uid: uid,
-      migrated_at: existing.migrated_at ?? null,
-    });
-    return repo.saveProjectAtomic(uid, fullSample);
-  }
-  const demo400 = normalizeProject({
-    ...createBagan400DemoProject(existing.project.project_id),
-    owner_uid: uid,
-    migrated_at: existing.migrated_at ?? null,
-  });
-  return repo.saveProjectAtomic(uid, demo400);
+  if (mode === 'input') return existing;
+  throw new Error('Sample and demo projects are disabled in production mode.');
 }
 
 export async function nativeSaveProjectPatch(

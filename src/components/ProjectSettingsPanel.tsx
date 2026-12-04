@@ -50,7 +50,7 @@ import {
   type FourStateAuditStatus,
   type SettingsSectionId,
 } from '../core/settingsWorkspace';
-import { useAuth } from '../contexts/AuthContext';
+import { useLocalSession } from '../contexts/LocalSessionContext';
 import { getAuthSessionEpoch, isAuthSessionActive } from '../core/authNativeLifecycle';
 import { getSharedStorageRepository, isDualModeNativeEnvironment } from '../core/storage';
 import { isNativeStorageAvailable } from '../core/storage/NativeStoragePlugin';
@@ -206,8 +206,8 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   onRestoreBackupDatabase,
   onStatusNotice,
 }) => {
-  const { user } = useAuth();
-  const activeUid = user?.uid?.trim() || '';
+  const { ownerUid } = useLocalSession();
+  const activeUid = ownerUid?.trim() || '';
   const useNativeLocal = isDualModeNativeEnvironment() || isNativeStorageAvailable();
 
   const [activeSectionTab, setActiveSectionTab] =
@@ -312,10 +312,6 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   }, []);
 
   const loadFoundationStatus = useCallback(async () => {
-    if (project.project_mode === 'mock') {
-      await sampleClientRuntime();
-      return;
-    }
     const reqUid = activeUid;
     const reqEpoch = getAuthSessionEpoch();
     if (!reqUid) return;
@@ -348,7 +344,6 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   }, [activeUid, controlsDirty, project.project_mode, sampleClientRuntime, useNativeLocal]);
 
   const loadBackups = useCallback(async () => {
-    if (project.project_mode === 'mock') return;
     const reqUid = activeUid;
     const reqEpoch = getAuthSessionEpoch();
     if (!reqUid) return;

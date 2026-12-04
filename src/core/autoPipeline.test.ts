@@ -1,4 +1,27 @@
-import test from 'node:test';
+import { DirectAiClient } from './ai/DirectAiClient';
+import test, { mock } from 'node:test';
+
+const TEST_GEMINI_API_KEY = 'test-gemini-key';
+
+/** Test-only HTTP transport; production AI code remains real-provider-only. */
+function createTestGeminiTransport(): typeof fetch {
+  return async (_input, init) => {
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('x-goog-api-key'), TEST_GEMINI_API_KEY);
+    return new Response(
+      JSON.stringify({
+        candidates: [{
+          content: { parts: [{ text: '{"transport":"stubbed","ok":true}' }] },
+          finishReason: 'STOP',
+        }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  };
+}
+
+
 import assert from 'node:assert/strict';
 import {
   NOTIFICATION_STAGES,
@@ -10,19 +33,23 @@ import {
   formatShotBox3CompleteCinematic,
   formatShotThreeBoxes,
   pauseProcessRunInProject,
-  runCinematicProductionPipeline,
-  runNovelCreationPipeline,
-  runSingleChapterPipeline,
+  runCinematicProductionPipeline as runCinematicProductionPipelineWithGenerators,
+  runNovelCreationPipeline as runNovelCreationPipelineWithGenerators,
+  runSingleChapterPipeline as runSingleChapterPipelineWithGenerators,
   validateShotForAutomation,
+  type AutomatedPipelineOptions,
+  type PipelineAiGenerators,
 } from './autoPipeline';
-import { approveStoryBlueprintTransaction } from './blueprintEngine';
+import { approveStoryBlueprintTransaction, buildBlueprintFromProjectFields, type BlueprintPayloadInput } from './blueprintEngine';
 import { approveSingleChapterTransaction } from './chapterGenerationEngine';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
+import {
+  createProductionSampleStudioProject,
+  runV5BlueprintAndChaptersSequentially as runV5BlueprintAndChaptersSequentiallyWithGenerators,
+} from './testHelpers';
 import {
   applyCompleteNovelEditsTransaction,
   areAllChaptersApproved,
   approveCompleteNovelTransaction,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   rejectCompleteNovelTransaction,
@@ -33,9 +60,237 @@ import {
   isFinalOutputAvailable,
   validateApprovedNovelSnapshotForProcess02,
 } from './twoStageProcess';
-import { createBagan400DemoProject, generateMockStoryIdeas } from './mockAiEngine';
 import { computeNovelReviewReport } from './novelReviewMetrics';
-import type { WorkflowNotificationEvent } from './types';
+import type { NovelProject, SceneRecord, StoryConceptState, StoryIdeaItem, StoryInputForm, WorkflowNotificationEvent } from './types';
+
+/** Test-only live-generator boundary: deterministic fixtures injected through aiGenerators. */
+function createTestAiGenerators() {
+  const template = createProductionSampleStudioProject('AI_GENERATOR_FIXTURE');
+  return {
+    generateStoryIdeas: mock.fn<NonNullable<PipelineAiGenerators['generateStoryIdeas']>>((_project: NovelProject, hint?: string): StoryIdeaItem[] => [{
+      idea_id: 'IDEA_TEST_001', title: hint?.trim() || 'The Yangon Film Mystery',
+      genre: 'Mystery', main_theme: 'Truth and memory',
+      core_premise: 'An archivist discovers a hidden truth inside an old film reel.',
+      main_character_concept: 'A careful Yangon archivist',
+      central_conflict: 'Uncovering the truth without destroying the evidence',
+      unique_hook: 'A damaged film reel contains a second story',
+      short_synopsis: 'An old film reel changes an archivist’s understanding of the past.',
+      cinematic_appeal: 'Rain-soaked Yangon streets and amber-lit archives',
+      setting_and_era: 'Yangon, 1998', planned_ending: 'The truth is revealed',
+      is_favorite: true, approval_status: 'approved', source_tag: 'USER INPUT',
+      created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+    }, {
+      idea_id: 'IDEA_TEST_002', title: 'The Second Yangon Clue',
+      genre: 'Mystery', main_theme: 'Truth and memory',
+      core_premise: 'A second clue reveals a hidden connection.',
+      main_character_concept: 'A careful Yangon archivist',
+      central_conflict: 'Following a clue without losing the evidence',
+      unique_hook: 'A second reel changes the first discovery',
+      short_synopsis: 'A second reel reveals another side of the mystery.',
+      cinematic_appeal: 'Rain-soaked Yangon streets and amber-lit archives',
+      setting_and_era: 'Yangon, 1998', planned_ending: 'The truth is revealed',
+      is_favorite: false, approval_status: 'pending_user_approval', source_tag: 'USER INPUT',
+      created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+    }]),
+    interpretStoryInput: mock.fn((input: StoryInputForm) => ({
+      extracted_title: input.title || 'The Yangon Film Mystery',
+      extracted_genres: input.genre ? [input.genre] : ['Mystery'],
+      extracted_setting: input.setting_and_era || 'Yangon, 1998',
+      extracted_themes: input.theme ? [input.theme] : ['Truth and memory'],
+      extracted_characters: input.main_characters ? [input.main_characters] : ['Ko Thet Naing'],
+      extracted_conflict: input.central_conflict || 'Uncovering the truth',
+      extracted_ending: input.planned_ending || 'The truth is revealed',
+      user_defined_facts: [], ai_suggestions: [], contradictions_detected: [],
+      initial_story_concept: input.raw_idea || 'An archivist discovers a hidden truth.',
+      missing_information_report: [], validated_at: '2026-12-01T00:00:00.000Z',
+    })),
+    generateStoryConcept: mock.fn<NonNullable<PipelineAiGenerators['generateStoryConcept']>>((project: NovelProject): StoryConceptState => ({
+      concept_summary: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
+      logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
+      target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
+      visual_direction: 'Rain-soaked Yangon streets and warm amber practical lighting',
+      approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
+      updated_at: '2026-12-01T00:00:00.000Z',
+    })),
+    generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject): BlueprintPayloadInput => {
+      const seeded = structuredClone(project);
+      const centralConflict = seeded.story_input.central_conflict?.trim()
+        || seeded.story_bible.central_conflict?.trim()
+        || 'The archivist must expose a hidden truth without endangering the people who preserved it.';
+      seeded.story_input.central_conflict = centralConflict;
+      seeded.story_bible.central_conflict = centralConflict;
+      const storyConfig = seeded.my_own_story_config;
+      assert.ok(storyConfig);
+      if (seeded.characters.length === 0) {
+        const profiles = storyConfig.characters_config.profiles;
+        seeded.characters = profiles.length > 0
+          ? profiles.map((profile, index) => ({
+              character_id: profile.profile_id || 'CHAR_TEST_' + (index + 1),
+              character_name: profile.name || 'Test Character ' + (index + 1),
+              identity: {
+                age: profile.age || null, role: 'protagonist',
+                appearance: profile.appearance || 'A consistent, recognizable appearance',
+                personality: profile.personality || 'Observant and determined',
+                backstory: profile.background || 'A local archivist',
+                speech_pattern: 'Measured Burmese dialogue',
+                arc_goal: profile.character_arc || profile.goals_motivations || 'Discover the truth',
+              },
+              current_state: {
+                location_id: null, location_name: 'Yangon', physical_condition: 'Healthy',
+                emotional_condition: 'Focused', knowledge: [], relationships: [],
+                possessions: [], clothing: 'Period-appropriate clothing',
+              },
+              state_history: [],
+            }))
+          : [{
+              character_id: 'CHAR_TEST_001', character_name: 'Ko Thet Naing',
+              identity: {
+                age: '34', role: 'protagonist', appearance: 'Lean build with a calm expression',
+                personality: 'Observant and determined', backstory: 'A Yangon archivist',
+                speech_pattern: 'Measured Burmese dialogue', arc_goal: 'Discover the truth',
+              },
+              current_state: {
+                location_id: null, location_name: 'Yangon', physical_condition: 'Healthy',
+                emotional_condition: 'Focused', knowledge: [], relationships: [],
+                possessions: [], clothing: 'Period-appropriate clothing',
+              },
+              state_history: [],
+            }];
+      }
+      if (seeded.world.locations.length === 0) {
+        const configuredLocations = storyConfig.world_building.locations;
+        seeded.world.locations = configuredLocations.length > 0
+          ? configuredLocations.map((location, index) => ({
+              location_id: location.location_id || 'LOC_CONFIG_' + (index + 1),
+              name: location.name,
+              atmosphere: location.description || 'Atmospheric story location',
+              visual_details: location.description || 'Consistent cinematic location details',
+              story_significance: location.description || 'A location defined by the story configuration',
+            }))
+          : [{
+              location_id: 'LOC_TEST_001', name: 'Yangon Film Archive',
+              atmosphere: 'Quiet and atmospheric', visual_details: 'Old shelves and warm amber lamps',
+              story_significance: 'The central evidence is preserved here',
+            }];
+      }
+      if (seeded.chapter_outline.length === 0) {
+        const chapterCount = Math.max(2, Math.min(3, seeded.story_input.target_chapters || 2));
+        seeded.chapter_outline = Array.from({ length: chapterCount }, (_, index) => ({
+          chapter_id: 'CH_' + String(index + 1).padStart(3, '0'),
+          chapter_number: index + 1,
+          title: index === 0 ? 'The Old Film Reel' : 'The Hidden Clue ' + (index + 1),
+          objective: 'Advance the central mystery',
+          key_turning_point: 'A new clue changes the investigation',
+          estimated_parts_count: 1,
+          planned_parts: [{
+            part_number: 1,
+            title: 'The Archive ' + (index + 1),
+            narrative_objective: 'Investigate the next clue',
+            expected_characters: seeded.characters.map((character) => character.character_name),
+            location_id: seeded.world.locations[0]?.location_id ?? null,
+          }],
+          status: 'not_started',
+          approval_status: 'pending_user_approval',
+        }));
+      }
+      if (seeded.chatgpt_import?.parsed_data.props.length && seeded.world.important_objects.length === 0) {
+        seeded.world.important_objects = seeded.chatgpt_import.parsed_data.props.map((prop, index) => ({
+          object_id: 'OBJ_IMPORTED_' + String(index + 1).padStart(3, '0'),
+          name: prop.name,
+          description: prop.description,
+          current_owner_id: seeded.characters.find((character) => character.character_name === prop.owner)?.character_id ?? null,
+          current_location_id: seeded.world.locations.find((location) => location.name === prop.location)?.location_id ?? null,
+          narrative_role: prop.narrative_role,
+        }));
+      }
+      const blueprint = buildBlueprintFromProjectFields(seeded, {
+        ending_architecture: {
+          ending_type: 'Meaningful Resolution',
+          planned_ending: seeded.story_input.planned_ending?.trim()
+            || 'The archivist reveals the preserved evidence and restores the missing history.',
+          climax_payoff: seeded.story_bible.climax_arc?.trim()
+            || 'The archivist confronts the source of the concealed evidence.',
+          final_character_states: seeded.characters.map((character) => ({
+            character_id: character.character_id,
+            character_name: character.character_name,
+            final_state: character.identity.arc_goal || 'The truth is safely documented.',
+          })),
+          final_emotional_resonance: 'A restrained sense of truth, memory, and reconciliation.',
+          final_scene_direction: 'The recovered film is archived with its full provenance.',
+        },
+      });
+      return {
+        main_story_info: blueprint.main_story_info, story_structure: blueprint.story_structure,
+        character_architecture: blueprint.character_architecture,
+        world_building: blueprint.world_building, plot_architecture: blueprint.plot_architecture,
+        ending_architecture: blueprint.ending_architecture, chapter_outlines: blueprint.chapter_outlines,
+        source_tag: 'USER INPUT',
+      };
+    }),
+    generateSingleChapterStreamed: mock.fn(async (project: NovelProject, chapterId: string) => {
+      const character = project.characters[0]?.character_name || 'the archivist';
+      const location = project.world.locations[0]?.name || 'Yangon';
+      const prose = character + ' entered ' + location + ' and examined the old film reel. Each frame revealed another detail about the forgotten night. ';
+      return {
+        chapter_id: chapterId,
+        title: project.chapter_outline.find((chapter) => chapter.chapter_id === chapterId)?.title,
+        novel_text: `${project.story_input.raw_idea}\n${prose.repeat(12)}`,
+        chapter_summary: 'The archivist discovers the first clue in the old film reel.',
+        chapter_ending: 'A hidden image reveals the next step.',
+      };
+    }),
+    convertChapterToScenes: mock.fn((project: NovelProject, chapterId: string) => {
+      const partId = project.chapters.find((chapter) => chapter.chapter_id === chapterId)?.parts[0]?.part_id ?? (chapterId + '_PART_001');
+      return template.scenes.map((scene) => ({
+        ...scene,
+        scene_id: chapterId + '_' + scene.scene_id,
+        source_chapter_id: chapterId,
+        source_part_id: partId,
+        location: project.world.locations[0]?.name || scene.location,
+        characters: project.characters.slice(0, 2).map((character) => character.character_name),
+      }));
+    }),
+    generateShotsForScene: mock.fn((_project: NovelProject, scene: SceneRecord) =>
+      template.shots.slice(0, 2).map((shot, index) => ({
+        ...shot,
+        shot_id: scene.scene_id + '_SHOT_' + (index + 1),
+        scene_id: scene.scene_id,
+        shot_number: index + 1,
+      }))
+    ),
+  };
+}
+
+const testAiGenerators = createTestAiGenerators();
+const withTestAiGenerators = (options: AutomatedPipelineOptions = {}): AutomatedPipelineOptions => ({
+  ...options,
+  aiGenerators: options.aiGenerators ?? testAiGenerators,
+});
+
+const runNovelCreationPipeline = (project: NovelProject, options: AutomatedPipelineOptions = {}) =>
+  runNovelCreationPipelineWithGenerators(project, withTestAiGenerators(options));
+const runSingleChapterPipeline = (project: NovelProject, options: AutomatedPipelineOptions = {}) =>
+  runSingleChapterPipelineWithGenerators(project, withTestAiGenerators(options));
+const runCinematicProductionPipeline = (project: NovelProject, options: AutomatedPipelineOptions = {}) =>
+  runCinematicProductionPipelineWithGenerators(project, withTestAiGenerators(options));
+const runV5BlueprintAndChaptersSequentially = (project: NovelProject, options: AutomatedPipelineOptions = {}) =>
+  runV5BlueprintAndChaptersSequentiallyWithGenerators(project, withTestAiGenerators(options));
+
+test('workflow suite retains a test-only Gemini HTTP transport fixture', async () => {
+  const client = new DirectAiClient();
+  const response = await client.generate(
+    { userPrompt: 'Return a small JSON health response.', responseFormat: 'json' },
+    { keyId: 'test-gemini-key', provider: 'Gemini', modelId: 'gemini-4-hydrogen' },
+    {
+      transportMode: 'direct_fetch',
+      ephemeralApiKey: TEST_GEMINI_API_KEY,
+      fetchImpl: createTestGeminiTransport(),
+    }
+  );
+
+  assert.equal(response.provider, 'Gemini');
+  assert.equal(response.text, '{"transport":"stubbed","ok":true}');
+});
 
 test('NOTIFICATION_STAGES defines all 16 required stages partitioned into Process 01 (1–6) and Process 02 (7–16)', () => {
   const expectedLabels = [
@@ -78,7 +333,6 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
   const bpRes = await runNovelCreationPipeline(empty, {
     topicHint: '၁၉၉၅ မန္တလေးမြို့ ရှေးဟောင်းရုပ်သေးရုံ လျှို့ဝှက်ချက်',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onProgress: (ev) => {
       p1Events.push(ev);
     },
@@ -110,8 +364,7 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
     () =>
       runSingleChapterPipeline(bpRes.project, {
         chapterId: 'CH_001',
-        allowMockFallback: true,
-      }),
+        }),
     /Blueprint/i
   );
 
@@ -122,8 +375,7 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
     () =>
       runSingleChapterPipeline(bpApproved, {
         chapterId: 'CH_002',
-        allowMockFallback: true,
-      }),
+        }),
     /Chapter 1 must be approved/i
   );
 
@@ -131,8 +383,7 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
   const ch1DraftRes = await runSingleChapterPipeline(bpApproved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(ch1DraftRes.completed, true);
   assert.equal(ch1DraftRes.awaitingUserApproval, true);
   assert.equal(
@@ -174,7 +425,6 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
   const p2Res = await runCinematicProductionPipeline(ch1Approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onProgress: (ev) => {
       p2Events.push(ev);
     },
@@ -218,8 +468,7 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
     const chRes = await runSingleChapterPipeline(cur, {
       chapterId: out.chapter_id,
       stepDelayMs: 0,
-      allowMockFallback: true,
-    });
+      });
     cur = approveSingleChapterTransaction(chRes.project, out.chapter_id);
   }
   assert.equal(areAllChaptersApproved(cur), true);
@@ -234,8 +483,7 @@ test('inline novel edit & rejection preserve existing immutable Process 02 snaps
   const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
     topicHint: '၁၉၉၂ ပုဂံမြို့ ရှေးဟောင်းပေစာ လျှို့ဝှက်ချက်',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   const approvedV1 = approveCompleteNovelTransaction(p1.project, 'Initial approval v1');
   const v1SnapshotId = approvedV1.process_architecture?.process_02_source_snapshot?.snapshot_id;
   const v1Text =
@@ -294,14 +542,16 @@ test('two-stage pipeline validates V5 chapters and preserves Process 02 quality 
       target_chapters: 2,
     },
     stepDelayMs: 0,
-    allowMockFallback: true,
+    aiGenerators: testAiGenerators,
   });
 
   assert.equal(p1.awaitingUserApproval, true);
   assert.equal(areAllChaptersApproved(p1.project), true);
 
   const approved = approveCompleteNovelTransaction(p1.project, 'Approved in V5');
-  const p2 = await runCinematicProductionPipeline(approved, { chapterId: 'CH_001', stepDelayMs: 0, allowMockFallback: true });
+  const p2 = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001', stepDelayMs: 0, aiGenerators: testAiGenerators,
+  });
   assert.equal(p2.completed, true);
   assert.equal(isFinalOutputAvailable(p2.project), true);
 });
@@ -311,15 +561,13 @@ test('Process 02 refuses silent approval on unrecoverable validation failure, bl
   const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
     topicHint: 'Test Unrecoverable Shot Validation Failure',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   const approved = approveCompleteNovelTransaction(p1.project, 'Approved');
   const p2Events: WorkflowNotificationEvent[] = [];
 
   const result = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onProgress: (ev) => {
       p2Events.push(ev);
     },
@@ -350,7 +598,7 @@ test('Process 02 refuses silent approval on unrecoverable validation failure, bl
 });
 
 test('strict 3-box formatter separates Box 1, Box 2, and combines all 8 required sections inside Box 3', () => {
-  const sample = createCompleteSampleStudioProject('PROJECT_3BOX');
+  const sample = createProductionSampleStudioProject('PROJECT_3BOX');
   const firstShot = sample.shots[0];
   const lastShot = sample.shots[sample.shots.length - 1];
   const firstScene = sample.scenes.find((s) => s.scene_id === firstShot.scene_id);
@@ -365,12 +613,12 @@ test('strict 3-box formatter separates Box 1, Box 2, and combines all 8 required
   );
 
   // Box 1 only first frame
-  assert.ok(boxes.box1FirstFrame.includes('1998 Yangon colonial secondhand bookstore'));
+  assert.ok(boxes.box1FirstFrame.includes(firstShot.first_frame_prompt.trim()));
   assert.equal(boxes.box1FirstFrame.includes('Negative Prompt'), false);
   assert.equal(boxes.box1FirstFrame.includes('SHOT TRANSITION & CONTINUITY'), false);
 
   // Box 2 only last frame
-  assert.ok(boxes.box2LastFrame.includes('now stepped three paces inside'));
+  assert.ok(boxes.box2LastFrame.includes(firstShot.last_frame_prompt.trim()));
   assert.equal(boxes.box2LastFrame.includes('Camera & Cinematography'), false);
   assert.equal(boxes.box2LastFrame.includes('SHOT TRANSITION & CONTINUITY'), false);
 
@@ -393,12 +641,12 @@ test('strict 3-box formatter separates Box 1, Box 2, and combines all 8 required
   assert.ok(b3.includes('8. Negative Prompt'));
   assert.ok(b3.indexOf('7. Shot Transition & Continuity') < b3.indexOf('8. Negative Prompt'));
 
-  // Boundary transitions on opening and ending shots
-  assert.equal(firstShot.transition_continuity?.previous_shot_id, null);
-  assert.ok(firstShot.transition_continuity?.incoming_transition.includes('Fade In'));
-  assert.equal(lastShot.transition_continuity?.next_shot_id, null);
+  // The production formatter supplies stable transition defaults when sample shots have no transition metadata.
+  assert.equal(firstShot.transition_continuity, undefined);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /- Incoming Transition: Fade In/);
+  assert.equal(lastShot.transition_continuity, undefined);
   const lastBoxes = formatShotThreeBoxes(lastShot, lastScene);
-  assert.ok(lastBoxes.box3CompleteMotionAndCinematic.includes('Fade Out'));
+  assert.match(lastBoxes.box3CompleteMotionAndCinematic, /- Outgoing Transition: Hard Cut/);
 });
 
 test('two-stage workflow switches cleanly between My Own Story and Generate Ideas modes on the same project', async () => {
@@ -408,7 +656,6 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
   const manualP1 = await runV5BlueprintAndChaptersSequentially(proj, {
     inputMode: 'manual_story',
     stepDelayMs: 0,
-    allowMockFallback: true,
     storyInput: {
       title: 'မန္တလေးညနေခင်း',
       raw_idea:
@@ -421,7 +668,7 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
   assert.equal(manualP1.project.project.title, 'မန္တလေးညနေခင်း');
   const manualP2 = await runCinematicProductionPipeline(
     approveCompleteNovelTransaction(manualP1.project, 'Manual mode approved'),
-    { chapterId: 'CH_001', stepDelayMs: 0, allowMockFallback: true }
+    { chapterId: 'CH_001', stepDelayMs: 0 }
   );
   assert.equal(manualP2.completed, true);
 
@@ -430,13 +677,12 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
     inputMode: 'generate_ideas',
     topicHint: 'ပုဂံရှေးဟောင်းဘုရား လျှို့ဝှက်မြေပုံ',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(ideaP1.awaitingUserApproval, true);
   assert.equal(ideaP1.project.project.title, 'ပုဂံရှေးဟောင်းဘုရား လျှို့ဝှက်မြေပုံ');
   const ideaP2 = await runCinematicProductionPipeline(
     approveCompleteNovelTransaction(ideaP1.project, 'Idea mode approved'),
-    { chapterId: 'CH_001', stepDelayMs: 0, allowMockFallback: true }
+    { chapterId: 'CH_001', stepDelayMs: 0 }
   );
   assert.equal(ideaP2.completed, true);
   assert.ok(ideaP2.project.shots.every((s) => s.approval_status === 'approved'));
@@ -449,8 +695,7 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
     selectedIdeaId: secondIdea.idea_id,
     topicHint: secondIdea.title,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(chosenP1.awaitingUserApproval, true);
   assert.equal(chosenP1.project.selected_idea_id, secondIdea.idea_id);
   assert.equal(chosenP1.project.project.title, secondIdea.title);
@@ -461,8 +706,7 @@ test('Scenario 1 & 5: Process 02 Pause -> Resume -> Complete without repeating c
   const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
     topicHint: '၁၉၉၀ ပုဂံမြို့ ရှေးဟောင်းကျောက်စာ လျှို့ဝှက်ချက်',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   const approved = approveCompleteNovelTransaction(p1.project, 'Ready for Process 02');
   const executedResumeRun: string[] = [];
   let requestedAction: 'none' | 'pause' | 'cancel' = 'none';
@@ -470,7 +714,6 @@ test('Scenario 1 & 5: Process 02 Pause -> Resume -> Complete without repeating c
   const pausedResult = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId) => {
       if (stageId === 'breaking_down_scenes') {
         requestedAction = 'pause';
@@ -502,7 +745,6 @@ test('Scenario 1 & 5: Process 02 Pause -> Resume -> Complete without repeating c
   const resumedResult = await runCinematicProductionPipeline(pausedResult.project, {
     resumeFromCheckpoint: true,
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId) => {
       executedResumeRun.push(stageId);
     },
@@ -535,15 +777,13 @@ test('Scenario 2: Pause Process 02 -> Close App (JSON reload + normalize) -> Reo
   const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
     topicHint: '၁၉၈၅ ရန်ကုန်မြို့ စာအုပ်ဆိုင်ဟောင်း လျှို့ဝှက်ချက်',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   const approved = approveCompleteNovelTransaction(p1.project, 'Approved');
   let requestedAction: 'none' | 'pause' | 'cancel' = 'none';
 
   const pausedResult = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId) => {
       if (stageId === 'generating_first_frame_prompts') {
         requestedAction = 'pause';
@@ -573,7 +813,6 @@ test('Scenario 2: Pause Process 02 -> Close App (JSON reload + normalize) -> Reo
   const completedResult = await runCinematicProductionPipeline(reopenedProject, {
     resumeFromCheckpoint: true,
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId) => {
       executedOnReopenResume.push(stageId);
     },
@@ -591,15 +830,13 @@ test('Scenario 3: Cancel is scoped per process, preserves completed data, and re
   const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
     topicHint: 'မန္တလေး ညဈေးတန်း လျှို့ဝှက်ဇာတ်လမ်း',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   const approved = approveCompleteNovelTransaction(p1.project, 'Approved');
   let requestedAction: 'none' | 'pause' | 'cancel' = 'none';
 
   const cancelledP2 = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId) => {
       if (stageId === 'breaking_down_shots') {
         requestedAction = 'cancel';
@@ -635,7 +872,6 @@ test('Scenario 3: Cancel is scoped per process, preserves completed data, and re
   const pausedP1 = await runNovelCreationPipeline(fresh, {
     topicHint: 'တောင်ကြီး ညနေခင်း',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId) => {
       if (stageId === 'building_story_structure') p1Action = 'pause';
     },
@@ -659,7 +895,6 @@ test('Scenario 4: Multiple pauses across Process 01 Blueprint and Process 02 pre
   const p1Pause = await runNovelCreationPipeline(empty, {
     topicHint: 'တောင်ကြီး မီးပုံးပျံပွဲတော် လျှို့ဝှက်ချက်',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId, detailKey) => {
       if (!detailKey) executedStageHeaders.push(stageId);
       if (stageId === 'developing_story_concept') {
@@ -678,7 +913,6 @@ test('Scenario 4: Multiple pauses across Process 01 Blueprint and Process 02 pre
   const p1Bp = await runNovelCreationPipeline(p1Pause.project, {
     resumeFromCheckpoint: true,
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId, detailKey) => {
       if (!detailKey) executedStageHeaders.push(stageId);
     },
@@ -695,8 +929,7 @@ test('Scenario 4: Multiple pauses across Process 01 Blueprint and Process 02 pre
     const chRes = await runSingleChapterPipeline(curProj, {
       chapterId: out.chapter_id,
       stepDelayMs: 0,
-      allowMockFallback: true,
-    });
+      });
     curProj = approveSingleChapterTransaction(chRes.project, out.chapter_id);
   }
   const approved = approveCompleteNovelTransaction(curProj, 'Approved after P1 pause');
@@ -706,7 +939,6 @@ test('Scenario 4: Multiple pauses across Process 01 Blueprint and Process 02 pre
   const p2Pause = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId, detailKey) => {
       if (!detailKey) executedStageHeaders.push(stageId);
       if (stageId === 'generating_first_frame_prompts') {
@@ -724,7 +956,6 @@ test('Scenario 4: Multiple pauses across Process 01 Blueprint and Process 02 pre
   const finalRes = await runCinematicProductionPipeline(p2Pause.project, {
     resumeFromCheckpoint: true,
     stepDelayMs: 0,
-    allowMockFallback: true,
     onStageExecute: (stageId, detailKey) => {
       if (!detailKey) executedStageHeaders.push(stageId);
     },
@@ -771,8 +1002,7 @@ test('Standalone approved novel import runs Process 02 independently while leavi
   const p2Res = await runCinematicProductionPipeline(withStandalone, {
     chapterId: 'STANDALONE_CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2Res.completed, true);
   assert.equal(getProcessExecutionState(p2Res.project, 'process_01').status, 'IDLE');
   assert.equal(getProcessExecutionState(p2Res.project, 'process_02').status, 'COMPLETED');
@@ -782,68 +1012,6 @@ test('Standalone approved novel import runs Process 02 independently while leavi
   assert.ok(p2Res.project.scenes.every((sc) => sc.source_chapter_id === 'STANDALONE_CH_001'));
   assert.ok(p2Res.project.shots.length >= 2);
   assert.equal(isFinalOutputAvailable(p2Res.project), true);
-});
-
-test('Demo/Mock library 400-character complete story (ပုဂံညချမ်း၏ ကြေးမုံဟောင်း) builds and runs end-to-end with exact 400 chars', async () => {
-  const empty = createEmptyProject('PROJECT_DEMO_400', 'Untitled Story');
-  const ideas = generateMockStoryIdeas(empty, '', 0);
-  const baganIdea = ideas.find((i) => i.title === 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
-  assert.ok(baganIdea, 'Expected 400-char Bagan story idea in batch 0 of demo/mock library');
-
-  empty.novel_ideas = ideas;
-  empty.selected_idea_id = baganIdea.idea_id;
-  empty.story_creation_mode = 'generate_ideas';
-
-  const p1Res = await runV5BlueprintAndChaptersSequentially(empty, {
-    inputMode: 'generate_ideas',
-    selectedIdeaId: baganIdea.idea_id,
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-
-  assert.equal(p1Res.awaitingUserApproval, true);
-  assert.equal(p1Res.project.chapters.length, 2);
-  assert.equal(p1Res.project.chapters[0].parts.length, 1);
-  assert.equal(p1Res.project.chapters[1].parts.length, 1);
-
-  const ch1Len = p1Res.project.chapters[0].parts[0].novel_text.trim().length;
-  const ch2Len = p1Res.project.chapters[1].parts[0].novel_text.trim().length;
-  assert.equal(ch1Len, 200);
-  assert.equal(ch2Len, 200);
-
-  const report = computeNovelReviewReport(p1Res.project);
-  assert.equal(report.totalCharCount, 400);
-
-  const approved = approveCompleteNovelTransaction(
-    p1Res.project,
-    'Approved 400-char Bagan demo story'
-  );
-  assert.equal(approved.process_architecture?.process_02_source_snapshot?.char_count, 400);
-
-  const p2Res = await runCinematicProductionPipeline(approved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2Res.completed, true);
-  assert.ok(p2Res.project.scenes.length >= 1);
-  assert.ok(p2Res.project.scenes.every((sc) => sc.source_chapter_id === 'CH_001'));
-  assert.ok(p2Res.project.shots.length >= 2);
-  assert.equal(isFinalOutputAvailable(p2Res.project), true);
-});
-
-test('createBagan400DemoProject builds complete 400-char demo project synchronously', () => {
-  const demo = createBagan400DemoProject('PROJECT_BAGAN_400_SYNC');
-  assert.equal(demo.project.title, 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
-  assert.equal(demo.chapters.length, 2);
-  assert.equal(demo.chapters[0].parts[0].novel_text.trim().length, 200);
-  assert.equal(demo.chapters[1].parts[0].novel_text.trim().length, 200);
-  const report = computeNovelReviewReport(demo);
-  assert.equal(report.totalCharCount, 400);
-  assert.equal(demo.process_architecture?.process_02_source_snapshot?.char_count, 400);
-  assert.ok(demo.scenes.length >= 2);
-  assert.ok(demo.shots.length >= 2);
-  assert.equal(isFinalOutputAvailable(demo), true);
 });
 
 test('Unified single-chapter Process 02 rejects missing/invalid chapterId, processes only selected chapter, and preserves other chapters', async () => {
@@ -856,7 +1024,7 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
       target_chapters: 2,
     },
     stepDelayMs: 0,
-    allowMockFallback: true,
+    aiGenerators: testAiGenerators,
   });
   assert.equal(p1.awaitingUserApproval, true);
   assert.equal(p1.project.chapters.length, 2);
@@ -882,7 +1050,7 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
   const ch1Result = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
+    aiGenerators: testAiGenerators,
   });
   assert.equal(ch1Result.completed, true);
   assert.equal(getProcessExecutionState(ch1Result.project, 'process_02').selected_chapter_id, 'CH_001');
@@ -898,7 +1066,7 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
   const ch2Result = await runCinematicProductionPipeline(ch1Result.project, {
     chapterId: 'CH_002',
     stepDelayMs: 0,
-    allowMockFallback: true,
+    aiGenerators: testAiGenerators,
   });
   assert.equal(ch2Result.completed, true);
   assert.equal(getProcessExecutionState(ch2Result.project, 'process_02').selected_chapter_id, 'CH_002');
@@ -920,3 +1088,15 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
 });
 
 
+
+test('Process 01 fails closed with MISSING_API_KEY when no live generator is configured', async () => {
+  const project = createEmptyProject('PROJECT_MISSING_API_KEY', 'Missing API Key');
+  project.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';
+
+  await assert.rejects(
+    runNovelCreationPipelineWithGenerators(project, { stepDelayMs: 0 }),
+    (error: unknown) =>
+      Boolean(error && typeof error === 'object' && 'code' in error &&
+        (error as { code?: unknown }).code === 'MISSING_API_KEY')
+  );
+});

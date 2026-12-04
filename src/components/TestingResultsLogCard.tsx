@@ -8,14 +8,7 @@ import {
   Play,
   XCircle,
 } from 'lucide-react';
-import {
-  buildMockTestingResultsExportPayload,
-  getStudioExecutionMode,
-  loadMockLogsState,
-  subscribeMockStore,
-  type StudioExecutionMode,
-  type TestingResultRecord,
-} from '../core/mockModeStore';
+import type { StudioExecutionMode, TestingResultRecord } from '../core/types';
 import {
   buildProductionTestingResultsExportPayload,
   loadProductionLogsState,
@@ -56,27 +49,11 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
   mode,
   className = '',
 }) => {
-  const [liveMode, setLiveMode] = useState<StudioExecutionMode>(
-    () => mode ?? getStudioExecutionMode()
-  );
-  const activeMode: StudioExecutionMode = mode ?? liveMode;
-  const isMock = activeMode === 'mock';
-
-  const [mockLogs, setMockLogs] = useState(() => loadMockLogsState());
   const [prodLogs, setProdLogs] = useState(() => loadProductionLogsState());
   const [testingExportedHint, setTestingExportedHint] = useState(false);
   const [isRunningDiagnostics, setIsRunningDiagnostics] = useState(false);
 
   const testingScrollRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setMockLogs(loadMockLogsState());
-    setLiveMode(getStudioExecutionMode());
-    return subscribeMockStore(() => {
-      setMockLogs(loadMockLogsState());
-      setLiveMode(getStudioExecutionMode());
-    });
-  }, []);
 
   useEffect(() => {
     setProdLogs(loadProductionLogsState());
@@ -85,7 +62,7 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
     });
   }, []);
 
-  const testingResults = isMock ? mockLogs.testingResults : prodLogs.testingResults;
+  const testingResults = prodLogs.testingResults;
 
   const latestTestingMarker = testingResults[0]
     ? `${testingResults.length}:${testingResults[0].id}:${testingResults[0].status}`
@@ -98,10 +75,8 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
   }, [latestTestingMarker]);
 
   const handleExportTestingResults = () => {
-    const payload = isMock
-      ? buildMockTestingResultsExportPayload(project)
-      : buildProductionTestingResultsExportPayload(project);
-    const prefix = isMock ? 'mock_testing_results_log' : 'testing_results_log';
+    const payload = buildProductionTestingResultsExportPayload(project);
+    const prefix = 'testing_results_log';
     triggerJsonDownload(payload, prefix);
     setTestingExportedHint(true);
     setTimeout(() => setTestingExportedHint(false), 2000);
@@ -111,7 +86,7 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
     if (isRunningDiagnostics) return;
     setIsRunningDiagnostics(true);
     try {
-      runProjectTestingDiagnostics(project, activeMode, 'all');
+      runProjectTestingDiagnostics(project, mode ?? 'production', 'all');
     } finally {
       setIsRunningDiagnostics(false);
     }
@@ -173,9 +148,7 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
         {testingResults.length === 0 ? (
           <div className="h-full px-3.5 flex items-center">
             <p className="text-[11px] studio-neon-log-text leading-snug">
-              {isMock
-                ? 'No testing results logged yet. Click Run Tests or run the 25-scenario edge-case suite.'
-                : 'No testing results logged yet. Click Run Tests to audit this project, or run Test Connection above.'}
+              No testing results logged yet. Click Run Tests to audit this project, or run Test Connection above.
             </p>
           </div>
         ) : (

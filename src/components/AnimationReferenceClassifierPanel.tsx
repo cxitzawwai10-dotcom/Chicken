@@ -15,7 +15,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useLocalSession } from '../contexts/LocalSessionContext';
 import { StudioSelect } from './ui/StudioPrimitives';
 import {
   getActiveAiSelection,
@@ -146,8 +146,8 @@ export const AnimationReferenceClassifierPanel: React.FC<
   onSelectAnimationType,
   onOpenApiManager,
 }) => {
-  const { user } = useAuth();
-  const activeUserId = user?.uid?.trim() || '';
+  const { ownerUid } = useLocalSession();
+  const activeUserId = ownerUid?.trim() || '';
   const [activeByokSelection, setActiveByokSelection] = useState<ActiveAiSelection | null>(() =>
     activeUserId ? getActiveAiSelection(activeUserId) : null
   );

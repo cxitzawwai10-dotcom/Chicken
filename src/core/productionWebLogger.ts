@@ -6,12 +6,11 @@ import {
 import { AiClientError } from './ai/errors';
 import type { StudioByokContext } from './ai/studioAiClient';
 import type { SingleChapterStreamProgress } from './autoPipeline';
-import {
-  recordMockTestingResult,
-  type ApiProcessResultRecord,
-  type StudioExecutionMode,
-  type StudioLogPageScope,
-} from './mockModeStore';
+import type {
+  ApiProcessResultRecord,
+  StudioExecutionMode,
+  StudioLogPageScope,
+} from './types';
 import {
   recordProductionApiProcessResult,
   recordProductionTestingResult,
@@ -746,7 +745,7 @@ export function recordChapterValidationTestingLogs(
   const latestPart = chapter.parts?.[chapter.parts.length - 1];
   const continuity = latestVer?.continuity_report ?? latestPart?.continuity_report;
   const quality = latestVer?.quality_report ?? latestPart?.quality_report;
-  const recorder = mode === 'mock' ? recordMockTestingResult : recordProductionTestingResult;
+  const recorder = recordProductionTestingResult;
   const stamp = Date.now().toString(36);
 
   if (continuity) {
@@ -801,7 +800,7 @@ export function recordPartValidationTestingLogs(
   const part = chapter?.parts?.find((p) => p.part_number === partNumber);
   if (!chapter || !part) return;
 
-  const recorder = mode === 'mock' ? recordMockTestingResult : recordProductionTestingResult;
+  const recorder = recordProductionTestingResult;
   const stamp = Date.now().toString(36);
   const unresolvedCritical = part.continuity_report.issues.filter(
     (i) => i.severity === 'CRITICAL' && !i.resolved
@@ -851,7 +850,7 @@ export function recordProcess02ValidationTestingLogs(
   const relevant = checks.filter((chk) =>
     chk.testCode === 'P2_T02' || chk.testCode === 'P2_T03' || chk.testCode === 'P2_T04'
   );
-  const recorder = mode === 'mock' ? recordMockTestingResult : recordProductionTestingResult;
+  const recorder = recordProductionTestingResult;
   const stamp = Date.now().toString(36);
 
   for (const chk of relevant) {

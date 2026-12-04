@@ -2,11 +2,10 @@ import { resolveLoggedKeyName } from './apiKeyNaming';
 import { nowIso } from './studioEngine';
 import type {
   ApiProcessResultRecord,
-  StreamingResultRecord,
   StudioLogPageScope,
   TestingResultRecord,
-} from './mockModeStore';
-import type { NovelProject } from './types';
+  NovelProject,
+} from './types';
 
 export interface ProductionStreamingResultRecord {
   id: string;
@@ -17,7 +16,7 @@ export interface ProductionStreamingResultRecord {
   chunksReceived: number;
   totalChunks: number;
   progressPercent: number;
-  status: StreamingResultRecord['status'];
+  status: 'STREAMING' | 'COMPLETED' | 'CANCELLED' | 'FAILED';
   previewSnippet: string;
   errorMessage?: string;
 }

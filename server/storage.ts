@@ -4,17 +4,79 @@ import {
   pauseAutomationRunInProject,
   pauseProcessRunInProject,
 } from '../src/core/autoPipeline';
-import {
-  canAccessProject,
-  getLegacyMigrationStatusFromDb,
-  planLegacyMigration,
-} from '../src/core/authLogic';
 import { createEmptyProject, normalizeProject, nowIso } from '../src/core/studioEngine';
 import type { LegacyMigrationStatus, NovelProject } from '../src/core/types';
 
 let dataDir = path.resolve(process.cwd(), '.studio_data');
 let dbFile = path.join(dataDir, 'projects.json');
 let backupDir = path.join(dataDir, 'backups');
+
+
+function canAccessProject(
+  project: Pick<NovelProject, 'owner_uid'> | null | undefined,
+  localOwnerUid: string | null | undefined
+): boolean {
+  if (!project || !localOwnerUid || !localOwnerUid.trim()) return false;
+  if (!project.owner_uid || !project.owner_uid.trim()) return false;
+  return project.owner_uid.trim() === localOwnerUid.trim();
+}
+
+function getLegacyMigrationStatusFromDb(
+  db: Pick<StudioDatabase, 'projects' | 'legacy_owner_uid' | 'legacy_claimed_at'>,
+  requestingUid: string | null | undefined
+): LegacyMigrationStatus {
+  const unclaimed = db.projects.filter((p) => !p.owner_uid || !p.owner_uid.trim());
+  const claimedByUid =
+    typeof db.legacy_owner_uid === 'string' && db.legacy_owner_uid.trim()
+      ? db.legacy_owner_uid.trim()
+      : null;
+  return {
+    unclaimedCount: unclaimed.length,
+    unclaimedTitles: unclaimed.map((p) => p.project.title || p.project.project_id),
+    claimedByUid,
+    claimedAt: db.legacy_claimed_at ?? null,
+    availableToClaim: Boolean(requestingUid && requestingUid.trim() && !claimedByUid && unclaimed.length > 0),
+  };
+}
+
+function planLegacyMigration(
+  db: Pick<StudioDatabase, 'projects' | 'legacy_owner_uid' | 'legacy_claimed_at'>,
+  ownerUid: string,
+  timestamp: string
+): {
+  claimedCount: number;
+  updatedProjects: NovelProject[];
+  legacy_owner_uid: string;
+  legacy_claimed_at: string;
+} {
+  const cleanUid = ownerUid.trim();
+  if (!cleanUid) throw new Error('Local workspace owner UID is required to migrate legacy projects.');
+  const existingClaimant =
+    typeof db.legacy_owner_uid === 'string' && db.legacy_owner_uid.trim()
+      ? db.legacy_owner_uid.trim()
+      : null;
+  if (existingClaimant && existingClaimant !== cleanUid) {
+    throw new Error('Legacy projects have already been claimed by another owner workspace.');
+  }
+  let claimedCount = 0;
+  const updatedProjects = db.projects.map((project) => {
+    if (!project.owner_uid || !project.owner_uid.trim()) {
+      claimedCount += 1;
+      return {
+        ...project,
+        owner_uid: cleanUid,
+        migrated_at: project.migrated_at ?? timestamp,
+      };
+    }
+    return project;
+  });
+  return {
+    claimedCount,
+    updatedProjects,
+    legacy_owner_uid: cleanUid,
+    legacy_claimed_at: db.legacy_claimed_at ?? timestamp,
+  };
+}
 
 export function configureStoragePaths(customDataDir: string): void {
   dataDir = path.resolve(customDataDir);

@@ -6,7 +6,7 @@ import {
   Trash2,
   Wifi,
 } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useLocalSession } from '../contexts/LocalSessionContext';
 import {
   clearCachedDiscoveredModelsForKey,
   getActiveAiSelection,
@@ -58,11 +58,7 @@ import {
   type ProviderModelDefinition,
   type PublicApiKeyMetadata,
 } from '../core/apiManager';
-import {
-  getStudioExecutionMode,
-  recordMockTestingResult,
-  type StudioExecutionMode,
-} from '../core/mockModeStore';
+import type { StudioExecutionMode } from '../core/types';
 import { recordProductionTestingResult } from '../core/productionResultsStore';
 import type { NovelProject } from '../core/types';
 import { getStudioButtonClasses } from '../core/uiTokens';
@@ -126,8 +122,8 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   project,
   mode,
 }) => {
-  const { user } = useAuth();
-  const activeUserId = user?.uid?.trim() || '';
+  const { ownerUid, isLocalMode } = useLocalSession();
+  const activeUserId = ownerUid?.trim() || '';
 
   const [activeSelection, setActiveSelectionState] = useState<ActiveAiSelection | null>(() =>
     activeUserId ? getActiveAiSelection(activeUserId) : null
@@ -616,11 +612,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         durationMs,
         summary: summaryText,
       };
-      if (getStudioExecutionMode() === 'mock') {
-        recordMockTestingResult(entry);
-      } else {
-        recordProductionTestingResult(entry);
-      }
+      recordProductionTestingResult(entry);
     };
 
     try {
@@ -647,6 +639,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
           if (
             discovery &&
             discovery.source === 'live' &&
+            discovery.connectionStatus === 'connected' &&
             Array.isArray(discovery.models) &&
             discovery.models.length > 0
           ) {
@@ -932,30 +925,34 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         <div className="min-w-0 space-y-1">
           <div className="text-sm font-semibold text-[#F6F1E7]">Server Gateway</div>
           <p className="text-xs leading-relaxed text-[#9A9AA4]">
-            {serverGatewayEnabled
-              ? 'ON — AI requests and API keys use the Chicken backend encrypted vault. Device-local keys are not copied automatically; add/select a key while Gateway is ON.'
-              : 'OFF — Android uses Native Direct with the device-local Android Keystore vault. Server-vault keys remain separate.'}
+            {isLocalMode
+              ? 'Local Mode — Gateway is forced OFF. Native Direct uses the Android Keystore vault; your saved Gateway preference is retained for a future account session.'
+              : serverGatewayEnabled
+                ? 'ON — AI requests and API keys use the Chicken backend encrypted vault. Device-local keys are not copied automatically; add/select a key while Gateway is ON.'
+                : 'OFF — Android uses Native Direct with the device-local Android Keystore vault. Server-vault keys remain separate.'}
           </p>
         </div>
         <button
           type="button"
           role="switch"
-          aria-checked={serverGatewayEnabled}
+          aria-checked={!isLocalMode && serverGatewayEnabled}
           aria-label="Server Gateway"
+          disabled={isLocalMode}
           data-testid="server-gateway-toggle"
           onClick={() => {
+            if (isLocalMode) return;
             const nextEnabled = !serverGatewayEnabled;
             setServerGatewayEnabled(nextEnabled);
             setServerGatewayEnabledState(nextEnabled);
           }}
           className={`inline-flex min-h-[42px] min-w-[112px] items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A24D] ${
-            serverGatewayEnabled
+            !isLocalMode && serverGatewayEnabled
               ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
               : 'border-white/15 bg-white/[0.04] text-[#D6D3D1]'
           }`}
         >
-          <span className={`h-2 w-2 rounded-full ${serverGatewayEnabled ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
-          {serverGatewayEnabled ? 'ON' : 'OFF'}
+          <span className={`h-2 w-2 rounded-full ${!isLocalMode && serverGatewayEnabled ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+          {isLocalMode ? 'OFF' : serverGatewayEnabled ? 'ON' : 'OFF'}
         </button>
       </StudioCard>
 

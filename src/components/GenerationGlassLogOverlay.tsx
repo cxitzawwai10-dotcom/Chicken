@@ -1,16 +1,23 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Sparkles, XCircle } from 'lucide-react';
-import type { StudioExecutionMode, StudioLogPageScope } from '../core/mockModeStore';
+import type { StudioExecutionMode, StudioLogPageScope } from '../core/types';
 import type { NovelProject } from '../core/types';
-import { MockResultsCards } from './MockResultsCards';
+import {
+  filterApiResultsByPageScope,
+  filterStreamingResultsByPageScope,
+} from '../core/processResultsFilter';
+import {
+  loadProductionLogsState,
+  subscribeProductionResults,
+} from '../core/productionResultsStore';
 import { WorkflowLiveControlBar } from './WorkflowLiveControlBar';
 
 export interface GenerationGlassLogOverlayProps {
   isOpen: boolean;
   pageScope: Extract<StudioLogPageScope, 'page_01' | 'page_1_5' | 'page_1_6'>;
   project?: NovelProject | null;
-  mode: StudioExecutionMode;
+  mode?: StudioExecutionMode;
   onCancel?: () => void;
   onOpenApiManager?: () => void;
 }
@@ -39,17 +46,28 @@ function getOverlayHeaderMeta(
 export const GenerationGlassLogOverlay: React.FC<GenerationGlassLogOverlayProps> = ({
   isOpen,
   pageScope,
-  project,
-  mode,
   onCancel,
   onOpenApiManager,
 }) => {
-  if (!isOpen) {
-    return null;
-  }
+  const [logs, setLogs] = useState(() => loadProductionLogsState());
+
+  useEffect(() => {
+    setLogs(loadProductionLogsState());
+    return subscribeProductionResults(() => setLogs(loadProductionLogsState()));
+  }, []);
+
+  const apiResults = useMemo(
+    () => filterApiResultsByPageScope(logs.apiProcessResults, pageScope),
+    [logs.apiProcessResults, pageScope]
+  );
+  const streamingResults = useMemo(
+    () => filterStreamingResultsByPageScope(logs.streamingResults, pageScope),
+    [logs.streamingResults, pageScope]
+  );
+
+  if (!isOpen) return null;
 
   const meta = getOverlayHeaderMeta(pageScope);
-
   const overlayNode = (
     <div
       data-testid="generation-glass-log-overlay"
@@ -73,7 +91,6 @@ export const GenerationGlassLogOverlay: React.FC<GenerationGlassLogOverlayProps>
               <p className="text-[11px] text-white/75 truncate">{meta.subtitle}</p>
             </div>
           </div>
-
           {onCancel && (
             <button
               type="button"
@@ -93,13 +110,42 @@ export const GenerationGlassLogOverlay: React.FC<GenerationGlassLogOverlayProps>
           onOpenApiManager={onOpenApiManager}
         />
 
-        <MockResultsCards
-          project={project}
-          mode={mode}
-          pageScope={pageScope}
-          appearance="glass"
-          showStreamingCard={true}
-        />
+        <section className="rounded-xl bg-[#160F0B]/55 border border-white/10 overflow-hidden">
+          <div className="px-3 py-2 border-b border-white/10 text-xs font-semibold text-[#F6F1E7]">
+            Live API & Streaming Results
+          </div>
+          {apiResults.length === 0 && streamingResults.length === 0 ? (
+            <p className="px-3 py-4 text-[11px] text-white/65">
+              No live AI results recorded for this page yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-white/[0.07]">
+              {apiResults.map((result) => (
+                <div key={result.id} className="px-3 py-2 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-medium text-[#F6F1E7] truncate">{result.operation}</span>
+                    <span className="shrink-0 text-white/70">{result.status}</span>
+                  </div>
+                  <p className="text-[11px] text-white/65 break-words">{result.summary}</p>
+                </div>
+              ))}
+              {streamingResults.map((result) => (
+                <div key={result.id} className="px-3 py-2 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-medium text-[#F6F1E7] truncate">{result.operation}</span>
+                    <span className="shrink-0 text-white/70">{result.progressPercent}% · {result.status}</span>
+                  </div>
+                  {result.previewSnippet && (
+                    <p className="text-[11px] text-white/65 break-words">{result.previewSnippet}</p>
+                  )}
+                  {result.errorMessage && (
+                    <p className="text-[11px] text-[#FCA5A5] break-words">{result.errorMessage}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -107,6 +153,5 @@ export const GenerationGlassLogOverlay: React.FC<GenerationGlassLogOverlayProps>
   if (typeof document !== 'undefined' && document.body) {
     return createPortal(overlayNode, document.body);
   }
-
   return overlayNode;
 };

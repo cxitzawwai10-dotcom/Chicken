@@ -81,6 +81,67 @@ class SecurityPoliciesTest {
     }
   }
 
+
+  @Test
+  fun activeSessionOwnerHolder_marksAdoptedOwnerAsLocalOnlyAndSeparatesItFromFirebaseAuth() {
+    assertEquals("legacy_firebase_uid_123", ActiveSessionOwnerHolder.setActiveLocalOwner("legacy_firebase_uid_123"))
+    assertTrue(ActiveSessionOwnerHolder.isActiveLocalSession())
+    val localSnapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("legacy_firebase_uid_123")
+
+    // Even when the owner string is identical, switching from local-only to a
+    // Firebase-verified account session must advance the epoch and invalidate work.
+    ActiveSessionOwnerHolder.setActiveOwner("legacy_firebase_uid_123")
+    assertFalse(ActiveSessionOwnerHolder.isActiveLocalSession())
+    assertFalse(ActiveSessionOwnerHolder.isSessionValid(localSnapshot))
+
+    ActiveSessionOwnerHolder.setActiveLocalOwner("legacy_firebase_uid_123")
+    assertTrue(ActiveSessionOwnerHolder.isActiveLocalSession())
+    ActiveSessionOwnerHolder.clearActiveOwner()
+    assertFalse(ActiveSessionOwnerHolder.isActiveLocalSession())
+  }
+
+
+
+  @Test
+  fun invalidatingPendingSessionTransitionsAdvancesEpochWithoutAnActiveOwner() {
+    assertNull(ActiveSessionOwnerHolder.getActiveOwner())
+    val before = ActiveSessionOwnerHolder.getSessionEpoch()
+    val after = ActiveSessionOwnerHolder.invalidatePendingSessionTransitions()
+    assertTrue(after > before)
+    assertNull(ActiveSessionOwnerHolder.getActiveOwner())
+  }
+
+  @Test
+  fun localOwnerActivationFailsClosedIfFirebaseSessionChangesDuringInspection() {
+    val expectedEpoch = ActiveSessionOwnerHolder.getSessionEpoch()
+    ActiveSessionOwnerHolder.setActiveOwner("firebase_account_uid")
+
+    try {
+      ActiveSessionOwnerHolder.setActiveLocalOwnerIfSessionUnchanged(
+        "device_12345678-1234-1234-1234-123456789abc",
+        expectedEpoch
+      )
+      fail("Expected Local Mode activation to reject a changed session epoch")
+    } catch (_: SecurityException) {
+      // expected
+    }
+
+    assertEquals("firebase_account_uid", ActiveSessionOwnerHolder.getActiveOwner())
+    assertFalse(ActiveSessionOwnerHolder.isActiveLocalSession())
+  }
+
+  @Test
+  fun localOwnerActivationSucceedsOnlyWhenSessionEpochRemainsUnchanged() {
+    val expectedEpoch = ActiveSessionOwnerHolder.getSessionEpoch()
+    val owner = "device_12345678-1234-1234-1234-123456789abc"
+    assertEquals(
+      owner,
+      ActiveSessionOwnerHolder.setActiveLocalOwnerIfSessionUnchanged(owner, expectedEpoch)
+    )
+    assertEquals(owner, ActiveSessionOwnerHolder.getActiveOwner())
+    assertTrue(ActiveSessionOwnerHolder.isActiveLocalSession())
+  }
+
   @Test
   fun ssrfGuard_blocksPrivateLocalMetadataAndObfuscatedAddresses() {
     val blockedHosts = listOf(
@@ -107,6 +168,7 @@ class SecurityPoliciesTest {
       "::ffff:127.0.0.1",
       "::ffff:169.254.169.254",
       "2001:db8::1",
+      "2002:0a00:0001::1",
       "64:ff9b::1"
     )
 
@@ -116,8 +178,12 @@ class SecurityPoliciesTest {
 
     assertFalse(SsrfGuard.isDisallowedHostOrIp("api.openai.com"))
     assertFalse(SsrfGuard.isDisallowedHostOrIp("openrouter.ai"))
-    assertTrue(SsrfGuard.isDisallowedInetAddress(InetAddress.getByName("127.0.0.1")))
-    assertTrue(SsrfGuard.isDisallowedInetAddress(InetAddress.getByName("169.254.169.254")))
+    // Construct literal addresses directly so offline JVM tests never depend on DNS behavior.
+    assertFalse(SsrfGuard.isDisallowedInetAddress(InetAddress.getByAddress(
+      byteArrayOf(0x20, 0x01, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0x88.toByte(), 0x88.toByte())
+    )))
+    assertTrue(SsrfGuard.isDisallowedInetAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))))
+    assertTrue(SsrfGuard.isDisallowedInetAddress(InetAddress.getByAddress(byteArrayOf(169.toByte(), 254.toByte(), 169.toByte(), 254.toByte()))))
 
     // Step 5: Obfuscated dotted hex, single integer, and single hex hostnames must be blocked
     val obfuscatedHosts = listOf(

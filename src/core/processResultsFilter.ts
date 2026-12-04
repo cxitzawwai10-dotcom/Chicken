@@ -1,10 +1,10 @@
 import type {
   ApiProcessResultRecord,
-  StreamingResultRecord,
   StudioExecutionMode,
   StudioLogPageScope,
   TestingResultRecord,
-} from './mockModeStore';
+} from './types';
+import type { ProductionStreamingResultRecord } from './productionResultsStore';
 import { nowIso } from './studioEngine';
 import type { NovelProject } from './types';
 
@@ -108,7 +108,7 @@ export function isProcess02TestingResult(rec: TestingResultRecord): boolean {
 }
 
 export function isProcess02StreamingResult(
-  rec: Pick<StreamingResultRecord, 'processScope' | 'operation'>
+  rec: Pick<ProductionStreamingResultRecord, 'processScope' | 'operation'>
 ): boolean {
   if (rec.processScope === 'process_02') return true;
   if (rec.processScope === 'process_01') return false;
@@ -128,7 +128,7 @@ export function filterProcess02ApiResults(
 }
 
 export function filterProcess02StreamingResults<
-  T extends Pick<StreamingResultRecord, 'processScope' | 'operation'>
+  T extends Pick<ProductionStreamingResultRecord, 'processScope' | 'operation'>
 >(records: T[]): T[] {
   return records.filter(isProcess02StreamingResult);
 }
@@ -226,7 +226,7 @@ export function resolveApiResultPageScope(rec: ApiProcessResultRecord): StudioLo
 }
 
 export function resolveStreamingResultPageScope(
-  rec: Pick<StreamingResultRecord, 'pageScope' | 'processScope' | 'operation'>
+  rec: Pick<ProductionStreamingResultRecord, 'pageScope' | 'processScope' | 'operation'>
 ): StudioLogPageScope {
   if (rec.pageScope) return rec.pageScope;
   if (isProcess02StreamingResult(rec)) return 'page_05';
@@ -253,7 +253,7 @@ export function isApiResultForPageScope(
 }
 
 export function isStreamingResultForPageScope(
-  rec: Pick<StreamingResultRecord, 'pageScope' | 'processScope' | 'operation'>,
+  rec: Pick<ProductionStreamingResultRecord, 'pageScope' | 'processScope' | 'operation'>,
   targetScope: StudioLogPageScope
 ): boolean {
   return resolveStreamingResultPageScope(rec) === targetScope;
@@ -267,7 +267,7 @@ export function filterApiResultsByPageScope(
 }
 
 export function filterStreamingResultsByPageScope<
-  T extends Pick<StreamingResultRecord, 'pageScope' | 'processScope' | 'operation'>
+  T extends Pick<ProductionStreamingResultRecord, 'pageScope' | 'processScope' | 'operation'>
 >(records: T[], targetScope: StudioLogPageScope): T[] {
   return records.filter((rec) => isStreamingResultForPageScope(rec, targetScope));
 }

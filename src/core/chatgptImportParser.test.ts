@@ -1,4 +1,27 @@
-import test from 'node:test';
+import { DirectAiClient } from './ai/DirectAiClient';
+import test, { mock } from 'node:test';
+
+const TEST_GEMINI_API_KEY = 'test-gemini-key';
+
+/** Test-only HTTP transport; production AI code remains real-provider-only. */
+function createTestGeminiTransport(): typeof fetch {
+  return async (_input, init) => {
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('x-goog-api-key'), TEST_GEMINI_API_KEY);
+    return new Response(
+      JSON.stringify({
+        candidates: [{
+          content: { parts: [{ text: '{"transport":"stubbed","ok":true}' }] },
+          finishReason: 'STOP',
+        }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  };
+}
+
+
 import assert from 'node:assert/strict';
 import {
   CHATGPT_ANDROID_INTENT_URL,
@@ -26,8 +49,8 @@ import {
   validateImportFileMeta,
   validateImportTextContent,
 } from './chatgptImportParser';
-import { runCinematicProductionPipeline } from './autoPipeline';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
+import { runCinematicProductionPipeline as runCinematicProductionPipelineWithGenerators, type AutomatedPipelineOptions, type PipelineAiGenerators } from './autoPipeline';
+import { createProductionSampleStudioProject, runV5BlueprintAndChaptersSequentially as runV5BlueprintAndChaptersSequentiallyWithGenerators } from './testHelpers';
 import {
   approveCompleteNovelTransaction,
   buildFlowAllShotsExport,
@@ -36,10 +59,200 @@ import {
   normalizeProject,
 } from './studioEngine';
 import { getProcessExecutionState } from './twoStageProcess';
+import { buildBlueprintFromProjectFields, type BlueprintPayloadInput } from './blueprintEngine';
+import type { NovelProject, SceneRecord, StoryConceptState, StoryIdeaItem, StoryInputForm } from './types';
 import {
   buildBuiltinAnimationReferenceBinding,
   normalizeVisualStyleConfig,
 } from './visualStyleConfig';
+/** Test-only live-generator boundary: deterministic fixtures injected through aiGenerators. */
+function createTestAiGenerators() {
+  const template = createProductionSampleStudioProject('AI_GENERATOR_FIXTURE');
+  return {
+    generateStoryIdeas: mock.fn<NonNullable<PipelineAiGenerators['generateStoryIdeas']>>((_project: NovelProject, hint?: string): StoryIdeaItem[] => [{
+      idea_id: 'IDEA_TEST_001', title: hint?.trim() || 'The Yangon Film Mystery',
+      genre: 'Mystery', main_theme: 'Truth and memory',
+      core_premise: 'An archivist discovers a hidden truth inside an old film reel.',
+      main_character_concept: 'A careful Yangon archivist',
+      central_conflict: 'Uncovering the truth without destroying the evidence',
+      unique_hook: 'A damaged film reel contains a second story',
+      short_synopsis: 'An old film reel changes an archivist’s understanding of the past.',
+      cinematic_appeal: 'Rain-soaked Yangon streets and amber-lit archives',
+      setting_and_era: 'Yangon, 1998', planned_ending: 'The truth is revealed',
+      is_favorite: true, approval_status: 'approved', source_tag: 'USER INPUT',
+      created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+    }, {
+      idea_id: 'IDEA_TEST_002', title: 'The Second Yangon Clue',
+      genre: 'Mystery', main_theme: 'Truth and memory',
+      core_premise: 'A second clue reveals a hidden connection.',
+      main_character_concept: 'A careful Yangon archivist',
+      central_conflict: 'Following a clue without losing the evidence',
+      unique_hook: 'A second reel changes the first discovery',
+      short_synopsis: 'A second reel reveals another side of the mystery.',
+      cinematic_appeal: 'Rain-soaked Yangon streets and amber-lit archives',
+      setting_and_era: 'Yangon, 1998', planned_ending: 'The truth is revealed',
+      is_favorite: false, approval_status: 'pending_user_approval', source_tag: 'USER INPUT',
+      created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+    }]),
+    interpretStoryInput: mock.fn((input: StoryInputForm) => ({
+      extracted_title: input.title || 'The Yangon Film Mystery',
+      extracted_genres: input.genre ? [input.genre] : ['Mystery'],
+      extracted_setting: input.setting_and_era || 'Yangon, 1998',
+      extracted_themes: input.theme ? [input.theme] : ['Truth and memory'],
+      extracted_characters: input.main_characters ? [input.main_characters] : ['Ko Thet Naing'],
+      extracted_conflict: input.central_conflict || 'Uncovering the truth',
+      extracted_ending: input.planned_ending || 'The truth is revealed',
+      user_defined_facts: [], ai_suggestions: [], contradictions_detected: [],
+      initial_story_concept: input.raw_idea || 'An archivist discovers a hidden truth.',
+      missing_information_report: [], validated_at: '2026-12-01T00:00:00.000Z',
+    })),
+    generateStoryConcept: mock.fn<NonNullable<PipelineAiGenerators['generateStoryConcept']>>((project: NovelProject): StoryConceptState => ({
+      concept_summary: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
+      logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
+      target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
+      visual_direction: 'Rain-soaked Yangon streets and warm amber practical lighting',
+      approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
+      updated_at: '2026-12-01T00:00:00.000Z',
+    })),
+    generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject): BlueprintPayloadInput => {
+      const seeded = structuredClone(project);
+      const storyConfig = seeded.my_own_story_config;
+      assert.ok(storyConfig);
+      if (seeded.characters.length === 0) {
+        const profiles = storyConfig.characters_config.profiles;
+        seeded.characters = profiles.length > 0
+          ? profiles.map((profile, index) => ({
+              character_id: profile.profile_id || 'CHAR_TEST_' + (index + 1),
+              character_name: profile.name || 'Test Character ' + (index + 1),
+              identity: {
+                age: profile.age || null, role: 'protagonist',
+                appearance: profile.appearance || 'A consistent, recognizable appearance',
+                personality: profile.personality || 'Observant and determined',
+                backstory: profile.background || 'A local archivist',
+                speech_pattern: 'Measured Burmese dialogue',
+                arc_goal: profile.character_arc || profile.goals_motivations || 'Discover the truth',
+              },
+              current_state: {
+                location_id: null, location_name: 'Yangon', physical_condition: 'Healthy',
+                emotional_condition: 'Focused', knowledge: [], relationships: [],
+                possessions: [], clothing: 'Period-appropriate clothing',
+              },
+              state_history: [],
+            }))
+          : [{
+              character_id: 'CHAR_TEST_001', character_name: 'Ko Thet Naing',
+              identity: {
+                age: '34', role: 'protagonist', appearance: 'Lean build with a calm expression',
+                personality: 'Observant and determined', backstory: 'A Yangon archivist',
+                speech_pattern: 'Measured Burmese dialogue', arc_goal: 'Discover the truth',
+              },
+              current_state: {
+                location_id: null, location_name: 'Yangon', physical_condition: 'Healthy',
+                emotional_condition: 'Focused', knowledge: [], relationships: [],
+                possessions: [], clothing: 'Period-appropriate clothing',
+              },
+              state_history: [],
+            }];
+      }
+      if (seeded.world.locations.length === 0) {
+        const configuredLocations = storyConfig.world_building.locations;
+        seeded.world.locations = configuredLocations.length > 0
+          ? configuredLocations.map((location, index) => ({
+              location_id: location.location_id || 'LOC_CONFIG_' + (index + 1),
+              name: location.name,
+              atmosphere: location.description || 'Atmospheric story location',
+              visual_details: location.description || 'Consistent cinematic location details',
+              story_significance: location.description || 'A location defined by the story configuration',
+            }))
+          : [{
+              location_id: 'LOC_TEST_001', name: 'Yangon Film Archive',
+              atmosphere: 'Quiet and atmospheric', visual_details: 'Old shelves and warm amber lamps',
+              story_significance: 'The central evidence is preserved here',
+            }];
+      }
+      if (seeded.chapter_outline.length === 0) {
+        const chapterCount = Math.max(2, Math.min(3, seeded.story_input.target_chapters || 2));
+        seeded.chapter_outline = Array.from({ length: chapterCount }, (_, index) => ({
+          chapter_id: 'CH_' + String(index + 1).padStart(3, '0'),
+          chapter_number: index + 1,
+          title: index === 0 ? 'The Old Film Reel' : 'The Hidden Clue ' + (index + 1),
+          objective: 'Advance the central mystery',
+          key_turning_point: 'A new clue changes the investigation',
+          estimated_parts_count: 1,
+          planned_parts: [{
+            part_number: 1,
+            title: 'The Archive ' + (index + 1),
+            narrative_objective: 'Investigate the next clue',
+            expected_characters: seeded.characters.map((character) => character.character_name),
+            location_id: seeded.world.locations[0]?.location_id ?? null,
+          }],
+          status: 'not_started',
+          approval_status: 'pending_user_approval',
+        }));
+      }
+      if (seeded.chatgpt_import?.parsed_data.props.length && seeded.world.important_objects.length === 0) {
+        seeded.world.important_objects = seeded.chatgpt_import.parsed_data.props.map((prop, index) => ({
+          object_id: 'OBJ_IMPORTED_' + String(index + 1).padStart(3, '0'),
+          name: prop.name,
+          description: prop.description,
+          current_owner_id: seeded.characters.find((character) => character.character_name === prop.owner)?.character_id ?? null,
+          current_location_id: seeded.world.locations.find((location) => location.name === prop.location)?.location_id ?? null,
+          narrative_role: prop.narrative_role,
+        }));
+      }
+      const blueprint = buildBlueprintFromProjectFields(seeded);
+      return {
+        main_story_info: blueprint.main_story_info, story_structure: blueprint.story_structure,
+        character_architecture: blueprint.character_architecture,
+        world_building: blueprint.world_building, plot_architecture: blueprint.plot_architecture,
+        ending_architecture: blueprint.ending_architecture, chapter_outlines: blueprint.chapter_outlines,
+        source_tag: 'USER INPUT',
+      };
+    }),
+    generateSingleChapterStreamed: mock.fn(async (project: NovelProject, chapterId: string) => {
+      const character = project.characters[0]?.character_name || 'the archivist';
+      const location = project.world.locations[0]?.name || 'Yangon';
+      const prose = character + ' entered ' + location + ' and examined the old film reel. Each frame revealed another detail about the forgotten night. ';
+      return {
+        chapter_id: chapterId,
+        title: project.chapter_outline.find((chapter) => chapter.chapter_id === chapterId)?.title,
+        novel_text: `${project.story_input.raw_idea}\n${prose.repeat(12)}`,
+        chapter_summary: 'The archivist discovers the first clue in the old film reel.',
+        chapter_ending: 'A hidden image reveals the next step.',
+      };
+    }),
+    convertChapterToScenes: mock.fn((project: NovelProject, chapterId: string) => {
+      const partId = project.chapters.find((chapter) => chapter.chapter_id === chapterId)?.parts[0]?.part_id ?? (chapterId + '_PART_001');
+      return template.scenes.map((scene) => ({
+        ...scene,
+        scene_id: chapterId + '_' + scene.scene_id,
+        source_chapter_id: chapterId,
+        source_part_id: partId,
+        location: project.world.locations[0]?.name || scene.location,
+        characters: project.characters.slice(0, 2).map((character) => character.character_name),
+      }));
+    }),
+    generateShotsForScene: mock.fn((_project: NovelProject, scene: SceneRecord) =>
+      template.shots.slice(0, 2).map((shot, index) => ({
+        ...shot,
+        shot_id: scene.scene_id + '_SHOT_' + (index + 1),
+        scene_id: scene.scene_id,
+        shot_number: index + 1,
+      }))
+    ),
+  };
+}
+
+const testAiGenerators = createTestAiGenerators();
+const withTestAiGenerators = (options: AutomatedPipelineOptions = {}): AutomatedPipelineOptions => ({
+  ...options,
+  aiGenerators: options.aiGenerators ?? testAiGenerators,
+});
+
+const runCinematicProductionPipeline = (project: NovelProject, options: AutomatedPipelineOptions = {}) =>
+  runCinematicProductionPipelineWithGenerators(project, withTestAiGenerators(options));
+const runV5BlueprintAndChaptersSequentially = (project: NovelProject, options: AutomatedPipelineOptions = {}) =>
+  runV5BlueprintAndChaptersSequentiallyWithGenerators(project, withTestAiGenerators(options));
 
 const SCENARIO_A_BURMESE_TXT = `${CHATGPT_EXPORT_START_MARKER}
 1. METADATA
@@ -202,6 +415,23 @@ Use 35mm anamorphic framing with rain streaks along amber Fresnel beam edges.
 19. COMPOSER AUDIO CUES
 Solo cello ostinato blended with distant harbor foghorns.
 ${CHATGPT_EXPORT_END_MARKER}`;
+
+
+test('ChatGPT import suite retains a test-only Gemini HTTP transport fixture', async () => {
+  const client = new DirectAiClient();
+  const response = await client.generate(
+    { userPrompt: 'Return a small JSON health response.', responseFormat: 'json' },
+    { keyId: 'test-gemini-key', provider: 'Gemini', modelId: 'gemini-4-hydrogen' },
+    {
+      transportMode: 'direct_fetch',
+      ephemeralApiKey: TEST_GEMINI_API_KEY,
+      fetchImpl: createTestGeminiTransport(),
+    }
+  );
+
+  assert.equal(response.provider, 'Gemini');
+  assert.equal(response.text, '{"transport":"stubbed","ok":true}');
+});
 
 test('Versioned ChatGPT Assistant v1.0.1 Burmese Part 1 & Part 2 prompts include exact 7 Animation Types without AI auto-selection', () => {
   assert.equal(CHATGPT_PROMPT_VERSION, '1.0.1');
@@ -446,8 +676,7 @@ test('Confirmed ChatGPT import drives Process 01 cleanly to AWAITING_USER_APPROV
     chatgptImport: confirmedProject.chatgpt_import,
     visualStyleConfig: confirmedProject.visualStyleConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
 
   assert.equal(p1Res.completed, false);
   assert.equal(p1Res.awaitingUserApproval, true);
@@ -485,8 +714,7 @@ test('Confirmed ChatGPT import drives Process 01 cleanly to AWAITING_USER_APPROV
   const p2Res = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2Res.completed, true);
   assert.equal(getProcessExecutionState(p2Res.project, 'process_02').status, 'COMPLETED');
   assert.ok(p2Res.project.scenes.length > 0);
@@ -573,8 +801,7 @@ test('All 7 ChatGPT Assistant Animation Types bind existing reference assets and
     chatgptImport: confirmed2D.chatgpt_import,
     visualStyleConfig: confirmed2D.visualStyleConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p1Res.project.chatgpt_assistant_animation_type, '2D Animation');
   assert.equal(p1Res.project.visualStyleConfig?.animationType, '2D Animation');
 
@@ -588,8 +815,7 @@ test('All 7 ChatGPT Assistant Animation Types bind existing reference assets and
   const p2Res = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2Res.project.chatgpt_assistant_animation_type, '2D Animation');
   assert.equal(p2Res.project.visualStyleConfig?.animationType, '2D Animation');
   assert.ok(p2Res.project.shots.length > 0);

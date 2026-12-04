@@ -70,6 +70,7 @@ function createStatefulMockEnvironment() {
   };
 
   const storagePlugin: NativeStoragePlugin = {
+    async inspectOwnerNamespaces() { return { owners: [] }; },
     async getWorkspaceState({ ownerUid }) {
       requireNativeOwner(ownerUid);
       return { state: workspaces.get(ownerUid) ? structuredClone(workspaces.get(ownerUid)!) : null };
@@ -324,12 +325,11 @@ function createStatefulMockEnvironment() {
     keyVaultRuntime: {
       nativeAvailable: () => true,
       nativePlugin: keyVaultPlugin,
-      getIdToken: async (uid) => `firebase-test-token:${uid}`,
     } satisfies KeyVaultClientRuntime,
   };
 }
 
-test('Step 6 Auth E2E [Mocked Integration]: New user -> Existing user -> Sign-out -> Account A/B isolation -> App restart', async () => {
+test('Step 6 Auth E2E [Mocked Integration]: Device-local owner lifecycle and restart persistence', async () => {
   resetAuthNativeLifecycleForTests();
   resetNativeBridgeActiveOwnerStateForTests();
   clearActiveAiSelection(null);
@@ -341,7 +341,7 @@ test('Step 6 Auth E2E [Mocked Integration]: New user -> Existing user -> Sign-ou
     nativePlugin: env.storagePlugin,
   };
 
-  // 1. New User Sign-In (Account A)
+  // 1. Device Local Session Initialization
   const signInA = await handleAuthSessionTransition('uid_alice', {
     storageRuntime,
     keyVaultRuntime: env.keyVaultRuntime,
@@ -361,7 +361,7 @@ test('Step 6 Auth E2E [Mocked Integration]: New user -> Existing user -> Sign-ou
     repoA
   );
 
-  // Add Account A's API key & selection
+  // Add Device Owner A's API key & selection
   const keyA = await saveVaultKey(
     { ownerUid: 'uid_alice', provider: 'OpenAI', rawSecret: 'sk-alice-secret-1111', label: 'Alice OpenAI' },
     env.keyVaultRuntime
@@ -395,7 +395,7 @@ test('Step 6 Auth E2E [Mocked Integration]: New user -> Existing user -> Sign-ou
   assert.deepEqual(getNativeBridgeActiveOwnerState(), { initialized: true, ownerUid: null });
   await assert.rejects(repoA.listProjects('uid_alice'), /signed out/i);
 
-  // 3. Account B Sign-In -> sees ZERO projects and ZERO keys from Account A
+  // 3. Device Owner B Sign-In -> sees ZERO projects and ZERO keys from Account A
   const signInB = await handleAuthSessionTransition('uid_bob', {
     storageRuntime,
     keyVaultRuntime: env.keyVaultRuntime,
@@ -442,7 +442,7 @@ test('Step 6 Auth E2E [Mocked Integration]: New user -> Existing user -> Sign-ou
   env.seedNativeOwnerDirect(null);
   clearActiveAiSelection(null);
 
-  // Firebase restores existing session for uid_alice on cold restart
+  // The existing device-local namespace is restored on cold restart
   const restartSession = await handleAuthSessionTransition('uid_alice', {
     storageRuntime,
     keyVaultRuntime: env.keyVaultRuntime,
@@ -560,8 +560,13 @@ test('Step 6 Auth E2E [Mocked Integration]: Account switch mid-flight aborts act
   });
 
   const cancelledNativeIds: NativeAiHttpCancelRequest[] = [];
+  let markNativeStarted!: () => void;
+  const nativeStarted = new Promise<void>((resolve) => {
+    markNativeStarted = resolve;
+  });
   const slowNativeHttpPlugin: NativeAiHttpPlugin = {
     async executeRequest() {
+      markNativeStarted();
       return new Promise(() => {
         // intentionally slow until aborted by auth transition
       });
@@ -591,6 +596,9 @@ test('Step 6 Auth E2E [Mocked Integration]: Account switch mid-flight aborts act
       nativePlugin: slowNativeHttpPlugin,
     }
   );
+
+  // Wait for lazy-loaded provider code to dispatch the native request before switching owners.
+  await nativeStarted;
 
   // Switch Account A -> Account B while AI generation is in progress
   const sessionB = await handleAuthSessionTransition('uid_bob', {

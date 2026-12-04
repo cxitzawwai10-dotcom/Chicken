@@ -7,11 +7,15 @@ import {
   applyGeneratedStoryBlueprint,
   buildBlueprintFromProjectFields,
 } from '../core/blueprintEngine';
-import { createCompleteSampleStudioProject, createEmptyProject } from '../core/studioEngine';
+import { createEmptyProject } from '../core/studioEngine';
 import { NovelOutlinePanel } from './NovelOutlinePanel';
 import { StoryBlueprintPanel } from './StoryBlueprintPanel';
 
 const noopAsync = async () => undefined;
+
+function assertLocalFirstUi(html: string): void {
+  assert.doesNotMatch(html, /firebase|google sign.?in|sign in to continue|mock ai|mock mode|demo mode/i);
+}
 
 function extractButtonHtmlByTestId(html: string, testId: string): string {
   const marker = `data-testid="${testId}"`;
@@ -24,7 +28,7 @@ function extractButtonHtmlByTestId(html: string, testId: string): string {
 }
 
 test('NovelOutlinePanel removes back button and aligns 3 footer actions in a single horizontal row', () => {
-  const sample = createCompleteSampleStudioProject();
+  const sample = createEmptyProject('OUTLINE_PRODUCTION_FIXTURE', 'Production Outline Fixture');
 
   const html = renderToStaticMarkup(
     React.createElement(NovelOutlinePanel, {
@@ -37,6 +41,7 @@ test('NovelOutlinePanel removes back button and aligns 3 footer actions in a sin
     })
   );
 
+  assertLocalFirstUi(html);
   assert.doesNotMatch(html, /data-testid="outline-back-to-input-btn"/);
   assert.doesNotMatch(html, /01 သို့ ပြန်မည်/);
   assert.match(html, /data-testid="outline-footer-actions"/);
@@ -46,11 +51,12 @@ test('NovelOutlinePanel removes back button and aligns 3 footer actions in a sin
   assert.match(html, /data-testid="outline-skip-auto-btn"/);
   assert.match(html, /data-testid="outline-approve-start-btn"/);
   assert.match(extractButtonHtmlByTestId(html, 'outline-ai-generate-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
-  assert.match(extractButtonHtmlByTestId(html, 'outline-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
+  assert.doesNotMatch(extractButtonHtmlByTestId(html, 'outline-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
 });
 
 test('StoryBlueprintPanel removes back buttons and aligns footer actions in a single horizontal row', () => {
-  const sample = createCompleteSampleStudioProject();
+  const sample = createEmptyProject('BLUEPRINT_PRODUCTION_FIXTURE', 'Production Blueprint Fixture');
+  sample.story_blueprint = buildBlueprintFromProjectFields(sample, { source_tag: 'USER INPUT' });
   if (sample.story_blueprint) {
     sample.story_blueprint.status = 'draft';
   }
@@ -68,6 +74,7 @@ test('StoryBlueprintPanel removes back buttons and aligns footer actions in a si
     })
   );
 
+  assertLocalFirstUi(html);
   assert.doesNotMatch(html, /data-testid="blueprint-back-to-outline-btn"/);
   assert.doesNotMatch(html, /1\.5 Outline သို့ ပြန်မည်/);
   assert.doesNotMatch(html, /1\.5 Outline တွင် ပြင်မည်/);
@@ -75,8 +82,8 @@ test('StoryBlueprintPanel removes back buttons and aligns footer actions in a si
   assert.match(html, /data-testid="blueprint-footer-actions"[^>]*class="[^"]*grid grid-cols-/);
   assert.match(html, /data-testid="blueprint-save-draft-btn"/);
   assert.match(html, /data-testid="blueprint-reject-btn"/);
-  assert.match(extractButtonHtmlByTestId(html, 'blueprint-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
-  assert.doesNotMatch(html, /data-testid="blueprint-ai-required-lock-banner"/);
+  assert.doesNotMatch(extractButtonHtmlByTestId(html, 'blueprint-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
+  assert.match(html, /data-testid="blueprint-ai-required-lock-banner"/);
 });
 
 test('StoryBlueprintPanel strictly locks Story Bible tabs and footer actions until AI ဖြင့် Blueprint ထုတ်မည် is run', () => {
@@ -101,6 +108,7 @@ test('StoryBlueprintPanel strictly locks Story Bible tabs and footer actions unt
     })
   );
 
+  assertLocalFirstUi(lockedHtml);
   assert.match(lockedHtml, /data-testid="blueprint-press-first-badge"/);
   assert.doesNotMatch(lockedHtml, />အရင်နှိပ်</);
   assert.match(lockedHtml, /lucide-bell[^"]*text-\[#EF4444\][^"]*fill-\[#EF4444\]/);
@@ -131,6 +139,7 @@ test('StoryBlueprintPanel strictly locks Story Bible tabs and footer actions unt
     })
   );
 
+  assertLocalFirstUi(unlockedHtml);
   assert.doesNotMatch(unlockedHtml, /data-testid="blueprint-press-first-badge"/);
   assert.doesNotMatch(unlockedHtml, /data-testid="blueprint-ai-required-lock-banner"/);
   assert.doesNotMatch(unlockedHtml, /data-testid="blueprint-lock-wave-overlay"/);
@@ -163,6 +172,7 @@ test('NovelOutlinePanel strictly locks Story Arc, chapters, save, and Save & 1.6
     })
   );
 
+  assertLocalFirstUi(lockedHtml);
   assert.match(lockedHtml, /data-testid="outline-press-first-badge"/);
   assert.doesNotMatch(lockedHtml, />အရင်နှိပ်</);
   assert.match(lockedHtml, /lucide-bell[^"]*text-\[#EF4444\][^"]*fill-\[#EF4444\]/);
@@ -207,6 +217,7 @@ test('NovelOutlinePanel strictly locks Story Arc, chapters, save, and Save & 1.6
     })
   );
 
+  assertLocalFirstUi(unlockedHtml);
   assert.doesNotMatch(unlockedHtml, /data-testid="outline-press-first-badge"/);
   assert.doesNotMatch(unlockedHtml, /data-testid="outline-ai-required-lock-banner"/);
   assert.doesNotMatch(unlockedHtml, /data-testid="outline-lock-wave-overlay"/);

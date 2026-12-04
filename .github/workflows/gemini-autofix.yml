@@ -1,0 +1,135 @@
+name: Gemini CI Auto-Fix
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: gemini-autofix-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  autofix:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && contains(fromJSON('["push","pull_request"]'), github.event.workflow_run.event) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Resolve the exact open PR for the failed CI run
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          RUN_JSON="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
+          HEAD_SHA="$(jq -r '.head_sha // empty' <<< "$RUN_JSON")"
+          HEAD_BRANCH="$(jq -r '.head_branch // empty' <<< "$RUN_JSON")"
+          HEAD_REPO="$(jq -r '.head_repository.full_name // empty' <<< "$RUN_JSON")"
+
+          if [[ -z "$HEAD_SHA" || -z "$HEAD_BRANCH" || "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then
+            echo "No same-repository PR branch is associated with this run."
+            exit 0
+          fi
+
+          PR_JSON="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" --state open --json number,headRefName,headRefOid)"
+          MATCH="$(jq -c --arg sha "$HEAD_SHA" '[.[] | select(.headRefOid == $sha)][0] // empty' <<< "$PR_JSON")"
+          if [[ -z "$MATCH" ]]; then
+            echo "No open PR still points to the failed CI commit."
+            exit 0
+          fi
+
+          echo "number=$(jq -r '.number' <<< "$MATCH")" >> "$GITHUB_OUTPUT"
+          echo "branch=$(jq -r '.headRefName' <<< "$MATCH")" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the exact failed PR commit
+        if: steps.pr.outputs.branch != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ steps.pr.outputs.head_sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout trusted Auto-Fix script
+        if: steps.pr.outputs.branch != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Setup Node
+        if: steps.pr.outputs.branch != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        if: steps.pr.outputs.branch != ''
+        working-directory: pr
+        run: npm install --no-audit --no-fund --package-lock=false
+
+      - name: Run Checks & Capture Errors
+        id: checks
+        if: steps.pr.outputs.branch != ''
+        working-directory: pr
+        run: |
+          set +e
+          : > ci_error.log
+          FAILED=0
+
+          echo "===== npm run lint =====" >> ci_error.log
+          npm run lint >> ci_error.log 2>&1
+          LINT_STATUS=$?
+          if [[ "$LINT_STATUS" -ne 0 ]]; then FAILED=1; fi
+
+          echo "===== npm test =====" >> ci_error.log
+          npm test >> ci_error.log 2>&1
+          TEST_STATUS=$?
+          if [[ "$TEST_STATUS" -ne 0 ]]; then FAILED=1; fi
+
+          echo "===== npm run build =====" >> ci_error.log
+          npm run build >> ci_error.log 2>&1
+          BUILD_STATUS=$?
+          if [[ "$BUILD_STATUS" -ne 0 ]]; then FAILED=1; fi
+
+          echo "failed=$([[ "$FAILED" -eq 1 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Run Gemini Auto-Fix Script
+        if: steps.pr.outputs.branch != '' && steps.checks.outputs.failed == 'true'
+        working-directory: pr
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CI_ERROR_LOG: ci_error.log
+        run: node ../trusted/.github/scripts/gemini_autofix.mjs
+
+      - name: Commit & Push Fixes
+        if: steps.pr.outputs.branch != '' && steps.checks.outputs.failed == 'true'
+        working-directory: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BRANCH: ${{ steps.pr.outputs.branch }}
+        run: |
+          set -euo pipefail
+          git config user.name "gemini-autofix[bot]"
+          git config user.email "gemini-autofix[bot]@users.noreply.github.com"
+
+          git add -A -- src server android/app/src server.ts '*.test.ts'
+          if git diff --cached --quiet; then
+            echo "Gemini did not produce a tracked source fix; nothing to commit."
+            exit 0
+          fi
+
+          git commit -m "fix(ci): auto-resolve TypeScript/test failures via Gemini"
+          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git push origin "HEAD:refs/heads/$PR_BRANCH"
