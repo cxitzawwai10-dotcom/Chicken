@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Sparkles, XCircle } from 'lucide-react';
-import type { StudioLogPageScope } from '../core/mockModeStore';
+import type { StudioLogPageScope } from '../core/studioLogTypes';
 import type { NovelProject } from '../core/types';
 import { ProcessResultsCards } from './ProcessResultsCards';
 import { WorkflowLiveControlBar } from './WorkflowLiveControlBar';
