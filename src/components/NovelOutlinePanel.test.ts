@@ -7,7 +7,7 @@ import {
   applyGeneratedStoryBlueprint,
   buildBlueprintFromProjectFields,
 } from '../core/blueprintEngine';
-import { createCompleteSampleStudioProject, createEmptyProject } from '../core/studioEngine';
+import { createEmptyProject } from '../core/studioEngine';
 import { NovelOutlinePanel } from './NovelOutlinePanel';
 import { StoryBlueprintPanel } from './StoryBlueprintPanel';
 
@@ -24,7 +24,7 @@ function extractButtonHtmlByTestId(html: string, testId: string): string {
 }
 
 test('NovelOutlinePanel removes back button and aligns 3 footer actions in a single horizontal row', () => {
-  const sample = createCompleteSampleStudioProject();
+  const sample = createEmptyProject('OUTLINE_PRODUCTION_FIXTURE', 'Production Outline Fixture');
 
   const html = renderToStaticMarkup(
     React.createElement(NovelOutlinePanel, {
@@ -50,7 +50,8 @@ test('NovelOutlinePanel removes back button and aligns 3 footer actions in a sin
 });
 
 test('StoryBlueprintPanel removes back buttons and aligns footer actions in a single horizontal row', () => {
-  const sample = createCompleteSampleStudioProject();
+  const sample = createEmptyProject('BLUEPRINT_PRODUCTION_FIXTURE', 'Production Blueprint Fixture');
+  sample.story_blueprint = buildBlueprintFromProjectFields(sample, { source_tag: 'USER INPUT' });
   if (sample.story_blueprint) {
     sample.story_blueprint.status = 'draft';
   }
