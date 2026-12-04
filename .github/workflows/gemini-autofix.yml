@@ -1,6 +1,10 @@
 name: Gemini CI Auto-Fix V2.1
 
 on:
+  pull_request:
+    paths:
+      - scripts/gemini-autofix.mjs
+      - .github/workflows/gemini-autofix.yml
   workflow_run:
     workflows: ["CI"]
     types: [completed]
@@ -11,12 +15,30 @@ permissions:
   actions: read
 
 concurrency:
-  group: gemini-autofix-${{ github.event.workflow_run.head_branch }}
+  group: gemini-autofix-${{ github.event.workflow_run.head_branch || github.head_ref }}
   cancel-in-progress: false
 
 jobs:
+  validate-bot:
+    if: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate auto-fix script syntax
+        run: node --check scripts/gemini-autofix.mjs
+
   auto-fix:
     if: >-
+      github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.head_branch != 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
