@@ -12,9 +12,9 @@ import {
 } from './projectLibrary';
 import {
   approveCompleteNovelTransaction,
-  createCompleteSampleStudioProject,
   createEmptyProject,
 } from './studioEngine';
+import { createProductionSampleStudioProject } from './testHelpers';
 import { createDefaultProcessExecutionState } from './notificationStages';
 
 test('classifyProjectLibraryCategory accurately partitions all 5 project statuses', () => {
@@ -72,7 +72,7 @@ test('classifyProjectLibraryCategory accurately partitions all 5 project statuse
   assert.equal(classifyProjectLibraryCategory(active), 'ACTIVE');
 
   // 4. CANCELLED (Process 02 cancelled while preserving P1/intermediate results)
-  const cancelled = createCompleteSampleStudioProject('PROJECT_CANCELLED');
+  const cancelled = createProductionSampleStudioProject('PROJECT_CANCELLED');
   cancelled.process_architecture!.process_02_run = {
     ...createDefaultProcessExecutionState('process_02'),
     run_id: 'RUN_P2_CANCEL',
@@ -83,7 +83,7 @@ test('classifyProjectLibraryCategory accurately partitions all 5 project statuse
   assert.equal(classifyProjectLibraryCategory(cancelled), 'CANCELLED');
 
   // 5. COMPLETED (full Process 02 completed)
-  const completed = createCompleteSampleStudioProject('PROJECT_COMPLETED');
+  const completed = createProductionSampleStudioProject('PROJECT_COMPLETED');
   assert.equal(classifyProjectLibraryCategory(completed), 'COMPLETED');
 
   // Dynamic counts check: sum of 5 categories MUST equal ALL
@@ -99,7 +99,7 @@ test('classifyProjectLibraryCategory accurately partitions all 5 project statuse
 });
 
 test('approved Process 01 project with stale legacy paused flag classifies as ACTIVE ready for Process 02, not PAUSED', () => {
-  const sample = createCompleteSampleStudioProject('PROJECT_P1_DONE');
+  const sample = createProductionSampleStudioProject('PROJECT_P1_DONE');
   // Simulate legacy PROJECT_025 state where P1 was approved and P2 hasn't started yet
   sample.scenes = [];
   sample.shots = [];
@@ -122,7 +122,7 @@ test('approved Process 01 project with stale legacy paused flag classifies as AC
 });
 
 test('opening a PAUSED project targets inspection dashboard without auto-resume and exposes explicit resume metadata', () => {
-  const pausedP2 = createCompleteSampleStudioProject('PROJECT_PAUSED_P2');
+  const pausedP2 = createProductionSampleStudioProject('PROJECT_PAUSED_P2');
   pausedP2.process_architecture!.process_02_run = {
     ...createDefaultProcessExecutionState('process_02'),
     run_id: 'RUN_P2_PAUSED',
@@ -175,7 +175,7 @@ test('filterAndSortProjectLibrary filters by category and search query sorted ne
   const newer = createEmptyProject('PROJECT_NEW', 'Yangon Monsoon Rain');
   newer.project.updated_at = '2026-11-22T10:00:00.000Z';
 
-  const done = createCompleteSampleStudioProject('PROJECT_DONE');
+  const done = createProductionSampleStudioProject('PROJECT_DONE');
   done.project.title = 'Mandalay Puppet Theater';
   done.project.updated_at = '2026-11-21T10:00:00.000Z';
 
@@ -204,7 +204,7 @@ test('filterAndSortProjectLibrary filters by category and search query sorted ne
 });
 
 test('project with completed Process 02 but pending Process 01 re-approval stays ACTIVE consistent with Dashboard', () => {
-  const reedit = createCompleteSampleStudioProject('PROJECT_REEDIT');
+  const reedit = createProductionSampleStudioProject('PROJECT_REEDIT');
   reedit.complete_novel_review.approval_status = 'pending_user_approval';
   reedit.process_architecture!.process_01_run = {
     ...createDefaultProcessExecutionState('process_01'),
@@ -245,7 +245,7 @@ test('computeHomeProjectsOverview and selectRecentProjectsForHome return dedupli
     approved_at: null,
   });
 
-  const completed = createCompleteSampleStudioProject('PROJECT_002');
+  const completed = createProductionSampleStudioProject('PROJECT_002');
   completed.project.updated_at = '2026-11-23T08:00:00.000Z';
 
   const paused = createEmptyProject('PROJECT_003', 'Paused Story');
@@ -282,7 +282,7 @@ test('filterAndSortProjectLibrary supports all sort options and deduplicates dup
   const alphaOld = createEmptyProject('PROJECT_A', 'Alpha Draft');
   alphaOld.project.updated_at = '2026-11-18T10:00:00.000Z';
 
-  const zetaMid = createCompleteSampleStudioProject('PROJECT_Z');
+  const zetaMid = createProductionSampleStudioProject('PROJECT_Z');
   zetaMid.project.title = 'Zeta Complete Film';
   zetaMid.project.updated_at = '2026-11-20T10:00:00.000Z';
 
