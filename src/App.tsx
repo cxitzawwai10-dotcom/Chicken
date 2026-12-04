@@ -4777,7 +4777,6 @@ const executeNativePipeline = async (
         chapterId: pipelineOptions.chapterId,
         stepDelayMs: 60,
         aiGenerators: generators,
-        allowMockFallback: false,
         controlSignal,
         onProgress: async (event: WorkflowNotificationEvent, snapshot: NovelProject) => {
           nativeEventCount += 1;
