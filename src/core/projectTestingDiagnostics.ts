@@ -1,5 +1,4 @@
 import {
-  type StudioExecutionMode,
   type TestingResultRecord,
 } from './studioLogTypes';
 import { recordProductionTestingResult } from './productionResultsStore';
@@ -392,7 +391,7 @@ export function evaluateProjectTestingDiagnostics(
 
 export function runProjectTestingDiagnostics(
   project: NovelProject | null | undefined,
-  mode: StudioExecutionMode,
+  _mode: 'production',
   scope: ProjectDiagnosticScope = 'all'
 ): ProjectTestingDiagnosticsSummary {
   const checks = evaluateProjectTestingDiagnostics(project, scope);
@@ -402,7 +401,7 @@ export function runProjectTestingDiagnostics(
   const recorded: TestingResultRecord[] = [];
   for (const chk of checks) {
     const rec = recorder({
-      id: `${mode.toUpperCase()}_DIAG_${chk.testCode}_${runStamp}`,
+      id: `PRODUCTION_DIAG_${chk.testCode}_${runStamp}`,
       timestamp: nowIso(),
       testCode: chk.testCode,
       processScope: chk.processScope,
