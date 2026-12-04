@@ -609,7 +609,7 @@ export function applyNovelOutlineDraftToProject(
   draft: NovelOutlineDraft,
   options: {
     approve?: boolean;
-    sourceTag?: 'USER INPUT' | 'AI GENERATED' | 'DEMO / MOCK DATA';
+    sourceTag?: 'USER INPUT' | 'AI GENERATED';
     aiGenerated?: boolean;
   } = {}
 ): NovelProject {
