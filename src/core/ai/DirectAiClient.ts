@@ -5,7 +5,6 @@ import {
   recordProductionApiProcessResult,
   upsertProductionStreamingResult,
 } from '../productionResultsStore';
-import type { StudioLogPageScope } from '../mockModeStore';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
 import { getActiveLocalSession } from '../localSession';
@@ -56,7 +55,7 @@ export interface DirectAiGenerateRequest {
   signal?: AbortSignal;
   preserveVaultStatus?: boolean;
   processScope?: 'process_01' | 'process_02' | 'shared';
-  pageScope?: StudioLogPageScope;
+  pageScope?: Parameters<typeof upsertProductionStreamingResult>[0]['pageScope'];
   operationLabel?: string;
 }
 
@@ -609,8 +608,7 @@ export class DirectAiClient {
     runtime: DirectAiClientRuntimeOptions;
   }): Promise<AiGenerationResult> {
     const { request, resolved, runtime } = params;
-    // Use the authenticated API client by default: it attaches/refreshes Firebase ID tokens
-    // and applies the configured backend origin for native APK builds.
+    // Use the configured web API client for gateway requests; native Local Mode uses Native Direct.
     const fetchImpl =
       runtime.fetchImpl ?? (await import('../../lib/apiClient')).apiFetch;
     const endpoint = runtime.webGatewayUrl || '/api/ai/generate';
