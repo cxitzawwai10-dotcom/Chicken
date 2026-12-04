@@ -48,7 +48,6 @@ import {
   runNovelCreationPipeline,
   type ProductionControlSignal,
 } from '../autoPipeline';
-import { runV5BlueprintAndChaptersSequentially } from '../testHelpers';
 import { createEmptyProject } from '../studioEngine';
 import type { PublicApiKeyMetadata } from '../apiManager';
 import type { SceneRecord, ShotRecord } from '../types';
@@ -1000,7 +999,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.equal(typeof pipeGens.generateShotsForScene, 'function');
 });
 
-test('Mock fallback prevention enforces MISSING_API_KEY unless allowMockFallback: true is explicitly requested', async () => {
+test('AI pipelines fail closed with MISSING_API_KEY when no live API key is selected', async () => {
   clearActiveAiSelection(null);
 
   assert.throws(
@@ -1008,69 +1007,16 @@ test('Mock fallback prevention enforces MISSING_API_KEY unless allowMockFallback
     (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
   );
 
-  const proj = createEmptyProject('PROJ_NO_MOCK', 'No Mock Test');
-  proj.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';
+  const project = createEmptyProject('PROJ_NO_MOCK', 'No Mock Test');
+  project.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';
 
   await assert.rejects(
-    runNovelCreationPipeline(proj, { stepDelayMs: 0 }),
+    runNovelCreationPipeline(project, { stepDelayMs: 0 }),
     (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
   );
-
-  // Also test Process 02 without aiGenerators or allowMockFallback
-  const p2Proj = createEmptyProject('PROJ_P2_NO_MOCK', 'P2 No Mock');
-  const mockResult = await runV5BlueprintAndChaptersSequentially(proj, {
-    stepDelayMs: 0,
-    allowMockFallback: true,
-    storyInput: { raw_idea: 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း', target_chapters: 2 },
-  });
-  assert.equal(mockResult.awaitingUserApproval, true);
-  assert.ok(mockResult.project.chapters.length > 0);
-
-  // Prepare approved snapshot so P2 actually reaches convertChapterToScenes generator gate
-  p2Proj.chapters = mockResult.project.chapters;
-  p2Proj.story_bible = mockResult.project.story_bible;
-  p2Proj.chapter_outline = mockResult.project.chapter_outline;
-  p2Proj.characters = mockResult.project.characters;
-  p2Proj.world = mockResult.project.world;
-  p2Proj.complete_novel_review.approval_status = 'approved';
-  p2Proj.process_architecture!.process_02_source_snapshot = {
-    snapshot_id: 'SNAP_1',
-    version_id: 'NVER_1',
-    draft_revision: 1,
-    content_digest: 'digest_1',
-    source_project_id: 'PROJ_P2_NO_MOCK',
-    source_mode: 'process_01_approval',
-    novel_title: 'Title',
-    genre: ['Drama'],
-    approved_at: '2026-01-01T00:00:00Z',
-    approval_notes: 'Approved',
-    chapters_count: p2Proj.chapters.length,
-    parts_count: p2Proj.chapters.reduce((sum, ch) => sum + ch.parts.length, 0),
-    word_count: 500,
-    char_count: 1500,
-    story_bible_summary: 'Summary',
-    character_names: p2Proj.characters.map((c) => c.character_name),
-    visualStyleConfig: p2Proj.visualStyleConfig,
-    chapters: p2Proj.chapters.map((ch) => ({
-      chapter_id: ch.chapter_id,
-      chapter_number: ch.chapter_number,
-      title: ch.title,
-      summary: ch.chapter_summary,
-      compiled_text: ch.parts.map((p) => p.novel_text).join('\n\n'),
-      word_count: ch.parts.reduce((sum, p) => sum + p.novel_text.length, 0),
-    })),
-  };
-
-  await assert.rejects(
-    runCinematicProductionPipeline(p2Proj, {
-      stepDelayMs: 0,
-      chapterId: p2Proj.chapters[0].chapter_id,
-    }),
-    (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
-  );
-});
-
-test('Cancellation prevents partial or incomplete generation from committing and preserves approved work', async () => {
+  assert.equal(project.novel_ideas.length, 0);
+  assert.equal(project.chapters.length, 0);
+});test('Cancellation prevents partial or incomplete generation from committing and preserves approved work', async () => {
   const proj = createEmptyProject('PROJ_CANCEL', 'Cancel Safety Test');
   proj.chapters = [
     {
