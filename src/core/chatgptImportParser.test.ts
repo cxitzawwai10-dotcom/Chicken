@@ -446,8 +446,7 @@ test('Confirmed ChatGPT import drives Process 01 cleanly to AWAITING_USER_APPROV
     chatgptImport: confirmedProject.chatgpt_import,
     visualStyleConfig: confirmedProject.visualStyleConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
 
   assert.equal(p1Res.completed, false);
   assert.equal(p1Res.awaitingUserApproval, true);
@@ -485,8 +484,7 @@ test('Confirmed ChatGPT import drives Process 01 cleanly to AWAITING_USER_APPROV
   const p2Res = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2Res.completed, true);
   assert.equal(getProcessExecutionState(p2Res.project, 'process_02').status, 'COMPLETED');
   assert.ok(p2Res.project.scenes.length > 0);
@@ -573,8 +571,7 @@ test('All 7 ChatGPT Assistant Animation Types bind existing reference assets and
     chatgptImport: confirmed2D.chatgpt_import,
     visualStyleConfig: confirmed2D.visualStyleConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p1Res.project.chatgpt_assistant_animation_type, '2D Animation');
   assert.equal(p1Res.project.visualStyleConfig?.animationType, '2D Animation');
 
@@ -588,8 +585,7 @@ test('All 7 ChatGPT Assistant Animation Types bind existing reference assets and
   const p2Res = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2Res.project.chatgpt_assistant_animation_type, '2D Animation');
   assert.equal(p2Res.project.visualStyleConfig?.animationType, '2D Animation');
   assert.ok(p2Res.project.shots.length > 0);
