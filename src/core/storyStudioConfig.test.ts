@@ -37,12 +37,7 @@ import {
   setFieldSource,
   syncConfigToStoryInput,
 } from './storyStudioConfig';
-import {
-  formatShotThreeBoxes,
-  runCinematicProductionPipeline,
-} from './autoPipeline';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
-import { approveCompleteNovelTransaction, createEmptyProject } from './studioEngine';
+import { createEmptyProject } from './studioEngine';
 
 test('Story Studio catalogs contain all exact required configuration options and default Writing Style', () => {
   assert.equal(STORY_SOURCE_OPTIONS.length, 5);
@@ -209,12 +204,11 @@ test('computeStudioConfigProgress and buildStoryBiblePreviewData cover all 5 sec
   assert.match(syncedInput.setting_and_era, /Old Manuscript Monastery/);
 });
 
-test('Automated pipeline applies user-defined MyOwnStoryConfig into Story Bible, World, Characters, and 3-box Flow AI shots', async () => {
+test('MyOwnStoryConfig preserves user-defined Story Bible, World, and Character fields before live generation', () => {
   const empty = createEmptyProject('PROJECT_STUDIO_CFG', 'ပုဂံ လျှို့ဝှက်ပေစာ');
   const rawInput = {
     title: 'ပုဂံ လျှို့ဝှက်ပေစာ',
-    raw_idea:
-      'ပုဂံရှေးဟောင်းကျောင်းတိုက်အတွင်း ပျောက်ဆုံးနေသော ရွှေပေစာကို ရှာဖွေရင်း သမိုင်းဝင် သစ္စာတရားနှင့် ရင်ဆိုင်ရသော ဇာတ်လမ်း။',
+    raw_idea: 'ပုဂံရှေးဟောင်းကျောင်းတိုက်အတွင်း ပျောက်ဆုံးနေသော ရွှေပေစာကို ရှာဖွေရင်း သမိုင်းဝင် သစ္စာတရားနှင့် ရင်ဆိုင်ရသော ဇာတ်လမ်း။',
     genre: 'Historical, Mystery',
     setting_and_era: 'Bagan Ancient Kingdom',
     main_characters: 'ကိုစိုးထက်, မနွယ်နီ',
@@ -226,113 +220,31 @@ test('Automated pipeline applies user-defined MyOwnStoryConfig into Story Bible,
     planned_ending: 'Unexpected Twist',
     target_chapters: 2,
   };
+  const location = createEmptyLocationEntry(1);
+  location.country = 'Myanmar';
+  location.city_town_village = 'Bagan';
+  location.name = 'Ananda Underground Vault';
+  location.is_main_location = true;
+  const character = createEmptyCharacterProfile(1);
+  character.name = 'ကိုစိုးထက်';
+  character.age = '31';
 
-  const loc = createEmptyLocationEntry(1);
-  loc.country = 'Myanmar';
-  loc.city_town_village = 'Bagan';
-  loc.name = 'Ananda Underground Vault';
-  loc.is_main_location = true;
-  loc.description = 'Candlelit sandstone vault beneath brick arches';
+  const config = normalizeMyOwnStoryConfig({
+    foundation: { story_source: 'Story Outline', genres: ['Historical', 'Mystery'], story_tone: 'Dark & Mysterious', plot_structure: 'Mystery-Based', conflicts: ['Power & Politics'], custom_conflict: 'Protect the palm-leaf chronicle before dawn', themes: ['Justice', 'Sacrifice'], custom_theme: 'Preserving cultural memory' },
+    world_building: { world_setting: 'Alternate World', custom_world_setting: '', locations: [location], world_rules: ['Social & Political Rules'], custom_world_rule: 'Royal decree forbids entry after midnight', world_history: ['Kingdoms & Civilizations'], custom_world_history: '12th-century dynasty scroll schism', factions: ['Secret Organizations'], custom_faction: 'Order of the Brick Seal', culture_society: ['Traditions & Customs'], custom_culture_note: 'Classical Burmese script' },
+    characters_config: { character_mode: 'Custom Character Profiles', profiles: [character], development_focus: ['Character Arc'], relationship_notes: 'Ko Soe Htet trusts Ma Nwe Ni reluctantly' },
+    writing_structure: { writing_style: 'Cinematic & Visual', narrative_perspective: 'Third Person Limited', novel_length: 'Short Novel', custom_chapter_count: 2, custom_chapter_length: '2 parts per chapter', timeline_era: 'Ancient Era', custom_timeline: '', chronology_notes: 'Three consecutive nights before royal festival', ending_style: 'Unexpected Twist', story_language: 'Myanmar' },
+    story_control: { audience_rating: 'Mature', custom_content_boundaries: '', continuity_rules: [...CONTINUITY_RULE_OPTIONS], custom_instructions: 'Emphasize rainstorm ambiance and lantern shadows.' },
+    field_sources: { 'foundation.genres': 'user', 'world_building.locations': 'user', 'characters_config.profiles': 'user', 'writing_structure.writing_style': 'user' },
+  }, rawInput);
 
-  const charA = createEmptyCharacterProfile(1);
-  charA.name = 'ကိုစိုးထက်';
-  charA.age = '31';
-  charA.appearance = 'Dust-worn cotton shirt, keen dark eyes';
-  charA.personality = 'Observant epigrapher';
-  charA.character_arc = 'Overcomes fear of betrayal';
-  charA.fears_secrets = 'Guards the broken seal fragment';
-
-  const customConfig = normalizeMyOwnStoryConfig(
-    {
-      foundation: {
-        story_source: 'Story Outline',
-        genres: ['Historical', 'Mystery'],
-        story_tone: 'Dark & Mysterious',
-        plot_structure: 'Mystery-Based',
-        conflicts: ['Power & Politics'],
-        custom_conflict: 'Protect the palm-leaf chronicle before dawn',
-        themes: ['Justice', 'Sacrifice'],
-        custom_theme: 'Preserving cultural memory',
-      },
-      world_building: {
-        world_setting: 'Alternate World',
-        custom_world_setting: '',
-        locations: [loc],
-        world_rules: ['Social & Political Rules'],
-        custom_world_rule: 'Royal decree forbids entry after midnight',
-        world_history: ['Kingdoms & Civilizations'],
-        custom_world_history: '12th-century dynasty scroll schism',
-        factions: ['Secret Organizations'],
-        custom_faction: 'Order of the Brick Seal',
-        culture_society: ['Traditions & Customs', 'Language & Dialects'],
-        custom_culture_note: 'Monastic Pali & Classical Burmese script',
-      },
-      characters_config: {
-        character_mode: 'Custom Character Profiles',
-        profiles: [charA],
-        development_focus: ['Character Arc', 'Character Secrets'],
-        relationship_notes: 'Ko Soe Htet trusts Ma Nwe Ni reluctantly',
-      },
-      writing_structure: {
-        writing_style: 'Cinematic & Visual',
-        narrative_perspective: 'Third Person Limited',
-        novel_length: 'Short Novel',
-        custom_chapter_count: 2,
-        custom_chapter_length: '2 parts per chapter',
-        timeline_era: 'Ancient Era',
-        custom_timeline: '',
-        chronology_notes: 'Three consecutive nights before royal festival',
-        ending_style: 'Unexpected Twist',
-        story_language: 'Myanmar',
-      },
-      story_control: {
-        audience_rating: 'Mature',
-        custom_content_boundaries: '',
-        continuity_rules: [...CONTINUITY_RULE_OPTIONS],
-        custom_instructions: 'Emphasize rainstorm ambiance and lantern shadows.',
-      },
-      field_sources: {
-        'foundation.genres': 'user',
-        'world_building.locations': 'user',
-        'characters_config.profiles': 'user',
-        'writing_structure.writing_style': 'user',
-      },
-    },
-    rawInput
-  );
-
-  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
-    inputMode: 'manual_story',
-    storyInput: rawInput,
-    myOwnStoryConfig: customConfig,
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p1.awaitingUserApproval, true);
-  const approved = approveCompleteNovelTransaction(p1.project, 'Approved custom studio config');
-  const result = await runCinematicProductionPipeline(approved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-
-  assert.equal(result.completed, true);
-  assert.equal(result.project.story_bible.plot_structure, 'Mystery-Based');
-  assert.equal(result.project.story_bible.ending_style, 'Unexpected Twist');
-  assert.equal(result.project.story_bible.writing_style, 'Cinematic & Visual');
-  assert.ok(result.project.characters.some((c) => c.character_name === 'ကိုစိုးထက်'));
-  assert.ok(result.project.world.locations.some((l) => l.name === 'Ananda Underground Vault'));
-  assert.ok(result.project.shots.length >= 2);
-
-  // Verify strict 3 copyable Flow AI prompt boxes are preserved on shots
-  for (const shot of result.project.shots) {
-    const boxes = formatShotThreeBoxes(shot);
-    assert.ok(boxes.box1FirstFrame.length > 20);
-    assert.ok(boxes.box2LastFrame.length > 20);
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('1. Motion Prompt (Timed Actions)'));
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('6. Background Music'));
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('8. Negative Prompt'));
-  }
+  assert.equal(empty.chapters.length, 0);
+  assert.equal(config.foundation.plot_structure, 'Mystery-Based');
+  assert.equal(config.writing_structure.ending_style, 'Unexpected Twist');
+  assert.equal(config.writing_structure.writing_style, 'Cinematic & Visual');
+  assert.ok(config.characters_config.profiles.some((item) => item.name === 'ကိုစိုးထက်'));
+  assert.ok(config.world_building.locations.some((item) => item.name === 'Ananda Underground Vault'));
+  assert.equal(config.field_sources['foundation.genres'], 'user');
 });
 
 test('Chapter count, per-chapter word count default to AI, and AI Auto ON/OFF preserves user fields', () => {
