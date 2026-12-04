@@ -59,6 +59,8 @@ import {
   normalizeProject,
 } from './studioEngine';
 import { getProcessExecutionState } from './twoStageProcess';
+import { buildBlueprintFromProjectFields, type BlueprintPayloadInput } from './blueprintEngine';
+import type { NovelProject, SceneRecord, StoryConceptState, StoryIdeaItem, StoryInputForm } from './types';
 import {
   buildBuiltinAnimationReferenceBinding,
   normalizeVisualStyleConfig,

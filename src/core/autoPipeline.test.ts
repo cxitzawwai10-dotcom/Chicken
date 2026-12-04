@@ -89,7 +89,7 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
       short_synopsis: 'A second reel reveals another side of the mystery.',
       cinematic_appeal: 'Rain-soaked Yangon streets and amber-lit archives',
       setting_and_era: 'Yangon, 1998', planned_ending: 'The truth is revealed',
-      is_favorite: false, approval_status: 'pending_user_approval', source_tag: 'AI GENERATED',
+      is_favorite: false, approval_status: 'pending_user_approval', source_tag: 'USER INPUT',
       created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
     }]),
     interpretStoryInput: mock.fn((input: StoryInputForm) => ({
