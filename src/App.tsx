@@ -273,7 +273,7 @@ import { type StudioSection } from './components/DashboardPanel';
 import { type ActiveToastItem } from './components/FloatingNotificationCenter';
 import { FlowExportPanel } from './components/FlowExportPanel';
 import { GenerationGlassLogOverlay } from './components/GenerationGlassLogOverlay';
-import { MockResultsCards } from './components/MockResultsCards';
+import { ProcessResultsCards } from './components/MockResultsCards';
 import { NovelCreationDashboard } from './components/NovelCreationDashboard';
 import { NovelOutlinePanel } from './components/NovelOutlinePanel';
 import { ProjectLibraryPanel } from './components/ProjectLibraryPanel';
@@ -7158,8 +7158,7 @@ export default function App() {
                 isOpen={isGeneratingIdeas}
                 pageScope="page_01"
                 project={activeProject}
-                mode={isMockMode ? 'mock' : 'production'}
-                onCancel={() => singleStepAbortRef.current?.abort()}
+                                onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />
             </>
@@ -7183,8 +7182,7 @@ export default function App() {
                 isOpen={isGeneratingOutline}
                 pageScope="page_1_5"
                 project={activeProject}
-                mode={isMockMode ? 'mock' : 'production'}
-                onCancel={() => singleStepAbortRef.current?.abort()}
+                                onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />
             </>
@@ -7208,8 +7206,7 @@ export default function App() {
                 isOpen={isGeneratingBlueprint}
                 pageScope="page_1_6"
                 project={activeProject}
-                mode={isMockMode ? 'mock' : 'production'}
-                onCancel={() => singleStepAbortRef.current?.abort()}
+                                onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />
             </>
@@ -7234,10 +7231,9 @@ export default function App() {
                 onResumeProcess01={() => handleResumeProcess('process_01')}
                 onRequestCancelProcess01={() => setCancelTargetProcess('process_01')}
               />
-              <MockResultsCards
+              <ProcessResultsCards
                 project={activeProject}
-                mode={isMockMode ? 'mock' : 'production'}
-                pageScope="page_02"
+                                pageScope="page_02"
                 appearance="glass"
               />
             </>
@@ -7327,10 +7323,9 @@ export default function App() {
                 isExportSection: true,
                 isFullOutputOpen: isFinalOutputViewerOpen,
               }) && (
-                <MockResultsCards
+                <ProcessResultsCards
                   project={activeProject}
-                  mode={isMockMode ? 'mock' : 'production'}
-                  processFilter="process_02"
+                                    processFilter="process_02"
                   pageScope="page_05"
                   appearance="glass"
                   showStreamingCard={true}
@@ -7377,8 +7372,7 @@ export default function App() {
           {section === 'api_manager' && (
             <ApiManagerPanel
               project={activeProject}
-              mode={isMockMode ? 'mock' : 'production'}
-            />
+                          />
           )}
           </div>
         </main>
