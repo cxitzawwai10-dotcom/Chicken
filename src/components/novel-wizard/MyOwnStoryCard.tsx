@@ -45,8 +45,6 @@ interface MyOwnStoryCardProps {
   onSaveDraft: (nextInput: StoryInputForm, nextConfig: MyOwnStoryConfig) => Promise<void>;
   onStartProduction: (nextInput: StoryInputForm, nextConfig: MyOwnStoryConfig) => Promise<void>;
   onLoadSample: () => Promise<void>;
-  onLoadFullSample: () => Promise<void>;
-  onLoadDemo400?: () => Promise<void>;
   onClearValidationError: () => void;
 }
 
@@ -61,8 +59,6 @@ export const MyOwnStoryCard: React.FC<MyOwnStoryCardProps> = ({
   onSaveDraft,
   onStartProduction,
   onLoadSample,
-  onLoadFullSample,
-  onLoadDemo400,
   onClearValidationError,
 }) => {
   const [additionalOpen, setAdditionalOpen] = useState(false);
@@ -247,28 +243,6 @@ export const MyOwnStoryCard: React.FC<MyOwnStoryCardProps> = ({
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {onLoadDemo400 && (
-                    <StudioButton
-                      variant="outline"
-                      size="sm"
-                      data-testid="load-demo-400-btn"
-                      onClick={() => void onLoadDemo400()}
-                      disabled={isBusy}
-                      leftIcon={<Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />}
-                    >
-                      Load 400-Char Demo
-                    </StudioButton>
-                  )}
-                  <StudioButton
-                    variant="secondary"
-                    size="sm"
-                    data-testid="load-full-sample-btn"
-                    onClick={() => void onLoadFullSample()}
-                    disabled={isBusy}
-                    leftIcon={<Lightbulb className="w-3.5 h-3.5 text-[#C9A24D]" strokeWidth={1.75} />}
-                  >
-                    Load Full Sample Demo
-                  </StudioButton>
                   <StudioButton
                     variant="secondary"
                     size="sm"
