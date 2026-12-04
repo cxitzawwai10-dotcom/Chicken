@@ -617,10 +617,6 @@ export interface AutomatedPipelineOptions {
   resumeFromCheckpoint?: boolean;
   controlSignal?: ProductionControlSignal;
   aiGenerators?: Partial<PipelineAiGenerators>;
-  /**
-   * Explicitly opt in to offline/test-only mock generators when `aiGenerators` is omitted.
-   * Defaults to false so live generation throws an actionable MISSING_API_KEY error rather than silently generating mock data.
-   */
   onStageExecute?: (stageId: NotificationStageId, itemKey?: string) => void;
   onProgress?: (
     event: WorkflowNotificationEvent,
