@@ -138,7 +138,7 @@ export function createEmptyStoryConcept(): StoryConceptState {
     visual_direction: '',
     approval_status: 'not_required',
     rejection_reason: null,
-    source_tag: 'DEMO / MOCK DATA',
+    source_tag: 'USER INPUT',
     updated_at: null,
   };
 }
@@ -162,7 +162,7 @@ export function createEmptyProject(projectId = 'PROJECT_001', title = 'Untitled 
       auto_continue: false,
       default_output_language: 'myanmar',
     },
-    demo_mode: true,
+    demo_mode: false,
     story_creation_mode: undefined,
     chatgpt_assistant_animation_type: null,
     chatgpt_import: null,
@@ -288,8 +288,8 @@ export function normalizeProject(raw: Partial<NovelProject>): NovelProject {
   const normalized: NovelProject = {
     ...base,
     ...raw,
-    project_mode: raw.project_mode === 'mock' ? 'mock' : 'production',
-    demo_mode: raw.demo_mode ?? true,
+    project_mode: 'production',
+    demo_mode: false,
     story_creation_mode: raw.story_creation_mode,
     chatgpt_assistant_animation_type: isChatGptAnimationTypeId(raw.chatgpt_assistant_animation_type)
       ? raw.chatgpt_assistant_animation_type
@@ -898,21 +898,6 @@ export function canGeneratePart(
   const completedParts = chapter.parts
     .filter((p) => p.approval_status !== 'rejected' && p.novel_text.trim().length > 0)
     .sort((a, b) => a.part_number - b.part_number);
-
-  if (project.project_mode === 'mock') {
-    const unapprovedPrior = chapter.parts.find(
-      (p) =>
-        p.part_number < partNumber &&
-        p.approval_status !== 'rejected' &&
-        p.approval_status !== 'approved'
-    );
-    if (unapprovedPrior) {
-      return {
-        allowed: false,
-        reason: `Part ${unapprovedPrior.part_number} is pending manual approval before Part ${partNumber} can be generated.`,
-      };
-    }
-  }
 
   const expectedNextPartNumber = completedParts.length + 1;
 
@@ -2179,8 +2164,8 @@ export function createBlankShot(project: NovelProject, sceneId: string): ShotRec
 
 export function formatFlowShotText(shot: ShotRecord, scene?: SceneRecord): string {
   const header = scene
-    ? `[${shot.shot_id} | ${scene.scene_id} - ${scene.interior_or_exterior}. ${scene.location} - ${scene.day_or_night}] (${shot.source_tag || 'DEMO / MOCK DATA'})`
-    : `[${shot.shot_id}] (${shot.source_tag || 'DEMO / MOCK DATA'})`;
+    ? `[${shot.shot_id} | ${scene.scene_id} - ${scene.interior_or_exterior}. ${scene.location} - ${scene.day_or_night}] (${shot.source_tag || 'USER INPUT'})`
+    : `[${shot.shot_id}] (${shot.source_tag || 'USER INPUT'})`;
 
   return [
     header,
@@ -2767,7 +2752,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
     quality_report: {
       score: 91,
       status: 'evaluated',
-      overall_result: 'EXCELLENT (DEMO / MOCK DATA)',
+      overall_result: 'EXCELLENT',
       strengths: ['ဇာတ်ကောင်နှစ်ဦး တွေ့ဆုံခန်း သဘာဝကျခြင်း', '၁၉၉၈ ရန်ကုန်မြို့ ဝတ်စားဆင်ယင်မှု တိကျခြင်း'],
       weaknesses: [],
       required_corrections: [],
@@ -2801,7 +2786,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
         quality_report: {
           score: 91,
           status: 'evaluated',
-          overall_result: 'EXCELLENT (DEMO / MOCK DATA)',
+          overall_result: 'EXCELLENT',
           strengths: ['ဇာတ်ကောင်တွေ့ဆုံခန်း ပေါ်လွင်ခြင်း'],
           weaknesses: [],
           required_corrections: [],
@@ -2867,7 +2852,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
       planned_ending: sampleInput.planned_ending,
       is_favorite: true,
       approval_status: 'approved',
-      source_tag: 'DEMO / MOCK DATA',
+      source_tag: 'USER INPUT',
       created_at: ts,
       updated_at: ts,
     },
@@ -2880,7 +2865,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
     visual_direction: '35mm anamorphic grain, warm tungsten interiors against cool slate monsoon exteriors',
     approval_status: 'approved',
     rejection_reason: null,
-    source_tag: 'DEMO / MOCK DATA',
+    source_tag: 'USER INPUT',
     updated_at: ts,
   };
   project.complete_novel_review = {
@@ -2910,7 +2895,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
       emotional_tone: 'Mysterious, quiet curiosity',
       scene_description: '1998 Yangon late monsoon dusk inside a dusty colonial-era secondhand bookstore lit by a single warm tungsten bulb.',
       approval_status: 'approved',
-      source_tag: 'DEMO / MOCK DATA',
+      source_tag: 'USER INPUT',
       created_at: ts,
       updated_at: ts,
     },
@@ -2930,7 +2915,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
       emotional_tone: 'Tense revelation, noir solitude',
       scene_description: 'Midnight film restoration darkroom lit solely by the cool glow of a light table and dim red safelight.',
       approval_status: 'approved',
-      source_tag: 'DEMO / MOCK DATA',
+      source_tag: 'USER INPUT',
       created_at: ts,
       updated_at: ts,
     },
@@ -2967,7 +2952,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
       negative_prompt: 'modern smartphones, LED neon lights, plastic chairs, distorted hands, extra fingers, text overlays, watermark',
       continuity_notes: 'Ko Thet Naing wears wet brown raincoat, striped longyi, black-rimmed glasses.',
       approval_status: 'approved',
-      source_tag: 'DEMO / MOCK DATA',
+      source_tag: 'USER INPUT',
       updated_at: ts,
     },
     {
@@ -3000,7 +2985,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
       negative_prompt: 'clean shiny modern metal, glossy CGI, blurry fingers, modern labels, watermark',
       continuity_notes: 'Matches brown coat sleeve cuff and faint film developer stains on Ko Thet Naing fingers.',
       approval_status: 'approved',
-      source_tag: 'DEMO / MOCK DATA',
+      source_tag: 'USER INPUT',
       updated_at: ts,
     },
     {
@@ -3033,7 +3018,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
       negative_prompt: 'digital monitor, computer screen, modern LED ring light, extra fingers, watermark',
       continuity_notes: 'Continues from Scene 001 with R-72 film strip unspooled onto the light table.',
       approval_status: 'approved',
-      source_tag: 'DEMO / MOCK DATA',
+      source_tag: 'USER INPUT',
       updated_at: ts,
     },
   ];
@@ -3261,7 +3246,7 @@ export function createCompleteSampleStudioProject(projectId = 'PROJECT_001'): No
     'SHOT_003',
   ];
 
-  const sampleBp = buildBlueprintFromProjectFields(project, { source_tag: 'DEMO / MOCK DATA' });
+  const sampleBp = buildBlueprintFromProjectFields(project, { source_tag: 'USER INPUT' });
   const sampleBpHash = computeBlueprintContentHash({
     main_story_info: sampleBp.main_story_info,
     story_structure: sampleBp.story_structure,
