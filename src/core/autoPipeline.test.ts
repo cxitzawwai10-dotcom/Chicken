@@ -17,12 +17,14 @@ import {
 } from './autoPipeline';
 import { approveStoryBlueprintTransaction } from './blueprintEngine';
 import { approveSingleChapterTransaction } from './chapterGenerationEngine';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
+import {
+  createProductionSampleStudioProject,
+  runV5BlueprintAndChaptersSequentially,
+} from './testHelpers';
 import {
   applyCompleteNovelEditsTransaction,
   areAllChaptersApproved,
   approveCompleteNovelTransaction,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   rejectCompleteNovelTransaction,
@@ -339,7 +341,7 @@ test('Process 02 refuses silent approval on unrecoverable validation failure, bl
 });
 
 test('strict 3-box formatter separates Box 1, Box 2, and combines all 8 required sections inside Box 3', () => {
-  const sample = createCompleteSampleStudioProject('PROJECT_3BOX');
+  const sample = createProductionSampleStudioProject('PROJECT_3BOX');
   const firstShot = sample.shots[0];
   const lastShot = sample.shots[sample.shots.length - 1];
   const firstScene = sample.scenes.find((s) => s.scene_id === firstShot.scene_id);
