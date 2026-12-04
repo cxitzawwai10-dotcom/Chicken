@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
 import { buildBlueprintFromProjectFields } from './blueprintEngine';
+import type { NovelProject, SceneRecord, StoryInputForm } from './types';
 import { pauseProcessRunInProject, type PipelineAiGenerators } from './autoPipeline';
 import { createProductionSampleStudioProject, runV5BlueprintAndChaptersSequentially } from './testHelpers';
 import { createEmptyProject } from './studioEngine';
@@ -49,7 +50,7 @@ function makeSample(overrides: Partial<TelemetrySample> = {}): TelemetrySample {
 function createTestAiGenerators(): Partial<PipelineAiGenerators> {
   const template = createProductionSampleStudioProject('AI_GENERATOR_FIXTURE');
   return {
-    generateStoryIdeas: mock.fn((_project, hint) => [{
+    generateStoryIdeas: mock.fn((_project: NovelProject, hint?: string) => [{
       idea_id: 'IDEA_TEST_001', title: hint?.trim() || 'The Yangon Film Mystery',
       genre: 'Mystery', main_theme: 'Truth and memory',
       core_premise: 'An archivist discovers a hidden truth inside an old film reel.',
@@ -62,7 +63,7 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
       is_favorite: true, approval_status: 'approved', source_tag: 'USER INPUT',
       created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
     }]),
-    interpretStoryInput: mock.fn((input) => ({
+    interpretStoryInput: mock.fn((input: StoryInputForm) => ({
       extracted_title: input.title || 'The Yangon Film Mystery',
       extracted_genres: input.genre ? [input.genre] : ['Mystery'],
       extracted_setting: input.setting_and_era || 'Yangon, 1998',
@@ -74,7 +75,7 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
       initial_story_concept: input.raw_idea || 'An archivist discovers a hidden truth.',
       missing_information_report: [], validated_at: '2026-12-01T00:00:00.000Z',
     })),
-    generateStoryConcept: mock.fn((project) => ({
+    generateStoryConcept: mock.fn((project: NovelProject) => ({
       concept_summary: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
@@ -82,7 +83,7 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
       approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
       updated_at: '2026-12-01T00:00:00.000Z',
     })),
-    generateFullStoryBlueprint: mock.fn((project) => {
+    generateFullStoryBlueprint: mock.fn((project: NovelProject) => {
       const seeded = structuredClone(project);
       if (seeded.characters.length === 0) {
         const profiles = seeded.my_own_story_config.characters_config.profiles;
@@ -158,7 +159,7 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
         source_tag: 'USER INPUT',
       };
     }),
-    generateSingleChapterStreamed: mock.fn(async (project, chapterId) => {
+    generateSingleChapterStreamed: mock.fn(async (project: NovelProject, chapterId: string) => {
       const character = project.characters[0]?.character_name || 'the archivist';
       const location = project.world.locations[0]?.name || 'Yangon';
       const prose = character + ' entered ' + location + ' and examined the old film reel. Each frame revealed another detail about the forgotten night. ';
@@ -170,13 +171,13 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
         chapter_ending: 'A hidden image reveals the next step.',
       };
     }),
-    convertChapterToScenes: mock.fn((project, chapterId) => {
+    convertChapterToScenes: mock.fn((project: NovelProject, chapterId: string) => {
       const partId = project.chapters.find((chapter) => chapter.chapter_id === chapterId)?.parts[0]?.part_id ?? (chapterId + '_PART_001');
       return template.scenes.map((scene) => ({
         ...scene, source_chapter_id: chapterId, source_part_id: partId,
       }));
     }),
-    generateShotsForScene: mock.fn((_project, scene) =>
+    generateShotsForScene: mock.fn((_project: NovelProject, scene: SceneRecord) =>
       template.shots.filter((shot) => shot.scene_id === scene.scene_id)
         .map((shot) => ({ ...shot, scene_id: scene.scene_id }))
     ),
