@@ -306,9 +306,30 @@ function skipMarkerCount(content) {
   return (content.match(/\.skip\s*\(|@Ignore\b/g) || []).length;
 }
 
+function findNormalizedMatch(source, search) {
+  const normalize = (value) => value.replace(/\\s+/g, " ").trim();
+  const needle = normalize(search);
+  const haystack = normalize(source);
+  const index = haystack.indexOf(needle);
+  if (!needle || index < 0 || haystack.indexOf(needle, index + needle.length) >= 0) return null;
+  const offsets = [];
+  let pendingSpace = false;
+  let pendingStart = -1;
+  for (let i = 0; i < source.length; i += 1) {
+    if (/\\s/.test(source[i])) {
+      if (offsets.length && !pendingSpace) { pendingSpace = true; pendingStart = i; }
+      continue;
+    }
+    if (pendingSpace) { offsets.push({ start: pendingStart, end: i }); pendingSpace = false; }
+    offsets.push({ start: i, end: i + 1 });
+  }
+  const normalizedIndex = normalize(source).indexOf(needle);
+  return { start: offsets[normalizedIndex].start, end: offsets[normalizedIndex + needle.length - 1].end };
+}
+
 function validateEdits(proposal, eligible, originals) {
   if (!proposal || typeof proposal.analysis !== "string" || !Array.isArray(proposal.edits)) {
-    throw new Error('Response must be strict JSON with "analysis" and "edits" fields.');
+    throw new Error('JSON_FORMAT_ERROR: expected "analysis" string and "edits" array.');
   }
   const allowed = new Set(eligible);
   const changed = new Map();
@@ -316,28 +337,30 @@ function validateEdits(proposal, eligible, originals) {
     if (!edit || typeof edit.path !== "string" || typeof edit.search !== "string" || !edit.search ||
       typeof edit.replace !== "string" || !allowed.has(edit.path) || isProtectedPath(edit.path) ||
       edit.path.includes("..") || edit.path.startsWith("/")) {
-      throw new Error("Invalid, protected, or non-allowlisted search/replace edit.");
+      throw new Error("GUARDRAIL: invalid, protected, or non-allowlisted search/replace edit.");
     }
     const before = changed.get(edit.path) ?? originals.get(edit.path);
-    if (typeof before !== "string") throw new Error("No source content for " + edit.path + ".");
-    const index = before.indexOf(edit.search);
-    if (index < 0 || before.indexOf(edit.search, index + edit.search.length) >= 0) {
-      throw new Error("Search block in " + edit.path + " must match exactly once; rejecting edit.");
+    if (typeof before !== "string") throw new Error("PATCH_FORMAT_ERROR: no source content for " + edit.path + ".");
+    let index = before.indexOf(edit.search);
+    let end = index + edit.search.length;
+    if (index >= 0 && before.indexOf(edit.search, index + edit.search.length) >= 0) {
+      throw new Error("PATCH_FORMAT_ERROR: exact search block is ambiguous in " + edit.path + ".");
     }
-    changed.set(edit.path, before.slice(0, index) + edit.replace + before.slice(index + edit.search.length));
+    if (index < 0) {
+      const match = findNormalizedMatch(before, edit.search);
+      if (!match) throw new Error("PATCH_FORMAT_ERROR: exact and normalized-whitespace search block not found uniquely in " + edit.path + ".");
+      index = match.start;
+      end = match.end;
+    }
+    changed.set(edit.path, before.slice(0, index) + edit.replace + before.slice(end));
   }
-  if (changed.size > 5) throw new Error("More than 5 changed files are not allowed.");
+  if (changed.size > 5) throw new Error("GUARDRAIL: more than 5 changed files are not allowed.");
   for (const [path, content] of changed) {
-    if (forbiddenMarkers.some((pattern) => pattern.test(content))) {
-      throw new Error("Zero-Firebase/zero-Mock guard rejected " + path + ".");
-    }
-    if (skipMarkerCount(content) > skipMarkerCount(originals.get(path))) {
-      throw new Error("Test-skip guard rejected a new .skip( or @Ignore in " + path + ".");
-    }
+    if (forbiddenMarkers.some((pattern) => pattern.test(content))) throw new Error("GUARDRAIL: Firebase/Mock marker in " + path + ".");
+    if (skipMarkerCount(content) > skipMarkerCount(originals.get(path))) throw new Error("GUARDRAIL: new test skip/ignore marker in " + path + ".");
   }
   return changed;
 }
-
 function changedLineCount() {
   const output = git(["diff", "--numstat"]);
   if (!output) return 0;
@@ -349,99 +372,116 @@ function changedLineCount() {
 }
 
 async function main() {
-  if (!repo || !token || !failedRunId || !headSha || !branch || !runId) {
-    throw new Error("Missing GitHub Actions context.");
-  }
-  if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch === "main" || branch.startsWith("-")) {
-    throw new Error("Unsafe or protected branch name.");
-  }
+  if (!repo || !token || !failedRunId || !headSha || !branch || !runId) throw new Error("Missing GitHub Actions context.");
+  if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch === "main" || branch.startsWith("-")) throw new Error("Unsafe or protected branch name.");
   if (git(["rev-parse", "HEAD"]) !== headSha) throw new Error("Checkout does not match failed workflow SHA.");
 
   const context = await getFailureContext();
   const prNumber = await getPullRequestNumber(context.run);
-  if (!prNumber) {
-    console.log("No associated open PR; skipping auto-fix.");
-    return;
-  }
+  activePrNumber = prNumber;
+  if (!prNumber) return;
 
   const priorFixes = await getRecentAutoFixCount(prNumber);
   if (priorFixes >= 2) {
-    await commentOnPr(prNumber,
-      "အလိုအလျောက်ပြင်ဆင်မှု ၂ ကြိမ် ဆက်တိုက် မအောင်မြင်သဖြင့် Bot ကို ရပ်ထားပါသည်။ လူကိုယ်တိုင် စစ်ဆေးပြီး ပြင်ဆင်ပေးပါ။\n\n" +
-      "The bot stopped after two consecutive [gemini-autofix] commits. Please review the CI failure and apply a manual fix.");
-    console.log("Anti-loop limit reached; manual-review comment posted.");
+    await gracefulExit("PR တစ်ခုတွင် [gemini-autofix] commit ၂ ကြိမ် ပြည့်ပြီးဖြစ်၍ လူကိုယ်တိုင် စစ်ဆေးရန်လိုအပ်သည်။");
+    return;
+  }
+  if (!keys.length) {
+    await gracefulExit("GEMINI_API_KEYS မရှိပါ။ Secret တွင် comma-separated API keys သတ်မှတ်ပါ။");
     return;
   }
 
   const tracked = git(["ls-files", "-z"]).split("\0").filter(Boolean);
   const eligible = tracked.filter(isEligiblePath);
   const originals = new Map();
-  for (const path of eligible) {
-    if (fs.statSync(path).size <= 80_000) originals.set(path, fs.readFileSync(path, "utf8"));
-  }
+  for (const path of eligible) if (fs.statSync(path).size <= 80_000) originals.set(path, fs.readFileSync(path, "utf8"));
   const available = eligible.filter((path) => originals.has(path));
-  if (!available.length) throw new Error("No eligible tracked source/test files found.");
+  if (!available.length) { await gracefulExit("ပြင်ဆင်ခွင့်ရှိသော source/test ဖိုင် မတွေ့ပါ။"); return; }
 
   const tier = classifyTier(context, priorFixes);
   const fileContext = available.map((path) => ({ path, content: originals.get(path) }));
-  const prompt = [
-    "You are repairing a failed CI run in a local-first Android/Web AI Studio repository.",
-    'Return ONLY strict JSON: { "analysis": "...", "edits": [{ "path": "...", "search": "...", "replace": "..." }] }.',
-    "No markdown fences. Each search block must be an exact unique substring of a supplied file. Make the smallest targeted replacement; never rewrite whole files.",
-    'If no safe fix is justified, return {"analysis":"No safe targeted repair identified.","edits":[]}.',
-    "Use only existing supplied paths. Never create/delete files, add dependencies, secrets, Firebase, Firestore, mock/demo AI, skipped tests, or ignored tests.",
-    "Do not edit workflow files, scripts/gemini-autofix.mjs, AndroidManifest.xml, or StudioSqlCipherOpenHelper.kt.",
+  const basePrompt = [
+    "Repair the failed CI run in this local-first Android/Web AI Studio repository.",
+    'Return ONLY JSON: { "analysis": "...", "edits": [{ "path": "...", "search": "...", "replace": "..." }] }.',
+    "Each search block must be a unique exact substring; whitespace-normalized matching is allowed only if exact matching fails.",
+    'If no safe fix is justified, return {"analysis":"No safe repair","edits":[]}.',
+    "Use only supplied existing paths. Never add/delete files, dependencies, Firebase, mock AI, skipped/ignored tests, or secrets.",
+    "Protected: .github/workflows/*, scripts/gemini-autofix.mjs, AndroidManifest.xml, StudioSqlCipherOpenHelper.kt.",
     "Maximum 5 files and 300 changed lines. Preserve unrelated behavior.",
-    "Failure context:",
-    JSON.stringify(context),
-    "Eligible files:",
-    JSON.stringify(fileContext),
+    "Failure context:", JSON.stringify(context), "Eligible files:", JSON.stringify(fileContext),
   ].join("\n\n");
 
-  const modelResult = await askGemini(prompt, tier, prNumber);
-  const proposal = JSON.parse(modelResult.text.trim());
-  const updated = validateEdits(proposal, available, originals);
-  if (!updated.size) {
-    console.log("No safe targeted edit proposed; no commit created.");
-    return;
+  let previousError = "";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const activeTier = attempt === 0 ? tier : 3;
+    const prompt = basePrompt + (attempt ? "\n\nSECOND ATTEMPT: Fix this exact prior JSON/patch/verification error using Tier 3 high reasoning:\n" + previousError : "");
+    const result = await askGemini(prompt, activeTier, prNumber);
+    let updated;
+    try {
+      const cleaned = result.text.trim().replace(/^\\s*```(?:json)?\\s*/i, "").replace(/\\s*```\\s*$/, "");
+      updated = validateEdits(JSON.parse(cleaned), available, originals);
+    } catch (error) {
+      previousError = "Layer 2 JSON/Patch parsing: " + error.message;
+      spawnSync("git", ["checkout", "--", "."], { encoding: "utf8", stdio: "inherit" });
+      if (!attempt) continue;
+      await gracefulExit(previousError);
+      return;
+    }
+    if (!updated.size) { await gracefulExit("Model က safe targeted edit မထုတ်ပေးနိုင်ပါ။"); return; }
+
+    const backups = new Map();
+    try {
+      for (const [path, content] of updated) {
+        backups.set(path, fs.readFileSync(path));
+        fs.writeFileSync(path, content, "utf8");
+      }
+      const changed = git(["diff", "--name-only"]).split("\n").filter(Boolean);
+      if (!changed.length || changed.length > 5 || changed.some((path) => !updated.has(path) || isProtectedPath(path))) {
+        throw new Error("GUARDRAIL: changed-file allowlist violation.");
+      }
+      if (git(["diff", "--diff-filter=D", "--name-only"])) throw new Error("GUARDRAIL: file deletion is forbidden.");
+      const lines = changedLineCount();
+      if (lines > 300) throw new Error("GUARDRAIL: " + lines + " changed lines exceeds 300.");
+      for (const path of changed) {
+        const after = fs.readFileSync(path, "utf8");
+        if (/(?:\\.test\\.ts|Test\\.kt)$/i.test(path) && !after.trim()) throw new Error("GUARDRAIL: test file emptied: " + path);
+        if (forbiddenMarkers.some((pattern) => pattern.test(after))) throw new Error("GUARDRAIL: Firebase/Mock marker in " + path);
+        if (skipMarkerCount(after) > skipMarkerCount(originals.get(path))) throw new Error("GUARDRAIL: added .skip( or @Ignore in " + path);
+      }
+      const webChanges = changed.some((path) => /^(src|test|tests)\\//.test(path));
+      const androidChanges = changed.some((path) => path.startsWith("android/"));
+      if (webChanges && !runCommand("npm", ["run", "lint"])) throw new Error("VERIFY_ERROR: npm run lint failed.");
+      if (webChanges && !runCommand("npm", ["test"])) throw new Error("VERIFY_ERROR: npm test failed.");
+      if (androidChanges && !runCommand("./gradlew", ["compileDebugKotlin"], { cwd: "android" })) {
+        throw new Error("VERIFY_ERROR: ./gradlew compileDebugKotlin failed.");
+      }
+
+      git(["add", "--", ...changed]);
+      git(["commit", "-m", "[gemini-autofix] guarded targeted CI repair"]);
+      let pushed = spawnSync("git", ["push", "origin", "HEAD:" + branch], { encoding: "utf8", stdio: "inherit" });
+      if (pushed.status !== 0) {
+        const rebased = spawnSync("git", ["pull", "--rebase", "origin", branch], { encoding: "utf8", stdio: "inherit" });
+        if (rebased.status !== 0) {
+          spawnSync("git", ["rebase", "--abort"], { encoding: "utf8", stdio: "inherit" });
+          await commentOnPr(prNumber, "Concurrent push conflict ဖြစ်၍ rebase abort လုပ်ထားသည်။ PR branch conflict ကို လူကိုယ်တိုင် ဖြေရှင်းရန်လိုအပ်သည်။");
+          await gracefulExit("Layer 4 concurrent push conflict; rebase aborted.");
+          return;
+        }
+        pushed = spawnSync("git", ["push", "origin", "HEAD:" + branch], { encoding: "utf8", stdio: "inherit" });
+        if (pushed.status !== 0) throw new Error("PUSH_ERROR: push rejected after rebase.");
+      }
+      await commentOnPr(prNumber, "Gemini Auto-Fix: model " + result.model + ", key slot #" + result.keySlot +
+        ", Tier " + activeTier + "; changed: " + changed.join(", ") + ". Pre-push checks passed.");
+      return;
+    } catch (error) {
+      previousError = error.message;
+      for (const [path, content] of backups) fs.writeFileSync(path, content);
+      spawnSync("git", ["reset", "--", ...backups.keys()], { encoding: "utf8", stdio: "inherit" });
+      spawnSync("git", ["checkout", "--", "."], { encoding: "utf8", stdio: "inherit" });
+      if (/GUARDRAIL:/.test(previousError)) { await gracefulExit(previousError); return; }
+      if (attempt) { await gracefulExit("Layer 3 verification failed after Tier 3 retry: " + previousError); return; }
+    }
   }
-
-  const backups = new Map();
-  try {
-    for (const [path, content] of updated) {
-      backups.set(path, fs.readFileSync(path));
-      fs.writeFileSync(path, content, "utf8");
-    }
-    const changed = git(["diff", "--name-only"]).split("\n").filter(Boolean);
-    if (!changed.length || changed.length > 5 || changed.some((path) => !updated.has(path) || isProtectedPath(path))) {
-      throw new Error("Changed-file allowlist rejected the working tree.");
-    }
-    if (git(["diff", "--diff-filter=D", "--name-only"])) throw new Error("Deleting files is forbidden.");
-    const lines = changedLineCount();
-    if (lines > 300) throw new Error("Blast radius " + lines + " exceeds 300 changed lines.");
-
-    const webChanges = changed.some((path) => /^(src|test|tests)\//.test(path));
-    const androidChanges = changed.some((path) => path.startsWith("android/"));
-    if (webChanges) {
-      if (!runCommand("npm", ["run", "lint"])) throw new Error("npm run lint failed; reverting.");
-      if (!runCommand("npm", ["test"])) throw new Error("npm test failed; reverting.");
-    }
-    if (androidChanges && !runCommand("./gradlew", ["compileDebugKotlin"], { cwd: "android" })) {
-      throw new Error("Android compileDebugKotlin failed; reverting.");
-    }
-
-    git(["add", "--", ...changed]);
-    git(["commit", "-m", "[gemini-autofix] guarded targeted CI repair"]);
-    git(["push", "origin", "HEAD:" + branch], { stdio: "inherit" });
-    await commentOnPr(prNumber,
-      "Gemini Auto-Fix: updated " + changed.join(", ") + " using model " + modelResult.model +
-      ", key slot #" + modelResult.keySlot + " (Tier " + tier + "). Targeted edits passed pre-push verification.");
-    console.log("Pushed " + modelResult.model + " with key slot #" + modelResult.keySlot + "; files: " + changed.join(", ") + ".");
-  } catch (error) {
-    for (const [path, content] of backups) fs.writeFileSync(path, content);
-    git(["reset", "--", ...backups.keys()]);
-    throw error;
-  }
+  await gracefulExit("Recovery attempts exhausted: " + previousError);
 }
-
 main().catch((error) => fail(error.message));
