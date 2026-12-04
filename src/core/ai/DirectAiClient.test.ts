@@ -69,14 +69,14 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
   {
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
-    const fetchImpl: typeof fetch = async (input, init) => {
+    const fetchImpl = mock.fn<typeof fetch>(async (input, init) => {
       capturedUrl = String(input);
       capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
       return makeJsonResponse({
         choices: [{ message: { content: '{"greeting":"မင်္ဂလာပါ"}' }, finish_reason: 'stop' }],
         usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
       });
-    };
+    });
     const res = await client.generate(
       { userPrompt: 'Say hello', responseFormat: 'json' },
       { keyId: 'key_openai_1', provider: 'OpenAI', modelId: 'gpt-6.2-sol' },
@@ -94,14 +94,14 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
   {
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
-    const fetchImpl: typeof fetch = async (input, init) => {
+    const fetchImpl = mock.fn<typeof fetch>(async (input, init) => {
       capturedUrl = String(input);
       capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
       return makeJsonResponse({
         candidates: [{ content: { parts: [{ text: 'Gemini Burmese response' }] }, finishReason: 'STOP' }],
         usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 4, totalTokenCount: 12 },
       });
-    };
+    });
     const res = await client.generate(
       { userPrompt: 'Write scene', thinkingLevel: 'LOW' },
       { keyId: 'key_gemini_1', provider: 'Gemini', modelId: 'gemini-4-hydrogen' },
@@ -117,7 +117,7 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
   {
     let capturedUrl = '';
     let capturedHeaders: Record<string, string> = {};
-    const fetchImpl: typeof fetch = async (input, init) => {
+    const fetchImpl = mock.fn<typeof fetch>(async (input, init) => {
       capturedUrl = String(input);
       capturedHeaders = Object.fromEntries(new Headers(init?.headers).entries());
       return makeJsonResponse({
@@ -125,7 +125,7 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
         stop_reason: 'end_turn',
         usage: { input_tokens: 14, output_tokens: 9 },
       });
-    };
+    });
     const res = await client.generate(
       { userPrompt: 'Draft dialogue' },
       { keyId: 'key_claude_1', provider: 'Claude', modelId: 'claude-sonnet-5-5' },
@@ -142,13 +142,13 @@ test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-comp
   {
     let capturedUrl = '';
     let capturedBody = '';
-    const fetchImpl: typeof fetch = async (input, init) => {
+    const fetchImpl = mock.fn<typeof fetch>(async (input, init) => {
       capturedUrl = String(input);
       capturedBody = String(init?.body || '');
       return makeJsonResponse({
         choices: [{ message: { content: 'Custom model output' }, finish_reason: 'stop' }],
       });
-    };
+    });
     const res = await client.generate(
       { userPrompt: 'Hello custom' },
       {
