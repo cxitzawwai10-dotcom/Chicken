@@ -84,7 +84,7 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
     if (isRunningDiagnostics) return;
     setIsRunningDiagnostics(true);
     try {
-      runProjectTestingDiagnostics(project, 'production', 'all');
+      runProjectTestingDiagnostics(project, 'all');
     } finally {
       setIsRunningDiagnostics(false);
     }
