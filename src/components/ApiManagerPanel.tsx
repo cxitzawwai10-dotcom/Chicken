@@ -6,7 +6,7 @@ import {
   Trash2,
   Wifi,
 } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useLocalSession } from '../contexts/LocalSessionContext';
 import {
   clearCachedDiscoveredModelsForKey,
   getActiveAiSelection,
@@ -126,7 +126,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   project,
   mode,
 }) => {
-  const { ownerUid, isLocalMode } = useAuth();
+  const { ownerUid, isLocalMode } = useLocalSession();
   const activeUserId = ownerUid?.trim() || '';
 
   const [activeSelection, setActiveSelectionState] = useState<ActiveAiSelection | null>(() =>
