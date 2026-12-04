@@ -1,13 +1,5 @@
 {
-	"appId": "com.cinematicaistudio.novelengine",
-	"appName": "Cinematic AI Studio",
-	"webDir": "dist",
-	"plugins": {
-		"FirebaseAuthentication": {
-			"skipNativeAuth": true,
-			"providers": [
-				"google.com"
-			]
-		}
-	}
+  "appId": "com.cinematicaistudio.novelengine",
+  "appName": "Cinematic AI Studio",
+  "webDir": "dist"
 }
