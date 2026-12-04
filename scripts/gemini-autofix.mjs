@@ -133,9 +133,8 @@ async function getRecentAutoFixCount(prNumber) {
   if (!prNumber) return 0;
   const commits = await getJson("pulls/" + prNumber + "/commits?per_page=100");
   let count = 0;
-  for (const item of [...commits].reverse()) {
-    if (!(item.commit?.message || "").startsWith("[gemini-autofix]")) break;
-    count += 1;
+  for (const item of commits) {
+    if ((item.commit?.message || "").startsWith("[gemini-autofix]")) count += 1;
   }
   return count;
 }
@@ -307,7 +306,7 @@ function skipMarkerCount(content) {
 }
 
 function findNormalizedMatch(source, search) {
-  const normalize = (value) => value.replace(/\\s+/g, " ").trim();
+  const normalize = (value) => value.replace(/\s+/g, " ").trim();
   const needle = normalize(search);
   const haystack = normalize(source);
   const index = haystack.indexOf(needle);
@@ -316,7 +315,7 @@ function findNormalizedMatch(source, search) {
   let pendingSpace = false;
   let pendingStart = -1;
   for (let i = 0; i < source.length; i += 1) {
-    if (/\\s/.test(source[i])) {
+    if (/\s/.test(source[i])) {
       if (offsets.length && !pendingSpace) { pendingSpace = true; pendingStart = i; }
       continue;
     }
@@ -415,10 +414,20 @@ async function main() {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const activeTier = attempt === 0 ? tier : 3;
     const prompt = basePrompt + (attempt ? "\n\nSECOND ATTEMPT: Fix this exact prior JSON/patch/verification error using Tier 3 high reasoning:\n" + previousError : "");
-    const result = await askGemini(prompt, activeTier, prNumber);
+    let result;
+    try {
+      result = await askGemini(prompt, activeTier, prNumber);
+    } catch (error) {
+      const exhausted = keys.length && keys.every((key) => key.status === "exhausted");
+      if (exhausted || /All Gemini keys are exhausted/.test(error.message)) {
+        await gracefulExit("Gemini API keys အားလုံး exhausted ဖြစ်နေသည်။ " + error.message);
+        return;
+      }
+      throw error;
+    }
     let updated;
     try {
-      const cleaned = result.text.trim().replace(/^\\s*```(?:json)?\\s*/i, "").replace(/\\s*```\\s*$/, "");
+      const cleaned = result.text.trim().replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
       updated = validateEdits(JSON.parse(cleaned), available, originals);
     } catch (error) {
       previousError = "Layer 2 JSON/Patch parsing: " + error.message;
@@ -444,11 +453,11 @@ async function main() {
       if (lines > 300) throw new Error("GUARDRAIL: " + lines + " changed lines exceeds 300.");
       for (const path of changed) {
         const after = fs.readFileSync(path, "utf8");
-        if (/(?:\\.test\\.ts|Test\\.kt)$/i.test(path) && !after.trim()) throw new Error("GUARDRAIL: test file emptied: " + path);
+        if (/(?:\.test\.ts|Test\.kt)$/i.test(path) && !after.trim()) throw new Error("GUARDRAIL: test file emptied: " + path);
         if (forbiddenMarkers.some((pattern) => pattern.test(after))) throw new Error("GUARDRAIL: Firebase/Mock marker in " + path);
         if (skipMarkerCount(after) > skipMarkerCount(originals.get(path))) throw new Error("GUARDRAIL: added .skip( or @Ignore in " + path);
       }
-      const webChanges = changed.some((path) => /^(src|test|tests)\\//.test(path));
+      const webChanges = changed.some((path) => /^(src|test|tests)\//.test(path));
       const androidChanges = changed.some((path) => path.startsWith("android/"));
       if (webChanges && !runCommand("npm", ["run", "lint"])) throw new Error("VERIFY_ERROR: npm run lint failed.");
       if (webChanges && !runCommand("npm", ["test"])) throw new Error("VERIFY_ERROR: npm test failed.");
