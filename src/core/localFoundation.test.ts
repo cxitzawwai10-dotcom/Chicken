@@ -47,7 +47,7 @@ function makeSample(overrides: Partial<TelemetrySample> = {}): TelemetrySample {
 
 
 /** Test-only live-generator boundary: deterministic fixtures injected through aiGenerators. */
-function createTestAiGenerators(): Partial<PipelineAiGenerators> {
+function createTestAiGenerators() {
   const template = createProductionSampleStudioProject('AI_GENERATOR_FIXTURE');
   return {
     generateStoryIdeas: mock.fn<NonNullable<PipelineAiGenerators['generateStoryIdeas']>>((_project: NovelProject, hint?: string): StoryIdeaItem[] => [{
