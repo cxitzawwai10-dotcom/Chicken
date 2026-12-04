@@ -60,6 +60,7 @@ import {
   subscribeActiveAiSelection,
 } from './core/ai/activeSelectionStore';
 import {
+  ApiKeyPoolManager,
   clearWorkflowHttp400Error,
   registerWorkflowRetryAfterFixHandler,
   workflowLiveStore,
@@ -134,8 +135,14 @@ function attachByokPayload<T extends Record<string, unknown>>(payload: T, _byok:
 function buildByokHeaders(byok: StudioByokContext | null | undefined, headers: Record<string, string> = {}): Record<string, string> {
   return headers;
 }
-function getOrCreateStandaloneSessionPool(_byok: StudioByokContext) {
-  return { beginNewGeneration() {} };
+function getOrCreateStandaloneSessionPool(byok: StudioByokContext): ApiKeyPoolManager {
+  return new ApiKeyPoolManager({
+    provider: byok.providerId,
+    modelId: byok.modelId,
+    initialKeys: byok.poolKeys ?? [],
+    refreshKeys: byok.refreshPoolKeys,
+    publishToGlobalStore: false,
+  });
 }
 function resetStudioProviderPools() {}
 
@@ -3022,7 +3029,6 @@ export default function App() {
             resumeFromCheckpoint: genOptions?.resumeFromCheckpoint,
             retryChunkIndex: genOptions?.retryChunkIndex,
             aiGenerators: await createDirectClientPipelineGenerators(byok),
-            allowMockFallback: false,
             onProgress: async (event, snapshot) => {
               const allowCancelledPersist =
                 event.status === 'cancelled' && !singleChapterSuppressPersistRef.current;
