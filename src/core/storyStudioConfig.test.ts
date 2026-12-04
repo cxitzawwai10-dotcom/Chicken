@@ -306,15 +306,13 @@ test('Automated pipeline applies user-defined MyOwnStoryConfig into Story Bible,
     storyInput: rawInput,
     myOwnStoryConfig: customConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p1.awaitingUserApproval, true);
   const approved = approveCompleteNovelTransaction(p1.project, 'Approved custom studio config');
   const result = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
 
   assert.equal(result.completed, true);
   assert.equal(result.project.story_bible.plot_structure, 'Mystery-Based');
