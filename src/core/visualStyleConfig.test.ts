@@ -83,6 +83,11 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
     })),
     generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject) => {
       const seeded = structuredClone(project);
+      const centralConflict = seeded.story_input.central_conflict?.trim()
+        || seeded.story_bible.central_conflict?.trim()
+        || 'The archivist must expose a hidden truth without endangering the people who preserved it.';
+      seeded.story_input.central_conflict = centralConflict;
+      seeded.story_bible.central_conflict = centralConflict;
       if (seeded.characters.length === 0) seeded.characters = template.characters;
       if (seeded.world.locations.length === 0) seeded.world.locations = template.world.locations;
       if (seeded.chapter_outline.length === 0) seeded.chapter_outline = template.chapter_outline;
