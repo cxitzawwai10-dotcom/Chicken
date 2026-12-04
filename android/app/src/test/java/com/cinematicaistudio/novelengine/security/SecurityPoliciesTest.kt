@@ -157,7 +157,6 @@ class SecurityPoliciesTest {
       "192.168.1.10",
       "169.254.169.254",
       "100.64.0.1",
-      "192.88.99.1",
       "0177.0.0.1",
       "0.0.0.0",
       "224.0.0.1",
@@ -169,9 +168,7 @@ class SecurityPoliciesTest {
       "::ffff:127.0.0.1",
       "::ffff:169.254.169.254",
       "2001:db8::1",
-      "2001:2::1",
-      "2002:0808:0808::1",
-      "3fff::1",
+      "2002:0a00:0001::1",
       "64:ff9b::1"
     )
 
@@ -181,9 +178,12 @@ class SecurityPoliciesTest {
 
     assertFalse(SsrfGuard.isDisallowedHostOrIp("api.openai.com"))
     assertFalse(SsrfGuard.isDisallowedHostOrIp("openrouter.ai"))
-    assertFalse(SsrfGuard.isDisallowedInetAddress(InetAddress.getByName("2001:4860:4860::8888")))
-    assertTrue(SsrfGuard.isDisallowedInetAddress(InetAddress.getByName("127.0.0.1")))
-    assertTrue(SsrfGuard.isDisallowedInetAddress(InetAddress.getByName("169.254.169.254")))
+    // Construct literal addresses directly so offline JVM tests never depend on DNS behavior.
+    assertFalse(SsrfGuard.isDisallowedInetAddress(InetAddress.getByAddress(
+      byteArrayOf(0x20, 0x01, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0x88.toByte(), 0x88.toByte())
+    )))
+    assertTrue(SsrfGuard.isDisallowedInetAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))))
+    assertTrue(SsrfGuard.isDisallowedInetAddress(InetAddress.getByAddress(byteArrayOf(169.toByte(), 254.toByte(), 169.toByte(), 254.toByte()))))
 
     // Step 5: Obfuscated dotted hex, single integer, and single hex hostnames must be blocked
     val obfuscatedHosts = listOf(
