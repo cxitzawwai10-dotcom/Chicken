@@ -61,7 +61,7 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
       is_favorite: true, approval_status: 'approved', source_tag: 'USER INPUT',
       created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
     }]),
-    interpretStoryInput: mock.fn((input) => ({
+    interpretStoryInput: mock.fn<NonNullable<PipelineAiGenerators['interpretStoryInput']>>((input) => ({
       extracted_title: input.title || 'The Yangon Film Mystery',
       extracted_genres: input.genre ? [input.genre] : ['Mystery'],
       extracted_setting: input.setting_and_era || 'Yangon, 1998',
@@ -73,7 +73,7 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
       initial_story_concept: input.raw_idea || 'An archivist discovers a hidden truth.',
       missing_information_report: [], validated_at: '2026-12-01T00:00:00.000Z',
     })),
-    generateStoryConcept: mock.fn((project) => ({
+    generateStoryConcept: mock.fn<NonNullable<PipelineAiGenerators['generateStoryConcept']>>((project) => ({
       concept_summary: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
@@ -81,7 +81,7 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
       approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
       updated_at: '2026-12-01T00:00:00.000Z',
     })),
-    generateFullStoryBlueprint: mock.fn((project: NovelProject) => {
+    generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject) => {
       const seeded = structuredClone(project);
       if (seeded.characters.length === 0) seeded.characters = template.characters;
       if (seeded.world.locations.length === 0) seeded.world.locations = template.world.locations;
