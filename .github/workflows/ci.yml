@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/generate-single-story-idea
+      - feat/local-mode-device-identity
   pull_request:
     branches: [main]
   workflow_dispatch:
