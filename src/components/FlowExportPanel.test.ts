@@ -2,10 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  clearMockTestData,
-  upsertStreamingResult,
-} from '../core/mockModeStore';
 import { createCompleteSampleStudioProject } from '../core/studioEngine';
 import { FlowExportPanel } from './FlowExportPanel';
 import { clearProductionLogsState, upsertProductionStreamingResult } from '../core/productionResultsStore';
@@ -34,7 +30,6 @@ test('Completed FlowExportPanel renders 2.5-row result card without select-anoth
 });
 
 test('ProcessResultsCards in process_02 mode renders 3-row Streaming Results Log scoped to Process 2 only', () => {
-  clearMockTestData();
   clearProductionLogsState();
   upsertProductionStreamingResult({
     id: 'P1_ONLY_STREAM',
