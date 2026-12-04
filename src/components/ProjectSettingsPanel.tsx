@@ -50,7 +50,7 @@ import {
   type FourStateAuditStatus,
   type SettingsSectionId,
 } from '../core/settingsWorkspace';
-import { useAuth } from '../contexts/AuthContext';
+import { useLocalSession } from '../contexts/LocalSessionContext';
 import { getAuthSessionEpoch, isAuthSessionActive } from '../core/authNativeLifecycle';
 import { getSharedStorageRepository, isDualModeNativeEnvironment } from '../core/storage';
 import { isNativeStorageAvailable } from '../core/storage/NativeStoragePlugin';
@@ -206,7 +206,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   onRestoreBackupDatabase,
   onStatusNotice,
 }) => {
-  const { ownerUid } = useAuth();
+  const { ownerUid } = useLocalSession();
   const activeUid = ownerUid?.trim() || '';
   const useNativeLocal = isDualModeNativeEnvironment() || isNativeStorageAvailable();
 
