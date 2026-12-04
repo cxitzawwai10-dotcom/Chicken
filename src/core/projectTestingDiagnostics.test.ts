@@ -41,7 +41,7 @@ test('runProjectTestingDiagnostics audits empty, completed, and conflicted proje
   assert.equal(emptyChecks[0].status, 'WARN');
 
   const sample = createCompleteSampleStudioProject();
-  const summary = runProjectTestingDiagnostics(sample, 'production');
+  const summary = runProjectTestingDiagnostics(sample);
   assert.equal(summary.total, 6);
   assert.equal(summary.failed, 0);
   assert.ok(summary.passed >= 4);
@@ -61,7 +61,7 @@ test('runProjectTestingDiagnostics audits empty, completed, and conflicted proje
     suggested_fix: 'Resolve before approval.',
     resolved: false,
   });
-  const conflictedSummary = runProjectTestingDiagnostics(conflicted, 'production');
+  const conflictedSummary = runProjectTestingDiagnostics(conflicted);
   const t03 = conflictedSummary.results.find((r) => r.testCode === 'T03');
   assert.equal(t03?.status, 'FAIL');
   assert.equal(conflictedSummary.failed, 1);
@@ -351,7 +351,7 @@ test('runProjectTestingDiagnostics with process_02 scope emits P2_T01..P2_T06 ta
   clearProductionLogsState();
 
   const sample = createCompleteSampleStudioProject();
-  const p2Summary = runProjectTestingDiagnostics(sample, 'production', 'process_02');
+  const p2Summary = runProjectTestingDiagnostics(sample, 'process_02');
   assert.equal(p2Summary.total, 6);
   assert.deepEqual(
     p2Summary.results.map((r) => r.testCode),
