@@ -197,6 +197,52 @@ export interface SingleChapterDraftPayload {
   };
 }
 
+/**
+ * Builds deterministic pending chunk checkpoints from the approved chapter outline.
+ * This plans work only; it never fabricates generated prose or marks a chunk complete.
+ */
+export function planChapterChunks(project: NovelProject, chapterId: string): ChapterChunkState[] {
+  const outline =
+    project.story_blueprint?.chapter_outlines.find((item) => item.chapter_id === chapterId) ??
+    project.chapter_outline.find((item) => item.chapter_id === chapterId);
+  if (!outline) {
+    throw new Error(`Chapter "${chapterId}" was not found in the current outline.`);
+  }
+
+  const plannedParts = outline.planned_parts ?? [];
+  const requestedCount = Math.max(
+    1,
+    plannedParts.length,
+    outline.estimated_chunks ?? 0,
+    outline.estimated_parts_count ?? 0
+  );
+  const totalChunks = Math.min(requestedCount, 12);
+  const targetWords = Math.max(1, outline.estimated_word_length ?? 2400);
+  const fallbackFocus =
+    outline.objective ||
+    outline.chapter_summary ||
+    outline.key_turning_point ||
+    outline.title;
+
+  return Array.from({ length: totalChunks }, (_, index) => {
+    const part = plannedParts[index];
+    return {
+      chunk_index: index,
+      total_chunks: totalChunks,
+      title: part?.title?.trim() || `${outline.title} — အပိုင်း ${index + 1}`,
+      narrative_focus: part?.narrative_objective?.trim() || fallbackFocus,
+      status: 'pending',
+      prose_text: '',
+      summary: '',
+      ending_state: '',
+      estimated_tokens: Math.max(1, Math.ceil((targetWords / totalChunks) * 1.5)),
+      output_tokens: null,
+      error_message: null,
+      updated_at: isoNow(),
+    };
+  });
+}
+
 export function createEmptyMemoryUpdateProposal(): MemoryUpdateProposal {
   return {
     new_facts: [],
