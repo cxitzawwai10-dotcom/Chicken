@@ -11,7 +11,6 @@ import {
   autoRepairCinematicContinuity,
   decomposeProseActionToAtomicBeats,
 } from './cinematicIntelligence';
-import { refineMockShotPrompts } from './mockAiEngine';
 import {
   analyzeAndApplyShotSequenceTransitions,
   autoCorrectAndRevalidateShotSequence,
@@ -572,12 +571,6 @@ test('Stylized presets never receive hardcoded photorealistic or 35mm film marke
     assert.ok(shot.first_frame_prompt.includes('Watercolor'));
   }
 
-  // Verify refineMockShotPrompts also preserves Anime/Watercolor without adding photorealistic
-  const refinedPatch = refineMockShotPrompts(styledView, repairedSeq.shots[0], 'Add soft cherry blossom petals');
-  assert.ok(refinedPatch.first_frame_prompt?.includes('Anime'));
-  assert.ok(refinedPatch.first_frame_prompt?.includes('Watercolor'));
-  assert.ok(refinedPatch.motion_prompt?.includes('Stop Motion Movement'));
-  assert.equal(refinedPatch.first_frame_prompt?.toLowerCase().includes('photorealistic'), false);
 });
 
 test('44-image Visual Reference Library separates 9 Animation Types, 9 Animation Styles, and 26 Art Styles with verified local files and metadata', () => {

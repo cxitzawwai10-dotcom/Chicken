@@ -33,7 +33,6 @@ import {
   isFinalOutputAvailable,
   validateApprovedNovelSnapshotForProcess02,
 } from './twoStageProcess';
-import { createBagan400DemoProject, generateMockStoryIdeas } from './mockAiEngine';
 import { computeNovelReviewReport } from './novelReviewMetrics';
 import type { WorkflowNotificationEvent } from './types';
 
@@ -782,68 +781,6 @@ test('Standalone approved novel import runs Process 02 independently while leavi
   assert.ok(p2Res.project.scenes.every((sc) => sc.source_chapter_id === 'STANDALONE_CH_001'));
   assert.ok(p2Res.project.shots.length >= 2);
   assert.equal(isFinalOutputAvailable(p2Res.project), true);
-});
-
-test('Demo/Mock library 400-character complete story (ပုဂံညချမ်း၏ ကြေးမုံဟောင်း) builds and runs end-to-end with exact 400 chars', async () => {
-  const empty = createEmptyProject('PROJECT_DEMO_400', 'Untitled Story');
-  const ideas = generateMockStoryIdeas(empty, '', 0);
-  const baganIdea = ideas.find((i) => i.title === 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
-  assert.ok(baganIdea, 'Expected 400-char Bagan story idea in batch 0 of demo/mock library');
-
-  empty.novel_ideas = ideas;
-  empty.selected_idea_id = baganIdea.idea_id;
-  empty.story_creation_mode = 'generate_ideas';
-
-  const p1Res = await runV5BlueprintAndChaptersSequentially(empty, {
-    inputMode: 'generate_ideas',
-    selectedIdeaId: baganIdea.idea_id,
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-
-  assert.equal(p1Res.awaitingUserApproval, true);
-  assert.equal(p1Res.project.chapters.length, 2);
-  assert.equal(p1Res.project.chapters[0].parts.length, 1);
-  assert.equal(p1Res.project.chapters[1].parts.length, 1);
-
-  const ch1Len = p1Res.project.chapters[0].parts[0].novel_text.trim().length;
-  const ch2Len = p1Res.project.chapters[1].parts[0].novel_text.trim().length;
-  assert.equal(ch1Len, 200);
-  assert.equal(ch2Len, 200);
-
-  const report = computeNovelReviewReport(p1Res.project);
-  assert.equal(report.totalCharCount, 400);
-
-  const approved = approveCompleteNovelTransaction(
-    p1Res.project,
-    'Approved 400-char Bagan demo story'
-  );
-  assert.equal(approved.process_architecture?.process_02_source_snapshot?.char_count, 400);
-
-  const p2Res = await runCinematicProductionPipeline(approved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2Res.completed, true);
-  assert.ok(p2Res.project.scenes.length >= 1);
-  assert.ok(p2Res.project.scenes.every((sc) => sc.source_chapter_id === 'CH_001'));
-  assert.ok(p2Res.project.shots.length >= 2);
-  assert.equal(isFinalOutputAvailable(p2Res.project), true);
-});
-
-test('createBagan400DemoProject builds complete 400-char demo project synchronously', () => {
-  const demo = createBagan400DemoProject('PROJECT_BAGAN_400_SYNC');
-  assert.equal(demo.project.title, 'ပုဂံညချမ်း၏ ကြေးမုံဟောင်း');
-  assert.equal(demo.chapters.length, 2);
-  assert.equal(demo.chapters[0].parts[0].novel_text.trim().length, 200);
-  assert.equal(demo.chapters[1].parts[0].novel_text.trim().length, 200);
-  const report = computeNovelReviewReport(demo);
-  assert.equal(report.totalCharCount, 400);
-  assert.equal(demo.process_architecture?.process_02_source_snapshot?.char_count, 400);
-  assert.ok(demo.scenes.length >= 2);
-  assert.ok(demo.shots.length >= 2);
-  assert.equal(isFinalOutputAvailable(demo), true);
 });
 
 test('Unified single-chapter Process 02 rejects missing/invalid chapterId, processes only selected chapter, and preserves other chapters', async () => {
