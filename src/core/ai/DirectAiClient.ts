@@ -5,7 +5,7 @@ import {
   recordProductionApiProcessResult,
   upsertProductionStreamingResult,
 } from '../productionResultsStore';
-import type { StudioLogPageScope } from '../mockModeStore';
+import type { StudioLogPageScope } from '../studioLogTypes';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
 import {
