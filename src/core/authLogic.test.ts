@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   canAccessProject,
   extractAuthErrorCode,
+  isFirebaseSessionCredentialFailure,
   getLegacyMigrationStatusFromDb,
   mapFirebaseAuthError,
   planLegacyMigration,
@@ -165,4 +166,34 @@ test('planLegacyMigration associates unclaimed projects without overwriting owne
       '2026-11-27T05:01:00.000Z'
     );
   }, /already been claimed/);
+});
+
+
+test('401 responses do not sign out a device-local session', () => {
+  assert.equal(
+    shouldTriggerUnauthorizedSignOut({
+      hasCurrentUser: false,
+      trackedUid: 'device_local_owner',
+      intentionalSignOutInProgress: false,
+      isLocalSession: true,
+    }),
+    false
+  );
+  assert.equal(
+    shouldTriggerUnauthorizedSignOut({
+      hasCurrentUser: true,
+      trackedUid: 'firebase_account',
+      intentionalSignOutInProgress: false,
+      isLocalSession: false,
+    }),
+    true
+  );
+});
+
+test('Local Mode fallback is limited to invalid Firebase credentials', () => {
+  assert.equal(isFirebaseSessionCredentialFailure({ code: 'auth/user-token-expired' }), true);
+  assert.equal(isFirebaseSessionCredentialFailure(new Error('Firebase ID token is invalid')), true);
+  assert.equal(isFirebaseSessionCredentialFailure({ code: 'auth/network-request-failed' }), false);
+  assert.equal(isFirebaseSessionCredentialFailure({ code: 'auth/too-many-requests' }), false);
+  assert.equal(isFirebaseSessionCredentialFailure(new Error('temporary server unavailable')), false);
 });

@@ -1,8 +1,9 @@
+import { createCompleteSampleStudioProject } from '../core/studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createCompleteSampleStudioProject } from '../core/studioEngine';
+
 import { NovelCreationDashboard } from './NovelCreationDashboard';
 
 test('NovelCreationDashboard removes chapter-by-chapter write/review button while keeping Start Chapter 1 and completion review actions', () => {

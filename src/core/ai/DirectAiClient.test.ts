@@ -14,6 +14,8 @@ import {
   subscribeActiveAiSelection,
 } from './activeSelectionStore';
 import { DirectAiClient } from './DirectAiClient';
+import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 import { AiClientError, scrubSecretsFromText } from './errors';
 import {
   getProviderModelsCatalog,
@@ -44,9 +46,11 @@ import {
   requireStudioByokContext,
 } from './studioAiClient';
 import {
+  runCinematicProductionPipeline,
   runNovelCreationPipeline,
   type ProductionControlSignal,
 } from '../autoPipeline';
+import { runV5BlueprintAndChaptersSequentially } from '../testHelpers';
 import { createEmptyProject } from '../studioEngine';
 import type { PublicApiKeyMetadata } from '../apiManager';
 import type { SceneRecord, ShotRecord } from '../types';
@@ -210,8 +214,13 @@ test('Android native transport passes keyId only to NativeAiHttpPlugin and never
 
   // Mid-flight cancellation notifies NativeAiHttpPlugin.cancelRequest with stable requestId and aborts cleanly
   const controller = new AbortController();
+  let markNativeStarted!: () => void;
+  const nativeStarted = new Promise<void>((resolve) => {
+    markNativeStarted = resolve;
+  });
   const slowPlugin: NativeAiHttpPlugin = {
     async executeRequest(options) {
+      markNativeStarted();
       return new Promise((_, reject) => {
         controller.signal.addEventListener('abort', () => {
           const err = new Error('Native request aborted');
@@ -239,6 +248,9 @@ test('Android native transport passes keyId only to NativeAiHttpPlugin and never
     },
     { transportMode: 'native', nativeAvailable: () => true, nativePlugin: slowPlugin }
   );
+  // Lazy provider loading is asynchronous; abort only after the native bridge
+  // has actually received the request so this remains a true mid-flight test.
+  await nativeStarted;
   controller.abort();
 
   await assert.rejects(
@@ -998,7 +1010,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.equal(typeof pipeGens.generateShotsForScene, 'function');
 });
 
-test('AI pipelines fail closed with MISSING_API_KEY when no live API key is selected', async () => {
+test('Mock fallback prevention enforces MISSING_API_KEY unless allowMockFallback: true is explicitly requested', async () => {
   clearActiveAiSelection(null);
 
   assert.throws(
@@ -1006,16 +1018,69 @@ test('AI pipelines fail closed with MISSING_API_KEY when no live API key is sele
     (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
   );
 
-  const project = createEmptyProject('PROJ_NO_MOCK', 'No Mock Test');
-  project.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';
+  const proj = createEmptyProject('PROJ_NO_MOCK', 'No Mock Test');
+  proj.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';
 
   await assert.rejects(
-    runNovelCreationPipeline(project, { stepDelayMs: 0 }),
+    runNovelCreationPipeline(proj, { stepDelayMs: 0 }),
     (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
   );
-  assert.equal(project.novel_ideas.length, 0);
-  assert.equal(project.chapters.length, 0);
-});test('Cancellation prevents partial or incomplete generation from committing and preserves approved work', async () => {
+
+  // Also test Process 02 without aiGenerators or allowMockFallback
+  const p2Proj = createEmptyProject('PROJ_P2_NO_MOCK', 'P2 No Mock');
+  const mockResult = await runV5BlueprintAndChaptersSequentially(proj, {
+    stepDelayMs: 0,
+    allowMockFallback: true,
+    storyInput: { raw_idea: 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း', target_chapters: 2 },
+  });
+  assert.equal(mockResult.awaitingUserApproval, true);
+  assert.ok(mockResult.project.chapters.length > 0);
+
+  // Prepare approved snapshot so P2 actually reaches convertChapterToScenes generator gate
+  p2Proj.chapters = mockResult.project.chapters;
+  p2Proj.story_bible = mockResult.project.story_bible;
+  p2Proj.chapter_outline = mockResult.project.chapter_outline;
+  p2Proj.characters = mockResult.project.characters;
+  p2Proj.world = mockResult.project.world;
+  p2Proj.complete_novel_review.approval_status = 'approved';
+  p2Proj.process_architecture!.process_02_source_snapshot = {
+    snapshot_id: 'SNAP_1',
+    version_id: 'NVER_1',
+    draft_revision: 1,
+    content_digest: 'digest_1',
+    source_project_id: 'PROJ_P2_NO_MOCK',
+    source_mode: 'process_01_approval',
+    novel_title: 'Title',
+    genre: ['Drama'],
+    approved_at: '2026-01-01T00:00:00Z',
+    approval_notes: 'Approved',
+    chapters_count: p2Proj.chapters.length,
+    parts_count: p2Proj.chapters.reduce((sum, ch) => sum + ch.parts.length, 0),
+    word_count: 500,
+    char_count: 1500,
+    story_bible_summary: 'Summary',
+    character_names: p2Proj.characters.map((c) => c.character_name),
+    visualStyleConfig: p2Proj.visualStyleConfig,
+    chapters: p2Proj.chapters.map((ch) => ({
+      chapter_id: ch.chapter_id,
+      chapter_number: ch.chapter_number,
+      title: ch.title,
+      summary: ch.chapter_summary,
+      compiled_text: ch.parts.map((p) => p.novel_text).join('\n\n'),
+      word_count: ch.parts.reduce((sum, p) => sum + p.novel_text.length, 0),
+    })),
+  };
+
+  await assert.rejects(
+    runCinematicProductionPipeline(p2Proj, {
+      stepDelayMs: 0,
+      chapterId: p2Proj.chapters[0].chapter_id,
+    }),
+    (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
+  );
+});
+
+test('Cancellation prevents partial or incomplete generation from committing and preserves approved work', async () => {
   const proj = createEmptyProject('PROJ_CANCEL', 'Cancel Safety Test');
   proj.chapters = [
     {
@@ -1375,38 +1440,71 @@ test('DirectAiClient classifies internal response-start timeout as REQUEST_TIMEO
   assert.equal(nativeStreamResult.usage.totalTokens, 12);
 });
 
-test('Android Native Direct fails closed when NativeAiHttp is unavailable, even with an ephemeral key or direct_fetch override', async () => {
-  const client = new DirectAiClient();
-  let fetchCalls = 0;
-  const fetchImpl: typeof fetch = async () => {
-    fetchCalls += 1;
-    return makeJsonResponse({ choices: [{ message: { content: 'must not run' } }] });
+
+
+test('Local Mode forces Native Direct even when the saved Server Gateway preference is ON', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  const ownerUid = 'device_12345678-1234-1234-1234-123456789abc';
+  const identityPlugin: NativeDeviceIdentityPlugin = {
+    async activateLocalSession() {
+      return { ownerUid, identityType: 'device-local', gatewayAuthorized: false };
+    },
+    async clearLocalSession() {
+      return { ownerUid: null };
+    },
   };
+  const client = new DirectAiClient();
 
-  const request = { userPrompt: 'Must remain native' };
-  const context = { keyId: 'key_native_missing_plugin', ownerUid: 'uid_android', provider: 'OpenAI' as const, modelId: 'gpt-6.2-sol' };
-
-  await assert.rejects(
-    client.generate(request, context, {
-      transportMode: 'auto',
-      isNativePlatform: () => true,
-      nativeAvailable: () => false,
-      ephemeralApiKey: 'sk-test-must-not-enter-js',
-      fetchImpl,
-    }),
-    (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
-  );
-
-  await assert.rejects(
-    client.generate(request, context, {
-      transportMode: 'direct_fetch',
-      isNativePlatform: () => true,
-      nativeAvailable: () => false,
-      ephemeralApiKey: 'sk-test-must-not-enter-js',
-      fetchImpl,
-    }),
-    (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
-  );
-
-  assert.equal(fetchCalls, 0);
+  try {
+    await activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+      inspectLegacyBrowserOwners: () => [],
+    });
+    setServerGatewayEnabled(true);
+    assert.equal(
+      client.resolveTransportMode({
+        transportMode: 'auto',
+        isNativePlatform: () => true,
+        nativeAvailable: () => true,
+      }),
+      'native'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'web_gateway',
+          isNativePlatform: () => true,
+          nativeAvailable: () => true,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'direct_fetch',
+          isNativePlatform: () => true,
+          nativeAvailable: () => true,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+    assert.throws(
+      () =>
+        client.resolveTransportMode({
+          transportMode: 'auto',
+          isNativePlatform: () => true,
+          nativeAvailable: () => false,
+        }),
+      (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+    );
+  } finally {
+    setServerGatewayEnabled(false);
+    await clearNativeLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+    });
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
 });
+

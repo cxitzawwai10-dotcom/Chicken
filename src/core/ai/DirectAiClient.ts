@@ -5,9 +5,10 @@ import {
   recordProductionApiProcessResult,
   upsertProductionStreamingResult,
 } from '../productionResultsStore';
-import type { StudioLogPageScope } from '../studioLogTypes';
+import type { StudioLogPageScope } from '../mockModeStore';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
+import { getActiveLocalSession } from '../localSession';
 import {
   AiClientError,
   classifyHttpProviderError,
@@ -18,11 +19,7 @@ import {
 } from './errors';
 import { resolveProviderModel } from './models';
 import { isNativeAiHttpAvailable, type NativeAiHttpPlugin } from './NativeAiHttpPlugin';
-import { claudeClientAdapter } from './providers/claudeAdapter';
-import { customOpenAiClientAdapter } from './providers/customOpenAiAdapter';
-import { geminiClientAdapter } from './providers/geminiAdapter';
 import { createTwoPhaseTimeoutControl, readSseStream } from './providers/httpUtils';
-import { openaiClientAdapter } from './providers/openaiAdapter';
 import type {
   AiClientErrorCode,
   AiContentPart,
@@ -130,7 +127,7 @@ export function parseStructuredJsonText<T>(rawText: string, provider: AiProvider
 }
 
 export class DirectAiClient {
-  private readonly adapters: Record<AiProviderId, DirectAiProviderAdapter>;
+  private readonly adapters: Partial<Record<AiProviderId, DirectAiProviderAdapter>>;
   private readonly defaults: DirectAiClientRuntimeOptions;
 
   constructor(
@@ -138,16 +135,33 @@ export class DirectAiClient {
     adapters?: Partial<Record<AiProviderId, DirectAiProviderAdapter>>
   ) {
     this.defaults = options;
-    this.adapters = {
-      OpenAI: adapters?.OpenAI ?? openaiClientAdapter,
-      Gemini: adapters?.Gemini ?? geminiClientAdapter,
-      Claude: adapters?.Claude ?? claudeClientAdapter,
-      Custom: adapters?.Custom ?? customOpenAiClientAdapter,
-    };
+    this.adapters = { ...adapters };
   }
 
-  getAdapter(provider: AiProviderId): DirectAiProviderAdapter {
-    return this.adapters[provider];
+  async getAdapter(provider: AiProviderId): Promise<DirectAiProviderAdapter> {
+    const injected = this.adapters[provider];
+    if (injected) return injected;
+
+    // Load only the selected provider adapter; keep other providers out of the
+    // initial application bundle until the user actually generates with them.
+    switch (provider) {
+      case 'OpenAI': {
+        const module = await import('./providers/openaiAdapter');
+        return (this.adapters.OpenAI ??= module.openaiClientAdapter);
+      }
+      case 'Gemini': {
+        const module = await import('./providers/geminiAdapter');
+        return (this.adapters.Gemini ??= module.geminiClientAdapter);
+      }
+      case 'Claude': {
+        const module = await import('./providers/claudeAdapter');
+        return (this.adapters.Claude ??= module.claudeClientAdapter);
+      }
+      case 'Custom': {
+        const module = await import('./providers/customOpenAiAdapter');
+        return (this.adapters.Custom ??= module.customOpenAiClientAdapter);
+      }
+    }
   }
 
   resolveTransportMode(override?: DirectAiClientRuntimeOptions): Exclude<DirectAiTransportMode, 'auto'> {
@@ -163,46 +177,61 @@ export class DirectAiClient {
       onNativePlatform = false;
     }
 
-    const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
-
-    // Android must never expose stored provider secrets to JavaScript fetch.
-    // The optional Server Gateway remains available only through the explicit setting in auto mode.
-    if (onNativePlatform) {
-      if (requested === 'direct_fetch' || requested === 'web_gateway') {
+    if (getActiveLocalSession()) {
+      // A LocalSession has no remote server credential. Preserve the stored Gateway
+      // preference for later account sessions, but force every Local Mode AI request
+      // through the native Android transport.
+      if (requested === 'web_gateway' || requested === 'direct_fetch') {
         throw new AiClientError({
           code: 'PROVIDER_UNAVAILABLE',
           statusCode: 503,
           message:
-            'Android requires NativeAiHttp for direct provider requests; JavaScript fetch and explicit web gateway overrides are blocked.',
+            'Local Mode requires Native Direct. Server Gateway and browser direct-fetch transports are unavailable without a verified remote session.',
         });
       }
-      if (requested === 'auto' && getServerGatewayEnabled()) {
-        return 'web_gateway';
-      }
+      const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
       if (!nativeCheck()) {
         throw new AiClientError({
           code: 'PROVIDER_UNAVAILABLE',
           statusCode: 503,
           message:
-            'Native Android HTTPS transport (NativeAiHttp) is unavailable. Refusing JavaScript fetch fallback on Android.',
+            'Native Android HTTPS transport (NativeAiHttp) is unavailable. Local Mode refuses Gateway or browser fallback.',
         });
       }
       return 'native';
     }
 
     if (requested !== 'auto') {
+      if (requested === 'web_gateway' && onNativePlatform) {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Android native runtime must send AI requests directly to providers via NativeAiHttp and cannot use web gateway fallback.',
+        });
+      }
       return requested;
     }
-    // Explicitly enabling the gateway overrides the default Native Direct route on web.
+    // Explicitly enabling the gateway overrides Android's normal Native Direct route.
+    // With the setting OFF, Android remains Native Direct and still fails closed if its plugin is missing.
     if (getServerGatewayEnabled()) {
       return 'web_gateway';
     }
+    const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
     if (nativeCheck()) {
       return 'native';
     }
     const hasEphemeralKey = Boolean((override?.ephemeralApiKey ?? this.defaults.ephemeralApiKey)?.trim());
     if (hasEphemeralKey) {
       return 'direct_fetch';
+    }
+    if (onNativePlatform) {
+      throw new AiClientError({
+        code: 'PROVIDER_UNAVAILABLE',
+        statusCode: 503,
+        message:
+          'Native Android HTTPS transport (NativeAiHttp) is unavailable. Refusing Render/web gateway fallback on Android.',
+      });
     }
     return 'web_gateway';
   }
@@ -428,7 +457,7 @@ export class DirectAiClient {
         return result;
       }
 
-      const adapter = this.getAdapter(resolved.provider);
+      const adapter = await this.getAdapter(resolved.provider);
       const providerRequest: ClientProviderExecutionRequest = {
         requestId: resolved.requestId,
         keyId: resolved.keyId,
@@ -585,8 +614,8 @@ export class DirectAiClient {
     runtime: DirectAiClientRuntimeOptions;
   }): Promise<AiGenerationResult> {
     const { request, resolved, runtime } = params;
-    // Use the authenticated API client by default: it attaches/refreshes Firebase ID tokens
-    // and applies the configured backend origin for native APK builds.
+    // Remote Gateway requests use the configured API client. Android Local Mode is
+    // resolved above to Native Direct and never reaches this authenticated route.
     const fetchImpl =
       runtime.fetchImpl ?? (await import('../../lib/apiClient')).apiFetch;
     const endpoint = runtime.webGatewayUrl || '/api/ai/generate';

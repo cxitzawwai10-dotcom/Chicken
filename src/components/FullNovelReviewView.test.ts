@@ -1,8 +1,9 @@
+import { createCompleteSampleStudioProject } from '../core/studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createCompleteSampleStudioProject } from '../core/studioEngine';
+
 import { FullNovelReviewView } from './FullNovelReviewView';
 
 test('FullNovelReviewView removes Process 02 chapter-select button and Final Complete Novel Review sticky bar', () => {

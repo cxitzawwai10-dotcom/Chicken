@@ -8,7 +8,7 @@ import {
   Play,
   XCircle,
 } from 'lucide-react';
-import type { TestingResultRecord } from '../core/studioLogTypes';
+import type { TestingResultRecord } from '../core/mockModeStore';
 import {
   buildProductionTestingResultsExportPayload,
   loadProductionLogsState,
@@ -84,7 +84,7 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
     if (isRunningDiagnostics) return;
     setIsRunningDiagnostics(true);
     try {
-      runProjectTestingDiagnostics(project, 'all');
+      runProjectTestingDiagnostics(project, 'production', 'all');
     } finally {
       setIsRunningDiagnostics(false);
     }
@@ -146,7 +146,7 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
         {testingResults.length === 0 ? (
           <div className="h-full px-3.5 flex items-center">
             <p className="text-[11px] studio-neon-log-text leading-snug">
-              No testing results logged yet. Click Run Tests to audit this project, or run Test Connection above.
+              {'No testing results logged yet. Click Run Tests to audit this project, or run Test Connection above.'}
             </p>
           </div>
         ) : (

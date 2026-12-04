@@ -1,4 +1,4 @@
-import { normalizeGenerationBudgetSettings } from './apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from './generationBudgetSettings';
 import {
   approveStoryBlueprintTransaction,
   buildBlueprintFromProjectFields,
@@ -609,7 +609,7 @@ export function applyNovelOutlineDraftToProject(
   draft: NovelOutlineDraft,
   options: {
     approve?: boolean;
-    sourceTag?: 'USER INPUT' | 'AI GENERATED';
+    sourceTag?: 'USER INPUT' | 'AI GENERATED' | 'DEMO / MOCK DATA';
     aiGenerated?: boolean;
   } = {}
 ): NovelProject {

@@ -204,7 +204,7 @@ export async function executeApiFetch(
   }
 
   // Provider 401 errors (INVALID_API_KEY, EXPIRED_OR_REVOKED_KEY) and non-Firebase 401s:
-  // never refresh Firebase token, never retry, and never trigger Firebase sign-out.
+  // never refresh a remote session token, retry, or trigger account sign-out.
   if (firstClass.kind === 'provider_401' || firstClass.kind === 'other_401') {
     return res;
   }

@@ -1,39 +1,59 @@
+import { createCompleteSampleStudioProject } from './studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { buildMockTestingResultsExportPayload, clearMockTestData, loadMockLogsState, recordMockTestingResult, } from './mockModeStore';
 import {
-  buildProductionTestingResultsExportPayload,
-  clearProductionLogsState,
-  loadProductionLogsState,
-  recordProductionTestingResult,
-} from './productionResultsStore';
+  buildProductionTestingResultsExportPayload, clearProductionLogsState, loadProductionLogsState, recordProductionTestingResult, } from './productionResultsStore';
 import {
-  evaluateProjectTestingDiagnostics,
-  runProjectTestingDiagnostics,
-} from './projectTestingDiagnostics';
-import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
+  evaluateProjectTestingDiagnostics, runProjectTestingDiagnostics, } from './projectTestingDiagnostics';
+import { createEmptyProject } from './studioEngine';
 
-test('Testing Results Log records and exports production diagnostics', () => {
+test('Testing Results Log stays strictly isolated between Production and Mock stores', () => {
   clearProductionLogsState();
+  clearMockTestData();
+
+  recordMockTestingResult({
+    testCode: 'M01',
+    testName: 'Mock Edge Case',
+    category: 'INPUT_VALIDATION',
+    status: 'PASS',
+    durationMs: 12,
+    summary: 'Mock testing entry.',
+  });
+
   recordProductionTestingResult({
     testCode: 'API_CONN',
     testName: 'Gemini Connection Test',
     category: 'API_TEST',
     status: 'PASS',
     durationMs: 185,
-    summary: 'Verified live API connection.',
+    summary: 'Verified 8 live models.',
   });
+
   const prod = loadProductionLogsState();
+  const mock = loadMockLogsState();
+
   assert.equal(prod.testingResults.length, 1);
   assert.equal(prod.testingResults[0].testCode, 'API_CONN');
-  const exportPayload = buildProductionTestingResultsExportPayload();
-  assert.equal(exportPayload.studio_mode, 'production');
-  assert.equal(exportPayload.summary.total, 1);
-  assert.equal(exportPayload.summary.passed, 1);
-  assert.equal(exportPayload.testing_results.length, 1);
+  assert.equal(mock.testingResults.length, 1);
+  assert.equal(mock.testingResults[0].testCode, 'M01');
+
+  const prodExport = buildProductionTestingResultsExportPayload();
+  assert.equal(prodExport.studio_mode, 'production');
+  assert.equal(prodExport.summary.total, 1);
+  assert.equal(prodExport.summary.passed, 1);
+  assert.equal(prodExport.testing_results.length, 1);
+
+  const mockExport = buildMockTestingResultsExportPayload();
+  assert.equal(mockExport.studio_mode, 'mock');
+  assert.equal(mockExport.summary.total, 1);
+  assert.equal(mockExport.summary.passed, 1);
+  assert.equal(mockExport.testing_results.length, 1);
 });
 
 test('runProjectTestingDiagnostics audits empty, completed, and conflicted projects cleanly', () => {
   clearProductionLogsState();
+  clearMockTestData();
 
   const empty = createEmptyProject('EMPTY_DIAG_01', 'Untitled');
   const emptyChecks = evaluateProjectTestingDiagnostics(empty);
@@ -41,7 +61,7 @@ test('runProjectTestingDiagnostics audits empty, completed, and conflicted proje
   assert.equal(emptyChecks[0].status, 'WARN');
 
   const sample = createCompleteSampleStudioProject();
-  const summary = runProjectTestingDiagnostics(sample);
+  const summary = runProjectTestingDiagnostics(sample, 'production');
   assert.equal(summary.total, 6);
   assert.equal(summary.failed, 0);
   assert.ok(summary.passed >= 4);
@@ -61,7 +81,7 @@ test('runProjectTestingDiagnostics audits empty, completed, and conflicted proje
     suggested_fix: 'Resolve before approval.',
     resolved: false,
   });
-  const conflictedSummary = runProjectTestingDiagnostics(conflicted);
+  const conflictedSummary = runProjectTestingDiagnostics(conflicted, 'mock');
   const t03 = conflictedSummary.results.find((r) => r.testCode === 'T03');
   assert.equal(t03?.status, 'FAIL');
   assert.equal(conflictedSummary.failed, 1);
@@ -213,7 +233,7 @@ import type {
   ApiProcessResultRecord,
   StreamingResultRecord,
   TestingResultRecord,
-} from './studioLogTypes';
+} from './mockModeStore';
 
 test('processResultsFilter isolates Process 02 API and Testing logs from Process 01 logs', () => {
   const mixedApi: ApiProcessResultRecord[] = [
@@ -328,6 +348,7 @@ test('processResultsFilter isolates Process 02 API and Testing logs from Process
 
   const sample = createCompleteSampleStudioProject();
   const combinedExport = buildProcess02ResultsExportPayload(
+    'mock',
     mixedApi,
     mixedTesting,
     sample
@@ -337,6 +358,7 @@ test('processResultsFilter isolates Process 02 API and Testing logs from Process
   assert.equal(combinedExport.testing_results_count, 2);
 
   const testingExport = buildProcess02TestingResultsExportPayload(
+    'mock',
     mixedTesting,
     sample
   );
@@ -347,9 +369,10 @@ test('processResultsFilter isolates Process 02 API and Testing logs from Process
 
 test('runProjectTestingDiagnostics with process_02 scope emits P2_T01..P2_T06 tagged process_02', () => {
   clearProductionLogsState();
+  clearMockTestData();
 
   const sample = createCompleteSampleStudioProject();
-  const p2Summary = runProjectTestingDiagnostics(sample, 'process_02');
+  const p2Summary = runProjectTestingDiagnostics(sample, 'mock', 'process_02');
   assert.equal(p2Summary.total, 6);
   assert.deepEqual(
     p2Summary.results.map((r) => r.testCode),
@@ -357,7 +380,7 @@ test('runProjectTestingDiagnostics with process_02 scope emits P2_T01..P2_T06 ta
   );
   assert.ok(p2Summary.results.every((r) => r.processScope === 'process_02'));
 
-  const stored = loadProductionLogsState().testingResults;
+  const stored = loadMockLogsState().testingResults;
   assert.equal(filterProcess02TestingResults(stored).length, 6);
 });
 
@@ -388,8 +411,8 @@ test('Testing Results Log UI lives exclusively inside ApiManagerPanel', () => {
     path.resolve(process.cwd(), 'src/components/ApiManagerPanel.tsx'),
     'utf8'
   );
-  const resultsCardsSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/components/ProcessResultsCards.tsx'),
+  const mockCardsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/MockResultsCards.tsx'),
     'utf8'
   );
   const appSrc = fs.readFileSync(
@@ -402,25 +425,25 @@ test('Testing Results Log UI lives exclusively inside ApiManagerPanel', () => {
   );
 
   assert.match(apiMgrSrc, /TestingResultsLogCard/);
-  assert.doesNotMatch(resultsCardsSrc, /testing-results-log-card|TestingResultsLogCard|Testing Results Log/);
+  assert.doesNotMatch(mockCardsSrc, /testing-results-log-card|TestingResultsLogCard|Testing Results Log/);
   assert.doesNotMatch(appSrc, /TestingResultsLogCard/);
   assert.doesNotMatch(settingsSrc, /testing-results-log-card|TestingResultsLogCard/);
 });
 
 test('Streaming Results displays real-time percentage progress and white output text', () => {
-  const resultsCardsSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/components/ProcessResultsCards.tsx'),
+  const mockCardsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/MockResultsCards.tsx'),
     'utf8'
   );
 
-  assert.match(resultsCardsSrc, /data-testid="streaming-header-live-progress"/);
-  assert.match(resultsCardsSrc, /data-testid="streaming-result-progress"/);
-  assert.match(resultsCardsSrc, /role="progressbar"/);
+  assert.match(mockCardsSrc, /data-testid="streaming-header-live-progress"/);
+  assert.match(mockCardsSrc, /data-testid="streaming-result-progress"/);
+  assert.match(mockCardsSrc, /role="progressbar"/);
 
-  const streamTextTagMatch = resultsCardsSrc.match(
+  const streamTextTagMatch = mockCardsSrc.match(
     /data-testid="streaming-result-text"[\s\S]*?className="([^"]+)"/
   );
-  assert.ok(streamTextTagMatch, 'Expected streaming-result-text element in ProcessResultsCards.tsx');
+  assert.ok(streamTextTagMatch, 'Expected streaming-result-text element in MockResultsCards.tsx');
   assert.match(streamTextTagMatch[1], /\btext-white\b/);
   assert.doesNotMatch(streamTextTagMatch[1], /studio-neon-log-text/);
 });
@@ -432,7 +455,8 @@ test('filterProcess02StreamingResults isolates Process 02 streams from Process 0
       timestamp: '2026-11-29T00:00:00.000Z',
       processScope: 'process_01',
       operation: 'Process 01 Stream · CH_001 Part 1',
-            chunksReceived: 3,
+      speed: 'fast',
+      chunksReceived: 3,
       totalChunks: 4,
       progressPercent: 75,
       status: 'STREAMING',
@@ -442,7 +466,8 @@ test('filterProcess02StreamingResults isolates Process 02 streams from Process 0
       id: 'strm_p1_legacy',
       timestamp: '2026-11-29T00:00:01.000Z',
       operation: 'Process 01 · Novel Pipeline Stream',
-            chunksReceived: 4,
+      speed: 'fast',
+      chunksReceived: 4,
       totalChunks: 4,
       progressPercent: 100,
       status: 'COMPLETED',
@@ -453,7 +478,8 @@ test('filterProcess02StreamingResults isolates Process 02 streams from Process 0
       timestamp: '2026-11-29T00:00:02.000Z',
       processScope: 'process_02',
       operation: 'Process 02 · Cinematic Pipeline Stream',
-            chunksReceived: 2,
+      speed: 'fast',
+      chunksReceived: 2,
       totalChunks: 5,
       progressPercent: 40,
       status: 'STREAMING',
@@ -463,7 +489,8 @@ test('filterProcess02StreamingResults isolates Process 02 streams from Process 0
       id: 'strm_p2_legacy',
       timestamp: '2026-11-29T00:00:03.000Z',
       operation: 'Process 02 Stream · Shots SC_001',
-            chunksReceived: 3,
+      speed: 'fast',
+      chunksReceived: 3,
       totalChunks: 3,
       progressPercent: 100,
       status: 'COMPLETED',
@@ -484,22 +511,22 @@ test('filterProcess02StreamingResults isolates Process 02 streams from Process 0
 });
 
 test('API Process Results log renders result texts in white without neon gradient overrides', () => {
-  const resultsCardsSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/components/ProcessResultsCards.tsx'),
+  const mockCardsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/MockResultsCards.tsx'),
     'utf8'
   );
 
-  const apiTextTagMatch = resultsCardsSrc.match(
+  const apiTextTagMatch = mockCardsSrc.match(
     /data-testid="api-result-text"[\s\S]*?className="([^"]+)"/
   );
-  assert.ok(apiTextTagMatch, 'Expected api-result-text element in ProcessResultsCards.tsx');
+  assert.ok(apiTextTagMatch, 'Expected api-result-text element in MockResultsCards.tsx');
   assert.match(apiTextTagMatch[1], /\btext-white\b/);
   assert.doesNotMatch(apiTextTagMatch[1], /studio-neon-log-text/);
 
-  const scrollSectionMatch = resultsCardsSrc.match(
+  const scrollSectionMatch = mockCardsSrc.match(
     /data-testid="api-process-results-scroll"[\s\S]*?<\/section>/
   );
-  assert.ok(scrollSectionMatch, 'Expected api-process-results-scroll block in ProcessResultsCards.tsx');
+  assert.ok(scrollSectionMatch, 'Expected api-process-results-scroll block in MockResultsCards.tsx');
   assert.doesNotMatch(scrollSectionMatch[0], /studio-neon-log-text|studio-neon-log-heading/);
   assert.match(scrollSectionMatch[0], /text-white/);
 });

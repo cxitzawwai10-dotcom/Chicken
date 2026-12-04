@@ -21,6 +21,7 @@ import {
   type LocalResourceControls,
   type LocalStorageStatsInfo,
 } from '../localFoundation';
+import { createBagan400DemoProject } from '../mockAiEngine';
 import { createDefaultMyOwnStoryConfig } from '../storyStudioConfig';
 import { normalizeVisualStyleConfig } from '../visualStyleConfig';
 import {
@@ -30,7 +31,6 @@ import {
   approvePartTransaction,
   approveStoryArchitecture,
   buildNovelExport,
-  createBurmeseSampleInput,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -57,7 +57,7 @@ import {
   upsertChapterCinematicJobRecord,
   type CompleteNovelAssemblyReport,
 } from '../chapterGenerationEngine';
-import { normalizeGenerationBudgetSettings } from '../apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from '../generationBudgetSettings';
 import type {
   BlueprintSectionKey,
   ChapterOutlineItem,
@@ -331,7 +331,7 @@ export async function nativeResetDemoProject(
 export async function nativeLoadSampleProject(
   ownerUid: string,
   projectId: string,
-  mode: 'input',
+  mode: 'input' | 'full' | 'demo_400',
   repo: StorageRepository
 ): Promise<NovelProject> {
   const uid = requireUid(ownerUid);
@@ -340,6 +340,7 @@ export async function nativeLoadSampleProject(
     throw new Error('Project not found for active account.');
   }
   if (mode === 'input') {
+    const { createBurmeseSampleInput } = await import('../studioSampleProject');
     const sample = createBurmeseSampleInput();
     const updated = normalizeProject({
       ...existing,
@@ -358,7 +359,21 @@ export async function nativeLoadSampleProject(
     });
     return repo.saveProjectAtomic(uid, updated);
   }
-  throw new Error('Unsupported sample project mode.');
+  if (mode === 'full') {
+    const { createCompleteSampleStudioProject } = await import('../studioSampleProject');
+    const fullSample = normalizeProject({
+      ...createCompleteSampleStudioProject(existing.project.project_id),
+      owner_uid: uid,
+      migrated_at: existing.migrated_at ?? null,
+    });
+    return repo.saveProjectAtomic(uid, fullSample);
+  }
+  const demo400 = normalizeProject({
+    ...createBagan400DemoProject(existing.project.project_id),
+    owner_uid: uid,
+    migrated_at: existing.migrated_at ?? null,
+  });
+  return repo.saveProjectAtomic(uid, demo400);
 }
 
 export async function nativeSaveProjectPatch(

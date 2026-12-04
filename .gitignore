@@ -9,3 +9,6 @@ coverage/
 
 # Local AI Studio project data and API-key vault
 .studio_data/
+
+# Generated Capacitor web assets (rebuilt by `npx cap sync android`)
+android/app/src/main/assets/public/

@@ -1,8 +1,4 @@
-import fs from 'fs';
-import path from 'path';
 import type { NextFunction, Request, Response } from 'express';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
 
 export interface AuthenticatedUserContext {
   uid: string;
@@ -10,6 +6,15 @@ export interface AuthenticatedUserContext {
   name: string;
   picture: string;
   emailVerified: boolean;
+}
+
+export interface VerifiedAuthToken {
+  uid: string;
+  email?: string;
+  name?: string;
+  picture?: string;
+  email_verified?: boolean;
+  [claim: string]: unknown;
 }
 
 declare global {
@@ -21,33 +26,7 @@ declare global {
   }
 }
 
-interface FirebaseAppletConfig {
-  projectId?: string;
-}
-
-function loadFirebaseProjectId(): string | null {
-  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  if (!fs.existsSync(configPath)) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as FirebaseAppletConfig;
-    const pid = parsed.projectId?.trim();
-    if (!pid || pid === 'remixed-project-id') return null;
-    return pid;
-  } catch {
-    return null;
-  }
-}
-
-function getFirebaseAdminAuth() {
-  const projectId = loadFirebaseProjectId();
-  if (!projectId) {
-    throw new Error('Firebase projectId is not configured in firebase-applet-config.json.');
-  }
-  const app = getApps().length > 0 ? getApp() : initializeApp({ projectId });
-  return getAuth(app);
-}
-
-export type TokenVerifierFn = (idToken: string) => Promise<DecodedIdToken>;
+export type TokenVerifierFn = (token: string) => Promise<VerifiedAuthToken>;
 
 export function extractBearerToken(authHeader: string | undefined): string | null {
   if (!authHeader || typeof authHeader !== 'string') return null;
@@ -63,58 +42,53 @@ export function classifyVerifyTokenError(err: unknown): 'invalid_token' | 'servi
       ? String((err as { code?: unknown }).code ?? '').trim()
       : '';
   const message = err instanceof Error ? err.message : String(err ?? '');
-
   if (
-    code === 'ECONNRESET' ||
-    code === 'ETIMEDOUT' ||
-    code === 'ENOTFOUND' ||
-    code === 'EAI_AGAIN' ||
-    code === 'ECONNREFUSED' ||
-    /Firebase projectId is not configured/i.test(message)
+    ['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED'].includes(code) ||
+    /fetch|network|timeout|timed out|socket|certificate|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED/i.test(message)
   ) {
     return 'service_unavailable';
   }
-
-  if (
-    code === 'auth/internal-error' &&
-    /fetch|network|timeout|timed out|econnreset|enotfound|etimedout|eai_again|socket|certificate/i.test(
-      message
-    )
-  ) {
-    return 'service_unavailable';
-  }
-
   return 'invalid_token';
 }
 
+/**
+ * Gateway authentication is deliberately disabled in the no-account release.
+ * A future device-key challenge verifier can be injected without trusting a
+ * client-supplied device UID. The default middleware never accepts anonymous
+ * requests or treats a local device namespace as server authentication.
+ */
 export function createRequireAuth(verifier?: TokenVerifierFn) {
   return async function requireAuthMiddleware(
     req: Request,
     res: Response,
     next: NextFunction
   ): Promise<void> {
+    if (!verifier) {
+      res.status(503).json({
+        error: 'Server Gateway authentication is not enabled for device-local access.',
+        code: 'GATEWAY_AUTH_DISABLED',
+      });
+      return;
+    }
+
     const token = extractBearerToken(req.headers.authorization);
     if (!token) {
       res.status(401).json({
-        error: 'Authentication required. Please sign in to continue.',
+        error: 'A verified device session is required for Server Gateway access.',
         code: 'AUTH_MISSING_TOKEN',
       });
       return;
     }
 
     try {
-      const decoded = verifier
-        ? await verifier(token)
-        : await getFirebaseAdminAuth().verifyIdToken(token);
-
-      if (!decoded?.uid) {
+      const decoded = await verifier(token);
+      if (!decoded?.uid || typeof decoded.uid !== 'string') {
         res.status(401).json({
           error: 'Invalid authentication token.',
           code: 'AUTH_INVALID_TOKEN',
         });
         return;
       }
-
       req.authUser = {
         uid: decoded.uid,
         email: typeof decoded.email === 'string' ? decoded.email : '',
@@ -126,14 +100,13 @@ export function createRequireAuth(verifier?: TokenVerifierFn) {
     } catch (err) {
       if (classifyVerifyTokenError(err) === 'service_unavailable') {
         res.status(503).json({
-          error: 'Authentication verification service is temporarily unavailable. Please try again.',
+          error: 'Device session verification service is temporarily unavailable.',
           code: 'AUTH_VERIFICATION_UNAVAILABLE',
         });
         return;
       }
-
       res.status(401).json({
-        error: 'Session expired or invalid authentication token. Please sign in again.',
+        error: 'Session expired or invalid authentication token.',
         code: 'AUTH_INVALID_TOKEN',
       });
     }

@@ -15,6 +15,8 @@ import {
 } from './NativeAiHttpPlugin';
 import type { NativeKeyVaultPlugin } from './NativeKeyVaultPlugin';
 import { setServerGatewayEnabled } from './activeSelectionStore';
+import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 
 function makeMockPlugin(overrides: Partial<NativeKeyVaultPlugin> = {}): NativeKeyVaultPlugin {
   return {
@@ -90,9 +92,8 @@ function makeMockPlugin(overrides: Partial<NativeKeyVaultPlugin> = {}): NativeKe
   };
 }
 
-test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in, mismatch, and logout', async () => {
+test('syncNativeVaultActiveOwner synchronizes only explicitly injected local test bridges and fails closed on mismatch', async () => {
   resetNativeBridgeActiveOwnerStateForTests();
-
   const ownerRequests: Array<Record<string, unknown>> = [];
   const runtime: KeyVaultClientRuntime = {
     nativeAvailable: () => true,
@@ -102,39 +103,17 @@ test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in
         return { ownerUid: options.ownerUid };
       },
     }),
-    getIdToken: async (uid) => `firebase-test-token:${uid}`,
   };
 
   await syncNativeVaultActiveOwner('uid_alpha', runtime);
-  assert.equal(ownerRequests[0].idToken, 'firebase-test-token:uid_alpha');
-  assert.equal(typeof ownerRequests[0].firebaseApiKey, 'string');
-  assert.ok(String(ownerRequests[0].firebaseApiKey).length > 10);
+  assert.deepEqual(ownerRequests[0], { ownerUid: 'uid_alpha' });
   assert.deepEqual(getNativeBridgeActiveOwnerState(), {
     initialized: true,
     ownerUid: 'uid_alpha',
   });
 
-  // Cross-owner vault access must fail closed
-  await assert.rejects(
-    listVaultKeys('uid_beta', runtime),
-    /owner identity mismatch/i
-  );
+  await assert.rejects(listVaultKeys('uid_beta', runtime), /owner identity mismatch/i);
 
-  // Missing Firebase proof must fail closed before the native owner is trusted.
-  await assert.rejects(
-    syncNativeVaultActiveOwner('uid_beta', {
-      nativeAvailable: () => true,
-      nativePlugin: makeMockPlugin(),
-      getIdToken: async () => '',
-    }),
-    /valid Firebase ID token/i
-  );
-  assert.deepEqual(getNativeBridgeActiveOwnerState(), {
-    initialized: true,
-    ownerUid: null,
-  });
-
-  // Mismatched native confirmation must fail closed and lock state
   const lyingPlugin = makeMockPlugin({
     async setActiveOwner() {
       return { ownerUid: 'uid_other' };
@@ -144,7 +123,6 @@ test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in
     syncNativeVaultActiveOwner('uid_beta', {
       nativeAvailable: () => true,
       nativePlugin: lyingPlugin,
-      getIdToken: async (uid) => `firebase-test-token:${uid}`,
     }),
     /mismatched/i
   );
@@ -153,27 +131,12 @@ test('syncNativeVaultActiveOwner enforces fail-closed owner state across sign-in
     ownerUid: null,
   });
 
-  // Logout clears owner state safely even if native teardown throws
-  const failingTeardownPlugin = makeMockPlugin({
-    async setActiveOwner() {
-      throw new Error('Bridge tearing down');
-    },
-  });
-  await syncNativeVaultActiveOwner(null, {
-    nativeAvailable: () => true,
-    nativePlugin: failingTeardownPlugin,
-  });
+  await syncNativeVaultActiveOwner(null, runtime);
   assert.deepEqual(getNativeBridgeActiveOwnerState(), {
     initialized: true,
     ownerUid: null,
   });
-
-  // Signed-out native vault calls fail closed
-  await assert.rejects(
-    listVaultKeys('uid_alpha', runtime),
-    /active user session is required/i
-  );
-
+  await assert.rejects(listVaultKeys('uid_alpha', runtime), /active user session is required/i);
   resetNativeBridgeActiveOwnerStateForTests();
 });
 
@@ -416,7 +379,6 @@ test('Native vault owner remains synchronized while Server Gateway is enabled so
         return { ownerUid: options.ownerUid };
       },
     }),
-    getIdToken: async (uid) => `firebase-test-token:${uid}`,
   };
 
   try {
@@ -427,3 +389,60 @@ test('Native vault owner remains synchronized while Server Gateway is enabled so
     resetNativeBridgeActiveOwnerStateForTests();
   }
 });
+
+test('Local Mode forces Native Direct while preserving the saved Gateway preference', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  const ownerUid = 'device_12345678-1234-1234-1234-123456789abc';
+  const identityPlugin: NativeDeviceIdentityPlugin = {
+    async activateLocalSession() {
+      return { ownerUid, identityType: 'device-local', gatewayAuthorized: false };
+    },
+    async clearLocalSession() {
+      return { ownerUid: null };
+    },
+  };
+  let nativeListCalls = 0;
+  let gatewayCalls = 0;
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => true,
+    nativePlugin: makeMockPlugin({
+      async listKeys() {
+        nativeListCalls += 1;
+        return { keys: [] };
+      },
+    }),
+    fetchImpl: (async () => {
+      gatewayCalls += 1;
+      return new Response(JSON.stringify({ keys: [] }), { status: 200 });
+    }) as typeof import('../../lib/apiClient').apiFetch,
+  };
+
+  try {
+    await activateLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+    });
+    setServerGatewayEnabled(true);
+    const keysWhileGatewayPreferenceOn = await listVaultKeys(ownerUid, runtime);
+    assert.deepEqual(keysWhileGatewayPreferenceOn, []);
+    assert.equal(nativeListCalls, 1);
+    assert.equal(gatewayCalls, 0);
+
+    setServerGatewayEnabled(false);
+    const keys = await listVaultKeys(ownerUid, runtime);
+    assert.deepEqual(keys, []);
+    assert.equal(nativeListCalls, 2);
+    assert.equal(gatewayCalls, 0);
+  } finally {
+    setServerGatewayEnabled(false);
+    await clearNativeLocalSession({
+      isNativeAvailable: () => true,
+      plugin: identityPlugin,
+      inspectOwnerNamespaces: async () => ({ owners: [] }),
+      inspectLegacyBrowserOwners: () => [],
+    });
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
+

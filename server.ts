@@ -1,3 +1,4 @@
+import { createBurmeseSampleInput, createCompleteSampleStudioProject } from './src/core/studioSampleProject';
 import 'dotenv/config';
 import express from 'express';
 import path from 'path';
@@ -15,7 +16,6 @@ import {
   buildNovelExport,
   canConvertChapterToScreenplay,
   canGeneratePart,
-  createBurmeseSampleInput,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -27,6 +27,7 @@ import {
   validateSelectedChapterForProcess02,
 } from './src/core/studioEngine';
 import { PROCESS_01_STAGES, PROCESS_02_STAGES } from './src/core/notificationStages';
+import { createBagan400DemoProject } from './src/core/mockAiEngine';
 import { requireAuth } from './server/authMiddleware';
 import { createAppCorsMiddleware } from './server/cors';
 import { createAiGatewayRouter } from './server/aiGatewayRouter';
@@ -103,7 +104,6 @@ import {
   buildCompleteNovelAssemblyReport,
   canGenerateSingleChapter,
   markChapterGenerationInterruptedOrFailed,
-  planChapterChunks,
   rejectSingleChapterTransaction,
   restoreChapterVersionTransaction,
   upsertChapterCinematicJobRecord,
@@ -111,8 +111,9 @@ import {
 import {
   buildSelectiveChapterContext,
   evaluateChapterBudget,
-  normalizeGenerationBudgetSettings,
 } from './src/core/apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from './src/core/generationBudgetSettings';
+import { planChapterChunks } from './src/core/chapterBudgetPlanner';
 import {
   getMimeTypeForFilename,
   getReferenceFileAbsolutePath,
@@ -375,9 +376,10 @@ async function startServer() {
   app.get('/api/studio/status', requireAuth, (_req, res) => {
     const geminiConfigured = isGeminiConfigured();
     res.json({
-      mode: geminiConfigured ? 'GEMINI_API_CONNECTED' : 'API_KEY_REQUIRED',
+      mode: geminiConfigured ? 'GEMINI_API_CONNECTED' : 'DEMO_MOCK_NO_API',
       gemini_configured: geminiConfigured,
-      model: geminiConfigured ? 'gemini-4-hydrogen' : null,
+      mock_engine: !geminiConfigured,
+      model: geminiConfigured ? 'gemini-4-hydrogen' : 'Local Mock AI Engine (No-API)',
     });
   });
 
@@ -418,13 +420,49 @@ async function startServer() {
     }
   });
 
+  // Load complete sample studio project for exploring the full 12-stage pipeline
+  app.post('/api/projects/:id/load-full-sample', requireAuth, (req, res) => {
+    try {
+      const uid = req.authUser!.uid;
+      const existing = requireOwnedProject(req.params.id, uid, res);
+      if (!existing) return;
+      const fullSample = {
+        ...createCompleteSampleStudioProject(existing.project.project_id),
+        owner_uid: uid,
+        migrated_at: existing.migrated_at ?? null,
+      };
+      saveProjectForUser(fullSample, uid);
+      res.json(fullSample);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load sample project.' });
+    }
+  });
+
+  // Load 400-character complete Bagan demo story into a project
+  app.post('/api/projects/:id/load-demo-400', requireAuth, (req, res) => {
+    try {
+      const uid = req.authUser!.uid;
+      const existing = requireOwnedProject(req.params.id, uid, res);
+      if (!existing) return;
+      const demo400 = {
+        ...createBagan400DemoProject(existing.project.project_id),
+        owner_uid: uid,
+        migrated_at: existing.migrated_at ?? null,
+      };
+      saveProjectForUser(demo400, uid);
+      res.json(demo400);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load 400-char demo project.' });
+    }
+  });
+
   // Import project JSON scoped to authenticated owner
   app.post('/api/projects/import', requireAuth, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const importedRaw = sanitizeProjectPatchForOwner(
         (req.body ?? {}) as Record<string, unknown>
-      ) as Partial<ReturnType<typeof createEmptyProject>>;
+      ) as Partial<ReturnType<typeof createCompleteSampleStudioProject>>;
       if (!importedRaw || !importedRaw.project) {
         return res.status(400).json({ error: 'Invalid project JSON structure.' });
       }
@@ -1573,6 +1611,7 @@ async function startServer() {
             },
           }
         ),
+        allowMockFallback: false,
         controlSignal: controller.signal,
         onChapterChunkProgress: (update) => {
           if (!clientClosed && !res.writableEnded) {
@@ -2824,6 +2863,7 @@ async function startServer() {
             },
           }
         ),
+        allowMockFallback: false,
         controlSignal: controller.signal,
         faultInjector: pipelineOptions.simulateFault?.corruptStage
           ? {

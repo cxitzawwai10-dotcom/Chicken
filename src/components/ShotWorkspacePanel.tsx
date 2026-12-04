@@ -334,7 +334,7 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
       const { isDualModeNativeEnvironment } = await import('../core/storage');
       const { isNativeStorageAvailable } = await import('../core/storage/NativeStoragePlugin');
       if (
-        isDualModeNativeEnvironment() ||
+                isDualModeNativeEnvironment() ||
         isNativeStorageAvailable()
       ) {
         const {
@@ -729,7 +729,8 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
                         </span>
                         <StageStatusBadge
                           status={shot.approval_status || 'pending_user_approval'}
-                                    />
+                          showDemoTag={false}
+                        />
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium ${qStyle.box} ${qStyle.text}`}
                         >
