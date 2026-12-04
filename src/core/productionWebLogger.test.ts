@@ -388,9 +388,9 @@ test('validation testing log helpers record CONT_*, QUAL_*, and P2_T02..P2_T04 a
     },
   ];
 
-  recordChapterValidationTestingLogs(sample, ch.chapter_id, 'production', 50);
-  recordPartValidationTestingLogs(sample, ch.chapter_id, 1, 'production', 30);
-  recordProcess02ValidationTestingLogs(sample, 'production', 40);
+  recordChapterValidationTestingLogs(sample, ch.chapter_id, 50);
+  recordPartValidationTestingLogs(sample, ch.chapter_id, 1, 30);
+  recordProcess02ValidationTestingLogs(sample, 40);
 
   const prodTests = loadProductionLogsState().testingResults;
   const codes = new Set(prodTests.map((t) => t.testCode));
@@ -404,7 +404,7 @@ test('validation testing log helpers record CONT_*, QUAL_*, and P2_T02..P2_T04 a
   assert.ok(codes.has('P2_T04'));
 
   const empty = createEmptyProject('EMPTY', 'Empty');
-  recordChapterValidationTestingLogs(empty, 'NO_SUCH_CH', 'mock', 10);
+  recordChapterValidationTestingLogs(empty, 'NO_SUCH_CH', 10);
 });
 
 test('sanitizeStreamPreview extracts readable Process 2 JSON fields and Process 2 stage chunks normalize cleanly', () => {
