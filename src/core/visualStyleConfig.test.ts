@@ -434,10 +434,10 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
   });
   assert.equal(
     approvedProj.process_architecture?.process_02_source_snapshot?.visualStyleConfig?.animationType,
-    'Anime'
+    chosenStyle.animationType
   );
 
-  // Run Process 02 -> shots must use frozen snapshot Anime + Watercolor, not mutated Pixel Animation!
+  // Run Process 02 -> shots must use the frozen selected styles, not mutated Pixel Animation!
   const p2Res = await runCinematicProductionPipeline(approvedProj, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
@@ -447,23 +447,27 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
   assert.ok(p2Res.project.shots.length >= 2);
 
   for (const shot of p2Res.project.shots) {
-    assert.ok(shot.first_frame_prompt.includes('2D Animation'), 'Box 1 should reflect frozen Anime style');
     assert.ok(
-      shot.first_frame_prompt.includes('Ink Wash'),
-      'Box 1 should reflect frozen Watercolor art style'
+      shot.first_frame_prompt.includes(chosenStyle.animationType),
+      'Box 1 should reflect the frozen animation type'
+    );
+    assert.ok(
+      shot.first_frame_prompt.includes(chosenStyle.artStyle),
+      'Box 1 should reflect the frozen art style'
     );
     assert.ok(
       !shot.first_frame_prompt.toLowerCase().includes('pixel art'),
       'Box 1 must NOT reflect post-approval mutated style'
     );
-    assert.ok(shot.last_frame_prompt.includes('2D Animation'));
-    assert.ok(shot.last_frame_prompt.includes('Ink Wash'));
-    assert.ok(shot.motion_prompt.includes('Hand-Drawn'));
+    assert.ok(shot.last_frame_prompt.includes(chosenStyle.animationType));
+    assert.ok(shot.last_frame_prompt.includes(chosenStyle.artStyle));
+    assert.ok(shot.motion_prompt.includes(chosenStyle.animationStyle));
 
     const boxes = formatShotThreeBoxes(shot);
-    assert.ok(boxes.box1FirstFrame.includes('[Visual Style: 2D Animation · Ink Wash]'));
-    assert.ok(boxes.box2LastFrame.includes('[Visual Style: 2D Animation · Ink Wash]'));
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('Hand-Drawn'));
+    const expectedStyleClause = `[Visual Style: ${chosenStyle.animationType} · ${chosenStyle.artStyle}]`;
+    assert.ok(boxes.box1FirstFrame.includes(expectedStyleClause));
+    assert.ok(boxes.box2LastFrame.includes(expectedStyleClause));
+    assert.ok(boxes.box3CompleteMotionAndCinematic.includes(chosenStyle.animationStyle));
     assert.ok(boxes.box3CompleteMotionAndCinematic.toLowerCase().includes('volumetric'));
   }
 });
