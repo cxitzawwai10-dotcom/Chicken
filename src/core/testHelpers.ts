@@ -77,7 +77,6 @@ export function createProductionSampleStudioProject(projectId = 'PROJECT_TEST'):
   project.workflow.architecture_approved = true;
   project.workflow.outline_approved = true;
   project.automation_run.status = 'completed';
-  project.automation_run.completed_at = timestamp;
 
   project.chapters = [{
     chapter_id: 'CH_001',
