@@ -1375,43 +1375,6 @@ test('DirectAiClient classifies internal response-start timeout as REQUEST_TIMEO
   assert.equal(nativeStreamResult.usage.totalTokens, 12);
 });
 
-
-test('Android Native Direct fails closed when NativeAiHttp is unavailable, even with an ephemeral key or direct_fetch override', async () => {
-  const client = new DirectAiClient();
-  let fetchCalls = 0;
-  const fetchImpl: typeof fetch = async () => {
-    fetchCalls += 1;
-    return makeJsonResponse({ choices: [{ message: { content: 'must not run' } }] });
-  };
-
-  const request = { userPrompt: 'Must remain native' };
-  const context = { keyId: 'key_native_missing_plugin', ownerUid: 'uid_android', provider: 'OpenAI' as const, modelId: 'gpt-6.2-sol' };
-
-  await assert.rejects(
-    client.generate(request, context, {
-      transportMode: 'auto',
-      isNativePlatform: () => true,
-      nativeAvailable: () => false,
-      ephemeralApiKey: 'sk-test-must-not-enter-js',
-      fetchImpl,
-    }),
-    (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
-  );
-
-  await assert.rejects(
-    client.generate(request, context, {
-      transportMode: 'direct_fetch',
-      isNativePlatform: () => true,
-      nativeAvailable: () => false,
-      ephemeralApiKey: 'sk-test-must-not-enter-js',
-      fetchImpl,
-    }),
-    (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
-  );
-
-  assert.equal(fetchCalls, 0);
-});
-
 test('Android Native Direct fails closed when NativeAiHttp is unavailable, even with an ephemeral key or direct_fetch override', async () => {
   const client = new DirectAiClient();
   let fetchCalls = 0;
