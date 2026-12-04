@@ -1867,7 +1867,7 @@ export interface NovelProject {
   story_blueprint?: StoryBlueprintRecord | null;
   generation_budget_settings?: GenerationBudgetSettings;
   chapter_cinematic_jobs?: ChapterCinematicJobRecord[];
-  project_mode?: 'production' | 'mock';
+  project_mode?: 'production';
   owner_uid?: string | null;
   migrated_at?: string | null;
 }
