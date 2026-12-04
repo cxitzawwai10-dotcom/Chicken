@@ -1,5 +1,4 @@
 import React from 'react';
-import type { MockFaultMode, MockStreamSpeed } from '../core/mockModeStore';
 import type {
   CinematicIntelligenceData,
   NovelProject,
@@ -10,7 +9,6 @@ import { FullNovelReviewView } from './FullNovelReviewView';
 interface WritingStudioPanelProps {
   project: NovelProject;
   isBusy: boolean;
-  isMockMode?: boolean;
   onGoToArchitecture: () => void;
   onGoToScreenplay: () => void;
   onNavigateSection?: (section: StudioSection) => void;
@@ -30,8 +28,6 @@ interface WritingStudioPanelProps {
     instruction?: string,
     streamHooks?: {
       signal?: AbortSignal;
-      speed?: MockStreamSpeed;
-      faultMode?: MockFaultMode;
       onChunk?: (chunk: string, accumulated: string, pct: number) => void;
     }
   ) => Promise<void>;
@@ -71,7 +67,6 @@ interface WritingStudioPanelProps {
 export const WritingStudioPanel: React.FC<WritingStudioPanelProps> = ({
   project,
   isBusy,
-  isMockMode = false,
   onGoToScreenplay,
   onNavigateSection,
   onStartProcess02,
