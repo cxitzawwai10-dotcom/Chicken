@@ -56,6 +56,30 @@ function ensureSampleChapterRecord(project: NovelProject): NovelProject {
 
 function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
   const template = createProductionSampleStudioProject('VISUAL_STYLE_AI_FIXTURE');
+  const getVisualStyleDirectives = (project: NovelProject): string[] => {
+    const config = project.visualStyleConfig;
+    if (!config) return [];
+    return [...new Set([
+      config.animationType,
+      config.animationStyle,
+      config.artStyle,
+      ...Object.values(config.visualRefinement ?? {}),
+      ...Object.values(config.customStyleValues ?? {}),
+      config.lighting,
+      config.colorPalette,
+      config.rendering,
+      config.textureAndDetail,
+      config.customInstructions,
+    ].filter((directive): directive is string =>
+      typeof directive === 'string'
+      && Boolean(directive.trim())
+      && !['Auto', 'Custom', 'Custom Description'].includes(directive)
+    ))];
+  };
+  const mergeVisualStyleDirectives = (base: string | null | undefined, project: NovelProject): string =>
+    [...new Set([base, ...getVisualStyleDirectives(project)]
+      .filter((directive): directive is string => Boolean(directive?.trim())))]
+      .join(' | ');
   return {
     generateStoryIdeas: mock.fn<NonNullable<PipelineAiGenerators['generateStoryIdeas']>>((_project, hint) => [{
       idea_id: 'VISUAL_IDEA_001', title: hint?.trim() || 'The Yangon Film Mystery',
@@ -87,30 +111,20 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
       logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
       target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
       visual_direction: [
-        project.visualStyleConfig?.animationType,
-        project.visualStyleConfig?.animationStyle,
-        project.visualStyleConfig?.artStyle,
-      ].filter((style) => style && style !== 'Auto' && style !== 'Custom Description').join(' with ')
-        + ' with rain-soaked Yangon streets and warm amber practical lighting',
+        ...getVisualStyleDirectives(project),
+        'rain-soaked Yangon streets',
+        'warm amber practical lighting',
+      ].join(' with '),
       approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
       updated_at: '2026-12-01T00:00:00.000Z',
     })),
     generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject) => {
       const seeded = structuredClone(project);
-      const visualStyleDirectives = [
-        seeded.visualStyleConfig?.animationType,
-        seeded.visualStyleConfig?.animationStyle,
-        seeded.visualStyleConfig?.artStyle,
-        seeded.visualStyleConfig?.customInstructions,
-      ].filter((directive): directive is string =>
-        Boolean(directive?.trim())
-        && directive !== 'Auto'
-        && directive !== 'Custom Description'
-      );
-      seeded.story_bible.custom_instructions = [
+      const visualStyleDirectives = getVisualStyleDirectives(seeded);
+      seeded.story_bible.custom_instructions = mergeVisualStyleDirectives(
         seeded.story_bible.custom_instructions,
-        ...visualStyleDirectives,
-      ].filter((directive): directive is string => Boolean(directive?.trim())).join(' | ');
+        seeded
+      );
       const centralConflict = seeded.story_input.central_conflict?.trim()
         || seeded.story_bible.central_conflict?.trim()
         || 'The archivist must expose a hidden truth without endangering the people who preserved it.';
@@ -137,7 +151,13 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
         },
       });
       return {
-        main_story_info: blueprint.main_story_info,
+        main_story_info: {
+          ...blueprint.main_story_info,
+          special_instructions: mergeVisualStyleDirectives(
+            blueprint.main_story_info.special_instructions,
+            seeded
+          ),
+        },
         story_structure: blueprint.story_structure,
         character_architecture: blueprint.character_architecture,
         world_building: blueprint.world_building,
