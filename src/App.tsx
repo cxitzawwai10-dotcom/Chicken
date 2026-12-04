@@ -37,7 +37,6 @@ import {
   canConvertChapterToScreenplay,
   canGeneratePart,
   createBurmeseSampleInput,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -1632,38 +1631,6 @@ export default function App() {
       upsertLocalProject(data);
     });
   };
-
-  const handleLoadFullSample = async () => {
-    if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
-    const reqEpoch = getAuthSessionEpoch();
-    await runAction(async () => {
-      const targetProj = activeProjectRef.current ?? activeProject;
-      
-      if (useNativeStorage && reqUid) {
-        const saved = await nativeLoadSampleProject(
-          reqUid,
-          targetProj.project.project_id,
-          'full',
-          getSharedStorageRepository()
-        );
-        if (!isAuthSessionActive(reqUid, reqEpoch)) return;
-        upsertLocalProject(saved);
-        return;
-      }
-      const res = await projectApiFetch(
-        targetProj.project.project_id,
-        `/api/projects/${targetProj.project.project_id}/load-full-sample`,
-        { method: 'POST' },
-        targetProj
-      );
-      const data = await res.json();
-      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
-      if (!res.ok) throw new Error(data.error || 'Failed to load sample studio project.');
-      upsertLocalProject(data);
-    });
-  };
-
 
   const handleGenerateIdeas = async (
     hint?: string,
@@ -6390,7 +6357,6 @@ export default function App() {
                 isBusy={isBusy}
                 onSaveInput={handleSaveInput}
                 onLoadSample={handleLoadSample}
-                onLoadFullSample={handleLoadFullSample}
                 onGenerateIdeas={handleGenerateIdeas}
                 onIdeaAction={handleIdeaAction}
                 onConceptAction={handleConceptAction}
