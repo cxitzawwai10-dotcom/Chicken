@@ -51,7 +51,7 @@ test('NovelOutlinePanel removes back button and aligns 3 footer actions in a sin
   assert.match(html, /data-testid="outline-skip-auto-btn"/);
   assert.match(html, /data-testid="outline-approve-start-btn"/);
   assert.match(extractButtonHtmlByTestId(html, 'outline-ai-generate-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
-  assert.match(extractButtonHtmlByTestId(html, 'outline-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
+  assert.doesNotMatch(extractButtonHtmlByTestId(html, 'outline-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
 });
 
 test('StoryBlueprintPanel removes back buttons and aligns footer actions in a single horizontal row', () => {
@@ -82,7 +82,7 @@ test('StoryBlueprintPanel removes back buttons and aligns footer actions in a si
   assert.match(html, /data-testid="blueprint-footer-actions"[^>]*class="[^"]*grid grid-cols-/);
   assert.match(html, /data-testid="blueprint-save-draft-btn"/);
   assert.match(html, /data-testid="blueprint-reject-btn"/);
-  assert.match(extractButtonHtmlByTestId(html, 'blueprint-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
+  assert.doesNotMatch(extractButtonHtmlByTestId(html, 'blueprint-approve-start-btn'), /ring-2 ring-\[#FDE68A\]\/60/);
   assert.doesNotMatch(html, /data-testid="blueprint-ai-required-lock-banner"/);
 });
 
