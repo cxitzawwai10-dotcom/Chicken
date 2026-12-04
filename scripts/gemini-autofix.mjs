@@ -3,26 +3,65 @@ import { execFileSync, spawnSync } from "node:child_process";
 
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GH_TOKEN;
-const runId = process.env.RUN_ID;
+const failedRunId = process.env.FAILED_RUN_ID;
 const branch = process.env.HEAD_BRANCH;
 const headSha = process.env.HEAD_SHA;
 const apiBase = process.env.GITHUB_API_URL || "https://api.github.com";
-const keys = (process.env.GEMINI_API_KEYS || "").split(",").map((key) => key.trim()).filter(Boolean);
+const runId = Number(process.env.GITHUB_RUN_ID || "0");
+const runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
+const keys = (process.env.GEMINI_API_KEYS || "").split(",").map((value) => value.trim()).filter(Boolean)
+  .map((value, index) => ({ value, slot: index + 1, status: "active", cooldownUntil: 0 }));
+const forbiddenMarkers = [/firebase/i, /@capacitor-firebase/i, /firestore/i, /mockAiEngine/i, /mockStreamingEngine/i, /demo_mode\s*:\s*true/i];
+
+function isProtectedPath(path) {
+  return path.startsWith(".github/workflows/") ||
+    path === "scripts/gemini-autofix.mjs" ||
+    /(^|\/)AndroidManifest\.xml$/i.test(path) ||
+    /(^|\/)StudioSqlCipherOpenHelper\.kt$/i.test(path);
+}
+
+let activePrNumber = null;
+
+async function gracefulExit(reason) {
+  console.warn("[gemini-autofix] Graceful exit: " + reason);
+  if (activePrNumber) {
+    try {
+      await commentOnPr(activePrNumber, "Auto-Fix ကို လုံခြုံစွာရပ်တန့်ထားသည်။ အကြောင်းရင်း: " + reason +
+        "\n\nGemini Auto-Fix exited safely without failing the workflow: " + reason);
+    } catch (error) {
+      console.error("Could not post graceful-exit comment: " + error.message);
+    }
+  }
+  process.exitCode = 0;
+}
 
 function fail(message) {
-  console.error(`[gemini-autofix] ${message}`);
+  console.error("[gemini-autofix] " + message);
   process.exitCode = 1;
 }
 
 function git(args, options = {}) {
-  return execFileSync("git", args, { encoding: "utf8", stdio: options.stdio || "pipe" }).trim();
+  return execFileSync("git", args, {
+    encoding: "utf8",
+    cwd: options.cwd,
+    stdio: options.stdio || "pipe",
+  }).trim();
 }
 
-async function github(path) {
-  const response = await fetch(`${apiBase}/repos/${repo}/${path}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+async function github(path, options = {}) {
+  const response = await fetch(apiBase + "/repos/" + repo + "/" + path, {
+    method: options.method || "GET",
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
   });
-  if (!response.ok) throw new Error(`GitHub API ${response.status} for ${path}: ${(await response.text()).slice(0, 1200)}`);
+  if (!response.ok) {
+    throw new Error("GitHub API " + response.status + " for " + path + ": " + (await response.text()).slice(0, 1400));
+  }
   return response;
 }
 
@@ -30,32 +69,44 @@ async function getJson(path) {
   return (await github(path)).json();
 }
 
+async function commentOnPr(prNumber, body) {
+  if (prNumber) await github("issues/" + prNumber + "/comments", { method: "POST", body: { body } });
+}
+
+async function getPullRequestNumber(run) {
+  const eventNumber = run.pull_requests?.find((item) => item.number)?.number;
+  if (eventNumber) return eventNumber;
+  const owner = repo.split("/")[0];
+  const pulls = await getJson("pulls?state=open&head=" + encodeURIComponent(owner + ":" + branch) + "&per_page=20");
+  const match = pulls.find((pull) => pull.head?.sha === headSha || pull.head?.ref === branch);
+  return match?.number || null;
+}
+
 async function getLogs(job) {
   try {
-    const response = await github(`actions/jobs/${job.id}/logs`);
+    const response = await github("actions/jobs/" + job.id + "/logs");
     return (await response.text()).slice(-45000);
   } catch (error) {
-    return `Unable to retrieve job log: ${error.message}`;
+    return "Unable to retrieve job log: " + error.message;
   }
 }
 
 async function getFailureContext() {
-  const run = await getJson(`actions/runs/${runId}`);
-  const jobs = await getJson(`actions/runs/${runId}/jobs?per_page=100`);
+  const run = await getJson("actions/runs/" + failedRunId);
+  const jobs = await getJson("actions/runs/" + failedRunId + "/jobs?per_page=100");
   const failedJobs = (jobs.jobs || []).filter((job) => job.conclusion === "failure");
   const logs = await Promise.all(failedJobs.map(async (job) => ({
     name: job.name,
     conclusion: job.conclusion,
     log: await getLogs(job),
   })));
-
-  let annotations = [];
+  const annotations = [];
   try {
-    const checks = await getJson(`commits/${headSha}/check-runs?per_page=100`);
+    const checks = await getJson("commits/" + headSha + "/check-runs?per_page=100");
     for (const check of checks.check_runs || []) {
       if (check.conclusion !== "failure") continue;
       try {
-        const items = await getJson(`check-runs/${check.id}/annotations?per_page=100`);
+        const items = await getJson("check-runs/" + check.id + "/annotations?per_page=100");
         annotations.push(...items.map((item) => ({
           name: check.name,
           path: item.path,
@@ -65,135 +116,393 @@ async function getFailureContext() {
           title: item.title,
         })));
       } catch (error) {
-        annotations.push({ name: check.name, message: `Could not fetch annotations: ${error.message}` });
+        annotations.push({ name: check.name, message: "Could not fetch annotations: " + error.message });
       }
     }
   } catch (error) {
-    annotations.push({ message: `Could not fetch check annotations: ${error.message}` });
+    annotations.push({ message: "Could not fetch check annotations: " + error.message });
   }
-  return { run: { id: run.id, name: run.name, event: run.event, conclusion: run.conclusion }, failedJobs: logs, annotations };
+  return {
+    run: { id: run.id, name: run.name, event: run.event, conclusion: run.conclusion, pull_requests: run.pull_requests },
+    failedJobs: logs,
+    annotations,
+  };
 }
 
-async function askGemini(prompt) {
-  if (!keys.length) throw new Error("GEMINI_API_KEYS is empty; configure comma-separated Gemini API keys.");
-  let lastError;
+async function getRecentAutoFixCount(prNumber) {
+  if (!prNumber) return 0;
+  const commits = await getJson("pulls/" + prNumber + "/commits?per_page=100");
+  let count = 0;
+  for (const item of commits) {
+    if ((item.commit?.message || "").startsWith("[gemini-autofix]")) count += 1;
+  }
+  return count;
+}
+
+function getRetryAfterMs(header) {
+  if (!header) return 60_000;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, 86_400_000);
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.min(Math.max(0, date - Date.now()), 86_400_000) : 60_000;
+}
+
+function isDailyQuotaError(message) {
+  return /(daily|per[\s_-]*day|requests?[\s_-]*per[\s_-]*day|quota[\s\S]{0,80}(day|daily)|day[\s\S]{0,80}quota)/i.test(message);
+}
+
+function refreshKeyStatuses() {
   for (const key of keys) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
-      }),
-    });
-    if ([403, 429, 503].includes(response.status)) {
-      lastError = new Error(`Gemini key rejected or unavailable (HTTP ${response.status}); rotating key.`);
-      continue;
+    if (key.status === "cooldown" && key.cooldownUntil <= Date.now()) {
+      key.status = "active";
+      key.cooldownUntil = 0;
     }
-    if (!response.ok) throw new Error(`Gemini API HTTP ${response.status}: ${(await response.text()).slice(0, 1600)}`);
-    const payload = await response.json();
-    const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || "";
-    if (!text) throw new Error("Gemini returned an empty response.");
-    return text;
   }
-  throw lastError || new Error("All Gemini API keys were exhausted.");
 }
 
-function runCommand(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8", stdio: "inherit" });
+function activeKeysInRotation() {
+  refreshKeyStatuses();
+  if (!keys.length) return [];
+  const start = (runId + runAttempt) % keys.length;
+  return Array.from({ length: keys.length }, (_, offset) => keys[(start + offset) % keys.length])
+    .filter((key) => key.status === "active");
+}
+
+async function waitForActiveKey() {
+  refreshKeyStatuses();
+  const deadlines = keys.filter((key) => key.status === "cooldown").map((key) => key.cooldownUntil);
+  if (!deadlines.length) return false;
+  const delay = Math.max(0, Math.min(...deadlines) - Date.now());
+  if (delay > 0) {
+    console.log("All keys are cooling down; waiting " + delay + "ms for the earliest slot.");
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  refreshKeyStatuses();
+  return keys.some((key) => key.status === "active");
+}
+
+function classifyTier(context, retryCount) {
+  const diagnostic = JSON.stringify(context).toLowerCase();
+  if (retryCount >= 1 || /(android|kotlin|gradle|native bridge|capacitor|\.kt\b)/i.test(diagnostic)) return 3;
+  if (/(eslint|lint|format|prettier|unused variable|unused vars|no-unused)/i.test(diagnostic)) return 1;
+  return 2;
+}
+
+function modelMatrix(tier) {
+  if (tier === 1) return [{ name: "gemini-3.5-flash-lite" }, { name: "gemini-3.8-flash" }];
+  if (tier === 3) return [
+    { name: "gemini-4-hydrogen", thinkingLevel: "HIGH" },
+    { name: "gemini-4-neon" },
+    { name: "gemini-4-carbon" },
+    { name: "gemini-3.8-flash" },
+  ];
+  return [{ name: "gemini-4-hydrogen" }, { name: "gemini-3.8-flash" }, { name: "gemini-3.5-flash-lite" }];
+}
+
+async function notifyInvalidKey(prNumber, key, detail) {
+  await commentOnPr(prNumber,
+    "Gemini API key warning: Key slot #" + key.slot +
+    " returned HTTP 403 and is exhausted for this run. Verify that the key is valid and has Generative Language API access. Detail: " +
+    detail.slice(0, 500));
+}
+
+async function notifyDailyQuota(prNumber, key, detail) {
+  await commentOnPr(prNumber,
+    "Gemini API key warning: Key slot #" + key.slot +
+    " exhausted its daily quota (HTTP 429) and was disabled for this run. Detail: " + detail.slice(0, 500));
+}
+
+async function callModelOnAllActiveKeys(model, prompt, prNumber) {
+  const attemptedSlots = new Set();
+  while (true) {
+    const candidates = activeKeysInRotation().filter((key) => !attemptedSlots.has(key.slot));
+    if (!candidates.length) {
+      if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
+      return null;
+    }
+    for (const key of candidates) {
+      attemptedSlots.add(key.slot);
+      const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model.name +
+        ":generateContent?key=" + encodeURIComponent(key.value);
+      let response = null;
+      for (let retry = 0; retry < 2; retry += 1) {
+        try {
+          response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(25_000),
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                responseMimeType: "application/json",
+                temperature: 0.1,
+                ...(model.thinkingLevel ? { thinkingConfig: { thinkingLevel: model.thinkingLevel } } : {}),
+              },
+            }),
+          });
+        } catch (error) {
+          const transient = error.name === "TimeoutError" || error.name === "AbortError" ||
+            error.name === "TypeError" || /timeout|network|fetch failed/i.test(error.message);
+          if (transient && retry === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            continue;
+          }
+          console.warn("Network/timeout failure on key slot #" + key.slot + ": " + error.message);
+          response = null;
+          break;
+        }
+        if ([500, 503].includes(response.status) && retry === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          continue;
+        }
+        break;
+      }
+      if (!response) continue;
+      if (response.status === 429) {
+        const detail = await response.text();
+        if (isDailyQuotaError(detail)) {
+          key.status = "exhausted";
+          await notifyDailyQuota(prNumber, key, detail);
+        } else {
+          key.status = "cooldown";
+          key.cooldownUntil = Date.now() + getRetryAfterMs(response.headers.get("Retry-After"));
+          attemptedSlots.delete(key.slot);
+        }
+        continue;
+      }
+      if (response.status === 403) {
+        const detail = await response.text();
+        key.status = "exhausted";
+        await notifyInvalidKey(prNumber, key, detail);
+        continue;
+      }
+      if ([500, 503].includes(response.status)) continue;
+      if (response.status === 404) return { unavailable: true };
+      if (!response.ok) throw new Error("Gemini API HTTP " + response.status + ": " + (await response.text()).slice(0, 1600));
+      const payload = await response.json();
+      const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || "";
+      if (!text) throw new Error("Gemini " + model.name + " returned an empty response.");
+      return { text, model: model.name, keySlot: key.slot };
+    }
+    if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
+    return null;
+  }
+}
+async function askGemini(prompt, tier, prNumber) {
+  if (!keys.length) throw new Error("GEMINI_API_KEYS is empty; configure comma-separated Gemini API keys.");
+  for (const model of modelMatrix(tier)) {
+    const result = await callModelOnAllActiveKeys(model, prompt, prNumber);
+    if (result?.text) return result;
+    if (result?.unavailable) continue;
+    if (!keys.some((key) => key.status === "active" || key.status === "cooldown")) break;
+  }
+  throw new Error("All Gemini keys are exhausted or all configured models are unavailable.");
+}
+
+function runCommand(command, args, options = {}) {
+  const result = spawnSync(command, args, { encoding: "utf8", stdio: "inherit", cwd: options.cwd });
   return result.status === 0;
 }
 
-async function main() {
-  if (!repo || !token || !runId || !headSha || !branch) throw new Error("Missing GitHub Actions context.");
-  if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch === "main" || branch.startsWith("-")) throw new Error("Unsafe or protected branch name.");
-  if (git(["rev-parse", "HEAD"]) !== headSha) throw new Error("Checked-out commit does not match the failed workflow SHA.");
-  const latestMessage = git(["log", "-1", "--format=%B"]);
-  if (latestMessage.includes("[gemini-autofix]")) {
-    console.log("Loop guard: latest commit already contains [gemini-autofix]; skipping.");
-    return;
-  }
-
-  const context = await getFailureContext();
-  const tracked = git(["ls-files", "-z"]).split("\0").filter(Boolean);
-  const eligible = tracked.filter((path) =>
-    /^(src|test|tests)\//.test(path) && /\.(?:[cm]?[jt]sx?)$/.test(path)
-  );
-  if (!eligible.length) throw new Error("No tracked source or test files are eligible for repair.");
-
-  const fileContext = [];
-  for (const path of eligible) {
-    const stat = fs.statSync(path);
-    if (stat.size > 80000) continue;
-    fileContext.push({ path, content: fs.readFileSync(path, "utf8") });
-  }
-
-  const prompt = [
-    "You are repairing a failed CI run in a local-first AI Studio repository.",
-    "Return ONLY JSON matching { \"changes\": [{ \"path\": string, \"content\": string }] }.",
-    "Use only the supplied existing source/test file paths. Do not add dependencies, secrets, auth systems, mock AI behavior, or unrelated refactors.",
-    "Fix the smallest concrete source/test issue supported by the failure logs and annotations. If no safe, relevant repair is justified, return {\"changes\": []}.",
-    "Do not alter workflow, package, lock, configuration, or documentation files.",
-    "Failure context:", JSON.stringify(context),
-    "Eligible files:", JSON.stringify(fileContext),
-  ].join("\n\n");
-
-  const raw = await askGemini(prompt);
-  const cleaned = raw.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
-  const proposal = JSON.parse(cleaned);
-  if (!Array.isArray(proposal.changes)) throw new Error("Gemini response did not contain a changes array.");
-
-  const allowed = new Set(eligible);
-  const changes = [];
-  for (const change of proposal.changes) {
-    if (!change || typeof change.path !== "string" || typeof change.content !== "string" || !allowed.has(change.path)) {
-      throw new Error("Gemini proposed a path outside the existing source/test allowlist.");
-    }
-    if (change.path.includes("..") || change.path.startsWith("/") || change.content.length > 200000) {
-      throw new Error("Gemini proposed an unsafe path or oversized file.");
-    }
-    const forbidden = ["fire" + "base", "@capacitor-" + "firebase", "mockAi" + "Engine", "mockStreaming" + "Engine"];
-    const lowered = change.content.toLowerCase();
-    if (forbidden.some((term) => lowered.includes(term.toLowerCase()))) {
-      throw new Error(`Strict guardrail rejected forbidden legacy marker in ${change.path}.`);
-    }
-    changes.push(change);
-  }
-
-  if (!changes.length) {
-    console.log("Gemini found no safe source/test repair; no commit created.");
-    return;
-  }
-
-  const backups = new Map();
-  try {
-    for (const change of changes) {
-      backups.set(change.path, fs.readFileSync(change.path));
-      fs.writeFileSync(change.path, change.content, "utf8");
-    }
-
-    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-    const typecheck = runCommand("npm", ["run", "typecheck"]);
-    if (!typecheck) {
-      const missingScript = !pkg.scripts?.typecheck;
-      if (!missingScript) throw new Error("npm run typecheck failed; reverting all proposed changes.");
-      console.warn("package.json has no typecheck script; using the repository's existing TypeScript check: npm run lint.");
-      if (!runCommand("npm", ["run", "lint"])) throw new Error("npm run lint failed; reverting all proposed changes.");
-    }
-    if (!runCommand("npm", ["test"])) throw new Error("npm test failed; reverting all proposed changes.");
-
-    const changed = git(["diff", "--name-only"]).split("\n").filter(Boolean);
-    if (!changed.length || changed.some((path) => !allowed.has(path))) throw new Error("Unexpected file set after applying repair.");
-    git(["add", "--", ...changed]);
-    git(["commit", "-m", "chore(ci): [gemini-autofix] auto-heal CI failure"]);
-    git(["push", "origin", `HEAD:${branch}`], { stdio: "inherit" });
-    console.log(`Pushed guarded repair to ${branch}.`);
-  } catch (error) {
-    for (const [path, content] of backups) fs.writeFileSync(path, content);
-    git(["reset", "--", ...backups.keys()]);
-    throw error;
-  }
+function isEligiblePath(path) {
+  if (isProtectedPath(path) || !/^(src|test|tests|android)\//.test(path)) return false;
+  return /\.(?:[cm]?[jt]sx?|kt|kts|gradle)$/.test(path);
 }
 
+function skipMarkerCount(content) {
+  return (content.match(/\.skip\s*\(|@Ignore\b/g) || []).length;
+}
+
+function findNormalizedMatch(source, search) {
+  const normalize = (value) => value.replace(/\s+/g, " ").trim();
+  const needle = normalize(search);
+  const haystack = normalize(source);
+  const index = haystack.indexOf(needle);
+  if (!needle || index < 0 || haystack.indexOf(needle, index + needle.length) >= 0) return null;
+  const offsets = [];
+  let pendingSpace = false;
+  let pendingStart = -1;
+  for (let i = 0; i < source.length; i += 1) {
+    if (/\s/.test(source[i])) {
+      if (offsets.length && !pendingSpace) { pendingSpace = true; pendingStart = i; }
+      continue;
+    }
+    if (pendingSpace) { offsets.push({ start: pendingStart, end: i }); pendingSpace = false; }
+    offsets.push({ start: i, end: i + 1 });
+  }
+  const normalizedIndex = normalize(source).indexOf(needle);
+  return { start: offsets[normalizedIndex].start, end: offsets[normalizedIndex + needle.length - 1].end };
+}
+
+function validateEdits(proposal, eligible, originals) {
+  if (!proposal || typeof proposal.analysis !== "string" || !Array.isArray(proposal.edits)) {
+    throw new Error('JSON_FORMAT_ERROR: expected "analysis" string and "edits" array.');
+  }
+  const allowed = new Set(eligible);
+  const changed = new Map();
+  for (const edit of proposal.edits) {
+    if (!edit || typeof edit.path !== "string" || typeof edit.search !== "string" || !edit.search ||
+      typeof edit.replace !== "string" || !allowed.has(edit.path) || isProtectedPath(edit.path) ||
+      edit.path.includes("..") || edit.path.startsWith("/")) {
+      throw new Error("GUARDRAIL: invalid, protected, or non-allowlisted search/replace edit.");
+    }
+    const before = changed.get(edit.path) ?? originals.get(edit.path);
+    if (typeof before !== "string") throw new Error("PATCH_FORMAT_ERROR: no source content for " + edit.path + ".");
+    let index = before.indexOf(edit.search);
+    let end = index + edit.search.length;
+    if (index >= 0 && before.indexOf(edit.search, index + edit.search.length) >= 0) {
+      throw new Error("PATCH_FORMAT_ERROR: exact search block is ambiguous in " + edit.path + ".");
+    }
+    if (index < 0) {
+      const match = findNormalizedMatch(before, edit.search);
+      if (!match) throw new Error("PATCH_FORMAT_ERROR: exact and normalized-whitespace search block not found uniquely in " + edit.path + ".");
+      index = match.start;
+      end = match.end;
+    }
+    changed.set(edit.path, before.slice(0, index) + edit.replace + before.slice(end));
+  }
+  if (changed.size > 5) throw new Error("GUARDRAIL: more than 5 changed files are not allowed.");
+  for (const [path, content] of changed) {
+    if (forbiddenMarkers.some((pattern) => pattern.test(content))) throw new Error("GUARDRAIL: Firebase/Mock marker in " + path + ".");
+    if (skipMarkerCount(content) > skipMarkerCount(originals.get(path))) throw new Error("GUARDRAIL: new test skip/ignore marker in " + path + ".");
+  }
+  return changed;
+}
+function changedLineCount() {
+  const output = git(["diff", "--numstat"]);
+  if (!output) return 0;
+  return output.split("\n").reduce((sum, line) => {
+    const [added, deleted] = line.split("\t");
+    if (added === "-" || deleted === "-") throw new Error("Binary file edits are forbidden.");
+    return sum + Number(added) + Number(deleted);
+  }, 0);
+}
+
+async function main() {
+  if (!repo || !token || !failedRunId || !headSha || !branch || !runId) throw new Error("Missing GitHub Actions context.");
+  if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch === "main" || branch.startsWith("-")) throw new Error("Unsafe or protected branch name.");
+  if (git(["rev-parse", "HEAD"]) !== headSha) throw new Error("Checkout does not match failed workflow SHA.");
+
+  const context = await getFailureContext();
+  const prNumber = await getPullRequestNumber(context.run);
+  activePrNumber = prNumber;
+  if (!prNumber) return;
+
+  const priorFixes = await getRecentAutoFixCount(prNumber);
+  if (priorFixes >= 2) {
+    await gracefulExit("PR တစ်ခုတွင် [gemini-autofix] commit ၂ ကြိမ် ပြည့်ပြီးဖြစ်၍ လူကိုယ်တိုင် စစ်ဆေးရန်လိုအပ်သည်။");
+    return;
+  }
+  if (!keys.length) {
+    await gracefulExit("GEMINI_API_KEYS မရှိပါ။ Secret တွင် comma-separated API keys သတ်မှတ်ပါ။");
+    return;
+  }
+
+  const tracked = git(["ls-files", "-z"]).split("\0").filter(Boolean);
+  const eligible = tracked.filter(isEligiblePath);
+  const originals = new Map();
+  for (const path of eligible) if (fs.statSync(path).size <= 80_000) originals.set(path, fs.readFileSync(path, "utf8"));
+  const available = eligible.filter((path) => originals.has(path));
+  if (!available.length) { await gracefulExit("ပြင်ဆင်ခွင့်ရှိသော source/test ဖိုင် မတွေ့ပါ။"); return; }
+
+  const tier = classifyTier(context, priorFixes);
+  const fileContext = available.map((path) => ({ path, content: originals.get(path) }));
+  const basePrompt = [
+    "Repair the failed CI run in this local-first Android/Web AI Studio repository.",
+    'Return ONLY JSON: { "analysis": "...", "edits": [{ "path": "...", "search": "...", "replace": "..." }] }.',
+    "Each search block must be a unique exact substring; whitespace-normalized matching is allowed only if exact matching fails.",
+    'If no safe fix is justified, return {"analysis":"No safe repair","edits":[]}.',
+    "Use only supplied existing paths. Never add/delete files, dependencies, Firebase, mock AI, skipped/ignored tests, or secrets.",
+    "Protected: .github/workflows/*, scripts/gemini-autofix.mjs, AndroidManifest.xml, StudioSqlCipherOpenHelper.kt.",
+    "Maximum 5 files and 300 changed lines. Preserve unrelated behavior.",
+    "Failure context:", JSON.stringify(context), "Eligible files:", JSON.stringify(fileContext),
+  ].join("\n\n");
+
+  let previousError = "";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const activeTier = attempt === 0 ? tier : 3;
+    const prompt = basePrompt + (attempt ? "\n\nSECOND ATTEMPT: Fix this exact prior JSON/patch/verification error using Tier 3 high reasoning:\n" + previousError : "");
+    let result;
+    try {
+      result = await askGemini(prompt, activeTier, prNumber);
+    } catch (error) {
+      const exhausted = keys.length && keys.every((key) => key.status === "exhausted");
+      if (exhausted || /All Gemini keys are exhausted/.test(error.message)) {
+        await gracefulExit("Gemini API keys အားလုံး exhausted ဖြစ်နေသည်။ " + error.message);
+        return;
+      }
+      throw error;
+    }
+    let updated;
+    try {
+      const cleaned = result.text.trim().replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+      updated = validateEdits(JSON.parse(cleaned), available, originals);
+    } catch (error) {
+      if (/GUARDRAIL:/.test(error.message)) {
+        await gracefulExit("Guardrail ချိုးဖောက်မှုကြောင့် ပြင်ဆင်မှုကို ပယ်ချခဲ့သည်။ " + error.message);
+        return;
+      }
+      previousError = "Layer 2 JSON/Patch parsing: " + error.message;
+      spawnSync("git", ["checkout", "--", "."], { encoding: "utf8", stdio: "inherit" });
+      if (!attempt) continue;
+      await gracefulExit(previousError);
+      return;
+    }
+    if (!updated.size) { await gracefulExit("Model က safe targeted edit မထုတ်ပေးနိုင်ပါ။"); return; }
+
+    const backups = new Map();
+    try {
+      for (const [path, content] of updated) {
+        backups.set(path, fs.readFileSync(path));
+        fs.writeFileSync(path, content, "utf8");
+      }
+      const changed = git(["diff", "--name-only"]).split("\n").filter(Boolean);
+      if (!changed.length || changed.length > 5 || changed.some((path) => !updated.has(path) || isProtectedPath(path))) {
+        throw new Error("GUARDRAIL: changed-file allowlist violation.");
+      }
+      if (git(["diff", "--diff-filter=D", "--name-only"])) throw new Error("GUARDRAIL: file deletion is forbidden.");
+      const lines = changedLineCount();
+      if (lines > 300) throw new Error("GUARDRAIL: " + lines + " changed lines exceeds 300.");
+      for (const path of changed) {
+        const after = fs.readFileSync(path, "utf8");
+        if (/(?:\.test\.ts|Test\.kt)$/i.test(path) && !after.trim()) throw new Error("GUARDRAIL: test file emptied: " + path);
+        if (forbiddenMarkers.some((pattern) => pattern.test(after))) throw new Error("GUARDRAIL: Firebase/Mock marker in " + path);
+        if (skipMarkerCount(after) > skipMarkerCount(originals.get(path))) throw new Error("GUARDRAIL: added .skip( or @Ignore in " + path);
+      }
+      const webChanges = changed.some((path) => /^(src|test|tests)\//.test(path));
+      const androidChanges = changed.some((path) => path.startsWith("android/"));
+      if (webChanges && !runCommand("npm", ["run", "lint"])) throw new Error("VERIFY_ERROR: npm run lint failed.");
+      if (webChanges && !runCommand("npm", ["test"])) throw new Error("VERIFY_ERROR: npm test failed.");
+      if (androidChanges && !runCommand("./gradlew", ["compileDebugKotlin"], { cwd: "android" })) {
+        throw new Error("VERIFY_ERROR: ./gradlew compileDebugKotlin failed.");
+      }
+
+      git(["add", "--", ...changed]);
+      git(["commit", "-m", "[gemini-autofix] guarded targeted CI repair"]);
+      let pushed = spawnSync("git", ["push", "origin", "HEAD:" + branch], { encoding: "utf8", stdio: "inherit" });
+      if (pushed.status !== 0) {
+        const rebased = spawnSync("git", ["pull", "--rebase", "origin", branch], { encoding: "utf8", stdio: "inherit" });
+        if (rebased.status !== 0) {
+          spawnSync("git", ["rebase", "--abort"], { encoding: "utf8", stdio: "inherit" });
+          await commentOnPr(prNumber, "Concurrent push conflict ဖြစ်၍ rebase abort လုပ်ထားသည်။ PR branch conflict ကို လူကိုယ်တိုင် ဖြေရှင်းရန်လိုအပ်သည်။");
+          await gracefulExit("Layer 4 concurrent push conflict; rebase aborted.");
+          return;
+        }
+        pushed = spawnSync("git", ["push", "origin", "HEAD:" + branch], { encoding: "utf8", stdio: "inherit" });
+        if (pushed.status !== 0) throw new Error("PUSH_ERROR: push rejected after rebase.");
+      }
+      await commentOnPr(prNumber, "Gemini Auto-Fix: model " + result.model + ", key slot #" + result.keySlot +
+        ", Tier " + activeTier + "; changed: " + changed.join(", ") + ". Pre-push checks passed.");
+      return;
+    } catch (error) {
+      previousError = error.message;
+      for (const [path, content] of backups) fs.writeFileSync(path, content);
+      spawnSync("git", ["reset", "--", ...backups.keys()], { encoding: "utf8", stdio: "inherit" });
+      spawnSync("git", ["checkout", "--", "."], { encoding: "utf8", stdio: "inherit" });
+      if (/GUARDRAIL:/.test(previousError)) { await gracefulExit(previousError); return; }
+      if (attempt) { await gracefulExit("Layer 3 verification failed after Tier 3 retry: " + previousError); return; }
+    }
+  }
+  await gracefulExit("Recovery attempts exhausted: " + previousError);
+}
 main().catch((error) => fail(error.message));
