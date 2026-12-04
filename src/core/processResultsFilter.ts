@@ -4,7 +4,7 @@ import type {
   StudioExecutionMode,
   StudioLogPageScope,
   TestingResultRecord,
-} from './mockModeStore';
+} from './studioLogTypes';
 import { nowIso } from './studioEngine';
 import type { NovelProject } from './types';
 
