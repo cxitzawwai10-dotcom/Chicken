@@ -8,7 +8,6 @@ import type { StudioByokContext } from './ai/studioAiClient';
 import type { SingleChapterStreamProgress } from './autoPipeline';
 import {
   type ApiProcessResultRecord,
-  type StudioExecutionMode,
   type StudioLogPageScope,
 } from './studioLogTypes';
 import {
@@ -735,7 +734,7 @@ export function createWebStreamLogSession(
 export function recordChapterValidationTestingLogs(
   project: NovelProject,
   chapterId: string,
-  mode: StudioExecutionMode,
+  _mode: 'production',
   durationMs: number
 ): void {
   const chapter = project.chapters.find((c) => c.chapter_id === chapterId);
@@ -759,7 +758,7 @@ export function recordChapterValidationTestingLogs(
         ? 'WARN'
         : 'PASS';
     recorder({
-      id: `${mode.toUpperCase()}_AUTO_CONT_${chapterId}_${stamp}`,
+      id: `PRODUCTION_AUTO_CONT_${chapterId}_${stamp}`,
       timestamp: nowIso(),
       testCode: `CONT_CH${chapter.chapter_number}`,
       processScope: 'process_01',
@@ -776,7 +775,7 @@ export function recordChapterValidationTestingLogs(
 
   if (quality && typeof quality.score === 'number') {
     recorder({
-      id: `${mode.toUpperCase()}_AUTO_QUAL_${chapterId}_${stamp}`,
+      id: `PRODUCTION_AUTO_QUAL_${chapterId}_${stamp}`,
       timestamp: nowIso(),
       testCode: `QUAL_CH${chapter.chapter_number}`,
       processScope: 'process_01',
@@ -793,21 +792,21 @@ export function recordPartValidationTestingLogs(
   project: NovelProject,
   chapterId: string,
   partNumber: number,
-  mode: StudioExecutionMode,
+  _mode: 'production',
   durationMs: number
 ): void {
   const chapter = project.chapters.find((c) => c.chapter_id === chapterId);
   const part = chapter?.parts?.find((p) => p.part_number === partNumber);
   if (!chapter || !part) return;
 
-  const recorder = mode === 'mock' ? recordMockTestingResult : recordProductionTestingResult;
+  const recorder = recordProductionTestingResult;
   const stamp = Date.now().toString(36);
   const unresolvedCritical = part.continuity_report.issues.filter(
     (i) => i.severity === 'CRITICAL' && !i.resolved
   );
 
   recorder({
-    id: `${mode.toUpperCase()}_AUTO_PT_CONT_${part.part_id}_${stamp}`,
+    id: `PRODUCTION_AUTO_PT_CONT_${part.part_id}_${stamp}`,
     timestamp: nowIso(),
     testCode: `CONT_CH${chapter.chapter_number}_P${part.part_number}`,
     processScope: 'process_01',
@@ -828,7 +827,7 @@ export function recordPartValidationTestingLogs(
 
   if (typeof part.quality_report?.score === 'number') {
     recorder({
-      id: `${mode.toUpperCase()}_AUTO_PT_QUAL_${part.part_id}_${stamp}`,
+      id: `PRODUCTION_AUTO_PT_QUAL_${part.part_id}_${stamp}`,
       timestamp: nowIso(),
       testCode: `QUAL_CH${chapter.chapter_number}_P${part.part_number}`,
       processScope: 'process_01',
@@ -843,19 +842,19 @@ export function recordPartValidationTestingLogs(
 
 export function recordProcess02ValidationTestingLogs(
   project: NovelProject,
-  mode: StudioExecutionMode,
+  _mode: 'production',
   durationMs: number
 ): void {
   const checks = evaluateProcess02TestingDiagnostics(project);
   const relevant = checks.filter((chk) =>
     chk.testCode === 'P2_T02' || chk.testCode === 'P2_T03' || chk.testCode === 'P2_T04'
   );
-  const recorder = mode === 'mock' ? recordMockTestingResult : recordProductionTestingResult;
+  const recorder = recordProductionTestingResult;
   const stamp = Date.now().toString(36);
 
   for (const chk of relevant) {
     recorder({
-      id: `${mode.toUpperCase()}_AUTO_${chk.testCode}_${stamp}`,
+      id: `PRODUCTION_AUTO_${chk.testCode}_${stamp}`,
       timestamp: nowIso(),
       testCode: chk.testCode,
       processScope: 'process_02',
