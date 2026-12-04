@@ -20,6 +20,21 @@ function isProtectedPath(path) {
     /(^|\/)StudioSqlCipherOpenHelper\.kt$/i.test(path);
 }
 
+let activePrNumber = null;
+
+async function gracefulExit(reason) {
+  console.warn("[gemini-autofix] Graceful exit: " + reason);
+  if (activePrNumber) {
+    try {
+      await commentOnPr(activePrNumber, "Auto-Fix ကို လုံခြုံစွာရပ်တန့်ထားသည်။ အကြောင်းရင်း: " + reason +
+        "\n\nGemini Auto-Fix exited safely without failing the workflow: " + reason);
+    } catch (error) {
+      console.error("Could not post graceful-exit comment: " + error.message);
+    }
+  }
+  process.exitCode = 0;
+}
+
 function fail(message) {
   console.error("[gemini-autofix] " + message);
   process.exitCode = 1;
@@ -200,42 +215,51 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
       if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
       return null;
     }
-
     for (const key of candidates) {
       attemptedSlots.add(key.slot);
       const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model.name +
         ":generateContent?key=" + encodeURIComponent(key.value);
-      let response;
-      try {
-        response = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(25_000),
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseMimeType: "application/json",
-              temperature: 0.1,
-              ...(model.thinkingLevel ? { thinkingConfig: { thinkingLevel: model.thinkingLevel } } : {}),
-            },
-          }),
-        });
-      } catch (error) {
-        console.warn("Model " + model.name + ", key slot #" + key.slot +
-          " transport failure: " + error.message + "; rotating immediately.");
-        continue;
+      let response = null;
+      for (let retry = 0; retry < 2; retry += 1) {
+        try {
+          response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(25_000),
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                responseMimeType: "application/json",
+                temperature: 0.1,
+                ...(model.thinkingLevel ? { thinkingConfig: { thinkingLevel: model.thinkingLevel } } : {}),
+              },
+            }),
+          });
+        } catch (error) {
+          const transient = error.name === "TimeoutError" || error.name === "AbortError" ||
+            error.name === "TypeError" || /timeout|network|fetch failed/i.test(error.message);
+          if (transient && retry === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            continue;
+          }
+          console.warn("Network/timeout failure on key slot #" + key.slot + ": " + error.message);
+          response = null;
+          break;
+        }
+        if ([500, 503].includes(response.status) && retry === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          continue;
+        }
+        break;
       }
-
+      if (!response) continue;
       if (response.status === 429) {
         const detail = await response.text();
-        if (isDailyQuotaError(detail)) {
-          key.status = "exhausted";
-          console.warn("Key slot #" + key.slot + " daily quota exhausted.");
-        } else {
+        if (isDailyQuotaError(detail)) key.status = "exhausted";
+        else {
           key.status = "cooldown";
           key.cooldownUntil = Date.now() + getRetryAfterMs(response.headers.get("Retry-After"));
           attemptedSlots.delete(key.slot);
-          console.warn("Key slot #" + key.slot + " cooling down until " + new Date(key.cooldownUntil).toISOString() + ".");
         }
         continue;
       }
@@ -245,29 +269,18 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
         await notifyInvalidKey(prNumber, key, detail);
         continue;
       }
-      if ([500, 502, 503, 504].includes(response.status)) {
-        console.warn("Gemini HTTP " + response.status + " on key slot #" + key.slot + "; rotating.");
-        continue;
-      }
-      if (response.status === 404) {
-        console.warn("Model " + model.name + " unavailable (HTTP 404); trying next model.");
-        return { unavailable: true };
-      }
-      if (!response.ok) {
-        throw new Error("Gemini API HTTP " + response.status + ": " + (await response.text()).slice(0, 1600));
-      }
+      if ([500, 503].includes(response.status)) continue;
+      if (response.status === 404) return { unavailable: true };
+      if (!response.ok) throw new Error("Gemini API HTTP " + response.status + ": " + (await response.text()).slice(0, 1600));
       const payload = await response.json();
       const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || "";
       if (!text) throw new Error("Gemini " + model.name + " returned an empty response.");
       return { text, model: model.name, keySlot: key.slot };
     }
-
-    // Every active slot is attempted once at this model; cooldown slots re-enter after their deadline.
     if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
     return null;
   }
 }
-
 async function askGemini(prompt, tier, prNumber) {
   if (!keys.length) throw new Error("GEMINI_API_KEYS is empty; configure comma-separated Gemini API keys.");
   for (const model of modelMatrix(tier)) {
