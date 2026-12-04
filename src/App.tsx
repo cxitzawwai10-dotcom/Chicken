@@ -6314,7 +6314,7 @@ export default function App() {
   }
 
   if (!user && !isMockMode) {
-    return <AuthGateView onEnterMockMode={() => handleSwitchStudioMode('mock')} />;
+    return <AuthGateView />;
   }
 
   if (nativeSessionError && !isMockMode) {
