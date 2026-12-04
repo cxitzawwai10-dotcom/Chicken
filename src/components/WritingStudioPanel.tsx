@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { BookOpen, FlaskConical } from 'lucide-react';
+import React from 'react';
 import type { MockFaultMode, MockStreamSpeed } from '../core/mockModeStore';
 import type {
   CinematicIntelligenceData,
@@ -7,7 +6,6 @@ import type {
 } from '../core/types';
 import type { StudioSection } from './DashboardPanel';
 import { FullNovelReviewView } from './FullNovelReviewView';
-import { MockStudioWorkbench } from './MockStudioWorkbench';
 
 interface WritingStudioPanelProps {
   project: NovelProject;
@@ -94,105 +92,6 @@ export const WritingStudioPanel: React.FC<WritingStudioPanelProps> = ({
   onCompleteNovelAction,
   onDirtyChange,
 }) => {
-  const [mockTab, setMockTab] = useState<'workbench' | 'full_review'>(
-    project.complete_novel_review.approval_status === 'approved'
-      ? 'full_review'
-      : 'workbench'
-  );
-
-  if (
-    isMockMode &&
-    onInterpret &&
-    onBuildArchitecture &&
-    onApproveArchitecture &&
-    onRejectArchitecture &&
-    onGeneratePart &&
-    onPartAction &&
-    onApproveChapter &&
-    onRejectChapter
-  ) {
-    return (
-      <div className="space-y-3">
-        <div
-          role="tablist"
-          aria-label="Mock Writing Workspace Views"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#170E0A] border border-[#C9A24D]/30"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mockTab === 'workbench'}
-            data-testid="mock-tab-workbench"
-            onClick={() => setMockTab('workbench')}
-            className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-              mockTab === 'workbench'
-                ? 'bg-[#C9A24D] text-[#120A07] font-semibold'
-                : 'text-[#C7C2B6] hover:text-[#F6F1E7]'
-            }`}
-          >
-            <FlaskConical className="w-3.5 h-3.5" />
-            <span>Mock Part-by-Part & 25 Tests</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mockTab === 'full_review'}
-            data-testid="mock-tab-full-review"
-            onClick={() => setMockTab('full_review')}
-            className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-              mockTab === 'full_review'
-                ? 'bg-[#C9A24D] text-[#120A07] font-semibold'
-                : 'text-[#C7C2B6] hover:text-[#F6F1E7]'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Full Novel Review</span>
-          </button>
-        </div>
-
-        {mockTab === 'workbench' ? (
-          <MockStudioWorkbench
-            project={project}
-            isBusy={isBusy}
-            onInterpret={onInterpret}
-            onBuildArchitecture={onBuildArchitecture}
-            onApproveArchitecture={onApproveArchitecture}
-            onRejectArchitecture={onRejectArchitecture}
-            onGeneratePartStreamed={onGeneratePart}
-            onPartAction={onPartAction}
-            onApproveChapter={onApproveChapter}
-            onRejectChapter={onRejectChapter}
-            onCompleteNovelAction={onCompleteNovelAction}
-            onGoToChapterSelection={onStartProcess02 ?? onGoToScreenplay}
-          />
-        ) : (
-          <FullNovelReviewView
-            project={project}
-            isBusy={isBusy}
-            onNavigateSection={(target) => {
-              if (onNavigateSection) {
-                onNavigateSection(target);
-              } else {
-                onGoToScreenplay();
-              }
-            }}
-            onGoToScreenplay={onGoToScreenplay}
-            onGoToProcess02={onStartProcess02 ?? onGoToScreenplay}
-            onStartProcess02={onStartProcess02}
-            onSaveCinematicIntelligence={onSaveCinematicIntelligence}
-            onApproveBlueprint={onApproveBlueprint}
-            onRejectBlueprint={onRejectBlueprint}
-            onGenerateSingleChapter={onGenerateSingleChapter}
-            onCancelSingleChapter={onCancelSingleChapter}
-            onSingleChapterAction={onSingleChapterAction}
-            onCompleteNovelAction={onCompleteNovelAction}
-            onDirtyChange={onDirtyChange}
-          />
-        )}
-      </div>
-    );
-  }
-
   return (
     <FullNovelReviewView
       project={project}
