@@ -64,7 +64,7 @@ import { computeNovelReviewReport } from './novelReviewMetrics';
 import type { NovelProject, SceneRecord, StoryConceptState, StoryIdeaItem, StoryInputForm, WorkflowNotificationEvent } from './types';
 
 /** Test-only live-generator boundary: deterministic fixtures injected through aiGenerators. */
-function createTestAiGenerators(): Partial<PipelineAiGenerators> {
+function createTestAiGenerators() {
   const template = createProductionSampleStudioProject('AI_GENERATOR_FIXTURE');
   return {
     generateStoryIdeas: mock.fn<NonNullable<PipelineAiGenerators['generateStoryIdeas']>>((_project: NovelProject, hint?: string): StoryIdeaItem[] => [{
@@ -1068,7 +1068,7 @@ test('Process 01 fails closed with MISSING_API_KEY when no live generator is con
   project.story_input.raw_idea = 'မန္တလေးမြို့ဟောင်း ဇာတ်လမ်း';
 
   await assert.rejects(
-    runNovelCreationPipeline(project, { stepDelayMs: 0 }),
+    runNovelCreationPipelineWithGenerators(project, { stepDelayMs: 0 }),
     (error: unknown) =>
       Boolean(error && typeof error === 'object' && 'code' in error &&
         (error as { code?: unknown }).code === 'MISSING_API_KEY')
