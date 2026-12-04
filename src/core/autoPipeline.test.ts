@@ -114,6 +114,11 @@ function createTestAiGenerators() {
     })),
     generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject): BlueprintPayloadInput => {
       const seeded = structuredClone(project);
+      const centralConflict = seeded.story_input.central_conflict?.trim()
+        || seeded.story_bible.central_conflict?.trim()
+        || 'The archivist must expose a hidden truth without endangering the people who preserved it.';
+      seeded.story_input.central_conflict = centralConflict;
+      seeded.story_bible.central_conflict = centralConflict;
       const storyConfig = seeded.my_own_story_config;
       assert.ok(storyConfig);
       if (seeded.characters.length === 0) {
@@ -522,13 +527,16 @@ test('two-stage pipeline validates V5 chapters and preserves Process 02 quality 
       target_chapters: 2,
     },
     stepDelayMs: 0,
-    });
+    aiGenerators: testAiGenerators,
+  });
 
   assert.equal(p1.awaitingUserApproval, true);
   assert.equal(areAllChaptersApproved(p1.project), true);
 
   const approved = approveCompleteNovelTransaction(p1.project, 'Approved in V5');
-  const p2 = await runCinematicProductionPipeline(approved, { chapterId: 'CH_001', stepDelayMs: 0 });
+  const p2 = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001', stepDelayMs: 0, aiGenerators: testAiGenerators,
+  });
   assert.equal(p2.completed, true);
   assert.equal(isFinalOutputAvailable(p2.project), true);
 });
@@ -590,12 +598,12 @@ test('strict 3-box formatter separates Box 1, Box 2, and combines all 8 required
   );
 
   // Box 1 only first frame
-  assert.ok(boxes.box1FirstFrame.includes('1998 Yangon colonial secondhand bookstore'));
+  assert.ok(boxes.box1FirstFrame.includes(firstShot.first_frame_prompt.trim()));
   assert.equal(boxes.box1FirstFrame.includes('Negative Prompt'), false);
   assert.equal(boxes.box1FirstFrame.includes('SHOT TRANSITION & CONTINUITY'), false);
 
   // Box 2 only last frame
-  assert.ok(boxes.box2LastFrame.includes('now stepped three paces inside'));
+  assert.ok(boxes.box2LastFrame.includes(firstShot.last_frame_prompt.trim()));
   assert.equal(boxes.box2LastFrame.includes('Camera & Cinematography'), false);
   assert.equal(boxes.box2LastFrame.includes('SHOT TRANSITION & CONTINUITY'), false);
 
@@ -1001,7 +1009,8 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
       target_chapters: 2,
     },
     stepDelayMs: 0,
-    });
+    aiGenerators: testAiGenerators,
+  });
   assert.equal(p1.awaitingUserApproval, true);
   assert.equal(p1.project.chapters.length, 2);
 
@@ -1026,7 +1035,8 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
   const ch1Result = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    });
+    aiGenerators: testAiGenerators,
+  });
   assert.equal(ch1Result.completed, true);
   assert.equal(getProcessExecutionState(ch1Result.project, 'process_02').selected_chapter_id, 'CH_001');
   assert.ok(ch1Result.project.scenes.length >= 1);
@@ -1041,7 +1051,8 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
   const ch2Result = await runCinematicProductionPipeline(ch1Result.project, {
     chapterId: 'CH_002',
     stepDelayMs: 0,
-    });
+    aiGenerators: testAiGenerators,
+  });
   assert.equal(ch2Result.completed, true);
   assert.equal(getProcessExecutionState(ch2Result.project, 'process_02').selected_chapter_id, 'CH_002');
   const postCh1Scenes = ch2Result.project.scenes.filter((sc) => sc.source_chapter_id === 'CH_001');
