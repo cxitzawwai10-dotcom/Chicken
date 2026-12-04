@@ -236,7 +236,7 @@ const ProjectSettingsPanel = lazy(() => import('./components/ProjectSettingsPane
 const StoryBlueprintPanel = lazy(() => import('./components/StoryBlueprintPanel').then((module) => ({ default: module.StoryBlueprintPanel })));
 const StoryInputPanel = lazy(() => import('./components/StoryInputPanel').then((module) => ({ default: module.StoryInputPanel })));
 const WritingStudioPanel = lazy(() => import('./components/WritingStudioPanel').then((module) => ({ default: module.WritingStudioPanel })));
-import { useLocalSession } from './contexts/AuthContext';
+import { useLocalSession } from './contexts/LocalSessionContext';
 import { apiFetch } from './lib/apiClient';
 
 const LOCAL_STORAGE_KEY = 'cinematic_ai_studio_projects_v1';
