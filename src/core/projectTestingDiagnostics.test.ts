@@ -328,7 +328,6 @@ test('processResultsFilter isolates Process 02 API and Testing logs from Process
 
   const sample = createCompleteSampleStudioProject();
   const combinedExport = buildProcess02ResultsExportPayload(
-    'production',
     mixedApi,
     mixedTesting,
     sample
@@ -338,7 +337,6 @@ test('processResultsFilter isolates Process 02 API and Testing logs from Process
   assert.equal(combinedExport.testing_results_count, 2);
 
   const testingExport = buildProcess02TestingResultsExportPayload(
-    'production',
     mixedTesting,
     sample
   );
