@@ -12,11 +12,13 @@ import {
   selectFeaturedAndOtherProjects,
   selectMixedTimelinePreview,
 } from './dashboardMetrics';
-import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
+import { createEmptyProject } from './studioEngine';
+import { createProductionSampleStudioProject } from './testHelpers';
+import type { ShotRecord } from './types';
 
 test('computeDashboardStatistics calculates real totals without fabricated numbers', () => {
   const empty = createEmptyProject('PROJECT_001', 'Empty Draft');
-  const full = createCompleteSampleStudioProject('PROJECT_002');
+  const full = createProductionSampleStudioProject('PROJECT_002');
   full.export_history.push({
     export_id: 'EXP_001',
     exported_at: '2026-11-19T12:00:00.000Z',
@@ -30,7 +32,7 @@ test('computeDashboardStatistics calculates real totals without fabricated numbe
   assert.equal(stats.activeProductions, 0);
   assert.equal(stats.completedProjectsCount, 1);
   assert.equal(stats.totalShots, full.shots.length);
-  assert.equal(stats.completedShots, full.shots.filter((s) => s.approval_status === 'approved').length);
+  assert.equal(stats.completedShots, full.shots.filter((s: ShotRecord) => s.approval_status === 'approved').length);
   assert.equal(stats.recentExports, 1);
 
   // Mark one project in progress
@@ -47,7 +49,7 @@ test('computeProjectProgress never reports 100% when empty or failed/blocked', (
   assert.equal(computeProjectProgress(empty), 0);
   assert.equal(getProjectStatusSummary(empty).kind, 'draft');
 
-  const full = createCompleteSampleStudioProject('PROJECT_002');
+  const full = createProductionSampleStudioProject('PROJECT_002');
   assert.equal(computeProjectProgress(full), 100);
   assert.equal(getProjectStatusSummary(full).kind, 'completed');
 
@@ -67,7 +69,7 @@ test('computeFiveStagePipeline tracks Novel -> Script -> Scene -> Shot -> Final 
   assert.equal(emptySteps[1].status, 'upcoming');
   assert.equal(getContinueTargetSection(empty), 'new_story');
 
-  const full = createCompleteSampleStudioProject('PROJECT_002');
+  const full = createProductionSampleStudioProject('PROJECT_002');
   const fullSteps = computeFiveStagePipeline(full);
   assert.ok(fullSteps.every((s) => s.status === 'completed'));
   assert.equal(getContinueTargetSection(full), 'export');
@@ -76,7 +78,7 @@ test('computeFiveStagePipeline tracks Novel -> Script -> Scene -> Shot -> Final 
 test('selectFeaturedAndOtherProjects picks active project with content and orders others by updated_at', () => {
   const p1 = createEmptyProject('PROJECT_001', 'Older Empty');
   p1.project.updated_at = '2026-11-18T10:00:00.000Z';
-  const p2 = createCompleteSampleStudioProject('PROJECT_002');
+  const p2 = createProductionSampleStudioProject('PROJECT_002');
   p2.project.updated_at = '2026-11-19T12:00:00.000Z';
   const p3 = createEmptyProject('PROJECT_003', 'Newer Empty');
   p3.project.updated_at = '2026-11-19T14:00:00.000Z';
@@ -89,7 +91,7 @@ test('selectFeaturedAndOtherProjects picks active project with content and order
 });
 
 test('buildMixedRecentTimeline aggregates real scenes, shots, prompts, chapters, and exports newest first', () => {
-  const full = createCompleteSampleStudioProject('PROJECT_001');
+  const full = createProductionSampleStudioProject('PROJECT_001');
   full.export_history.push({
     export_id: 'EXP_900',
     exported_at: '2099-01-01T00:00:00.000Z',
@@ -113,7 +115,7 @@ test('buildMixedRecentTimeline aggregates real scenes, shots, prompts, chapters,
 });
 
 test('buildWorkflowActivitySummary and formatRelativeTime produce deterministic honest summaries', () => {
-  const full = createCompleteSampleStudioProject('PROJECT_001');
+  const full = createProductionSampleStudioProject('PROJECT_001');
   const summary = buildWorkflowActivitySummary(full);
   assert.equal(summary.overallProgress, 100);
   assert.equal(summary.processingStatus, 'Completed');
