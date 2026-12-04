@@ -1,4 +1,3 @@
-export type StudioExecutionMode = 'production';
 export type StudioLogPageScope =
   | 'page_01'
   | 'page_1_5'
