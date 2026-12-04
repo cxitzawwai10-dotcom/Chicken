@@ -130,6 +130,22 @@ export function createEmptyStoryInput(): StoryInputForm {
   };
 }
 
+export function createBurmeseSampleInput(): StoryInputForm {
+  return {
+    ...createEmptyStoryInput(),
+    raw_idea: 'ပုဂံမြို့ဟောင်းတွင် မိသားစု၏ လျှို့ဝှက်ချက်တစ်ခုကို ရှာဖွေတွေ့ရှိသည့် လူငယ်တစ်ဦး၏ ဇာတ်လမ်း',
+    title: 'ပုဂံ၏ လျှို့ဝှက်ချက်',
+    genre: 'Mystery, Drama, Adventure',
+    setting_and_era: 'ခေတ်ပြိုင် ပုဂံမြို့ဟောင်းနှင့် အနီးပတ်ဝန်းကျင်',
+    theme: 'မိသားစုအမှန်တရား၊ ယုံကြည်မှု၊ အမွေအနှစ်',
+    main_characters: 'အသက် ၂၄ နှစ်အရွယ် သမိုင်းသုတေသီ မင်းခန့်၊ အဘွား ဒေါ်မြတ်နိုး',
+    central_conflict: 'မိသားစုအမွေအနှစ်ထဲမှ တွေ့ရှိသော မှတ်တမ်းတစ်ခုက မျိုးဆက်များစွာ ဖုံးကွယ်ထားသည့် အမှန်တရားကို ဖော်ထုတ်လာခြင်း',
+    tone_and_pov: 'လျှို့ဝှက်ဆန်းကြယ်ပြီး စိတ်ခံစားမှုပါဝင်သော တတိယပုဂ္ဂိုလ်အမြင်',
+    planned_ending: 'မိသားစုအမှန်တရားကို လက်ခံပြီး အမွေအနှစ်ကို အများပြည်သူအတွက် ထိန်းသိမ်းရန် ဆုံးဖြတ်ခြင်း',
+    target_chapters: 4,
+  };
+}
+
 export function createEmptyStoryConcept(): StoryConceptState {
   return {
     concept_summary: '',
