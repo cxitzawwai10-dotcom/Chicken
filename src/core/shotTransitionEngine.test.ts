@@ -128,15 +128,13 @@ test('automated pipeline generates non-repetitive transitions and valid 8-sectio
   const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
     topicHint: '၁၉၉၈ ရန်ကုန်မြို့ ဖလင်လိပ်ဟောင်း လျှို့ဝှက်ချက်',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p1.awaitingUserApproval, true);
   const approved = approveCompleteNovelTransaction(p1.project, 'Approved for transition check');
   const result = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
 
   assert.equal(result.completed, true);
   assert.ok(result.project.shots.length >= 2);
