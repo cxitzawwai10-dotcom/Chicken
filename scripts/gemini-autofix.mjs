@@ -297,7 +297,6 @@ function validateEdits(proposal, eligible, originals) {
   if (!proposal || typeof proposal.analysis !== "string" || !Array.isArray(proposal.edits)) {
     throw new Error('Response must be strict JSON with "analysis" and "edits" fields.');
   }
-  if (proposal.edits.length > 5) throw new Error("More than 5 edits are not allowed.");
   const allowed = new Set(eligible);
   const changed = new Map();
   for (const edit of proposal.edits) {
