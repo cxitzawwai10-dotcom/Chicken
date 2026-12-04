@@ -7,11 +7,10 @@ import { AiClientError } from './ai/errors';
 import type { StudioByokContext } from './ai/studioAiClient';
 import type { SingleChapterStreamProgress } from './autoPipeline';
 import {
-  recordMockTestingResult,
   type ApiProcessResultRecord,
   type StudioExecutionMode,
   type StudioLogPageScope,
-} from './mockModeStore';
+} from './studioLogTypes';
 import {
   recordProductionApiProcessResult,
   recordProductionTestingResult,
@@ -746,7 +745,7 @@ export function recordChapterValidationTestingLogs(
   const latestPart = chapter.parts?.[chapter.parts.length - 1];
   const continuity = latestVer?.continuity_report ?? latestPart?.continuity_report;
   const quality = latestVer?.quality_report ?? latestPart?.quality_report;
-  const recorder = mode === 'mock' ? recordMockTestingResult : recordProductionTestingResult;
+  const recorder = recordProductionTestingResult;
   const stamp = Date.now().toString(36);
 
   if (continuity) {
