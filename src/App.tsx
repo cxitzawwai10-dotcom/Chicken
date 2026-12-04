@@ -327,7 +327,7 @@ export default function App() {
   const {
     ownerUid,
     isLocalMode,
-    authLoading,
+    sessionLoading,
     nativeSessionReady,
     browserPreview,
     nativeSessionError,
@@ -5591,7 +5591,7 @@ const executeNativePipeline = async (
     }
   };
 
-  if ((authLoading || (Boolean(ownerUid) && !nativeSessionReady && !nativeSessionError))) {
+  if ((sessionLoading || (Boolean(ownerUid) && !nativeSessionReady && !nativeSessionError))) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5]">
         <div className="flex items-center gap-3 text-sm font-medium">
