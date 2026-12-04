@@ -248,8 +248,7 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
     topicHint: 'ရန်ကုန်မိုးည လျှို့ဝှက်ချက်',
     visualStyleConfig: chosenStyle,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
 
   assert.equal(p1Res.awaitingUserApproval, true);
   assert.equal(p1Res.project.visualStyleConfig?.animationType, 'Anime');
@@ -280,8 +279,7 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
   const p2Res = await runCinematicProductionPipeline(approvedProj, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2Res.completed, true);
   assert.ok(p2Res.project.shots.length >= 2);
 
@@ -518,14 +516,12 @@ test('Stylized presets never receive hardcoded photorealistic or 35mm film marke
     topicHint: 'မိုးရွာည ပန်းချီကား',
     visualStyleConfig: stylizedConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   const approved = approveCompleteNovelTransaction(p1.project);
   const p2 = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2.completed, true);
 
   // Force a transition mismatch to exercise autoCorrectAndRevalidateShotSequence repair path
@@ -690,14 +686,12 @@ test('Shared library stylized selections suppress contradictory photorealistic C
     topicHint: 'မိုးရွာည မင်ရေးပုံ',
     visualStyleConfig: roundtripA.visualStyleConfig,
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   const approvedA = approveCompleteNovelTransaction(p1A.project);
   const p2A = await runCinematicProductionPipeline(approvedA, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2A.completed, true);
   assert.ok(p2A.project.shots.length > 0);
   for (const shot of p2A.project.shots) {
