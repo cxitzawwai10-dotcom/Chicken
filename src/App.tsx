@@ -273,7 +273,7 @@ import { type StudioSection } from './components/DashboardPanel';
 import { type ActiveToastItem } from './components/FloatingNotificationCenter';
 import { FlowExportPanel } from './components/FlowExportPanel';
 import { GenerationGlassLogOverlay } from './components/GenerationGlassLogOverlay';
-import { ProcessResultsCards } from './components/MockResultsCards';
+import { ProcessResultsCards } from './components/ProcessResultsCards';
 import { NovelCreationDashboard } from './components/NovelCreationDashboard';
 import { NovelOutlinePanel } from './components/NovelOutlinePanel';
 import { ProjectLibraryPanel } from './components/ProjectLibraryPanel';
