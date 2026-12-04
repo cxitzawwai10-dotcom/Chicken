@@ -38,7 +38,7 @@ test('FullNovelReviewView removes Process 02 chapter-select button and Final Com
 
   assert.match(pendingHtml, /data-testid="v5-blueprint-chapter-controls"/);
   assert.doesNotMatch(pendingHtml, /data-testid="v5-goto-process02-btn"/);
-  assert.doesNotMatch(pendingHtml, /Process 02 \\(အခန်းရွေးချယ်ရန်\\)/);
+  assert.doesNotMatch(pendingHtml, /Process 02 \(အခန်းရွေးချယ်ရန်\)/);
   assert.doesNotMatch(pendingHtml, /data-testid="approve-continue-production-btn"/);
   assert.doesNotMatch(pendingHtml, /Final Complete Novel Review/);
   assert.doesNotMatch(pendingHtml, /ဝတ္ထုအပြည့်အစုံ အတည်ပြုမည်/);
@@ -81,5 +81,5 @@ test('FullNovelReviewView removes Process 02 chapter-select button and Final Com
 
   assert.doesNotMatch(approvedHtml, /data-testid="approve-continue-production-btn"/);
   assert.doesNotMatch(approvedHtml, /အခန်းရွေးချယ်ရန် ဆက်သွားမည်/);
-  assert.doesNotMatch(approvedHtml, /Process 02 \\(အခန်းရွေးချယ်ရန်\\)/);
+  assert.doesNotMatch(approvedHtml, /Process 02 \(အခန်းရွေးချယ်ရန်\)/);
 });
