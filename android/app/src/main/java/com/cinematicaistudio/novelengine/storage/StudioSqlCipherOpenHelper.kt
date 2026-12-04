@@ -1124,6 +1124,69 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
     return@inRead stats
   }
 
+  /**
+   * Read-only inventory of owner namespaces in the encrypted database.
+   *
+   * This is used only after the native device identity has activated a Local Mode
+   * session. It reveals counts, never project payloads or API-key ciphertext.
+   * No owner rows are reassigned or modified by this inspection.
+   */
+  fun inspectOwnerNamespaces(): JSArray = inRead { db ->
+    val owners = linkedSetOf<String>()
+    db.query(
+      """
+      SELECT owner_uid FROM workspace_state
+      UNION SELECT owner_uid FROM projects
+      UNION SELECT owner_uid FROM chapters
+      UNION SELECT owner_uid FROM chapter_parts
+      UNION SELECT owner_uid FROM cinematic_scenes
+      UNION SELECT owner_uid FROM cinematic_shots
+      UNION SELECT owner_uid FROM revision_snapshots
+      UNION SELECT owner_uid FROM process_checkpoints
+      UNION SELECT owner_uid FROM animation_references
+      UNION SELECT owner_uid FROM backups
+      UNION SELECT owner_uid FROM telemetry_events
+      UNION SELECT owner_uid FROM api_keys
+      ORDER BY owner_uid
+      """.trimIndent()
+    ).use { cursor ->
+      while (cursor.moveToNext()) {
+        cursor.getString(0)?.trim()?.takeIf { it.isNotEmpty() }?.let(owners::add)
+      }
+    }
+
+    val tables = listOf(
+      "workspace_state",
+      "projects",
+      "chapters",
+      "chapter_parts",
+      "cinematic_scenes",
+      "cinematic_shots",
+      "revision_snapshots",
+      "process_checkpoints",
+      "animation_references",
+      "backups",
+      "telemetry_events",
+      "api_keys"
+    )
+    val result = JSArray()
+    for (owner in owners) {
+      val counts = JSObject().put("owner_uid", owner)
+      val args = arrayOf<Any>(owner)
+      for (table in tables) {
+        // Table names come only from the fixed allowlist above.
+        val count = queryScalarLong(
+          db,
+          "SELECT COUNT(*) FROM $table WHERE owner_uid = ?",
+          args
+        )
+        counts.put("${table}_count", count)
+      }
+      result.put(counts)
+    }
+    return@inRead result
+  }
+
   // ==================== ENCRYPTED API KEY VAULT STORAGE ====================
 
   private fun cursorToEncryptedApiKeyRow(cursor: Cursor): EncryptedApiKeyRow {

@@ -2,11 +2,14 @@ package com.cinematicaistudio.novelengine.security
 
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Process-scoped holder tracking the active authenticated Firebase user UID and
- * a monotonic session epoch to prevent cross-account races during in-flight async operations.
+ * Process-scoped holder tracking the active data owner and a monotonic session epoch.
+ * Account sessions are Firebase-verified. Local Mode is separately marked and may use a
+ * native-generated device UID or one existing on-device owner adopted for offline access.
+ * A local owner never implies remote/Gateway authentication. Epoch checks prevent races.
  */
 object ActiveSessionOwnerHolder {
   data class SessionSnapshot(
@@ -19,6 +22,7 @@ object ActiveSessionOwnerHolder {
   }
 
   private val activeOwnerUid = AtomicReference<String?>(null)
+  private val activeOwnerIsLocal = AtomicBoolean(false)
   private val sessionEpoch = AtomicLong(0L)
   private val transitionLock = Any()
   private val transitionListeners = CopyOnWriteArraySet<TransitionListener>()
@@ -33,14 +37,68 @@ object ActiveSessionOwnerHolder {
 
   fun getSessionEpoch(): Long = sessionEpoch.get()
 
-  fun setActiveOwner(ownerUid: String?): String? {
+  /**
+   * Invalidates a pending native identity activation even when no owner has been
+   * published yet. Used when Local Mode is cleared during asynchronous DB inspection.
+   */
+  fun invalidatePendingSessionTransitions(): Long = synchronized(transitionLock) {
+    sessionEpoch.incrementAndGet()
+  }
+
+  fun setActiveOwner(ownerUid: String?): String? =
+    setActiveOwnerInternal(ownerUid, isLocalSession = false)
+
+  /**
+   * Activates a device-local session. The owner UID may be a newly generated device
+   * namespace or a single existing on-device account namespace adopted for offline
+   * access. This flag never grants remote/Gateway authentication.
+   */
+  fun setActiveLocalOwner(ownerUid: String?): String? =
+    setActiveOwnerInternal(ownerUid, isLocalSession = true)
+
+  /**
+   * Activates Local Mode only if no account/session transition occurred while native
+   * storage was being inspected. This closes the async startup race with Firebase login.
+   */
+  fun setActiveLocalOwnerIfSessionUnchanged(
+    ownerUid: String?,
+    expectedEpoch: Long
+  ): String? {
     val clean = ownerUid?.trim()?.takeIf { it.isNotEmpty() }
+      ?: throw IllegalArgumentException("Local ownerUid is required.")
+    val previous: String?
+    val newEpoch: Long
+    synchronized(transitionLock) {
+      if (activeOwnerUid.get() != null || sessionEpoch.get() != expectedEpoch) {
+        throw SecurityException("Session changed while Local Mode identity was initializing.")
+      }
+      previous = activeOwnerUid.get()
+      activeOwnerUid.set(clean)
+      activeOwnerIsLocal.set(true)
+      newEpoch = sessionEpoch.incrementAndGet()
+    }
+    for (listener in transitionListeners) {
+      try {
+        listener.onOwnerTransition(previous, clean, newEpoch)
+      } catch (_: Exception) {
+        // Never allow a listener exception to abort fail-closed owner transition
+      }
+    }
+    return clean
+  }
+
+  private fun setActiveOwnerInternal(ownerUid: String?, isLocalSession: Boolean): String? {
+    val clean = ownerUid?.trim()?.takeIf { it.isNotEmpty() }
+    val nextIsLocal = clean != null && isLocalSession
     val previous: String?
     val newEpoch: Long
     val changed: Boolean
     synchronized(transitionLock) {
-      previous = activeOwnerUid.getAndSet(clean)
-      changed = previous != clean
+      previous = activeOwnerUid.get()
+      val previousIsLocal = activeOwnerIsLocal.get()
+      changed = previous != clean || previousIsLocal != nextIsLocal
+      activeOwnerUid.set(clean)
+      activeOwnerIsLocal.set(nextIsLocal)
       newEpoch = if (changed) {
         sessionEpoch.incrementAndGet()
       } else {
@@ -59,6 +117,9 @@ object ActiveSessionOwnerHolder {
     return clean
   }
 
+  fun isActiveLocalSession(): Boolean =
+    activeOwnerUid.get() != null && activeOwnerIsLocal.get()
+
   fun clearActiveOwner() {
     setActiveOwner(null)
   }
@@ -66,26 +127,26 @@ object ActiveSessionOwnerHolder {
   fun getActiveOwner(): String? = activeOwnerUid.get()
 
   /**
-   * Returns the active authenticated session owner or throws SecurityException
+   * Returns the active session owner or throws SecurityException
    * when no session is active (fail-closed).
    */
   fun requireSessionOwner(): String {
     return activeOwnerUid.get()
       ?: throw SecurityException(
-        "Active authenticated session owner is not initialized or has signed out."
+        "Active session owner is not initialized or has signed out."
       )
   }
 
   /**
    * Validates that requestedOwnerUid is present AND matches the initialized
-   * active authenticated session owner (fail-closed when activeOwner is null).
+   * active session owner (fail-closed when activeOwner is null).
    */
   fun requireAuthorizedOwner(requestedOwnerUid: String?): String {
     val cleanRequested = requestedOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
-      ?: throw SecurityException("Authenticated ownerUid is required.")
+      ?: throw SecurityException("Active session ownerUid is required.")
     val active = activeOwnerUid.get()
       ?: throw SecurityException(
-        "Active authenticated session owner is required; native bridge is locked."
+        "Active session owner is required; native bridge is locked."
       )
     if (active != cleanRequested) {
       throw SecurityException(
@@ -101,11 +162,11 @@ object ActiveSessionOwnerHolder {
    */
   fun requireAuthorizedSession(requestedOwnerUid: String?): SessionSnapshot {
     val cleanRequested = requestedOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
-      ?: throw SecurityException("Authenticated ownerUid is required.")
+      ?: throw SecurityException("Active session ownerUid is required.")
     synchronized(transitionLock) {
       val active = activeOwnerUid.get()
         ?: throw SecurityException(
-          "Active authenticated session owner is required; native bridge is locked."
+          "Active session owner is required; native bridge is locked."
         )
       if (active != cleanRequested) {
         throw SecurityException(
@@ -126,7 +187,7 @@ object ActiveSessionOwnerHolder {
   fun requireSessionStillValid(snapshot: SessionSnapshot) {
     if (!isSessionValid(snapshot)) {
       throw SecurityException(
-        "Authenticated session changed or signed out before operation completed."
+        "Active session changed or signed out before operation completed."
       )
     }
   }
