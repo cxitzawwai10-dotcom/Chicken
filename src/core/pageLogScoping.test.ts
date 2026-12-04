@@ -3,7 +3,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { GenerationGlassLogOverlay } from '../components/GenerationGlassLogOverlay';
-import { MockResultsCards } from '../components/MockResultsCards';
+import { ProcessResultsCards } from '../components/ProcessResultsCards';
 import {
   clearMockTestData,
   loadMockLogsState,
@@ -23,6 +23,7 @@ import {
   filterStreamingResultsByPageScope,
 } from './processResultsFilter';
 import { createBurmeseSampleInput, createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
+import { clearProductionLogsState, recordProductionApiProcessResult, upsertProductionStreamingResult } from './productionResultsStore';
 
 test('filterApiResultsByPageScope and filterStreamingResultsByPageScope strictly isolate each studio page', () => {
   const apiRecords: ApiProcessResultRecord[] = [
@@ -232,6 +233,61 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
     previewSnippet: 'P15_STREAM_SNIPPET',
   });
 
+  clearProductionLogsState();
+  recordProductionApiProcessResult({
+    id: 'PROD_API_P01',
+    processScope: 'process_01',
+    pageScope: 'page_01',
+    operation: 'Generate Story Ideas',
+    stage: 'STORY_INPUT',
+    status: 'PASS',
+    durationMs: 110,
+    summary: 'P01_UNIQUE_SUMMARY',
+  });
+  recordProductionApiProcessResult({
+    id: 'PROD_API_P15',
+    processScope: 'process_01',
+    pageScope: 'page_1_5',
+    operation: 'Generate Macro Story Outline',
+    stage: 'STORY_OUTLINE',
+    status: 'PASS',
+    durationMs: 210,
+    summary: 'P15_UNIQUE_SUMMARY',
+  });
+  upsertProductionStreamingResult({
+    id: 'PROD_STRM_P01',
+    processScope: 'process_01',
+    pageScope: 'page_01',
+    operation: 'Generate Story Ideas',
+    chunksReceived: 1,
+    totalChunks: 2,
+    progressPercent: 50,
+    status: 'STREAMING',
+    previewSnippet: 'P01_STREAM_SNIPPET',
+  });
+  upsertProductionStreamingResult({
+    id: 'PROD_STRM_P15',
+    processScope: 'process_01',
+    pageScope: 'page_1_5',
+    operation: 'Generate Macro Story Outline',
+    chunksReceived: 1,
+    totalChunks: 2,
+    progressPercent: 50,
+    status: 'STREAMING',
+    previewSnippet: 'P15_STREAM_SNIPPET',
+  });
+  upsertProductionStreamingResult({
+    id: 'PROD_STRM_P05',
+    processScope: 'process_02',
+    pageScope: 'page_05',
+    operation: 'Process 02 shots',
+    chunksReceived: 1,
+    totalChunks: 1,
+    progressPercent: 100,
+    status: 'COMPLETED',
+    previewSnippet: 'P05_STREAM_SNIPPET',
+  });
+
   const sample = createCompleteSampleStudioProject();
 
   const closedHtml = renderToStaticMarkup(
@@ -239,7 +295,6 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
       isOpen: false,
       pageScope: 'page_01',
       project: sample,
-      mode: 'mock',
     })
   );
   assert.equal(closedHtml, '');
@@ -263,7 +318,7 @@ test('GenerationGlassLogOverlay renders nothing when closed and renders transpar
   assert.doesNotMatch(p01Html, /P15_STREAM_SNIPPET/);
 
   const p02Html = renderToStaticMarkup(
-    React.createElement(MockResultsCards, {
+    React.createElement(ProcessResultsCards, {
       project: sample,
       mode: 'mock',
       pageScope: 'page_02',
