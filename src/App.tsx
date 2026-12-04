@@ -2959,7 +2959,6 @@ export default function App() {
           recordChapterValidationTestingLogs(
             result.project,
             chapterId,
-            'production',
             Date.now() - nativeStartedAt
           );
           if (result.blockedReason) {
@@ -3119,7 +3118,6 @@ export default function App() {
                 recordChapterValidationTestingLogs(
                   msg.project,
                   chapterId,
-                  'production',
                   Date.now() - streamSession.startedAt
                 );
               }
@@ -3353,7 +3351,7 @@ export default function App() {
           )
         : await execChapterAction();
       if (needsAi) {
-        recordChapterValidationTestingLogs(data, chapterId, 'production', Date.now() - tStart);
+        recordChapterValidationTestingLogs(data, chapterId, Date.now() - tStart);
       }
       upsertLocalProject(data);
       return action === 'APPROVE';
@@ -3453,7 +3451,6 @@ export default function App() {
         data,
         chapterId,
         partNumber,
-        'production',
         Date.now() - partStart
       );
       upsertLocalProject(data);
@@ -3872,7 +3869,7 @@ export default function App() {
           return parsed;
         }
       );
-      recordProcess02ValidationTestingLogs(data, 'production', Date.now() - spStart);
+      recordProcess02ValidationTestingLogs(data, Date.now() - spStart);
       upsertLocalProject(data);
     });
   };
@@ -4080,7 +4077,7 @@ export default function App() {
           return parsed;
         }
       );
-      recordProcess02ValidationTestingLogs(data, 'production', Date.now() - shotStart);
+      recordProcess02ValidationTestingLogs(data, Date.now() - shotStart);
       upsertLocalProject(data);
     });
   };
@@ -4523,7 +4520,6 @@ export default function App() {
         if (processKind === 'process_02') {
           recordProcess02ValidationTestingLogs(
             msg.project,
-            'production',
             Date.now() - streamSession.startedAt
           );
         } else {
