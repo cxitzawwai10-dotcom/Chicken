@@ -391,7 +391,6 @@ export function evaluateProjectTestingDiagnostics(
 
 export function runProjectTestingDiagnostics(
   project: NovelProject | null | undefined,
-  mode: 'production' | 'mock',
   scope: ProjectDiagnosticScope = 'all'
 ): ProjectTestingDiagnosticsSummary {
   const checks = evaluateProjectTestingDiagnostics(project, scope);
