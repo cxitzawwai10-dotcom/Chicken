@@ -312,10 +312,6 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   }, []);
 
   const loadFoundationStatus = useCallback(async () => {
-    if (project.project_mode === 'mock') {
-      await sampleClientRuntime();
-      return;
-    }
     const reqUid = activeUid;
     const reqEpoch = getAuthSessionEpoch();
     if (!reqUid) return;
@@ -348,7 +344,6 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   }, [activeUid, controlsDirty, project.project_mode, sampleClientRuntime, useNativeLocal]);
 
   const loadBackups = useCallback(async () => {
-    if (project.project_mode === 'mock') return;
     const reqUid = activeUid;
     const reqEpoch = getAuthSessionEpoch();
     if (!reqUid) return;
