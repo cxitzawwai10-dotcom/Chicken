@@ -8,7 +8,6 @@ import type { StudioByokContext } from './ai/studioAiClient';
 import type { SingleChapterStreamProgress } from './autoPipeline';
 import {
   type ApiProcessResultRecord,
-  type StudioExecutionMode,
   type StudioLogPageScope,
 } from './studioLogTypes';
 import {
@@ -735,7 +734,6 @@ export function createWebStreamLogSession(
 export function recordChapterValidationTestingLogs(
   project: NovelProject,
   chapterId: string,
-  mode: StudioExecutionMode,
   durationMs: number
 ): void {
   const chapter = project.chapters.find((c) => c.chapter_id === chapterId);
@@ -793,7 +791,6 @@ export function recordPartValidationTestingLogs(
   project: NovelProject,
   chapterId: string,
   partNumber: number,
-  _mode: 'production',
   durationMs: number
 ): void {
   const chapter = project.chapters.find((c) => c.chapter_id === chapterId);
