@@ -358,8 +358,7 @@ test('LocalProcessingEngine enforces full Process 01 -> Human Approval Snapshot 
   const bpRes = await engine.runProcess01(initial, {
     stepDelayMs: 0,
     topicHint: 'A clockmaker uncovers lost memories in old Yangon',
-    allowMockFallback: true,
-  });
+    });
   assert.equal(bpRes.awaitingUserApproval, true);
   assert.equal(bpRes.project.process_architecture?.process_01_run?.status, 'AWAITING_USER_APPROVAL');
   assert.equal(bpRes.project.process_architecture?.process_02_run?.status, 'IDLE');
@@ -367,8 +366,7 @@ test('LocalProcessingEngine enforces full Process 01 -> Human Approval Snapshot 
   const p1Res = await runV5BlueprintAndChaptersSequentially(initial, {
     stepDelayMs: 0,
     topicHint: 'A clockmaker uncovers lost memories in old Yangon',
-    allowMockFallback: true,
-  });
+    });
 
   // Checkpoint resume planner checks AWAITING_USER_APPROVAL safely
   const awaitPlan = engine.checkpointEngine.planResume(p1Res.project, 'process_01');
@@ -393,8 +391,7 @@ test('LocalProcessingEngine enforces full Process 01 -> Human Approval Snapshot 
   const p2Res = await engine.runProcess02(approvedProject, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2Res.completed, true);
   assert.equal(p2Res.project.process_architecture?.process_02_run?.status, 'COMPLETED');
   assert.equal(p2Res.project.process_architecture?.process_02_run?.selected_chapter_id, 'CH_001');
@@ -572,13 +569,12 @@ test('auditSixLayerStoryMemory inspects all 6 existing memory layers and buildIn
   assert.equal(evaluateDownstreamEditImpact(project, 'bible').requiresConfirmation, false);
 
   // Produce novel + approve snapshot + run Process 02 -> guarded confirmation must trigger
-  const p1 = await runV5BlueprintAndChaptersSequentially(project, { stepDelayMs: 0, allowMockFallback: true });
+  const p1 = await runV5BlueprintAndChaptersSequentially(project, { stepDelayMs: 0 });
   const approved = await engine.approveNovelAndSealSnapshot(p1.project);
   const p2 = await engine.runProcess02(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
 
   const memReport = auditSixLayerStoryMemory(p2.project);
   assert.equal(memReport.layers.length, 6);
