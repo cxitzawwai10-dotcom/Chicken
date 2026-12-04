@@ -1,13 +1,11 @@
-import { createCompleteSampleStudioProject } from '../core/studioSampleProject';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  clearMockTestData, upsertStreamingResult, } from '../core/mockModeStore';
-
+import { createCompleteSampleStudioProject } from '../core/studioEngine';
 import { FlowExportPanel } from './FlowExportPanel';
-import { MockResultsCards } from './MockResultsCards';
+import { clearProductionLogsState, upsertProductionStreamingResult } from '../core/productionResultsStore';
+import { ProcessResultsCards } from './ProcessResultsCards';
 
 test('Completed FlowExportPanel renders 2.5-row result card without select-another-chapter or JSON download cards', () => {
   const sample = createCompleteSampleStudioProject();
@@ -31,24 +29,22 @@ test('Completed FlowExportPanel renders 2.5-row result card without select-anoth
   assert.doesNotMatch(html, /အခြားအခန်း ရွေးချယ်ရန်/);
 });
 
-test('MockResultsCards in process_02 mode renders 3-row Streaming Results Log scoped to Process 2 only', () => {
-  clearMockTestData();
-  upsertStreamingResult({
+test('ProcessResultsCards in process_02 mode renders 3-row Streaming Results Log scoped to Process 2 only', () => {
+  clearProductionLogsState();
+  upsertProductionStreamingResult({
     id: 'P1_ONLY_STREAM',
     processScope: 'process_01',
     operation: 'Process 01 Stream · CH_001 Part 1',
-    speed: 'fast',
     chunksReceived: 4,
     totalChunks: 4,
     progressPercent: 100,
     status: 'COMPLETED',
     previewSnippet: 'Process 1 prose text should be hidden on Process 2',
   });
-  upsertStreamingResult({
+  upsertProductionStreamingResult({
     id: 'P2_ONLY_STREAM',
     processScope: 'process_02',
     operation: 'Process 02 Stream · Shots SC_001',
-    speed: 'fast',
     chunksReceived: 2,
     totalChunks: 3,
     progressPercent: 67,
@@ -58,9 +54,8 @@ test('MockResultsCards in process_02 mode renders 3-row Streaming Results Log sc
 
   const sample = createCompleteSampleStudioProject();
   const html = renderToStaticMarkup(
-    React.createElement(MockResultsCards, {
+    React.createElement(ProcessResultsCards, {
       project: sample,
-      mode: 'mock',
       processFilter: 'process_02',
       showStreamingCard: true,
     })
