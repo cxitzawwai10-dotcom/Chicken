@@ -5,7 +5,7 @@ import type {
   StreamingResultRecord,
   StudioLogPageScope,
   TestingResultRecord,
-} from './mockModeStore';
+} from './studioLogTypes';
 import type { NovelProject } from './types';
 
 export interface ProductionStreamingResultRecord {
