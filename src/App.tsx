@@ -121,11 +121,64 @@ import {
   nativeUpdateCinematicIntelligence,
   persistProcessCheckpointToRepo,
 } from './core/storage/nativeStudioService';
-import {
-  attachByokPayload, buildByokHeaders, getOrCreateStandaloneSessionPool,
-  getStudioByokContext, requireStudioByokContext, resetStudioProviderPools,
-  type StudioByokContext,
-} from './core/ai/studioAiSession';
+type StudioByokContext = {
+  providerId: string;
+  modelId: string;
+  keyId: string;
+  keyName?: string | null;
+  poolManager?: unknown;
+};
+
+// Local fail-closed defaults: AI generation requires a configured live key context.
+function getStudioByokContext(_ownerUid: string, _signal?: AbortSignal): StudioByokContext | null {
+  return null;
+}
+function requireStudioByokContext(_ownerUid: string, _signal?: AbortSignal): StudioByokContext {
+  throw createMissingApiKeyError({ message: 'No active API key context is available. Open API Manager and configure a real provider key.' });
+}
+function attachByokPayload<T extends Record<string, unknown>>(payload: T, _byok: StudioByokContext): T {
+  return payload;
+}
+function buildByokHeaders(byok: StudioByokContext, headers: Record<string, string> = {}): Record<string, string> {
+  return headers;
+}
+function getOrCreateStandaloneSessionPool(_byok: StudioByokContext) {
+  return { beginNewGeneration() {} };
+}
+function resetStudioProviderPools() {}
+
+
+type GenerationBudgetSettings = {
+  target_chapter_length_words: number;
+  output_token_budget: number;
+  context_budget_tokens: number;
+  streaming_speed: 'instant' | 'fast' | 'normal' | 'slow';
+  retry_policy: 'standard' | 'conservative' | 'no_retry';
+  auto_chunk_long_chapters: boolean;
+};
+const DEFAULT_GENERATION_BUDGET_SETTINGS: GenerationBudgetSettings = {
+  target_chapter_length_words: 1500,
+  output_token_budget: 6144,
+  context_budget_tokens: 18000,
+  streaming_speed: 'fast',
+  retry_policy: 'standard',
+  auto_chunk_long_chapters: true,
+};
+function normalizeGenerationBudgetSettings(raw?: Partial<GenerationBudgetSettings> | null): GenerationBudgetSettings {
+  if (!raw) return { ...DEFAULT_GENERATION_BUDGET_SETTINGS };
+  const bounded = (value: unknown, fallback: number, min: number, max: number) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= min && n <= max ? Math.round(n) : fallback;
+  };
+  return {
+    target_chapter_length_words: bounded(raw.target_chapter_length_words, DEFAULT_GENERATION_BUDGET_SETTINGS.target_chapter_length_words, 300, 15000),
+    output_token_budget: bounded(raw.output_token_budget, DEFAULT_GENERATION_BUDGET_SETTINGS.output_token_budget, 1024, 65536),
+    context_budget_tokens: bounded(raw.context_budget_tokens, DEFAULT_GENERATION_BUDGET_SETTINGS.context_budget_tokens, 2000, 200000),
+    streaming_speed: raw.streaming_speed && ['instant', 'fast', 'normal', 'slow'].includes(raw.streaming_speed) ? raw.streaming_speed : DEFAULT_GENERATION_BUDGET_SETTINGS.streaming_speed,
+    retry_policy: raw.retry_policy && ['standard', 'conservative', 'no_retry'].includes(raw.retry_policy) ? raw.retry_policy : DEFAULT_GENERATION_BUDGET_SETTINGS.retry_policy,
+    auto_chunk_long_chapters: typeof raw.auto_chunk_long_chapters === 'boolean' ? raw.auto_chunk_long_chapters : DEFAULT_GENERATION_BUDGET_SETTINGS.auto_chunk_long_chapters,
+  };
+}
 
 type StudioAiModule = typeof import('./core/ai/studioAiClient');
 const loadStudioAiClient = () => import('./core/ai/studioAiClient');
@@ -150,7 +203,6 @@ import {
   type NovelOutlineDraft,
   type Page01ToOutlineOptions,
 } from './core/novelOutlineEngine';
-import { normalizeGenerationBudgetSettings } from './core/generationBudgetSettings';
 import {
   applyStoryBlueprintDraftToProject,
   type StoryBlueprintDraft,
@@ -6312,7 +6364,6 @@ const executeNativePipeline = async (
               <GenerationGlassLogOverlay
                 isOpen={isGeneratingIdeas}
                 pageScope="page_01"
-                project={activeProject}
                 onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />
@@ -6336,7 +6387,6 @@ const executeNativePipeline = async (
               <GenerationGlassLogOverlay
                 isOpen={isGeneratingOutline}
                 pageScope="page_1_5"
-                project={activeProject}
                 onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />
@@ -6360,7 +6410,6 @@ const executeNativePipeline = async (
               <GenerationGlassLogOverlay
                 isOpen={isGeneratingBlueprint}
                 pageScope="page_1_6"
-                project={activeProject}
                 onCancel={() => singleStepAbortRef.current?.abort()}
                 onOpenApiManager={() => navigateTo('api_manager')}
               />

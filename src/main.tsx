@@ -9,8 +9,8 @@ installViewportZoomLock();
 
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary>
-    <AuthProvider>
+    <LocalSessionProvider>
       <App />
-    </AuthProvider>
+    </LocalSessionProvider>
   </AppErrorBoundary>
 );
