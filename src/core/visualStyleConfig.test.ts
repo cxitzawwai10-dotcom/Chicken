@@ -120,7 +120,6 @@ function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
     })),
     generateFullStoryBlueprint: mock.fn<NonNullable<PipelineAiGenerators['generateFullStoryBlueprint']>>((project: NovelProject) => {
       const seeded = structuredClone(project);
-      const visualStyleDirectives = getVisualStyleDirectives(seeded);
       seeded.story_bible.custom_instructions = mergeVisualStyleDirectives(
         seeded.story_bible.custom_instructions,
         seeded
