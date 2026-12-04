@@ -54,7 +54,6 @@ export const TestingResultsLogCard: React.FC<TestingResultsLogCardProps> = ({
   const testingScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-  useEffect(() => {
     setProdLogs(loadProductionLogsState());
     return subscribeProductionResults(() => {
       setProdLogs(loadProductionLogsState());
