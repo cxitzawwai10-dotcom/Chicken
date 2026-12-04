@@ -6,6 +6,10 @@ import { createEmptyProject } from '../core/studioEngine';
 import type { NovelProject } from '../core/types';
 import { NovelCreationDashboard } from './NovelCreationDashboard';
 
+function assertLocalFirstUi(html: string): void {
+  assert.doesNotMatch(html, /firebase|google sign.?in|sign in to continue|mock ai|mock mode|demo mode/i);
+}
+
 function createProductionDashboardFixture() {
   return createEmptyProject('DASHBOARD_PRODUCTION_FIXTURE', 'Production Dashboard Fixture');
 }
@@ -28,6 +32,7 @@ test('NovelCreationDashboard removes chapter-by-chapter write/review button whil
     })
   );
 
+  assertLocalFirstUi(readyHtml);
   assert.match(readyHtml, /data-testid="p1-start-ch1-btn"/);
   assert.match(readyHtml, /အခန်း \(၁\) စတင်ရေးသားမည်/);
   assert.doesNotMatch(readyHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\/စစ်ဆေးရန်/);
@@ -79,6 +84,7 @@ test('NovelCreationDashboard removes chapter-by-chapter write/review button whil
     })
   );
 
+  assertLocalFirstUi(completeHtml);
   assert.match(completeHtml, /data-testid="p1-goto-review-btn"/);
   assert.match(completeHtml, /ဝတ္ထုစစ်ဆေးဖတ်ရှုရန်/);
   assert.doesNotMatch(completeHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\/စစ်ဆေးရန်/);
