@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import {
   formatShotThreeBoxes,
   runCinematicProductionPipeline,
+  type PipelineAiGenerators,
 } from './autoPipeline';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
+import { buildBlueprintFromProjectFields } from './blueprintEngine';
+import { createProductionSampleStudioProject, runV5BlueprintAndChaptersSequentially } from './testHelpers';
 import {
   autoRepairCinematicContinuity,
   decomposeProseActionToAtomicBeats,
@@ -16,7 +18,7 @@ import {
   autoCorrectAndRevalidateShotSequence,
 } from './shotTransitionEngine';
 import { approveCompleteNovelTransaction, createEmptyProject, normalizeProject } from './studioEngine';
-import type { CinematicIntelligenceData } from './types';
+import type { CinematicIntelligenceData, NovelProject, SceneRecord } from './types';
 import {
   ANIMATION_STYLE_OPTIONS,
   ANIMATION_TYPE_OPTIONS,
@@ -40,6 +42,97 @@ import {
   resolveEffectiveVisualStyle,
   validateVisualStyleConfig,
 } from './visualStyleConfig';
+
+
+/** Test-only AI boundary for visual-style integration; production has no mock fallback. */
+function createVisualStyleAiGenerators(): Partial<PipelineAiGenerators> {
+  const template = createProductionSampleStudioProject('VISUAL_STYLE_AI_FIXTURE');
+  return {
+    generateStoryIdeas: mock.fn<NonNullable<PipelineAiGenerators['generateStoryIdeas']>>((_project, hint) => [{
+      idea_id: 'VISUAL_IDEA_001', title: hint?.trim() || 'The Yangon Film Mystery',
+      genre: 'Mystery', main_theme: 'Truth and memory',
+      core_premise: 'An archivist discovers a hidden truth inside an old film reel.',
+      main_character_concept: 'A careful Yangon archivist',
+      central_conflict: 'Uncovering the truth without destroying the evidence',
+      unique_hook: 'A damaged film reel contains a second story',
+      short_synopsis: 'An old film reel changes an archivist’s understanding of the past.',
+      cinematic_appeal: 'Rain-soaked Yangon streets and amber-lit archives',
+      setting_and_era: 'Yangon, 1998', planned_ending: 'The truth is revealed',
+      is_favorite: true, approval_status: 'approved', source_tag: 'USER INPUT',
+      created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+    }]),
+    interpretStoryInput: mock.fn((input) => ({
+      extracted_title: input.title || 'The Yangon Film Mystery',
+      extracted_genres: input.genre ? [input.genre] : ['Mystery'],
+      extracted_setting: input.setting_and_era || 'Yangon, 1998',
+      extracted_themes: input.theme ? [input.theme] : ['Truth and memory'],
+      extracted_characters: input.main_characters ? [input.main_characters] : ['Ko Thet Naing'],
+      extracted_conflict: input.central_conflict || 'Uncovering the truth',
+      extracted_ending: input.planned_ending || 'The truth is revealed',
+      user_defined_facts: [], ai_suggestions: [], contradictions_detected: [],
+      initial_story_concept: input.raw_idea || 'An archivist discovers a hidden truth.',
+      missing_information_report: [], validated_at: '2026-12-01T00:00:00.000Z',
+    })),
+    generateStoryConcept: mock.fn((project) => ({
+      concept_summary: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
+      logline: project.story_input.raw_idea || 'An archivist discovers a hidden truth.',
+      target_tone: project.story_input.tone_and_pov || 'Cinematic literary mystery',
+      visual_direction: 'Rain-soaked Yangon streets and warm amber practical lighting',
+      approval_status: 'approved', rejection_reason: null, source_tag: 'USER INPUT',
+      updated_at: '2026-12-01T00:00:00.000Z',
+    })),
+    generateFullStoryBlueprint: mock.fn((project: NovelProject) => {
+      const seeded = structuredClone(project);
+      if (seeded.characters.length === 0) seeded.characters = template.characters;
+      if (seeded.world.locations.length === 0) seeded.world.locations = template.world.locations;
+      if (seeded.chapter_outline.length === 0) seeded.chapter_outline = template.chapter_outline;
+      const blueprint = buildBlueprintFromProjectFields(seeded);
+      return {
+        main_story_info: blueprint.main_story_info,
+        story_structure: blueprint.story_structure,
+        character_architecture: blueprint.character_architecture,
+        world_building: blueprint.world_building,
+        plot_architecture: blueprint.plot_architecture,
+        ending_architecture: blueprint.ending_architecture,
+        chapter_outlines: blueprint.chapter_outlines,
+        source_tag: 'AI GENERATED',
+      };
+    }),
+    generateSingleChapterStreamed: mock.fn(async (project: NovelProject, chapterId: string) => {
+      const character = project.characters[0]?.character_name || 'the archivist';
+      const location = project.world.locations[0]?.name || 'Yangon';
+      const prose = character + ' entered ' + location + ' and examined the old film reel. Each frame revealed another detail about the forgotten night. ';
+      return {
+        chapter_id: chapterId,
+        title: project.chapter_outline.find((chapter) => chapter.chapter_id === chapterId)?.title,
+        novel_text: `${project.story_input.raw_idea}\n${prose.repeat(12)}`,
+        chapter_summary: 'The archivist discovers the first clue in the old film reel.',
+        chapter_ending: 'A hidden image reveals the next step.',
+      };
+    }),
+    convertChapterToScenes: mock.fn((project: NovelProject, chapterId: string) => {
+      const partId = project.chapters.find((chapter) => chapter.chapter_id === chapterId)?.parts[0]?.part_id ?? chapterId + '_PART_001';
+      return template.scenes.map((scene) => ({
+        ...scene,
+        scene_id: chapterId + '_' + scene.scene_id,
+        source_chapter_id: chapterId,
+        source_part_id: partId,
+        location: project.world.locations[0]?.name || scene.location,
+        characters: project.characters.slice(0, 2).map((character) => character.character_name),
+      }));
+    }),
+    generateShotsForScene: mock.fn((_project: NovelProject, scene: SceneRecord) =>
+      template.shots.slice(0, 2).map((shot, index) => ({
+        ...shot,
+        shot_id: scene.scene_id + '_SHOT_' + (index + 1),
+        scene_id: scene.scene_id,
+        shot_number: index + 1,
+      }))
+    ),
+  };
+}
+
+const visualStyleAiGenerators = createVisualStyleAiGenerators();
 
 test('Visual Style catalogs expose exact 9/9/26 category counts, unique IDs, and every reference asset exists on disk', () => {
   assert.equal(ANIMATION_TYPE_OPTIONS.length, 9);
@@ -248,6 +341,7 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
     topicHint: 'ရန်ကုန်မိုးည လျှို့ဝှက်ချက်',
     visualStyleConfig: chosenStyle,
     stepDelayMs: 0,
+    aiGenerators: visualStyleAiGenerators,
     });
 
   assert.equal(p1Res.awaitingUserApproval, true);
@@ -279,6 +373,7 @@ test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, 
   const p2Res = await runCinematicProductionPipeline(approvedProj, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
+    aiGenerators: visualStyleAiGenerators,
     });
   assert.equal(p2Res.completed, true);
   assert.ok(p2Res.project.shots.length >= 2);
@@ -516,11 +611,13 @@ test('Stylized presets never receive hardcoded photorealistic or 35mm film marke
     topicHint: 'မိုးရွာည ပန်းချီကား',
     visualStyleConfig: stylizedConfig,
     stepDelayMs: 0,
+    aiGenerators: visualStyleAiGenerators,
     });
   const approved = approveCompleteNovelTransaction(p1.project);
   const p2 = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
+    aiGenerators: visualStyleAiGenerators,
     });
   assert.equal(p2.completed, true);
 
@@ -686,11 +783,13 @@ test('Shared library stylized selections suppress contradictory photorealistic C
     topicHint: 'မိုးရွာည မင်ရေးပုံ',
     visualStyleConfig: roundtripA.visualStyleConfig,
     stepDelayMs: 0,
+    aiGenerators: visualStyleAiGenerators,
     });
   const approvedA = approveCompleteNovelTransaction(p1A.project);
   const p2A = await runCinematicProductionPipeline(approvedA, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
+    aiGenerators: visualStyleAiGenerators,
     });
   assert.equal(p2A.completed, true);
   assert.ok(p2A.project.shots.length > 0);
