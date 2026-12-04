@@ -9,36 +9,44 @@ const headSha = process.env.HEAD_SHA;
 const apiBase = process.env.GITHUB_API_URL || "https://api.github.com";
 const runId = Number(process.env.GITHUB_RUN_ID || "0");
 const runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
-const rawKeys = (process.env.GEMINI_API_KEYS || "").split(",").map((value) => value.trim()).filter(Boolean);
-const keys = rawKeys.map((value, index) => ({ value, slot: index + 1, status: "active", cooldownUntil: 0 }));
+const keys = (process.env.GEMINI_API_KEYS || "").split(",").map((value) => value.trim()).filter(Boolean)
+  .map((value, index) => ({ value, slot: index + 1, status: "active", cooldownUntil: 0 }));
 const forbiddenMarkers = [/firebase/i, /@capacitor-firebase/i, /firestore/i, /mockAiEngine/i, /mockStreamingEngine/i, /demo_mode\s*:\s*true/i];
-const protectedPath = (path) =>
-  path.startsWith(".github/workflows/") ||
-  path === "scripts/gemini-autofix.mjs" ||
-  /(^|\/)AndroidManifest\.xml$/i.test(path) ||
-  /(^|\/)StudioSqlCipherOpenHelper\.kt$/i.test(path);
+
+function isProtectedPath(path) {
+  return path.startsWith(".github/workflows/") ||
+    path === "scripts/gemini-autofix.mjs" ||
+    /(^|\/)AndroidManifest\.xml$/i.test(path) ||
+    /(^|\/)StudioSqlCipherOpenHelper\.kt$/i.test(path);
+}
 
 function fail(message) {
-  console.error(\`[gemini-autofix] \${message}\`);
+  console.error("[gemini-autofix] " + message);
   process.exitCode = 1;
 }
 
 function git(args, options = {}) {
-  return execFileSync("git", args, { encoding: "utf8", cwd: options.cwd, stdio: options.stdio || "pipe" }).trim();
+  return execFileSync("git", args, {
+    encoding: "utf8",
+    cwd: options.cwd,
+    stdio: options.stdio || "pipe",
+  }).trim();
 }
 
 async function github(path, options = {}) {
-  const response = await fetch(\`\${apiBase}/repos/\${repo}/\${path}\`, {
+  const response = await fetch(apiBase + "/repos/" + repo + "/" + path, {
     method: options.method || "GET",
     headers: {
-      Authorization: \`Bearer \${token}\`,
+      Authorization: "Bearer " + token,
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
     },
     ...(options.body ? { body: JSON.stringify(options.body) } : {}),
   });
-  if (!response.ok) throw new Error(\`GitHub API \${response.status} for \${path}: \${(await response.text()).slice(0, 1400)}\`);
+  if (!response.ok) {
+    throw new Error("GitHub API " + response.status + " for " + path + ": " + (await response.text()).slice(0, 1400));
+  }
   return response;
 }
 
@@ -47,29 +55,30 @@ async function getJson(path) {
 }
 
 async function commentOnPr(prNumber, body) {
-  if (prNumber) await github(\`issues/\${prNumber}/comments\`, { method: "POST", body: { body } });
+  if (prNumber) await github("issues/" + prNumber + "/comments", { method: "POST", body: { body } });
 }
 
 async function getPullRequestNumber(run) {
   const eventNumber = run.pull_requests?.find((item) => item.number)?.number;
   if (eventNumber) return eventNumber;
   const owner = repo.split("/")[0];
-  const pulls = await getJson(\`pulls?state=open&head=\${encodeURIComponent(owner + ":" + branch)}&per_page=20\`);
-  return pulls.find((pull) => pull.head?.sha === headSha || pull.head?.ref === branch)?.number || null;
+  const pulls = await getJson("pulls?state=open&head=" + encodeURIComponent(owner + ":" + branch) + "&per_page=20");
+  const match = pulls.find((pull) => pull.head?.sha === headSha || pull.head?.ref === branch);
+  return match?.number || null;
 }
 
 async function getLogs(job) {
   try {
-    const response = await github(\`actions/jobs/\${job.id}/logs\`);
+    const response = await github("actions/jobs/" + job.id + "/logs");
     return (await response.text()).slice(-45000);
   } catch (error) {
-    return \`Unable to retrieve job log: \${error.message}\`;
+    return "Unable to retrieve job log: " + error.message;
   }
 }
 
 async function getFailureContext() {
-  const run = await getJson(\`actions/runs/\${failedRunId}\`);
-  const jobs = await getJson(\`actions/runs/\${failedRunId}/jobs?per_page=100\`);
+  const run = await getJson("actions/runs/" + failedRunId);
+  const jobs = await getJson("actions/runs/" + failedRunId + "/jobs?per_page=100");
   const failedJobs = (jobs.jobs || []).filter((job) => job.conclusion === "failure");
   const logs = await Promise.all(failedJobs.map(async (job) => ({
     name: job.name,
@@ -78,28 +87,36 @@ async function getFailureContext() {
   })));
   const annotations = [];
   try {
-    const checks = await getJson(\`commits/\${headSha}/check-runs?per_page=100\`);
+    const checks = await getJson("commits/" + headSha + "/check-runs?per_page=100");
     for (const check of checks.check_runs || []) {
       if (check.conclusion !== "failure") continue;
       try {
-        const items = await getJson(\`check-runs/\${check.id}/annotations?per_page=100\`);
+        const items = await getJson("check-runs/" + check.id + "/annotations?per_page=100");
         annotations.push(...items.map((item) => ({
-          name: check.name, path: item.path, line: item.start_line,
-          level: item.annotation_level, message: item.message, title: item.title,
+          name: check.name,
+          path: item.path,
+          line: item.start_line,
+          level: item.annotation_level,
+          message: item.message,
+          title: item.title,
         })));
       } catch (error) {
-        annotations.push({ name: check.name, message: \`Could not fetch annotations: \${error.message}\` });
+        annotations.push({ name: check.name, message: "Could not fetch annotations: " + error.message });
       }
     }
   } catch (error) {
-    annotations.push({ message: \`Could not fetch check annotations: \${error.message}\` });
+    annotations.push({ message: "Could not fetch check annotations: " + error.message });
   }
-  return { run: { id: run.id, name: run.name, event: run.event, conclusion: run.conclusion, pull_requests: run.pull_requests }, failedJobs: logs, annotations };
+  return {
+    run: { id: run.id, name: run.name, event: run.event, conclusion: run.conclusion, pull_requests: run.pull_requests },
+    failedJobs: logs,
+    annotations,
+  };
 }
 
 async function getRecentAutoFixCount(prNumber) {
   if (!prNumber) return 0;
-  const commits = await getJson(\`pulls/\${prNumber}/commits?per_page=100\`);
+  const commits = await getJson("pulls/" + prNumber + "/commits?per_page=100");
   let count = 0;
   for (const item of [...commits].reverse()) {
     if (!(item.commit?.message || "").startsWith("[gemini-autofix]")) break;
@@ -108,7 +125,7 @@ async function getRecentAutoFixCount(prNumber) {
   return count;
 }
 
-function retryAfterMs(header) {
+function getRetryAfterMs(header) {
   if (!header) return 60_000;
   const seconds = Number(header);
   if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, 86_400_000);
@@ -142,8 +159,8 @@ async function waitForActiveKey() {
   const deadlines = keys.filter((key) => key.status === "cooldown").map((key) => key.cooldownUntil);
   if (!deadlines.length) return false;
   const delay = Math.max(0, Math.min(...deadlines) - Date.now());
-  if (delay) {
-    console.log(\`All keys are cooling down; waiting \${delay}ms for the earliest slot.\`);
+  if (delay > 0) {
+    console.log("All keys are cooling down; waiting " + delay + "ms for the earliest slot.");
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
   refreshKeyStatuses();
@@ -170,7 +187,9 @@ function modelMatrix(tier) {
 
 async function notifyInvalidKey(prNumber, key, detail) {
   await commentOnPr(prNumber,
-    \`Gemini API key warning: Key slot #\${key.slot} returned HTTP 403 and is exhausted for this run. Verify that the key is valid and has Generative Language API access. Detail: \${detail.slice(0, 500)}\`);
+    "Gemini API key warning: Key slot #" + key.slot +
+    " returned HTTP 403 and is exhausted for this run. Verify that the key is valid and has Generative Language API access. Detail: " +
+    detail.slice(0, 500));
 }
 
 async function callModelOnAllActiveKeys(model, prompt, prNumber) {
@@ -181,9 +200,11 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
       if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
       return null;
     }
+
     for (const key of candidates) {
       attemptedSlots.add(key.slot);
-      const url = \`https://generativelanguage.googleapis.com/v1beta/models/\${model.name}:generateContent?key=\${encodeURIComponent(key.value)}\`;
+      const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model.name +
+        ":generateContent?key=" + encodeURIComponent(key.value);
       let response;
       try {
         response = await fetch(url, {
@@ -200,7 +221,8 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
           }),
         });
       } catch (error) {
-        console.warn(\`Model \${model.name}, key slot #\${key.slot} transport failure: \${error.message}; rotating immediately.\`);
+        console.warn("Model " + model.name + ", key slot #" + key.slot +
+          " transport failure: " + error.message + "; rotating immediately.");
         continue;
       }
 
@@ -208,12 +230,12 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
         const detail = await response.text();
         if (isDailyQuotaError(detail)) {
           key.status = "exhausted";
-          console.warn(\`Key slot #\${key.slot} daily quota exhausted.\`);
+          console.warn("Key slot #" + key.slot + " daily quota exhausted.");
         } else {
           key.status = "cooldown";
-          key.cooldownUntil = Date.now() + retryAfterMs(response.headers.get("Retry-After"));
+          key.cooldownUntil = Date.now() + getRetryAfterMs(response.headers.get("Retry-After"));
           attemptedSlots.delete(key.slot);
-          console.warn(\`Key slot #\${key.slot} cooling down until \${new Date(key.cooldownUntil).toISOString()}.\`);
+          console.warn("Key slot #" + key.slot + " cooling down until " + new Date(key.cooldownUntil).toISOString() + ".");
         }
         continue;
       }
@@ -224,19 +246,22 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
         continue;
       }
       if ([500, 502, 503, 504].includes(response.status)) {
-        console.warn(\`Gemini HTTP \${response.status} on key slot #\${key.slot}; rotating.\`);
+        console.warn("Gemini HTTP " + response.status + " on key slot #" + key.slot + "; rotating.");
         continue;
       }
       if (response.status === 404) {
-        console.warn(\`Model \${model.name} unavailable (HTTP 404); trying next model.\`);
+        console.warn("Model " + model.name + " unavailable (HTTP 404); trying next model.");
         return { unavailable: true };
       }
-      if (!response.ok) throw new Error(\`Gemini API HTTP \${response.status}: \${(await response.text()).slice(0, 1600)}\`);
+      if (!response.ok) {
+        throw new Error("Gemini API HTTP " + response.status + ": " + (await response.text()).slice(0, 1600));
+      }
       const payload = await response.json();
       const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || "";
-      if (!text) throw new Error(\`Gemini \${model.name} returned an empty response.\`);
+      if (!text) throw new Error("Gemini " + model.name + " returned an empty response.");
       return { text, model: model.name, keySlot: key.slot };
     }
+
     // Every active slot is attempted once at this model; cooldown slots re-enter after their deadline.
     if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
     return null;
@@ -260,7 +285,7 @@ function runCommand(command, args, options = {}) {
 }
 
 function isEligiblePath(path) {
-  if (protectedPath(path) || !/^(src|test|tests|android)\//.test(path)) return false;
+  if (isProtectedPath(path) || !/^(src|test|tests|android)\//.test(path)) return false;
   return /\.(?:[cm]?[jt]sx?|kt|kts|gradle)$/.test(path);
 }
 
@@ -277,22 +302,26 @@ function validateEdits(proposal, eligible, originals) {
   const changed = new Map();
   for (const edit of proposal.edits) {
     if (!edit || typeof edit.path !== "string" || typeof edit.search !== "string" || !edit.search ||
-      typeof edit.replace !== "string" || !allowed.has(edit.path) || protectedPath(edit.path) ||
+      typeof edit.replace !== "string" || !allowed.has(edit.path) || isProtectedPath(edit.path) ||
       edit.path.includes("..") || edit.path.startsWith("/")) {
       throw new Error("Invalid, protected, or non-allowlisted search/replace edit.");
     }
     const before = changed.get(edit.path) ?? originals.get(edit.path);
-    if (typeof before !== "string") throw new Error(\`No source content for \${edit.path}.\`);
+    if (typeof before !== "string") throw new Error("No source content for " + edit.path + ".");
     const index = before.indexOf(edit.search);
     if (index < 0 || before.indexOf(edit.search, index + edit.search.length) >= 0) {
-      throw new Error(\`Search block in \${edit.path} must match exactly once; rejecting edit.\`);
+      throw new Error("Search block in " + edit.path + " must match exactly once; rejecting edit.");
     }
     changed.set(edit.path, before.slice(0, index) + edit.replace + before.slice(index + edit.search.length));
   }
   if (changed.size > 5) throw new Error("More than 5 changed files are not allowed.");
   for (const [path, content] of changed) {
-    if (forbiddenMarkers.some((pattern) => pattern.test(content))) throw new Error(\`Zero-Firebase/zero-Mock guard rejected \${path}.\`);
-    if (skipMarkerCount(content) > skipMarkerCount(originals.get(path))) throw new Error(\`Test-skip guard rejected a new .skip( or @Ignore in \${path}.\`);
+    if (forbiddenMarkers.some((pattern) => pattern.test(content))) {
+      throw new Error("Zero-Firebase/zero-Mock guard rejected " + path + ".");
+    }
+    if (skipMarkerCount(content) > skipMarkerCount(originals.get(path))) {
+      throw new Error("Test-skip guard rejected a new .skip( or @Ignore in " + path + ".");
+    }
   }
   return changed;
 }
@@ -308,8 +337,12 @@ function changedLineCount() {
 }
 
 async function main() {
-  if (!repo || !token || !failedRunId || !headSha || !branch || !runId) throw new Error("Missing GitHub Actions context.");
-  if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch === "main" || branch.startsWith("-")) throw new Error("Unsafe or protected branch name.");
+  if (!repo || !token || !failedRunId || !headSha || !branch || !runId) {
+    throw new Error("Missing GitHub Actions context.");
+  }
+  if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch === "main" || branch.startsWith("-")) {
+    throw new Error("Unsafe or protected branch name.");
+  }
   if (git(["rev-parse", "HEAD"]) !== headSha) throw new Error("Checkout does not match failed workflow SHA.");
 
   const context = await getFailureContext();
@@ -322,7 +355,8 @@ async function main() {
   const priorFixes = await getRecentAutoFixCount(prNumber);
   if (priorFixes >= 2) {
     await commentOnPr(prNumber,
-      "အလိုအလျောက်ပြင်ဆင်မှု ၂ ကြိမ် ဆက်တိုက် မအောင်မြင်သဖြင့် Bot ကို ရပ်ထားပါသည်။ လူကိုယ်တိုင် စစ်ဆေးပြီး ပြင်ဆင်ပေးပါ။\n\nThe bot stopped after two consecutive unsuccessful [gemini-autofix] commits. Please review the CI failure and apply a manual fix.");
+      "အလိုအလျောက်ပြင်ဆင်မှု ၂ ကြိမ် ဆက်တိုက် မအောင်မြင်သဖြင့် Bot ကို ရပ်ထားပါသည်။ လူကိုယ်တိုင် စစ်ဆေးပြီး ပြင်ဆင်ပေးပါ။\n\n" +
+      "The bot stopped after two consecutive [gemini-autofix] commits. Please review the CI failure and apply a manual fix.");
     console.log("Anti-loop limit reached; manual-review comment posted.");
     return;
   }
@@ -346,8 +380,10 @@ async function main() {
     "Use only existing supplied paths. Never create/delete files, add dependencies, secrets, Firebase, Firestore, mock/demo AI, skipped tests, or ignored tests.",
     "Do not edit workflow files, scripts/gemini-autofix.mjs, AndroidManifest.xml, or StudioSqlCipherOpenHelper.kt.",
     "Maximum 5 files and 300 changed lines. Preserve unrelated behavior.",
-    "Failure context:", JSON.stringify(context),
-    "Eligible files:", JSON.stringify(fileContext),
+    "Failure context:",
+    JSON.stringify(context),
+    "Eligible files:",
+    JSON.stringify(fileContext),
   ].join("\n\n");
 
   const modelResult = await askGemini(prompt, tier, prNumber);
@@ -365,12 +401,12 @@ async function main() {
       fs.writeFileSync(path, content, "utf8");
     }
     const changed = git(["diff", "--name-only"]).split("\n").filter(Boolean);
-    if (!changed.length || changed.length > 5 || changed.some((path) => !updated.has(path) || protectedPath(path))) {
+    if (!changed.length || changed.length > 5 || changed.some((path) => !updated.has(path) || isProtectedPath(path))) {
       throw new Error("Changed-file allowlist rejected the working tree.");
     }
     if (git(["diff", "--diff-filter=D", "--name-only"])) throw new Error("Deleting files is forbidden.");
     const lines = changedLineCount();
-    if (lines > 300) throw new Error(\`Blast radius \${lines} exceeds 300 changed lines.\`);
+    if (lines > 300) throw new Error("Blast radius " + lines + " exceeds 300 changed lines.");
 
     const webChanges = changed.some((path) => /^(src|test|tests)\//.test(path));
     const androidChanges = changed.some((path) => path.startsWith("android/"));
@@ -384,10 +420,11 @@ async function main() {
 
     git(["add", "--", ...changed]);
     git(["commit", "-m", "[gemini-autofix] guarded targeted CI repair"]);
-    git(["push", "origin", \`HEAD:\${branch}\`], { stdio: "inherit" });
+    git(["push", "origin", "HEAD:" + branch], { stdio: "inherit" });
     await commentOnPr(prNumber,
-      \`Gemini Auto-Fix: updated \${changed.join(", ")} using model \${modelResult.model}, key slot #\${modelResult.keySlot} (Tier \${tier}). Targeted edits passed pre-push verification.\`);
-    console.log(\`Pushed \${modelResult.model} with key slot #\${modelResult.keySlot}; files: \${changed.join(", ")}.\`);
+      "Gemini Auto-Fix: updated " + changed.join(", ") + " using model " + modelResult.model +
+      ", key slot #" + modelResult.keySlot + " (Tier " + tier + "). Targeted edits passed pre-push verification.");
+    console.log("Pushed " + modelResult.model + " with key slot #" + modelResult.keySlot + "; files: " + changed.join(", ") + ".");
   } catch (error) {
     for (const [path, content] of backups) fs.writeFileSync(path, content);
     git(["reset", "--", ...backups.keys()]);
