@@ -29,7 +29,7 @@ import {
 } from './src/core/studioEngine';
 import { PROCESS_01_STAGES, PROCESS_02_STAGES } from './src/core/notificationStages';
 import { createBagan400DemoProject } from './src/core/mockAiEngine';
-import { requireAuth } from './server/authMiddleware';
+import { requireLocalMode } from './server/authMiddleware';
 import { createAppCorsMiddleware } from './server/cors';
 import { createAiGatewayRouter } from './server/aiGatewayRouter';
 import { createKeyVaultRouter } from './server/keyVaultRouter';
@@ -43,7 +43,6 @@ import {
   getOrCreateStandaloneServerPool,
   passActiveServerWorkflowAttempt,
 } from './server/serverKeyPool';
-import { sanitizeProjectPatchForOwner } from './src/core/authLogic';
 import { executePutProjectUpdate } from './server/projectPutHandler';
 import { executeRehydrateProject } from './server/projectRehydrateHandler';
 import {
@@ -172,6 +171,16 @@ import type {
   WorkflowNotificationEvent,
 } from './src/core/types';
 
+
+// Local workspace payloads cannot overwrite storage ownership metadata.
+function sanitizeLocalProjectPatch<T extends Record<string, unknown>>(patch: T): Omit<T, 'owner_uid' | 'migrated_at'> {
+  if (!patch || typeof patch !== 'object') return {} as Omit<T, 'owner_uid' | 'migrated_at'>;
+  const clone = { ...patch };
+  delete (clone as Record<string, unknown>).owner_uid;
+  delete (clone as Record<string, unknown>).migrated_at;
+  return clone;
+}
+
 const PORT = 3000;
 
 function attachResponseAbortSignal(res: express.Response): AbortSignal {
@@ -295,8 +304,8 @@ async function startServer() {
   // Capacitor's bundled Android origin is cross-origin to the hosted backend.
   // Allow only known app origins before auth middleware handles API preflights.
   app.use(createAppCorsMiddleware());
-  app.use('/api/keys', createKeyVaultRouter({ requireAuthMiddleware: requireAuth }));
-  app.use('/api/ai', createAiGatewayRouter({ requireAuthMiddleware: requireAuth }));
+  app.use('/api/keys', createKeyVaultRouter({ requireAuthMiddleware: requireLocalMode }));
+  app.use('/api/ai', createAiGatewayRouter({ requireAuthMiddleware: requireLocalMode }));
   app.use(express.json({ limit: '100mb' }));
 
   const requireOwnedProject = (
@@ -317,7 +326,7 @@ async function startServer() {
   };
 
   // Auth Session & Non-Destructive Legacy Project Migration Endpoints
-  app.get('/api/auth/me', requireAuth, (req, res) => {
+  app.get('/api/auth/me', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       res.json({
@@ -329,7 +338,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/auth/legacy-migration', requireAuth, (req, res) => {
+  app.get('/api/auth/legacy-migration', requireLocalMode, (req, res) => {
     try {
       res.json(getLegacyMigrationStatus(req.authUser!.uid));
     } catch (err) {
@@ -337,7 +346,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/auth/claim-legacy-projects', requireAuth, (req, res) => {
+  app.post('/api/auth/claim-legacy-projects', requireLocalMode, (req, res) => {
     try {
       const result = claimLegacyProjectsForOwner(req.authUser!.uid);
       res.json(result);
@@ -354,7 +363,7 @@ async function startServer() {
   });
 
   // List authenticated user's projects & active ID
-  app.get('/api/projects', requireAuth, (req, res) => {
+  app.get('/api/projects', requireLocalMode, (req, res) => {
     try {
       res.json(listProjectsForUser(req.authUser!.uid));
     } catch (err) {
@@ -363,7 +372,7 @@ async function startServer() {
   });
 
   // Create a new user-owned project
-  app.post('/api/projects', requireAuth, (req, res) => {
+  app.post('/api/projects', requireLocalMode, (req, res) => {
     try {
       const { title } = (req.body ?? {}) as { title?: string };
       const created = createNewProjectForUser(req.authUser!.uid, title);
@@ -374,7 +383,7 @@ async function startServer() {
   });
 
   // Studio health / Gemini API status
-  app.get('/api/studio/status', requireAuth, (_req, res) => {
+  app.get('/api/studio/status', requireLocalMode, (_req, res) => {
     const geminiConfigured = isGeminiConfigured();
     res.json({
       mode: geminiConfigured ? 'GEMINI_API_CONNECTED' : 'DEMO_MOCK_NO_API',
@@ -385,7 +394,7 @@ async function startServer() {
   });
 
   // Reset active project cleanly to fresh empty demo project
-  app.post('/api/projects/:id/reset-demo', requireAuth, (req, res) => {
+  app.post('/api/projects/:id/reset-demo', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const existing = requireOwnedProject(req.params.id, uid, res);
@@ -403,7 +412,7 @@ async function startServer() {
   });
 
   // Load Burmese sample story input into a project
-  app.post('/api/projects/:id/load-sample', requireAuth, (req, res) => {
+  app.post('/api/projects/:id/load-sample', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -422,7 +431,7 @@ async function startServer() {
   });
 
   // Load complete sample studio project for exploring the full 12-stage pipeline
-  app.post('/api/projects/:id/load-full-sample', requireAuth, (req, res) => {
+  app.post('/api/projects/:id/load-full-sample', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const existing = requireOwnedProject(req.params.id, uid, res);
@@ -440,7 +449,7 @@ async function startServer() {
   });
 
   // Load 400-character complete Bagan demo story into a project
-  app.post('/api/projects/:id/load-demo-400', requireAuth, (req, res) => {
+  app.post('/api/projects/:id/load-demo-400', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const existing = requireOwnedProject(req.params.id, uid, res);
@@ -458,10 +467,10 @@ async function startServer() {
   });
 
   // Import project JSON scoped to authenticated owner
-  app.post('/api/projects/import', requireAuth, (req, res) => {
+  app.post('/api/projects/import', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
-      const importedRaw = sanitizeProjectPatchForOwner(
+      const importedRaw = sanitizeLocalProjectPatch(
         (req.body ?? {}) as Record<string, unknown>
       ) as Partial<ReturnType<typeof createCompleteSampleStudioProject>>;
       if (!importedRaw || !importedRaw.project) {
@@ -490,7 +499,7 @@ async function startServer() {
   });
 
   // Activate project
-  app.post('/api/projects/:id/activate', requireAuth, (req, res) => {
+  app.post('/api/projects/:id/activate', requireLocalMode, (req, res) => {
     try {
       const project = setActiveProjectForUser(req.params.id, req.authUser!.uid);
       res.json(project);
@@ -504,7 +513,7 @@ async function startServer() {
   });
 
   // Rehydrate a missing client-cached project safely under authenticated owner
-  app.post('/api/projects/:id/rehydrate', requireAuth, (req, res) => {
+  app.post('/api/projects/:id/rehydrate', requireLocalMode, (req, res) => {
     try {
       const result = executeRehydrateProject({
         uid: req.authUser!.uid,
@@ -519,7 +528,7 @@ async function startServer() {
   });
 
   // Delete project
-  app.delete('/api/projects/:id', requireAuth, (req, res) => {
+  app.delete('/api/projects/:id', requireLocalMode, (req, res) => {
     try {
       const db = deleteProjectForUser(req.params.id, req.authUser!.uid);
       res.json(db);
@@ -536,7 +545,7 @@ async function startServer() {
   });
 
   // Save story input draft or direct edits to story_bible/characters/world/outline/scenes/shots
-  app.put('/api/projects/:id', requireAuth, (req, res) => {
+  app.put('/api/projects/:id', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const existing = requireOwnedProject(req.params.id, uid, res);
@@ -558,7 +567,7 @@ async function startServer() {
   });
 
   // STAGE 1: AI Story Idea Generator (works WITHOUT manual idea input)
-  app.post('/api/studio/:id/ideas/generate', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/ideas/generate', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -636,7 +645,7 @@ async function startServer() {
   });
 
   // STAGE 1: Story Idea Actions (FAVORITE | EDIT | APPROVE | REJECT)
-  app.post('/api/studio/:id/ideas/:ideaId/action', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/ideas/:ideaId/action', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -759,7 +768,7 @@ async function startServer() {
   });
 
   // STAGE 2: Story Concept Actions (GENERATE | REGENERATE | EDIT | APPROVE | REJECT)
-  app.post('/api/studio/:id/concept/action', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/concept/action', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -896,7 +905,7 @@ async function startServer() {
   });
 
   // MODULE 01: Interpret Manual Story Input (BYOK Gateway Required)
-  app.post('/api/studio/:id/interpret', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/interpret', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -986,7 +995,7 @@ async function startServer() {
   });
 
   // MODULE 02: Build Complete Story Architecture (BYOK Gateway Required)
-  app.post('/api/studio/:id/architect', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/architect', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1075,7 +1084,7 @@ async function startServer() {
   });
 
   // Approve Story Bible / Chapter Outline
-  app.post('/api/studio/:id/approve-architecture', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/approve-architecture', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1090,7 +1099,7 @@ async function startServer() {
   });
 
   // Reject / Request Revision on Story Bible or Chapter Outline
-  app.post('/api/studio/:id/architecture/reject', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/architecture/reject', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1111,7 +1120,7 @@ async function startServer() {
   // STEP 1.5 MACRO OUTLINE ROUTE (LIGHTWEIGHT SPINE — PRESERVES APPROVED CANON)
   // ============================================================================
 
-  app.post('/api/studio/:id/outline/generate', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/outline/generate', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1175,7 +1184,7 @@ async function startServer() {
     'chapter_outlines',
   ]);
 
-  app.post('/api/studio/:id/blueprint/generate', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/blueprint/generate', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1225,7 +1234,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/studio/:id/blueprint/sections/:sectionKey', requireAuth, (req, res) => {
+  app.put('/api/studio/:id/blueprint/sections/:sectionKey', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1256,7 +1265,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/:id/blueprint/sections/:sectionKey/regenerate', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/blueprint/sections/:sectionKey/regenerate', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1304,7 +1313,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/studio/:id/blueprint/outlines/:chapterId', requireAuth, (req, res) => {
+  app.put('/api/studio/:id/blueprint/outlines/:chapterId', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1332,7 +1341,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/:id/blueprint/outlines/:chapterId/regenerate', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/blueprint/outlines/:chapterId/regenerate', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1373,7 +1382,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/:id/blueprint/approve', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/blueprint/approve', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1389,7 +1398,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/:id/blueprint/reject', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/blueprint/reject', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1405,7 +1414,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/:id/blueprint/restore', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/blueprint/restore', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1428,7 +1437,7 @@ async function startServer() {
   // V5 API BUDGET & SELECTIVE CONTEXT ROUTES
   // ============================================================================
 
-  app.put('/api/studio/:id/budget-settings', requireAuth, (req, res) => {
+  app.put('/api/studio/:id/budget-settings', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1449,7 +1458,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/:id/chapters/:chapterId/budget-preview', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/budget-preview', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1502,7 +1511,7 @@ async function startServer() {
   // V5 SINGLE-CHAPTER STREAMING GENERATION, PAUSE/CANCEL, AND REVIEW ACTIONS
   // ============================================================================
 
-  app.post('/api/studio/:id/chapters/:chapterId/generate-stream', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/generate-stream', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1732,7 +1741,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/:id/chapters/:chapterId/pause', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/pause', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1766,7 +1775,7 @@ async function startServer() {
     return res.json(project);
   });
 
-  app.post('/api/studio/:id/chapters/:chapterId/cancel', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/cancel', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1805,7 +1814,7 @@ async function startServer() {
     return res.json(project);
   });
 
-  app.post('/api/studio/:id/chapters/:chapterId/action', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/action', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -1944,7 +1953,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/studio/:id/novel/assembly-audit', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/novel/assembly-audit', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -1969,7 +1978,7 @@ async function startServer() {
   });
 
   // MODULE 03 + 06 + 07: Generate / Revise / Rewrite a Novel Part (BYOK Gateway Required)
-  app.post('/api/studio/:id/chapters/:chapterId/parts', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/parts', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -2039,7 +2048,7 @@ async function startServer() {
   });
 
   // Dismiss/Clear interrupted job banner safely
-  app.post('/api/studio/:id/clear-job', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/clear-job', requireLocalMode, (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -2050,7 +2059,7 @@ async function startServer() {
   });
 
   // MODULE 05: Part Actions (APPROVE, APPROVE_AND_CONTINUE, REJECT, EDIT, RESOLVE_ISSUE)
-  app.post('/api/studio/:id/chapters/:chapterId/parts/:partId/action', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/parts/:partId/action', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -2178,7 +2187,7 @@ async function startServer() {
   });
 
   // Approve Complete Chapter
-  app.post('/api/studio/:id/chapters/:chapterId/approve', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/approve', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -2193,7 +2202,7 @@ async function startServer() {
   });
 
   // Reject / Request Revision on Chapter
-  app.post('/api/studio/:id/chapters/:chapterId/reject', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/reject', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -2208,7 +2217,7 @@ async function startServer() {
   });
 
   // STAGE 7: Complete Novel Review & Approval (Required BEFORE Process 02)
-  app.post('/api/studio/:id/novel/complete-action', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/novel/complete-action', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -2251,7 +2260,7 @@ async function startServer() {
   });
 
   // Update Cinematic Intelligence Data (Environments, Character States, Props, Actions, Findings)
-  app.put('/api/studio/:id/cinematic-intelligence', requireAuth, (req, res) => {
+  app.put('/api/studio/:id/cinematic-intelligence', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -2279,7 +2288,7 @@ async function startServer() {
   });
 
   // MODULE 08: Export Approved Novel & Story Bibles
-  app.get('/api/studio/:id/export', requireAuth, (req, res) => {
+  app.get('/api/studio/:id/export', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
@@ -2305,7 +2314,7 @@ async function startServer() {
   });
 
   // STAGE 8: Convert an explicitly APPROVED chapter into Screenplay Scenes (requires Complete Novel Approval)
-  app.post('/api/studio/:id/chapters/:chapterId/screenplay', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/screenplay', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -2376,7 +2385,7 @@ async function startServer() {
   });
 
   // Screenplay level Approve / Reject
-  app.post('/api/studio/:id/chapters/:chapterId/screenplay/action', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/chapters/:chapterId/screenplay/action', requireLocalMode, (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -2409,7 +2418,7 @@ async function startServer() {
   });
 
   // Scene level Approve / Reject / Regenerate
-  app.post('/api/studio/:id/scenes/:sceneId/action', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/scenes/:sceneId/action', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -2477,7 +2486,7 @@ async function startServer() {
   });
 
   // STAGE 10: Generate Cinematic Shots + Flow AI Prompts for a Scene
-  app.post('/api/studio/:id/scenes/:sceneId/shots', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/scenes/:sceneId/shots', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -2544,7 +2553,7 @@ async function startServer() {
   });
 
   // Shot level Approve / Reject / Regenerate
-  app.post('/api/studio/:id/shots/:shotId/action', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/shots/:shotId/action', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -2608,7 +2617,7 @@ async function startServer() {
   });
 
   // Refine Shot Prompts via BYOK Gateway (Required)
-  app.post('/api/studio/:id/shots/:shotId/refine', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/shots/:shotId/refine', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -3116,7 +3125,7 @@ async function startServer() {
     return res.status(400).json({ error: `No active or paused ${label} run to cancel.` });
   };
 
-  app.post('/api/studio/workflow/pass', requireAuth, (req, res) => {
+  app.post('/api/studio/workflow/pass', requireLocalMode, (req, res) => {
     const passed = passActiveServerWorkflowAttempt(req.authUser!.uid);
     res.json({ passed });
   });
@@ -3125,7 +3134,7 @@ async function startServer() {
   // PROCESS 01 — INDEPENDENT NOVEL CREATION EXECUTION ROUTES
   // ============================================================================
 
-  app.post('/api/studio/:id/process-01/start', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/process-01/start', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -3178,11 +3187,11 @@ async function startServer() {
     );
   });
 
-  app.post('/api/studio/:id/process-01/pause', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/process-01/pause', requireLocalMode, async (req, res) => {
     await handlePauseForProcess(req.params.id, req.authUser!.uid, 'process_01', res);
   });
 
-  app.post('/api/studio/:id/process-01/resume', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/process-01/resume', requireLocalMode, async (req, res) => {
     const { context, validationError } = extractGatewayContextFromRequest(req);
     if (validationError) {
       return res.status(400).json({ error: validationError, code: 'INVALID_REQUEST' });
@@ -3193,7 +3202,7 @@ async function startServer() {
     await handleResumeForProcess(req.params.id, req.authUser!.uid, 'process_01', res, context);
   });
 
-  app.post('/api/studio/:id/process-01/cancel', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/process-01/cancel', requireLocalMode, async (req, res) => {
     await handleCancelForProcess(req.params.id, req.authUser!.uid, 'process_01', res);
   });
 
@@ -3201,7 +3210,7 @@ async function startServer() {
   // PROCESS 02 — INDEPENDENT CINEMATIC PRODUCTION EXECUTION ROUTES
   // ============================================================================
 
-  app.post('/api/studio/:id/process-02/start', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/process-02/start', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -3246,11 +3255,11 @@ async function startServer() {
     );
   });
 
-  app.post('/api/studio/:id/process-02/pause', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/process-02/pause', requireLocalMode, async (req, res) => {
     await handlePauseForProcess(req.params.id, req.authUser!.uid, 'process_02', res);
   });
 
-  app.post('/api/studio/:id/process-02/resume', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/process-02/resume', requireLocalMode, async (req, res) => {
     const { context, validationError } = extractGatewayContextFromRequest(req);
     if (validationError) {
       return res.status(400).json({ error: validationError, code: 'INVALID_REQUEST' });
@@ -3261,7 +3270,7 @@ async function startServer() {
     await handleResumeForProcess(req.params.id, req.authUser!.uid, 'process_02', res, context);
   });
 
-  app.post('/api/studio/:id/process-02/cancel', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/process-02/cancel', requireLocalMode, async (req, res) => {
     await handleCancelForProcess(req.params.id, req.authUser!.uid, 'process_02', res);
   });
 
@@ -3269,7 +3278,7 @@ async function startServer() {
   // LEGACY AUTOMATION ROUTES (Routed strictly to Process 01 or active process)
   // ============================================================================
 
-  app.post('/api/studio/:id/run-automated', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/run-automated', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -3322,7 +3331,7 @@ async function startServer() {
     );
   });
 
-  app.post('/api/studio/:id/pause', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/pause', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -3340,7 +3349,7 @@ async function startServer() {
     await handlePauseForProcess(projectId, uid, resolvedKind, res);
   });
 
-  app.post('/api/studio/:id/resume', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/resume', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -3359,7 +3368,7 @@ async function startServer() {
     await handleResumeForProcess(projectId, uid, resolvedKind, res, context);
   });
 
-  app.post('/api/studio/:id/cancel', requireAuth, async (req, res) => {
+  app.post('/api/studio/:id/cancel', requireLocalMode, async (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -3375,7 +3384,7 @@ async function startServer() {
   });
 
   // Acknowledge error/blocked notifications on persisted project
-  app.post('/api/studio/:id/notifications/acknowledge', requireAuth, (req, res) => {
+  app.post('/api/studio/:id/notifications/acknowledge', requireLocalMode, (req, res) => {
     const uid = req.authUser!.uid;
     const project = requireOwnedProject(req.params.id, uid, res);
     if (!project) return;
@@ -3409,7 +3418,7 @@ async function startServer() {
   // LOCAL-FIRST PROCESSING FOUNDATION ENDPOINTS (NO CLOUD AI INTEGRATION)
   // ============================================================================
 
-  app.get('/api/local-foundation/status', requireAuth, async (req, res) => {
+  app.get('/api/local-foundation/status', requireLocalMode, async (req, res) => {
     try {
       const health = await localEngine.getHealthStatus();
       const storage = getLocalStorageStatsForUser(req.authUser!.uid);
@@ -3424,7 +3433,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/local-foundation/controls', requireAuth, async (req, res) => {
+  app.put('/api/local-foundation/controls', requireLocalMode, async (req, res) => {
     try {
       const current = localEngine.resourceMonitor.getControls();
       const validation = validateLocalResourceControls(req.body ?? {}, current);
@@ -3448,7 +3457,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/local-foundation/cache/prune', requireAuth, async (req, res) => {
+  app.post('/api/local-foundation/cache/prune', requireLocalMode, async (req, res) => {
     try {
       const { evictedCount } = localEngine.pruneCache();
       const health = await localEngine.getHealthStatus();
@@ -3467,7 +3476,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/local-foundation/cache/clear', requireAuth, async (req, res) => {
+  app.post('/api/local-foundation/cache/clear', requireLocalMode, async (req, res) => {
     try {
       const { clearedCount } = localEngine.clearCache();
       const health = await localEngine.getHealthStatus();
@@ -3486,7 +3495,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/local-foundation/projects/:id/continuity-audit', requireAuth, async (req, res) => {
+  app.post('/api/local-foundation/projects/:id/continuity-audit', requireLocalMode, async (req, res) => {
     const project = requireOwnedProject(req.params.id, req.authUser!.uid, res);
     if (!project) return;
     try {
@@ -3500,7 +3509,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/local-foundation/projects/:id/assemble-prompts', requireAuth, async (req, res) => {
+  app.post('/api/local-foundation/projects/:id/assemble-prompts', requireLocalMode, async (req, res) => {
     const project = requireOwnedProject(req.params.id, req.authUser!.uid, res);
     if (!project) return;
     try {
@@ -3523,11 +3532,11 @@ async function startServer() {
     }
   });
 
-  app.get('/api/local-foundation/templates', requireAuth, (_req, res) => {
+  app.get('/api/local-foundation/templates', requireLocalMode, (_req, res) => {
     res.json({ templates: localEngine.promptEngine.listTemplates() });
   });
 
-  app.put('/api/local-foundation/templates/:kind', requireAuth, (req, res) => {
+  app.put('/api/local-foundation/templates/:kind', requireLocalMode, (req, res) => {
     try {
       const kind = req.params.kind as PromptTemplateKind;
       const templateBody = String(req.body?.template_body ?? '');
@@ -3540,7 +3549,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/local-foundation/templates/:kind/reset', requireAuth, (req, res) => {
+  app.post('/api/local-foundation/templates/:kind/reset', requireLocalMode, (req, res) => {
     try {
       const kind = req.params.kind as PromptTemplateKind;
       const reset = localEngine.promptEngine.resetTemplate(kind);
@@ -3553,7 +3562,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/local-foundation/backups', requireAuth, (req, res) => {
+  app.get('/api/local-foundation/backups', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       res.json({
@@ -3567,7 +3576,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/local-foundation/backups', requireAuth, (req, res) => {
+  app.post('/api/local-foundation/backups', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const label = typeof req.body?.label === 'string' ? req.body.label : 'manual_checkpoint';
@@ -3584,7 +3593,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/local-foundation/backups/:backupId/restore', requireAuth, (req, res) => {
+  app.post('/api/local-foundation/backups/:backupId/restore', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const result = restoreBackupPointForUser(uid, req.params.backupId);
@@ -3605,7 +3614,7 @@ async function startServer() {
   // AUTOMATIC ANIMATION TYPE REFERENCE CLASSIFICATION SYSTEM API
   // ============================================================================
 
-  app.get('/api/animation-references', requireAuth, (req, res) => {
+  app.get('/api/animation-references', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const library = readAnimationReferenceLibraryForUser(uid);
@@ -3635,7 +3644,7 @@ async function startServer() {
     res.sendFile(absPath);
   });
 
-  app.post('/api/animation-references/classify', requireAuth, async (req, res) => {
+  app.post('/api/animation-references/classify', requireLocalMode, async (req, res) => {
     const reqSignal = attachResponseAbortSignal(res);
     const { context, validationError } = extractGatewayContextFromRequest(req, reqSignal);
     if (validationError) {
@@ -3754,7 +3763,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/animation-references/import-aistudio-batch', requireAuth, async (req, res) => {
+  app.post('/api/animation-references/import-aistudio-batch', requireLocalMode, async (req, res) => {
     const reqSignal = attachResponseAbortSignal(res);
     const { context, validationError } = extractGatewayContextFromRequest(req, reqSignal);
     if (validationError) {
@@ -3826,7 +3835,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/animation-references/slots/:animationTypeId', requireAuth, (req, res) => {
+  app.put('/api/animation-references/slots/:animationTypeId', requireLocalMode, (req, res) => {
     try {
       const animationTypeId = decodeURIComponent(req.params.animationTypeId);
       const body = (req.body ?? {}) as {
@@ -3921,7 +3930,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/animation-references/slots/:animationTypeId', requireAuth, (req, res) => {
+  app.delete('/api/animation-references/slots/:animationTypeId', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const animationTypeId = decodeURIComponent(req.params.animationTypeId);
@@ -3941,7 +3950,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/animation-references/approve', requireAuth, (req, res) => {
+  app.post('/api/animation-references/approve', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const { projectId } = (req.body ?? {}) as { projectId?: string };
@@ -3980,7 +3989,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/animation-references/reset', requireAuth, (req, res) => {
+  app.post('/api/animation-references/reset', requireLocalMode, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const empty = createEmptyAnimationReferenceLibrary();

@@ -1,11 +1,19 @@
 import type { NovelProject, VisualStyleConfig } from '../src/core/types';
 import { normalizeProject, nowIso } from '../src/core/studioEngine';
-import { sanitizeProjectPatchForOwner } from '../src/core/authLogic';
 import { validateBlueprintReadyForApproval } from '../src/core/blueprintEngine';
 import { validateBlueprintPointerIntegrity } from '../src/core/blueprintHash';
 import { syncVisualStyleWithReferenceLibrary } from '../src/core/animationReferenceClassifier';
 import { readAnimationReferenceLibraryForUser } from './referenceStorage';
 import { saveProjectForUser } from './storage';
+
+
+function sanitizeLocalProjectPatch<T extends Record<string, unknown>>(patch: T): Omit<T, 'owner_uid' | 'migrated_at'> {
+  if (!patch || typeof patch !== 'object') return {} as Omit<T, 'owner_uid' | 'migrated_at'>;
+  const clone = { ...patch };
+  delete (clone as Record<string, unknown>).owner_uid;
+  delete (clone as Record<string, unknown>).migrated_at;
+  return clone;
+}
 
 export interface ProjectPutResult {
   statusCode: number;
@@ -40,7 +48,7 @@ export function executePutProjectUpdate(params: {
     };
   }
 
-  const patch = sanitizeProjectPatchForOwner(rawBody) as Partial<NovelProject>;
+  const patch = sanitizeLocalProjectPatch(rawBody) as Partial<NovelProject>;
   const incomingBp = patch.story_blueprint;
   if (
     incomingBp?.status === 'approved' &&
