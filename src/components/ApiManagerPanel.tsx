@@ -59,10 +59,8 @@ import {
   type PublicApiKeyMetadata,
 } from '../core/apiManager';
 import {
-  getStudioExecutionMode,
-  recordMockTestingResult,
   type StudioExecutionMode,
-} from '../core/mockModeStore';
+} from '../core/studioLogTypes';
 import { recordProductionTestingResult } from '../core/productionResultsStore';
 import type { NovelProject } from '../core/types';
 import { getStudioButtonClasses } from '../core/uiTokens';
@@ -616,11 +614,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         durationMs,
         summary: summaryText,
       };
-      if (getStudioExecutionMode() === 'mock') {
-        recordMockTestingResult(entry);
-      } else {
-        recordProductionTestingResult(entry);
-      }
+      recordProductionTestingResult(entry);
     };
 
     try {
