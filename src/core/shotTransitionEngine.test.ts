@@ -7,7 +7,6 @@ import {
   validateShotSequenceContinuity,
 } from './shotTransitionEngine';
 import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
 import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
 
 test('sequence transition engine assigns contextual opening, middle, and ending transitions without phantom references', () => {
