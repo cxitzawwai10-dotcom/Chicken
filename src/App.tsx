@@ -121,25 +121,17 @@ import {
   nativeUpdateCinematicIntelligence,
   persistProcessCheckpointToRepo,
 } from './core/storage/nativeStudioService';
-type StudioByokContext = {
-  providerId: string;
-  modelId: string;
-  keyId: string;
-  keyName?: string | null;
-  poolManager?: unknown;
-};
-
 // Local fail-closed defaults: AI generation requires a configured live key context.
-function getStudioByokContext(_ownerUid: string, _signal?: AbortSignal): StudioByokContext | null {
+function getStudioByokContext(_ownerUid: string | null, _signal?: AbortSignal): StudioByokContext | null {
   return null;
 }
-function requireStudioByokContext(_ownerUid: string, _signal?: AbortSignal): StudioByokContext {
+function requireStudioByokContext(_ownerUid: string | null, _signal?: AbortSignal): StudioByokContext {
   throw createMissingApiKeyError({ message: 'No active API key context is available. Open API Manager and configure a real provider key.' });
 }
-function attachByokPayload<T extends Record<string, unknown>>(payload: T, _byok: StudioByokContext): T {
+function attachByokPayload<T extends Record<string, unknown>>(payload: T, _byok: StudioByokContext | null | undefined): T {
   return payload;
 }
-function buildByokHeaders(byok: StudioByokContext, headers: Record<string, string> = {}): Record<string, string> {
+function buildByokHeaders(byok: StudioByokContext | null | undefined, headers: Record<string, string> = {}): Record<string, string> {
   return headers;
 }
 function getOrCreateStandaloneSessionPool(_byok: StudioByokContext) {
@@ -209,6 +201,7 @@ import {
 } from './core/storyBlueprintDraft';
 import { extractWritingPreferences } from './core/storyStudioConfig';
 import type { ActiveAiSelection, WorkflowErrorDetails } from './core/ai/types';
+import type { StudioByokContext } from './core/ai/studioAiClient';
 import type { PublicApiKeyMetadata } from './core/apiManager';
 import {
   buildBackNavigationDecision,
@@ -1755,7 +1748,7 @@ export default function App() {
             : structuredClone(activeProject);
           const generated = await generateStoryIdeasDirect(workingProject, hint, batchIndex, byok);
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
 
           const nextProject = structuredClone(workingProject);
@@ -1797,11 +1790,11 @@ export default function App() {
             stage: 'STORY_IDEA',
             processScope: 'process_01',
             pageScope: 'page_01',
-            byok,
+            byok: byok as never,
             signal,
             trackStream: true,
             summarizeSuccess: (proj) => ({
-              summary: `Generated ${proj.novel_ideas?.length ?? 0} story idea(s) via ${byok.providerId} (${byok.keyName || 'Active Key'}).`,
+              summary: `Generated ${proj.novel_ideas?.length ?? 0} story idea(s) via ${byok?.providerId} (${byok.keyName || 'Active Key'}).`,
             }),
           },
           async () => {
@@ -1829,7 +1822,7 @@ export default function App() {
             if (!res.ok) await throwGatewayResponseError(res, 'Idea generation failed.');
             const parsed = (await res.json()) as NovelProject;
             if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-              throw createAbortedRequestError(byok.providerId);
+              throw createAbortedRequestError(byok?.providerId);
             }
             return parsed;
           }
@@ -1935,7 +1928,7 @@ export default function App() {
         );
         const generatedConcept = await generateStoryConceptDirect(workingProject, selectedIdea, byok);
         if (signal?.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         workingProject.story_concept = generatedConcept;
         workingProject.workflow.current_stage = 'story_concept';
@@ -1972,7 +1965,7 @@ export default function App() {
                 action === 'REGENERATE' ? 'Regenerate Story Concept' : 'Generate Story Concept',
               stage: 'STORY_CONCEPT',
               processScope: 'process_01',
-              byok,
+              byok: byok as never,
               signal,
               trackStream: true,
             },
@@ -2014,14 +2007,14 @@ export default function App() {
 
         const profile = await interpretStoryInputDirect(story_input, scopedByok);
         if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
 
         const nextConcept = !workingProject.story_concept.concept_summary.trim()
           ? await generateStoryConceptDirect(workingProject, null, scopedByok)
           : workingProject.story_concept;
         if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
 
         if (story_input.title.trim()) {
@@ -2050,7 +2043,7 @@ export default function App() {
           operation: 'Analyze Story Input',
           stage: 'INPUT_VALIDATION',
           processScope: 'process_01',
-          byok,
+          byok: byok as never,
           signal,
           trackStream: true,
         },
@@ -2077,7 +2070,7 @@ export default function App() {
           if (!res.ok) await throwGatewayResponseError(res, 'Input interpretation failed.');
           const parsed = (await res.json()) as NovelProject;
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           return parsed;
         }
@@ -2109,7 +2102,7 @@ export default function App() {
 
         const arch = await buildStoryArchitectureDirect(workingProject, notes, byok);
         if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
 
         const timestamp = nowIso();
@@ -2163,7 +2156,7 @@ export default function App() {
           operation: 'Build Story Architecture',
           stage: 'STORY_ARCHITECTURE',
           processScope: 'process_01',
-          byok,
+          byok: byok as never,
           signal,
           trackStream: true,
           summarizeSuccess: (proj) => ({
@@ -2193,7 +2186,7 @@ export default function App() {
           if (!res.ok) await throwGatewayResponseError(res, 'Architecture generation failed.');
           const parsed = (await res.json()) as NovelProject;
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           return parsed;
         }
@@ -2371,7 +2364,7 @@ export default function App() {
         if (isNativeAiHttpAvailable()) {
           const macroDraft = await generateMacroOutlineDirect(working, outlineNotes, byok);
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           const updated = applyNovelOutlineDraftToProject(working, macroDraft, {
             approve: false,
@@ -2393,7 +2386,7 @@ export default function App() {
             stage: 'STORY_OUTLINE',
             processScope: 'process_01',
             pageScope: 'page_1_5',
-            byok,
+            byok: byok as never,
             signal,
             trackStream: true,
             summarizeSuccess: (proj) => ({
@@ -2423,7 +2416,7 @@ export default function App() {
             if (!res.ok) await throwGatewayResponseError(res, 'Story Outline generation failed.');
             const parsed = (await res.json()) as NovelProject;
             if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-              throw createAbortedRequestError(byok.providerId);
+              throw createAbortedRequestError(byok?.providerId);
             }
             return parsed;
           }
@@ -2517,7 +2510,7 @@ export default function App() {
         if (isNativeAiHttpAvailable()) {
           const bpPayload = await generateFullStoryBlueprintDirect(working, '', byok);
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           const updated = applyGeneratedStoryBlueprint(
             working,
@@ -2539,7 +2532,7 @@ export default function App() {
             stage: 'STORY_BLUEPRINT',
             processScope: 'process_01',
             pageScope: 'page_1_6',
-            byok,
+            byok: byok as never,
             signal,
             trackStream: true,
             summarizeSuccess: (proj) => ({
@@ -2569,7 +2562,7 @@ export default function App() {
             if (!res.ok) await throwGatewayResponseError(res, 'Story Blueprint generation failed.');
             const parsed = (await res.json()) as NovelProject;
             if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-              throw createAbortedRequestError(byok.providerId);
+              throw createAbortedRequestError(byok?.providerId);
             }
             return parsed;
           }
@@ -3048,7 +3041,7 @@ export default function App() {
             return false;
           }
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           await persistNativeProjectUpdate(result.project, false, { uid: reqUid, epoch: reqEpoch });
           recordChapterValidationTestingLogs(
@@ -3074,7 +3067,7 @@ export default function App() {
           operation: `Write ${chapterLabel} (${mode})`,
           stage: 'CHAPTER_GENERATION',
           processScope: 'process_01',
-          byok,
+          byok: byok as never,
           initialTotalChunks: 1,
         });
 
@@ -3127,7 +3120,7 @@ export default function App() {
 
           const handleLine = (line: string) => {
             if (signal.aborted || (reqUid && !isAuthSessionActive(reqUid, reqEpoch))) {
-              throw createAbortedRequestError(byok.providerId);
+              throw createAbortedRequestError(byok?.providerId);
             }
             const trimmed = line.trim();
             if (!trimmed) return;
@@ -3441,7 +3434,7 @@ export default function App() {
               operation: `Revalidate Edited ${chapterId}`,
               stage: 'CHAPTER_EDIT',
               processScope: 'process_01',
-              byok,
+              byok: byok as never,
               signal,
             },
             execChapterAction
@@ -3495,7 +3488,7 @@ export default function App() {
           byok
         );
         if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         const applyMode =
           mode === 'revise' ? 'revised' : mode === 'rewrite' ? 'rewritten' : 'generated';
@@ -3518,7 +3511,7 @@ export default function App() {
           operation: `Generate ${chapterId} Part ${partNumber} (${mode})`,
           stage: 'PART_GENERATION',
           processScope: 'process_01',
-          byok,
+          byok: byok as never,
           signal,
           trackStream: true,
         },
@@ -3539,7 +3532,7 @@ export default function App() {
           if (!res.ok) await throwGatewayResponseError(res, 'Part generation failed.');
           const parsed = (await res.json()) as NovelProject;
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           return parsed;
         }
@@ -3712,7 +3705,7 @@ export default function App() {
                     : `Approve & Generate Next Part (${partId})`,
                 stage: 'PART_GENERATION',
                 processScope: 'process_01',
-                byok,
+                byok: byok as never,
                 signal,
                 trackStream: needsAiForContinue,
               },
@@ -3917,7 +3910,7 @@ export default function App() {
         const styleView = getNativeProcess02View(workingProject);
         const newScenes = await convertChapterToScenesDirect(styleView, chapterId, byok);
         if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         const remaining = workingProject.scenes.filter(
           (s) => !(s.source_chapter_id === chapterId && s.approval_status !== 'approved')
@@ -3940,7 +3933,7 @@ export default function App() {
           operation: `Convert ${chapterId} to Screenplay`,
           stage: 'CONVERTING_NOVEL_INTO_SCREENPLAY',
           processScope: 'process_02',
-          byok,
+          byok: byok as never,
           signal,
           trackStream: true,
           summarizeSuccess: (proj) => ({
@@ -3962,7 +3955,7 @@ export default function App() {
           if (!res.ok) await throwGatewayResponseError(res, 'Screenplay conversion failed.');
           const parsed = (await res.json()) as NovelProject;
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           return parsed;
         }
@@ -4053,7 +4046,7 @@ export default function App() {
           byok
         );
         if (signal?.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         const match = regenerated[0];
         const ts = nowIso();
@@ -4097,7 +4090,7 @@ export default function App() {
               operation: `Regenerate Scene ${sceneId}`,
               stage: 'BREAKING_DOWN_SCENES',
               processScope: 'process_02',
-              byok,
+              byok: byok as never,
               signal,
               trackStream: true,
             },
@@ -4129,7 +4122,7 @@ export default function App() {
         const styleView = getNativeProcess02View(workingProject);
         const generatedShots = await generateShotsForSceneDirect(styleView, scene, byok);
         if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         workingProject.shots = analyzeAndApplyShotSequenceTransitions(
           styleView,
@@ -4148,7 +4141,7 @@ export default function App() {
           operation: `Generate Shots for ${sceneId}`,
           stage: 'BREAKING_DOWN_SHOTS',
           processScope: 'process_02',
-          byok,
+          byok: byok as never,
           signal,
           trackStream: true,
           summarizeSuccess: (proj) => ({
@@ -4170,7 +4163,7 @@ export default function App() {
           if (!res.ok) await throwGatewayResponseError(res, 'Shot generation failed.');
           const parsed = (await res.json()) as NovelProject;
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           return parsed;
         }
@@ -4224,7 +4217,7 @@ export default function App() {
             byok
           );
           if (signal?.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           workingProject.shots[shotIdx] = {
             ...target,
@@ -4270,7 +4263,7 @@ export default function App() {
               operation: `Regenerate Shot ${shotId}`,
               stage: 'SHOT_REFINEMENT',
               processScope: 'process_02',
-              byok,
+              byok: byok as never,
               signal,
               trackStream: true,
             },
@@ -4306,7 +4299,7 @@ export default function App() {
           byok
         );
         if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         workingProject.shots[shotIdx] = {
           ...workingProject.shots[shotIdx],
@@ -4329,7 +4322,7 @@ export default function App() {
           operation: `Refine Shot ${shotId} Prompts`,
           stage: 'SHOT_REFINEMENT',
           processScope: 'process_02',
-          byok,
+          byok: byok as never,
           signal,
           trackStream: true,
         },
@@ -4348,7 +4341,7 @@ export default function App() {
           if (!res.ok) await throwGatewayResponseError(res, 'Prompt refinement failed.');
           const parsed = (await res.json()) as NovelProject;
           if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok.providerId);
+            throw createAbortedRequestError(byok?.providerId);
           }
           return parsed;
         }
@@ -4507,7 +4500,7 @@ export default function App() {
       operation: pipelineLabel,
       stage: processKind.toUpperCase(),
       processScope: processKind === 'process_02' ? 'process_02' : 'process_01',
-      byok: streamByok,
+      byok: streamByok as never,
       initialTotalChunks: processKind === 'process_01' ? 6 : 10,
     });
 
@@ -4809,7 +4802,7 @@ const executeNativePipeline = async (
               processScope: processKind === 'process_02' ? 'process_02' : 'process_01',
               keyId: byok.keyId,
               keyName: byok.keyName ?? null,
-              provider: byok.providerId,
+              provider: byok?.providerId,
               modelId: byok.modelId,
               operation: event.label || nativeLabel,
               stage: String(event.stage_id || processKind).toUpperCase(),
@@ -4871,7 +4864,7 @@ const executeNativePipeline = async (
         processScope: processKind === 'process_02' ? 'process_02' : 'process_01',
         keyId: byok.keyId,
         keyName: byok.keyName ?? null,
-        provider: byok.providerId,
+        provider: byok?.providerId,
         modelId: byok.modelId,
         operation: nativeLabel,
         stage: processKind.toUpperCase(),
@@ -4887,7 +4880,7 @@ const executeNativePipeline = async (
           suppressPersistOnAbort: controlState.suppressPersistOnAbort,
         })
       ) {
-        throw createAbortedRequestError(byok.providerId);
+        throw createAbortedRequestError(byok?.providerId);
       }
 
       const saved = await persistNativeProjectUpdate(result.project, false, {
@@ -5011,7 +5004,7 @@ const executeNativePipeline = async (
           'process_01',
           streamGen,
           controller,
-          byok,
+          byok: byok as never,
           {
             resumeFromCheckpoint: false,
             topicHint: options?.topicHint,
@@ -5055,7 +5048,7 @@ const executeNativePipeline = async (
         );
       } catch (networkErr) {
         if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         if (isAbortedError(networkErr)) {
           upsertLocalProject(snapshotBeforeRun);
@@ -5081,13 +5074,13 @@ const executeNativePipeline = async (
       }
 
       if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-        throw createAbortedRequestError(byok.providerId);
+        throw createAbortedRequestError(byok?.providerId);
       }
 
       if (!res.ok) {
         const errData = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
         if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         const msg = errData.error || 'Process 01 failed to start.';
         if (errData.code === 'MISSING_API_KEY') {
@@ -5236,7 +5229,7 @@ const executeNativePipeline = async (
           'process_02',
           streamGen,
           controller,
-          byok,
+          byok: byok as never,
           {
             resumeFromCheckpoint: false,
             chapterId: selectedChapter.chapter_id,
@@ -5270,7 +5263,7 @@ const executeNativePipeline = async (
         );
       } catch (networkErr) {
         if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         if (isAbortedError(networkErr)) {
           upsertLocalProject(snapshotBeforeRun);
@@ -5296,13 +5289,13 @@ const executeNativePipeline = async (
       }
 
       if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-        throw createAbortedRequestError(byok.providerId);
+        throw createAbortedRequestError(byok?.providerId);
       }
 
       if (!res.ok) {
         const errData = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
         if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         const msg = errData.error || 'Process 02 failed to start.';
         if (errData.code === 'MISSING_API_KEY') {
@@ -5489,7 +5482,7 @@ const executeNativePipeline = async (
           kind,
           streamGen,
           controller,
-          byok,
+          byok: byok as never,
           {
             resumeFromCheckpoint: true,
             chapterId:
@@ -5513,12 +5506,12 @@ const executeNativePipeline = async (
         targetProject
       );
       if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-        throw createAbortedRequestError(byok.providerId);
+        throw createAbortedRequestError(byok?.providerId);
       }
       if (!res.ok) {
         const errData = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
         if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok.providerId);
+          throw createAbortedRequestError(byok?.providerId);
         }
         const msg = errData.error || `Failed to resume ${kind}.`;
         await refreshProjects().catch(() => undefined);
