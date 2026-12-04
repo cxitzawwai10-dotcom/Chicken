@@ -16,7 +16,6 @@ import {
   canConvertChapterToScreenplay,
   canGeneratePart,
   createBurmeseSampleInput,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -419,31 +418,13 @@ async function startServer() {
     }
   });
 
-  // Load complete sample studio project for exploring the full 12-stage pipeline
-  app.post('/api/projects/:id/load-full-sample', requireAuth, (req, res) => {
-    try {
-      const uid = req.authUser!.uid;
-      const existing = requireOwnedProject(req.params.id, uid, res);
-      if (!existing) return;
-      const fullSample = {
-        ...createCompleteSampleStudioProject(existing.project.project_id),
-        owner_uid: uid,
-        migrated_at: existing.migrated_at ?? null,
-      };
-      saveProjectForUser(fullSample, uid);
-      res.json(fullSample);
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load sample project.' });
-    }
-  });
-
   // Import project JSON scoped to authenticated owner
   app.post('/api/projects/import', requireAuth, (req, res) => {
     try {
       const uid = req.authUser!.uid;
       const importedRaw = sanitizeProjectPatchForOwner(
         (req.body ?? {}) as Record<string, unknown>
-      ) as Partial<ReturnType<typeof createCompleteSampleStudioProject>>;
+      ) as Partial<ReturnType<typeof createEmptyProject>>;
       if (!importedRaw || !importedRaw.project) {
         return res.status(400).json({ error: 'Invalid project JSON structure.' });
       }
