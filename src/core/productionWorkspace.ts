@@ -1,3 +1,4 @@
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, resolveShotDialogueSpeakerIds, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import { formatRelativeTime } from './dashboardMetrics';
 import {
   deriveProcess02State,
@@ -102,6 +103,7 @@ export interface ShotQualityAndContinuitySummary {
   unresolvedFindings: CinematicContinuityFinding[];
   criticalFindingsCount: number;
   transitionWarnings: string[];
+  identityWarnings: string[];
   transitionValidated: boolean;
 }
 
@@ -480,6 +482,52 @@ export function buildShotQualityAndContinuitySummary(
   ).length;
   const transitionWarnings = shot.transition_continuity?.continuity_warnings ?? [];
   const transitionValidated = shot.transition_continuity?.validated ?? true;
+  const identityWarnings: string[] = [];
+  // Enforce canonical identity on newly generated shots while remaining compatible with legacy projects.
+  if (scene?.character_ids?.length || shot.character_ids?.length) {
+    if (!scene) {
+      identityWarnings.push('Parent scene is missing; canonical character assignment cannot be verified.');
+    } else {
+      const normalizedScene = normalizeSceneCharacterReferences({
+        characters: scene.characters,
+        character_ids: scene.character_ids,
+        dialogue: scene.dialogue,
+      }, project.characters);
+      identityWarnings.push(...normalizedScene.issues.map((issue) => issue.message));
+      identityWarnings.push(...validateShotCharacterIds(
+        shot.character_ids,
+        normalizedScene.character_ids,
+        project.characters
+      ).map((issue) => issue.message));
+      identityWarnings.push(...validateShotDialogueSpeakerIds(
+        shot.dialogue,
+        { ...scene, character_ids: normalizedScene.character_ids, dialogue: normalizedScene.dialogue },
+        shot.character_ids
+      ).map((issue) => issue.message));
+      const canonicalScene = {
+        ...scene,
+        character_ids: normalizedScene.character_ids,
+        dialogue: normalizedScene.dialogue,
+      };
+      const expectedDialogueSpeakerIds = resolveShotDialogueSpeakerIds(shot.dialogue, canonicalScene);
+      const recordedDialogueSpeakerIds = shot.dialogue_character_ids ?? [];
+      if (
+        expectedDialogueSpeakerIds.length !== recordedDialogueSpeakerIds.length ||
+        expectedDialogueSpeakerIds.some((id, index) => id !== recordedDialogueSpeakerIds[index])
+      ) {
+        identityWarnings.push('Dialogue speaker IDs are missing or do not match the canonical scene dialogue. Regenerate or correct speaker attribution before approval.');
+      }
+      if ((shot.character_ids?.length ?? 0) > 0 && !shot.character_identity_lock?.trim()) {
+        identityWarnings.push('Canonical character identity/voice lock is missing from this shot.');
+      }
+      if ((shot.character_ids?.length ?? 0) > 0 && shot.character_identity_lock?.trim()) {
+        const expectedLock = buildCharacterIdentityLock(project.characters, shot.character_ids ?? []);
+        if (shot.character_identity_lock.trim() !== expectedLock.trim()) {
+          identityWarnings.push('Character identity/voice lock does not exactly match the current canonical character records. Regenerate the shot lock before approval.');
+        }
+      }
+    }
+  }
 
   let qualityStatus: ShotQualityStatus = 'pending';
   let qualityLabel = 'Pending Review';
@@ -497,13 +545,14 @@ export function buildShotQualityAndContinuitySummary(
   } else if (
     unresolvedFindings.length > 0 ||
     transitionWarnings.length > 0 ||
+    identityWarnings.length > 0 ||
     !transitionValidated ||
     !threeBoxesComplete
   ) {
     qualityStatus = 'warning';
     qualityLabel = !threeBoxesComplete
       ? `${populatedBoxesCount}/3 Boxes Populated`
-      : `${unresolvedFindings.length + transitionWarnings.length} Warning(s)`;
+      : `${unresolvedFindings.length + transitionWarnings.length + identityWarnings.length} Warning(s)`;
   } else if (shot.approval_status === 'approved') {
     qualityStatus = 'passed';
     qualityLabel = 'Passed & Approved';
@@ -527,6 +576,7 @@ export function buildShotQualityAndContinuitySummary(
     unresolvedFindings,
     criticalFindingsCount,
     transitionWarnings,
+    identityWarnings,
     transitionValidated,
   };
 }
@@ -595,15 +645,13 @@ export function buildProductionSceneGroups(
     const environment =
       environments.find((e) => e.scene_id === scene.scene_id) ?? null;
 
-    const sceneCharSet = new Set(
-      scene.characters.map((c) => c.trim().toLowerCase()).filter(Boolean)
-    );
-    const matchedProfiles = charStates.filter((cs) => {
-      if (environment && cs.environment_id === environment.environment_id) {
-        return true;
-      }
-      return sceneCharSet.has(cs.character_name.trim().toLowerCase());
-    });
+    const resolvedSceneCharacters = normalizeSceneCharacterReferences({
+      characters: scene.characters,
+      character_ids: scene.character_ids,
+      dialogue: scene.dialogue,
+    }, project.characters);
+    const sceneCharIds = new Set(resolvedSceneCharacters.character_ids);
+    const matchedProfiles = charStates.filter((cs) => sceneCharIds.has(cs.character_id));
 
     const shotIds = new Set(shots.map((sh) => sh.shot_id));
     const sceneFindings = findings.filter(

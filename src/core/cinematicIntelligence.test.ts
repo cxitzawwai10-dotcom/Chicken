@@ -7,14 +7,8 @@ import {
   decomposeProseActionToAtomicBeats,
   validateCinematicContinuity,
 } from './cinematicIntelligence';
-import {
-  approveCompleteNovelTransaction,
-  createEmptyProject,
-  updateCinematicIntelligenceTransaction,
-} from './studioEngine';
-import { runCinematicProductionPipeline } from './autoPipeline';
+import { createEmptyProject } from './studioEngine';
 import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
-import { getProcessExecutionState } from './twoStageProcess';
 import {
   createDefaultVisualStyleConfig,
   normalizeVisualStyleConfig,
@@ -643,56 +637,21 @@ test('Continuity validator detects clothing, environment, invalid frame handoff,
   assert.ok(codes.has('CONFLICTING_SHOT_DESCRIPTION'));
 });
 
-test('Process 01 builds Cinematic Intelligence at Stage 6 before AWAITING_USER_APPROVAL, approval locks it cleanly, and manual edits create draft revision', async () => {
+test('Process 01 refuses to synthesize Cinematic Intelligence without a live API generator', async () => {
   const project = createEmptyProject('P_CINT_E2E', 'Yangon Mirror');
-  const p1 = await runV5BlueprintAndChaptersSequentially(project, {
-    topicHint: 'A clockmaker uncovers a brass chronometer in 1962 Yangon',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-
-  assert.equal(p1.awaitingUserApproval, true);
-  assert.equal(getProcessExecutionState(p1.project, 'process_01').status, 'AWAITING_USER_APPROVAL');
-  assert.ok(p1.project.cinematic_intelligence);
-  assert.ok((p1.project.cinematic_intelligence?.environments.length ?? 0) >= 1);
-  assert.ok((p1.project.cinematic_intelligence?.initial_character_states.length ?? 0) >= 1);
-  assert.ok((p1.project.cinematic_intelligence?.action_beats.length ?? 0) >= 1);
-  assert.ok(
-    (getProcessExecutionState(p1.project, 'process_01').intermediate_results?.cinematic_beats_count ?? 0) >= 1
+  await assert.rejects(
+    runV5BlueprintAndChaptersSequentially(project, {
+      topicHint: 'A clockmaker uncovers a brass chronometer in 1962 Yangon',
+      stepDelayMs: 0,
+    }),
+    (error: unknown) =>
+      Boolean(error && typeof error === 'object' && 'code' in error &&
+        (error as { code?: unknown }).code === 'MISSING_API_KEY')
   );
-
-  // Explicit approval locks snapshot with embedded Cinematic Intelligence
-  const approved = approveCompleteNovelTransaction(p1.project, 'Verified story bible + cinematic intelligence');
-  assert.ok(approved.process_architecture?.process_02_source_snapshot?.cinematic_intelligence);
-  const lockedSnapshotId = approved.process_architecture?.process_02_source_snapshot?.snapshot_id;
-
-  // Editing Cinematic Intelligence after approval creates new draft revision while preserving Process 02 locked snapshot
-  const updatedIntel = structuredClone(
-    approved.cinematic_intelligence || buildCinematicIntelligenceFromProject(approved)
-  );
-  updatedIntel.environments[0].lighting_conditions = 'Warm amber kerosene lamp glow';
-  const revised = updateCinematicIntelligenceTransaction(
-    approved,
-    updatedIntel,
-    'Clarified lighting mood'
-  );
-  assert.equal(revised.complete_novel_review.approval_status, 'pending_user_approval');
-  assert.equal(revised.process_architecture?.process_02_source_snapshot?.snapshot_id, lockedSnapshotId);
-
-  // Re-approve before Process 02 and run Process 02 cleanly
-  const reapproved = approveCompleteNovelTransaction(revised, 'Updated lighting approved');
-  const p2 = await runCinematicProductionPipeline(reapproved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2.completed, true);
-  assert.ok((p2.project.cinematic_intelligence?.frame_states.length ?? 0) >= p2.project.shots.length * 2);
-  for (const shot of p2.project.shots) {
-    assert.ok(shot.start_frame_state_id);
-    assert.ok(shot.end_frame_state_id);
-    assert.ok((shot.action_sequence_ids?.length ?? 0) >= 1);
-  }
+  assert.equal(project.chapters.length, 0);
+  assert.equal(project.scenes.length, 0);
+  assert.equal(project.shots.length, 0);
+  assert.equal(project.cinematic_intelligence, null);
 });
 
 test('Auto-repaired door-opening beats sync into Box 3 motion_prompt and continuitySettings flags control decomposition/validation', () => {

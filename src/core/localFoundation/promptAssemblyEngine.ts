@@ -1,4 +1,4 @@
-import { formatShotBox3CompleteCinematic } from '../autoPipeline';
+import { formatShotBox1FirstFrame, formatShotBox2LastFrame, formatShotBox3CompleteCinematic } from '../autoPipeline';
 import {
   buildCompactFrameStyleClause,
   buildGlobalVisualDirectionPrompt,
@@ -221,8 +221,8 @@ export class PromptAssemblyEngine {
       MOTION_GUIDANCE: eff.motionGuidance,
     };
 
-    const rawBox1 = (shot.first_frame_prompt || '').trim();
-    const rawBox2 = (shot.last_frame_prompt || '').trim();
+    const rawBox1 = formatShotBox1FirstFrame(shot);
+    const rawBox2 = formatShotBox2LastFrame(shot);
     const rawBox3Cinematic = formatShotBox3CompleteCinematic(shot, scene);
 
     const box1FirstFrame = tpl1.isCustom

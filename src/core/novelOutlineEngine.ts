@@ -437,7 +437,7 @@ export function buildInitialNovelOutlineDraft(project: NovelProject): NovelOutli
       project.story_input.target_chapters ||
       project.my_own_story_config?.writing_structure.custom_chapter_count ||
       3;
-    const count = Math.max(1, Math.min(20, Math.round(rawCount) || 3));
+    const count = Math.max(1, Math.min(200, Math.round(rawCount) || 3));
     chapters = Array.from({ length: count }, (_, idx) => {
       const chNum = idx + 1;
       const isFirst = chNum === 1;
@@ -488,8 +488,10 @@ export function validateNovelOutlineDraft(
   if (!draft.planned_ending.trim()) {
     errors.push('မျှော်မှန်းထားသော ဇာတ်သိမ်း (Ending) ကို ဖြည့်သွင်းပေးပါ။');
   }
-  if (!draft.chapters || draft.chapters.length === 0) {
-    errors.push('အနည်းဆုံး အခန်း (၁) ခန်း ရှိရန် လိုအပ်ပါသည်။');
+  if (!draft.chapters || draft.chapters.length < 2) {
+    errors.push('ဝတ္ထုတစ်ပုဒ်အတွက် အနည်းဆုံး အခန်း (၂) ခန်း လိုအပ်ပါသည်။');
+  } else if (draft.chapters.length > 200) {
+    errors.push('အခန်းအရေအတွက်သည် အများဆုံး (၂၀၀) ခန်းအထိသာ ခွင့်ပြုပါသည်။');
   } else {
     draft.chapters.forEach((ch, idx) => {
       const num = idx + 1;
@@ -607,7 +609,7 @@ export function applyNovelOutlineDraftToProject(
   draft: NovelOutlineDraft,
   options: {
     approve?: boolean;
-    sourceTag?: 'USER INPUT' | 'AI GENERATED' | 'DEMO / MOCK DATA';
+    sourceTag?: 'USER INPUT' | 'AI GENERATED';
     aiGenerated?: boolean;
   } = {}
 ): NovelProject {
@@ -780,6 +782,10 @@ export function applyNovelOutlineDraftToProject(
     };
 
     working = syncBlueprintToProjectCore(working, updatedBlueprint);
+    working.story_input = {
+      ...working.story_input,
+      target_chapters: Math.max(1, normalizedOutlines.length),
+    };
     working.workflow.current_stage = 'chapter_outline_review';
     working.workflow.approval_status = 'pending_user_approval';
     working.project.updated_at = ts;

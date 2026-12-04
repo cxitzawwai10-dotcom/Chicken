@@ -407,8 +407,13 @@ export function summarizeDiscoveryVerification(
   keyLabel?: string
 ): DiscoveryVerificationSummary {
   const targetLabel = keyLabel?.trim() || `${result.provider} key`;
-  if (result.source === 'live') {
-    const count = Array.isArray(result.models) ? result.models.length : 0;
+  const count = Array.isArray(result.models) ? result.models.length : 0;
+  const verified =
+    result.source === 'live' &&
+    result.connectionStatus === 'connected' &&
+    count > 0;
+
+  if (verified) {
     return {
       verified: true,
       tone: 'success',
@@ -418,13 +423,18 @@ export function summarizeDiscoveryVerification(
     };
   }
 
+  const detail = result.fallbackReason?.trim() ||
+    (result.source !== 'live'
+      ? 'Provider connection test failed; fallback catalog entries are not confirmed as accessible with this key.'
+      : result.connectionStatus !== 'connected'
+        ? 'Provider discovery did not confirm a connected status; the key remains unverified.'
+        : 'Provider discovery returned no usable live models; the key remains unverified.');
+
   return {
     verified: false,
     tone: 'error',
     headline: `Live model availability could not be verified for ${targetLabel} (${result.provider}).`,
-    detail:
-      result.fallbackReason?.trim() ||
-      'Provider connection test failed; fallback catalog entries are not confirmed as accessible with this key.',
+    detail,
     liveModelsCount: null,
   };
 }

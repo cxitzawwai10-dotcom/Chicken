@@ -654,9 +654,9 @@ export function parseChatGptTxtExport(params: {
   const rawChapterNum = Number(cleanPlaceholder(infoKv['target chapters']));
   const targetChapters =
     chaptersParsed.length >= 2
-      ? Math.min(12, chaptersParsed.length)
+      ? Math.min(200, chaptersParsed.length)
       : !Number.isNaN(rawChapterNum) && rawChapterNum >= 2
-      ? Math.min(12, Math.round(rawChapterNum))
+      ? Math.min(200, Math.round(rawChapterNum))
       : 3;
   fieldSources.target_chapters =
     chaptersParsed.length >= 2 || (!Number.isNaN(rawChapterNum) && rawChapterNum >= 2)
@@ -980,7 +980,7 @@ export function applyConfirmedChatGptImportToProject(
     central_conflict: ed.central_conflict.trim() || parsed.central_conflict,
     tone_and_pov: [ed.story_tone.trim(), ed.narrative_perspective.trim()].filter(Boolean).join(' · '),
     planned_ending: ed.planned_ending.trim() || parsed.planned_ending,
-    target_chapters: Math.max(2, Math.min(12, Number(ed.target_chapters) || parsed.target_chapters || 3)),
+    target_chapters: Math.max(2, Math.min(200, Number(ed.target_chapters) || parsed.target_chapters || 3)),
   };
 
   const prevCfg = next.my_own_story_config;

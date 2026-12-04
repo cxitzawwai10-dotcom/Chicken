@@ -333,10 +333,7 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
     try {
       const { isDualModeNativeEnvironment } = await import('../core/storage');
       const { isNativeStorageAvailable } = await import('../core/storage/NativeStoragePlugin');
-      const { getStudioExecutionMode } = await import('../core/mockModeStore');
       if (
-        project.project_mode === 'mock' ||
-        getStudioExecutionMode() === 'mock' ||
         isDualModeNativeEnvironment() ||
         isNativeStorageAvailable()
       ) {
@@ -732,8 +729,7 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
                         </span>
                         <StageStatusBadge
                           status={shot.approval_status || 'pending_user_approval'}
-                          showDemoTag={false}
-                        />
+                                    />
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium ${qStyle.box} ${qStyle.text}`}
                         >
@@ -876,12 +872,14 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
                       </div>
                       <span className={`font-semibold ${qStyle.text}`}>
                         {quality.unresolvedFindings.length +
-                          quality.transitionWarnings.length >
+                          quality.transitionWarnings.length +
+                          quality.identityWarnings.length >
                         0
                           ? `${
                               quality.unresolvedFindings.length +
-                              quality.transitionWarnings.length
-                            } Continuity Check(s)`
+                              quality.transitionWarnings.length +
+                              quality.identityWarnings.length
+                            } Quality Check(s)`
                           : 'Frame Continuity Validated'}
                       </span>
                     </div>
@@ -889,7 +887,8 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
                     {/* Side-by-side Start Frame & End Frame State Inspector + Continuity Findings */}
                     {(isFrameCompareOpen ||
                       quality.unresolvedFindings.length > 0 ||
-                      quality.transitionWarnings.length > 0) && (
+                      quality.transitionWarnings.length > 0 ||
+                      quality.identityWarnings.length > 0) && (
                       <div className="space-y-3">
                         {isFrameCompareOpen && (
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -919,7 +918,8 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
                         )}
 
                         {(quality.unresolvedFindings.length > 0 ||
-                          quality.transitionWarnings.length > 0) && (
+                          quality.transitionWarnings.length > 0 ||
+                          quality.identityWarnings.length > 0) && (
                           <div className="rounded-xl bg-[#16120D] border border-[#F59E0B]/35 p-3.5 space-y-2">
                             <p className="text-xs font-semibold text-[#FDE68A]">
                               Quality Control Findings for {shot.shot_id}
@@ -946,6 +946,11 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
                               {quality.transitionWarnings.map((w, wi) => (
                                 <li key={wi} className="text-[#FDE68A]">
                                   · {w}
+                                </li>
+                              ))}
+                              {quality.identityWarnings.map((warning, wi) => (
+                                <li key={`identity-${wi}`} className="text-[#FCA5A5]">
+                                  · Character / Voice Identity: {warning}
                                 </li>
                               ))}
                             </ul>

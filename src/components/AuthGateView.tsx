@@ -9,7 +9,6 @@ import {
   Eye,
   EyeOff,
   Film,
-  FlaskConical,
   KeyRound,
   Lock,
   LogIn,
@@ -31,10 +30,6 @@ import {
   StudioNotice,
 } from './ui/StudioPrimitives';
 
-interface AuthGateViewProps {
-  onEnterMockMode?: () => void;
-}
-
 const REMEMBERED_EMAIL_KEY = 'cinematic_studio_remembered_email';
 
 function readRememberedEmail(): string {
@@ -46,7 +41,7 @@ function readRememberedEmail(): string {
   }
 }
 
-export const AuthGateView: React.FC<AuthGateViewProps> = ({ onEnterMockMode }) => {
+export const AuthGateView: React.FC = () => {
   const {
     signInWithGoogle,
     signInWithEmail,
@@ -651,21 +646,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({ onEnterMockMode }) =
           <span>Firebase Authentication ဖြင့် အကောင့်တစ်ခုချင်းစီ၏ ပရောဂျက်များကို သီးသန့်ခွဲခြားထားပါသည်</span>
         </div>
 
-        {onEnterMockMode && (
-          <div className="pt-1 text-center">
-            <StudioButton
-              type="button"
-              variant="outline"
-              size="md"
-              data-testid="auth-enter-mock-mode-btn"
-              onClick={onEnterMockMode}
-              className="w-full justify-center"
-              leftIcon={<FlaskConical className="w-4 h-4 text-[#DFC070]" strokeWidth={1.75} />}
-            >
-              Mock / Test Mode ဖြင့် စမ်းသပ်မည် (No API Key / Offline)
-            </StudioButton>
-          </div>
-        )}
+
       </div>
     </div>
   );

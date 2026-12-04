@@ -1,6 +1,8 @@
 import type {
   CharactersStudioConfig,
   MyOwnStoryConfig,
+  NovelProject,
+  StoryIdeaItem,
   StoryControlConfig,
   StoryFoundationConfig,
   StoryInputForm,
@@ -1058,6 +1060,94 @@ export function extractWritingPreferences(
   };
 }
 
+/**
+ * Builds a compact, de-duplicated source context for Page 01 concept,
+ * Page 1.5 outline, and Page 1.6 blueprint prompts.
+ *
+ * StoryInput is the author brief; WritingPreferences is the normalized
+ * preference summary; authorSpecificDetails contains only the extra cast,
+ * world, chapter-setting, and source metadata not repeated in that summary.
+ */
+export function buildStoryAuthoringPromptContext(
+  project: NovelProject,
+  selectedIdea?: StoryIdeaItem | null
+) {
+  const config = project.my_own_story_config;
+  const idea =
+    selectedIdea !== undefined
+      ? selectedIdea
+      : project.novel_ideas.find((item) => item.idea_id === project.selected_idea_id) ?? null;
+  const profile = project.input_profile;
+  const bible = project.story_bible;
+
+  return {
+    authorInput: project.story_input,
+    selectedIdea: idea
+      ? {
+          title: idea.title,
+          genre: idea.genre,
+          main_theme: idea.main_theme,
+          core_premise: idea.core_premise,
+          main_character_concept: idea.main_character_concept,
+          central_conflict: idea.central_conflict,
+          unique_hook: idea.unique_hook,
+          short_synopsis: idea.short_synopsis,
+          setting_and_era: idea.setting_and_era,
+          planned_ending: idea.planned_ending,
+        }
+      : null,
+    storyConcept: {
+      concept_summary: project.story_concept?.concept_summary ?? '',
+      logline: project.story_concept?.logline ?? '',
+      target_tone: project.story_concept?.target_tone ?? '',
+      approval_status: project.story_concept?.approval_status ?? 'pending_user_approval',
+    },
+    inputProfile: profile
+      ? {
+          user_defined_facts: profile.user_defined_facts ?? [],
+          ai_suggestions: profile.ai_suggestions ?? [],
+          contradictions_detected: profile.contradictions_detected ?? [],
+          missing_information_report: profile.missing_information_report ?? [],
+        }
+      : null,
+    confirmedCanon: {
+      status: bible.status,
+      confirmed_facts: bible.confirmed_facts ?? [],
+      major_revelations: bible.major_revelations ?? [],
+    },
+    writingPreferences: config
+      ? extractWritingPreferences(config, project.story_input)
+      : project.writing_preferences ?? null,
+    authorSpecificDetails: config
+      ? {
+          character_configuration: config.characters_config,
+          world_building: config.world_building,
+          chapter_settings: {
+            custom_chapter_count: config.writing_structure.custom_chapter_count,
+            custom_chapter_length: config.writing_structure.custom_chapter_length,
+            chapter_word_count: config.writing_structure.chapter_word_count ?? null,
+          },
+          field_sources: config.field_sources,
+        }
+      : project.characters.length > 0 || project.world.locations.length > 0
+      ? {
+          existing_project_characters: project.characters,
+          existing_project_world: project.world,
+        }
+      : null,
+    blueprintWorkspace: project.story_blueprint
+      ? {
+          main_story_info: project.story_blueprint.main_story_info,
+          story_structure: project.story_blueprint.story_structure,
+          character_architecture: project.story_blueprint.character_architecture,
+          world_building: project.story_blueprint.world_building,
+          plot_architecture: project.story_blueprint.plot_architecture,
+          ending_architecture: project.story_blueprint.ending_architecture,
+        }
+      : null,
+  };
+}
+
 export function syncConfigToStoryInput(
   config: MyOwnStoryConfig,
   prev: StoryInputForm
@@ -1123,7 +1213,7 @@ export function syncConfigToStoryInput(
     target_chapters: Math.max(
       2,
       Math.min(
-        12,
+        200,
         typeof prev.target_chapters === 'number' &&
           Number.isFinite(prev.target_chapters) &&
           prev.target_chapters >= 2

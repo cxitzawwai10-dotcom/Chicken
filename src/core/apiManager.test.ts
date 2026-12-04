@@ -265,6 +265,28 @@ test('summarizeDiscoveryVerification distinguishes live verification from unveri
   assert.equal(fallback.liveModelsCount, null);
   assert.match(fallback.headline, /could not be verified/i);
 
+  const inconsistentLive = summarizeDiscoveryVerification({
+    provider: 'OpenAI',
+    keyId: 'KEY_1',
+    source: 'live',
+    connectionStatus: 'failed',
+    models: [{ provider: 'OpenAI', modelId: 'gpt-6.2-sol', displayName: 'GPT-6.2 Sol' }],
+    discoveredAt: '2026-11-27T00:00:00.000Z',
+  });
+  assert.equal(inconsistentLive.verified, false);
+  assert.equal(inconsistentLive.liveModelsCount, null);
+
+  const emptyLive = summarizeDiscoveryVerification({
+    provider: 'OpenAI',
+    keyId: 'KEY_1',
+    source: 'live',
+    connectionStatus: 'connected',
+    models: [],
+    discoveredAt: '2026-11-27T00:00:00.000Z',
+  });
+  assert.equal(emptyLive.verified, false);
+  assert.equal(emptyLive.liveModelsCount, null);
+
   assert.deepEqual(formatConnectionStatusLabel('connected'), { label: 'Verified', tone: 'success' });
   assert.deepEqual(formatConnectionStatusLabel('failed'), { label: 'Failed', tone: 'error' });
   assert.deepEqual(formatConnectionStatusLabel('untested'), { label: 'Untested', tone: 'neutral' });

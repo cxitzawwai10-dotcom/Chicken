@@ -5,8 +5,6 @@ import type { ApprovalStatus, SceneRecord, StageDisplayStatus } from '../core/ty
 interface StageStatusBadgeProps {
   status?: ApprovalStatus | SceneRecord['approval_status'] | null;
   hasContent?: boolean;
-  showDemoTag?: boolean;
-  sourceTag?: string;
 }
 
 const STYLE_MAP: Record<StageDisplayStatus, string> = {
@@ -20,8 +18,6 @@ const STYLE_MAP: Record<StageDisplayStatus, string> = {
 export const StageStatusBadge: React.FC<StageStatusBadgeProps> = ({
   status,
   hasContent = true,
-  showDemoTag = false,
-  sourceTag = 'DEMO / MOCK DATA',
 }) => {
   const display = getDisplayApprovalStatus(status, hasContent);
   return (
@@ -31,11 +27,6 @@ export const StageStatusBadge: React.FC<StageStatusBadgeProps> = ({
       >
         {display}
       </span>
-      {showDemoTag && (
-        <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-semibold rounded bg-[#291A12] text-[#E6C775] border border-[#C9A24D]/35">
-          {sourceTag}
-        </span>
-      )}
     </span>
   );
 };

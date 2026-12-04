@@ -5,7 +5,7 @@ import {
   recordProductionApiProcessResult,
   upsertProductionStreamingResult,
 } from '../productionResultsStore';
-import type { StudioLogPageScope } from '../mockModeStore';
+import type { StudioLogPageScope } from '../studioLogTypes';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
 import {
@@ -163,37 +163,46 @@ export class DirectAiClient {
       onNativePlatform = false;
     }
 
-    if (requested !== 'auto') {
-      if (requested === 'web_gateway' && onNativePlatform) {
+    const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
+
+    // Android must never expose stored provider secrets to JavaScript fetch.
+    // The optional Server Gateway remains available only through the explicit setting in auto mode.
+    if (onNativePlatform) {
+      if (requested === 'direct_fetch' || requested === 'web_gateway') {
         throw new AiClientError({
           code: 'PROVIDER_UNAVAILABLE',
           statusCode: 503,
           message:
-            'Android native runtime must send AI requests directly to providers via NativeAiHttp and cannot use web gateway fallback.',
+            'Android requires NativeAiHttp for direct provider requests; JavaScript fetch and explicit web gateway overrides are blocked.',
         });
       }
+      if (requested === 'auto' && getServerGatewayEnabled()) {
+        return 'web_gateway';
+      }
+      if (!nativeCheck()) {
+        throw new AiClientError({
+          code: 'PROVIDER_UNAVAILABLE',
+          statusCode: 503,
+          message:
+            'Native Android HTTPS transport (NativeAiHttp) is unavailable. Refusing JavaScript fetch fallback on Android.',
+        });
+      }
+      return 'native';
+    }
+
+    if (requested !== 'auto') {
       return requested;
     }
-    // Explicitly enabling the gateway overrides Android's normal Native Direct route.
-    // With the setting OFF, Android remains Native Direct and still fails closed if its plugin is missing.
+    // Explicitly enabling the gateway overrides the default Native Direct route on web.
     if (getServerGatewayEnabled()) {
       return 'web_gateway';
     }
-    const nativeCheck = override?.nativeAvailable ?? this.defaults.nativeAvailable ?? isNativeAiHttpAvailable;
     if (nativeCheck()) {
       return 'native';
     }
     const hasEphemeralKey = Boolean((override?.ephemeralApiKey ?? this.defaults.ephemeralApiKey)?.trim());
     if (hasEphemeralKey) {
       return 'direct_fetch';
-    }
-    if (onNativePlatform) {
-      throw new AiClientError({
-        code: 'PROVIDER_UNAVAILABLE',
-        statusCode: 503,
-        message:
-          'Native Android HTTPS transport (NativeAiHttp) is unavailable. Refusing Render/web gateway fallback on Android.',
-      });
     }
     return 'web_gateway';
   }

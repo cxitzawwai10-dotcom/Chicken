@@ -1,9 +1,10 @@
-import { formatShotBox3CompleteCinematic } from './autoPipeline';
+import { formatShotBox1FirstFrame, formatShotBox2LastFrame, formatShotBox3CompleteCinematic } from './autoPipeline';
 import {
   buildApprovedChaptersOnlySnapshot,
   buildCompleteNovelAssemblyReport,
 } from './chapterGenerationEngine';
 import type { DashboardTargetSection } from './dashboardMetrics';
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, resolveShotDialogueSpeakerIds, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import {
   createDefaultProcessExecutionState,
   mapLegacyRunStatusToCanonical,
@@ -159,8 +160,8 @@ export function extractThreePromptBoxes(
   shot: ShotRecord,
   scene?: SceneRecord
 ): ThreePromptBoxesTuple {
-  const firstFrame = (shot.first_frame_prompt || '').trim();
-  const lastFrame = (shot.last_frame_prompt || '').trim();
+  const firstFrame = formatShotBox1FirstFrame(shot);
+  const lastFrame = formatShotBox2LastFrame(shot);
   const motionPromptRaw = (shot.motion_prompt || '').trim();
   const compiledBox3 = formatShotBox3CompleteCinematic(shot, scene);
 
@@ -628,6 +629,43 @@ export function validateApprovedNovelSnapshotForProcess02(
   project: NovelProject
 ): { valid: true; snapshot: ApprovedNovelSnapshot } | { valid: false; reason: string } {
   const arch = normalizeTwoStageProcessRecord(project.process_architecture, project);
+  if (project.production_mode === 'direct_video') {
+    const blueprint = project.story_blueprint;
+    if (!blueprint || blueprint.status !== 'approved' || !blueprint.approved_version_id) {
+      return { valid: false, reason: 'Direct Video Mode requires an explicitly approved Story Blueprint with a valid approved version.' };
+    }
+    const blueprintChapters = blueprint.chapter_outlines ?? [];
+    if (blueprintChapters.length === 0) {
+      return { valid: false, reason: 'The approved Story Blueprint has no chapter outlines to adapt into video scenes.' };
+    }
+    const directSnapshot: ApprovedNovelSnapshot = {
+      snapshot_id: `DIRECT_${blueprint.approved_version_id}`,
+      version_id: blueprint.approved_version_id,
+      source_project_id: project.project.project_id,
+      source_mode: 'direct_blueprint',
+      novel_title: blueprint.main_story_info.title || project.project.title,
+      genre: blueprint.main_story_info.genre ?? project.project.genre,
+      approved_at: blueprint.approved_at || new Date().toISOString(),
+      approval_notes: 'Approved Story Blueprint source. No novel prose is generated or used in Direct Video Mode.',
+      chapters_count: blueprintChapters.length,
+      parts_count: 0,
+      word_count: 0,
+      char_count: 0,
+      story_bible_summary: blueprint.main_story_info.premise || project.story_bible.premise || '',
+      character_names: blueprint.character_architecture.map((character) => character.name),
+      chapters: blueprintChapters.map((chapter) => ({
+        chapter_id: chapter.chapter_id,
+        chapter_number: chapter.chapter_number,
+        title: chapter.title,
+        summary: chapter.chapter_summary || chapter.objective,
+        compiled_text: JSON.stringify({ chapter_id: chapter.chapter_id, chapter_number: chapter.chapter_number, title: chapter.title, objective: chapter.objective, key_events: chapter.key_events ?? [], important_scenes: chapter.important_scenes ?? [], emotional_arc: chapter.emotional_arc ?? '', ending_hook_or_transition: chapter.ending_hook_or_transition ?? '' }),
+        word_count: 0,
+      })),
+      cinematic_intelligence: project.cinematic_intelligence ?? null,
+      visualStyleConfig: project.visualStyleConfig ?? null,
+    };
+    return { valid: true, snapshot: directSnapshot };
+  }
   const snapshot =
     arch.process_02_source_snapshot ??
     buildApprovedChaptersOnlySnapshot(project, 'process_01_approval');
@@ -722,12 +760,44 @@ export function isFinalOutputAvailable(
     : project.shots;
 
   if (scopedShots.length === 0) return false;
-  return scopedShots.every(
-    (sh) =>
-      sh.first_frame_prompt.trim().length > 0 &&
-      sh.last_frame_prompt.trim().length > 0 &&
-      sh.motion_prompt.trim().length > 0
-  );
+  return scopedShots.every((sh) => {
+    if (
+      !sh.first_frame_prompt.trim() ||
+      !sh.last_frame_prompt.trim() ||
+      !sh.motion_prompt.trim()
+    ) return false;
+
+    const scene = project.scenes.find((candidate) => candidate.scene_id === sh.scene_id);
+    if (!scene) return false;
+    // Legacy projects without canonical IDs remain readable; canonical projects must pass identity gates.
+    if (!scene.character_ids?.length && !sh.character_ids?.length) return true;
+
+    const normalizedScene = normalizeSceneCharacterReferences({
+      characters: scene.characters,
+      character_ids: scene.character_ids,
+      dialogue: scene.dialogue,
+    }, project.characters);
+    if (normalizedScene.issues.length > 0) return false;
+    if (validateShotCharacterIds(sh.character_ids, normalizedScene.character_ids, project.characters).length > 0) return false;
+    const canonicalScene = {
+      ...scene,
+      character_ids: normalizedScene.character_ids,
+      dialogue: normalizedScene.dialogue,
+    };
+    if (validateShotDialogueSpeakerIds(sh.dialogue, canonicalScene, sh.character_ids).length > 0) return false;
+    const expectedDialogueSpeakerIds = resolveShotDialogueSpeakerIds(sh.dialogue, canonicalScene);
+    const recordedDialogueSpeakerIds = sh.dialogue_character_ids ?? [];
+    if (
+      expectedDialogueSpeakerIds.length !== recordedDialogueSpeakerIds.length ||
+      expectedDialogueSpeakerIds.some((id, index) => id !== recordedDialogueSpeakerIds[index])
+    ) return false;
+
+    if ((sh.character_ids?.length ?? 0) > 0) {
+      const expectedLock = buildCharacterIdentityLock(project.characters, sh.character_ids ?? []);
+      if (!sh.character_identity_lock?.trim() || sh.character_identity_lock.trim() !== expectedLock.trim()) return false;
+    }
+    return true;
+  });
 }
 
 export function importStandaloneApprovedNovelIntoProject(

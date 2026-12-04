@@ -3,6 +3,8 @@ export const STORY_IDEAS_SCHEMA: Record<string, unknown> = {
   properties: {
     ideas: {
       type: 'ARRAY',
+      minItems: 1,
+      maxItems: 1,
       items: {
         type: 'OBJECT',
         properties: {
@@ -136,6 +138,21 @@ export const STORY_ARCHITECTURE_SCHEMA: Record<string, unknown> = {
           personality: { type: 'STRING' },
           backstory: { type: 'STRING' },
           speech_pattern: { type: 'STRING' },
+          voice_profile: {
+            type: 'OBJECT',
+            properties: {
+              pitch: { type: 'STRING' },
+              timbre: { type: 'STRING' },
+              resonance: { type: 'STRING' },
+              speaking_pace: { type: 'STRING' },
+              accent_and_dialect: { type: 'STRING' },
+              articulation: { type: 'STRING' },
+              emotional_baseline: { type: 'STRING' },
+              vocal_signature: { type: 'STRING' },
+              consistency_constraints: { type: 'ARRAY', items: { type: 'STRING' } },
+            },
+            required: ['pitch', 'timbre', 'resonance', 'speaking_pace', 'accent_and_dialect', 'articulation', 'emotional_baseline', 'vocal_signature', 'consistency_constraints'],
+          },
           arc_goal: { type: 'STRING' },
           initial_location_id: { type: 'STRING' },
           initial_location_name: { type: 'STRING' },
@@ -152,6 +169,7 @@ export const STORY_ARCHITECTURE_SCHEMA: Record<string, unknown> = {
           'personality',
           'backstory',
           'speech_pattern',
+          'voice_profile',
           'arc_goal',
           'initial_location_id',
           'initial_location_name',
@@ -470,6 +488,7 @@ export const CHAPTER_TO_SCENES_SCHEMA: Record<string, unknown> = {
       interior_or_exterior: { type: 'STRING' },
       day_or_night: { type: 'STRING' },
       characters: { type: 'ARRAY', items: { type: 'STRING' } },
+      character_ids: { type: 'ARRAY', items: { type: 'STRING' } },
       action: { type: 'STRING' },
       dialogue: {
         type: 'ARRAY',
@@ -477,10 +496,11 @@ export const CHAPTER_TO_SCENES_SCHEMA: Record<string, unknown> = {
           type: 'OBJECT',
           properties: {
             character: { type: 'STRING' },
+            character_id: { type: 'STRING' },
             parenthetical: { type: 'STRING' },
             line: { type: 'STRING' },
           },
-          required: ['character', 'line'],
+          required: ['character', 'character_id', 'line'],
         },
       },
       emotional_tone: { type: 'STRING' },
@@ -493,6 +513,7 @@ export const CHAPTER_TO_SCENES_SCHEMA: Record<string, unknown> = {
       'interior_or_exterior',
       'day_or_night',
       'characters',
+      'character_ids',
       'action',
       'dialogue',
       'emotional_tone',
@@ -507,6 +528,7 @@ export const SCENE_TO_SHOTS_SCHEMA: Record<string, unknown> = {
     type: 'OBJECT',
     properties: {
       shot_duration: { type: 'STRING' },
+      character_ids: { type: 'ARRAY', items: { type: 'STRING' } },
       shot_type: { type: 'STRING' },
       camera_angle: { type: 'STRING' },
       camera_movement: { type: 'STRING' },
@@ -531,6 +553,7 @@ export const SCENE_TO_SHOTS_SCHEMA: Record<string, unknown> = {
     },
     required: [
       'shot_duration',
+      'character_ids',
       'shot_type',
       'camera_angle',
       'camera_movement',
@@ -730,6 +753,21 @@ const BLUEPRINT_CHARACTER_ARCH_LIST_SCHEMA: Record<string, unknown> = {
         },
       },
       visual_identity_notes: { type: 'STRING' },
+      voice_profile: {
+        type: 'OBJECT',
+        properties: {
+          pitch: { type: 'STRING' },
+          timbre: { type: 'STRING' },
+          resonance: { type: 'STRING' },
+          speaking_pace: { type: 'STRING' },
+          accent_and_dialect: { type: 'STRING' },
+          articulation: { type: 'STRING' },
+          emotional_baseline: { type: 'STRING' },
+          vocal_signature: { type: 'STRING' },
+          consistency_constraints: { type: 'ARRAY', items: { type: 'STRING' } },
+        },
+        required: ['pitch', 'timbre', 'resonance', 'speaking_pace', 'accent_and_dialect', 'articulation', 'emotional_baseline', 'vocal_signature', 'consistency_constraints'],
+      },
     },
     required: [
       'character_id',

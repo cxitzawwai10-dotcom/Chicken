@@ -472,7 +472,9 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
       const userMsg = body.messages.find((m) => m.role === 'user')?.content ?? '';
 
       let jsonPayload: unknown = {};
-      if (userMsg.includes('Generate 2 compelling, original Burmese novel concepts')) {
+      if (sysMsg.includes('strict story continuity and semantic compliance auditor')) {
+        jsonPayload = { status: 'pass', findings: [] };
+      } else if (userMsg.includes('Generate exactly ONE strongest, fully developed novel concept')) {
         jsonPayload = {
           ideas: [
             {
@@ -481,7 +483,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
               core_premise: 'ပုဂံဘုရားပျက်အတွင်း ရှေးဟောင်းကြေးမုံရှာဖွေခြင်း',
               setting_and_era: 'ပုဂံမြို့ဟောင်း',
               main_theme: 'အမှန်တရား',
-              main_character_concept: 'ကိုထွန်း',
+              main_character_concept: 'ကိုထွန်း (32) နှင့် မေသူဇာ (27)',
               central_conflict: 'ကြေးမုံကို ကာကွယ်ရန်',
               planned_ending: 'အောင်မြင်စွာ ဖော်ထုတ်နိုင်ခြင်း',
               visual_mood: 'Moody moonlight over Bagan temples',
@@ -503,10 +505,10 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
           initial_story_concept: 'ပုဂံရှေးဟောင်းညတစ်ည၏ လျှို့ဝှက်ဇာတ်လမ်း',
           missing_information_report: [],
         };
-      } else if (userMsg.includes('Develop a cohesive Burmese Story Concept')) {
+      } else if (userMsg.includes('Develop a cohesive Story Concept')) {
         jsonPayload = {
           concept_summary: 'ပုဂံမြေမှ ကြေးမုံဟောင်းတစ်ချပ်၏ လျှို့ဝှက်ချက်',
-          logline: 'ရှေးဟောင်းသုတေသီတစ်ဦးသည် ပုဂံဘုရားပျက်အတွင်း ကြေးမုံဟောင်းကို ရှာဖွေတွေ့ရှိသည်။',
+          logline: 'အသက် ၃၂ နှစ်ရှိ ကိုထွန်း (32) နှင့် အသက် ၂၇ နှစ်ရှိ မေသူဇာ (27) တို့သည် ပုဂံဘုရားပျက်အတွင်း ကြေးမုံဟောင်းကို ရှာဖွေတွေ့ရှိကြသည်။',
           target_tone: 'လျှို့ဝှက်ဆန်းကြယ်',
           visual_direction: 'Warm candlelight and moonlit sandstone arches',
         };
@@ -667,12 +669,25 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
               character_id: 'CHAR_001',
               name: 'ကိုထွန်း',
               role: 'Protagonist',
+              age: '၃၂',
               personality: 'စူးစမ်းလိုစိတ်ရှိသူ',
               motivation_goal: 'အမှန်တရားရှာတွေ့ရန်',
               internal_conflict: 'အတိတ်၏ ဝန်ထုပ်ဝန်ပိုး',
               character_arc: 'သတိရှိသူမှ ရဲရင့်သော ကာကွယ်သူသို့',
               relationships: [],
               visual_identity_notes: 'ပုဆိုးညိုနှင့် အင်္ကျီဖြူ၊ မီးအိမ်ကိုင်ထားသည်',
+            },
+            {
+              character_id: 'CHAR_002',
+              name: 'မေသူဇာ',
+              role: 'Supporting Character',
+              age: '၂၇',
+              personality: 'ရဲရင့်ပြီး ထက်မြက်သူ',
+              motivation_goal: 'ရှေးဟောင်းကြေးမုံ၏ လျှို့ဝှက်ချက်ကို ဖော်ထုတ်ရန်',
+              internal_conflict: 'မိသားစုအတိတ်နှင့် ရင်ဆိုင်ရခြင်း',
+              character_arc: 'သံသယရှိသူမှ ယုံကြည်စိတ်ချရသော မဟာမိတ်သို့',
+              relationships: [],
+              visual_identity_notes: 'ရိုးရှင်းသော မြန်မာဝတ်စုံ',
             },
           ],
           world_building: {
@@ -719,18 +734,16 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
             final_character_states: [],
             final_emotional_resonance: 'တည်ငြိမ်အေးချမ်း',
           },
-          chapter_outlines: [
-            {
-              chapter_id: 'CH_001',
-              chapter_number: 1,
-              title: 'အခန်း (၁) — လရောင်အောက်က ဘုရားပျက်',
-              objective: 'ကြေးမုံဟောင်းကို စတင်တွေ့ရှိခြင်း',
-              key_turning_point: 'နံရံအတွင်းမှ ကြေးမုံထွက်ပေါ်လာခြင်း',
-              key_events: ['ကိုထွန်း ဘုရားပျက်ထဲသို့ ဝင်ရောက်ခြင်း'],
-              characters_involved: ['ကိုထွန်း'],
-              locations_used: ['ပုဂံဘုရားပျက်'],
-            },
-          ],
+          chapter_outlines: Array.from({ length: 4 }, (_, index) => ({
+            chapter_id: `CH_${String(index + 1).padStart(3, '0')}`,
+            chapter_number: index + 1,
+            title: `အခန်း (${index + 1}) — ${['လရောင်အောက်က ဘုရားပျက်', 'ကြေးမုံနောက်ကျောမှ စာတမ်း', 'ပျောက်ဆုံးသဲလွန်စ၏ နောက်ကွယ်', 'အမှန်တရား၏ အလင်း'][index]}`,
+            objective: ['ကြေးမုံဟောင်းကို စတင်တွေ့ရှိခြင်း', 'ကမ္ပည်းစာသားကို ဖော်ထုတ်ခြင်း', 'သဲလွန်စများကို ဆက်စပ်ခြင်း', 'အဓိကပဋိပက္ခကို ဖြေရှင်းခြင်း'][index],
+            key_turning_point: ['နံရံအတွင်းမှ ကြေးမုံထွက်ပေါ်လာခြင်း', 'ကမ္ပည်းစာ၏ အဓိပ္ပာယ် ပေါ်လာခြင်း', 'အမှန်တရားကို ဖုံးကွယ်သူ ပေါ်ထွက်လာခြင်း', 'ကြေးမုံ၏ လျှို့ဝှက်ချက် အများရှေ့ရောက်လာခြင်း'][index],
+            key_events: [['ကိုထွန်း ဘုရားပျက်ထဲသို့ ဝင်ရောက်ခြင်း'], ['စာတမ်းကို ဖတ်ရှုခြင်း'], ['သက်သေအထောက်အထားများ စုဆောင်းခြင်း'], ['သမိုင်းအမှန်ကို အများရှေ့တင်ပြခြင်း']][index],
+            characters_involved: ['ကိုထွန်း'],
+            locations_used: ['ပုဂံဘုရားပျက်'],
+          })),
         };
       } else if (userMsg.includes('Execute SINGLE-CHAPTER NOVEL WRITER')) {
         jsonPayload = {
@@ -804,6 +817,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
             background_music: 'Low tense Burmese string drone',
             negative_prompt: 'modern clothes, blurry, watermark',
             continuity_notes: 'Ko Htun wears brown paso and white shirt, holding brass lantern.',
+            character_ids: ['CHAR_001'],
           },
         ];
       } else {
@@ -844,7 +858,7 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
       tone_and_pov: 'Mysterious · Third-person limited',
       target_audience: 'Adult',
       language: 'Burmese',
-      target_chapters: 1,
+      target_chapters: 4,
     };
     project.visualStyleConfig = {
       ...project.visualStyleConfig!,
@@ -891,15 +905,41 @@ test('Existing Cinematic AI Studio Process 01 & Process 02 workflows execute cle
       stepDelayMs: 0,
       aiGenerators,
     });
-    assert.equal(p2Result.completed, true);
+    assert.equal(p2Result.completed, true, p2Result.blockedReason || 'Gateway Process 02 did not complete.');
     assert.equal(p2Result.project.visualStyleConfig?.animationType, '2D Animation');
     assert.equal(p2Result.project.scenes.length, 1);
     assert.equal(p2Result.project.shots.length, 1);
     assert.match(p2Result.project.shots[0].motion_prompt, /0\.0s-2\.0s/);
 
-    // Complete Novel Approval also remains valid as final review step
+    // Generate and approve the remaining chapter before Complete Novel Approval.
+    const ch2Draft = await runSingleChapterPipeline(p2Result.project, {
+      chapterId: 'CH_002',
+      stepDelayMs: 0,
+      aiGenerators,
+    });
+    assert.equal(ch2Draft.blockedReason, undefined);
+    assert.equal(ch2Draft.awaitingUserApproval, true);
+    let allChaptersApproved = approveSingleChapterTransaction(ch2Draft.project, 'CH_002', 'Approved Ch 2');
+    for (const remainingChapter of allChaptersApproved.chapters.filter((chapter) =>
+      !chapter.parts.length || chapter.parts.some((part) => part.approval_status !== 'approved')
+    )) {
+      const remainingDraft = await runSingleChapterPipeline(allChaptersApproved, {
+        chapterId: remainingChapter.chapter_id,
+        stepDelayMs: 0,
+        aiGenerators,
+      });
+      assert.equal(remainingDraft.blockedReason, undefined);
+      assert.equal(remainingDraft.awaitingUserApproval, true);
+      allChaptersApproved = approveSingleChapterTransaction(
+        remainingDraft.project,
+        remainingChapter.chapter_id,
+        `Approved ${remainingChapter.chapter_id}`
+      );
+    }
+
+    // Complete Novel Approval requires every planned chapter to have approved prose.
     const finalApproved = approveCompleteNovelTransaction(
-      p2Result.project,
+      allChaptersApproved,
       'Approved complete novel via gateway test'
     );
     assert.equal(finalApproved.complete_novel_review.approval_status, 'approved');
@@ -914,6 +954,7 @@ test('Provider model discovery authenticates via provider endpoints, filters ret
   const aliceClaudeSecret = 'sk-ant-alice-discover-claude-2222';
   const aliceGeminiSecret = 'AIzaSyAliceDiscoverGemini3333';
   const aliceCustomSecret = 'custom-alice-discover-4444';
+  let includeGeminiHydrogen = true;
 
   const mockGeminiFactory: GeminiClientFactory = (apiKey) => ({
     models: {
@@ -926,12 +967,14 @@ test('Provider model discovery authenticates via provider endpoints, filters ret
       async list() {
         assert.equal(apiKey, aliceGeminiSecret);
         return (async function* () {
-          yield {
-            name: 'models/gemini-4-hydrogen',
-            displayName: 'Gemini 4 Hydrogen',
-            outputTokenLimit: 65536,
-            supportedGenerationMethods: ['generateContent', 'countTokens'],
-          };
+          if (includeGeminiHydrogen) {
+            yield {
+              name: 'models/gemini-4-hydrogen',
+              displayName: 'Gemini 4 Hydrogen',
+              outputTokenLimit: 65536,
+              supportedGenerationMethods: ['generateContent', 'countTokens'],
+            };
+          }
           yield {
             name: 'models/gemini-3.5-flash-lite',
             displayName: 'Gemini 3.5 Flash-Lite',
@@ -1111,6 +1154,20 @@ test('Provider model discovery authenticates via provider endpoints, filters ret
     assert.equal(geminiJson.models.some((m) => m.modelId === 'gemini-3.5-flash-lite'), false);
     assert.equal(geminiJson.models.some((m) => m.modelId === 'gemini-1.5-flash'), false);
     assert.equal(geminiJson.models.some((m) => m.modelId === 'gemini-embedding-2'), false);
+
+    // A different live Gemini model is not enough to verify the app's Hydrogen-only setting.
+    includeGeminiHydrogen = false;
+    const noHydrogenRes = await fetch(
+      `${ctx.baseUrl}/api/ai/models/discover?keyId=${geminiKey.key.keyId}&refresh=1`,
+      { headers: { Authorization: 'Bearer token_alice' } }
+    );
+    assert.equal(noHydrogenRes.status, 200);
+    const noHydrogenJson = (await noHydrogenRes.json()) as {
+      source: string;
+      connectionStatus?: string;
+    };
+    assert.equal(noHydrogenJson.source, 'curated_fallback');
+    assert.equal(noHydrogenJson.connectionStatus, 'failed');
 
     // Gateway rejects non-hydrogen Gemini model generation
     const geminiDisallowedRes = await fetch(`${ctx.baseUrl}/api/ai/generate`, {

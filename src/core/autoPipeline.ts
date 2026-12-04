@@ -1,3 +1,4 @@
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, resolveShotDialogueSpeakerIds, validateShotCharacterIds, validateShotDialogueSpeakerIds } from './characterIdentity';
 import {
   allocateId,
   canApproveArchitecture,
@@ -17,21 +18,11 @@ import {
 import {
   applySingleChapterDraft,
   canGenerateSingleChapter,
-  createEmptyMemoryUpdateProposal,
   markChapterGenerationInterruptedOrFailed,
   planChapterChunks,
   upsertChapterCinematicJobRecord,
   type SingleChapterDraftPayload,
 } from './chapterGenerationEngine';
-import {
-  buildMockStoryArchitecture,
-  convertMockChapterToScenes,
-  generateMockNovelPartWithValidation,
-  generateMockShotsForScene,
-  generateMockStoryConcept,
-  generateMockStoryIdeas,
-  interpretMockStoryInput,
-} from './mockAiEngine';
 import { AiClientError, createMissingApiKeyError } from './ai/errors';
 import {
   applyCinematicIntelligenceToScenesAndShots,
@@ -117,19 +108,65 @@ export {
 // ============================================================================
 
 export function formatShotBox1FirstFrame(shot: ShotRecord): string {
-  return (shot.first_frame_prompt || '').trim();
+  const prompt = (shot.first_frame_prompt || '').trim();
+  const identity = shot.character_identity_lock?.trim();
+  return identity ? `CHARACTER IDENTITY LOCK (preserve exactly):\n${identity}\n\nFIRST FRAME:\n${prompt}` : prompt;
 }
 
 export function formatShotBox2LastFrame(shot: ShotRecord): string {
-  return (shot.last_frame_prompt || '').trim();
+  const prompt = (shot.last_frame_prompt || '').trim();
+  const identity = shot.character_identity_lock?.trim();
+  return identity ? `CHARACTER IDENTITY LOCK (preserve exactly):\n${identity}\n\nLAST FRAME:\n${prompt}` : prompt;
 }
 
 export function formatShotBox3CompleteCinematic(
   shot: ShotRecord,
   scene?: SceneRecord
 ): string {
-  const dialogueLine = shot.dialogue?.trim() || '(No spoken dialogue)';
-  const voiceDir = shot.voice_direction?.trim() || 'Natural dramatic Burmese delivery';
+  const hasDialogue = Boolean(shot.dialogue?.trim());
+  const dialogueLine = hasDialogue ? shot.dialogue.trim() : '(No spoken dialogue)';
+  // Silence is authoritative: stale per-shot voice directions must never trigger speech or lip-sync.
+  const voiceDir = hasDialogue
+    ? shot.voice_direction?.trim() || 'Natural dramatic Burmese delivery'
+    : 'No spoken voice; do not generate speech or lip-sync.';
+  const characterIdentityLine = shot.character_identity_lock?.trim()
+    ? `CANONICAL CHARACTER IDENTITY & VOICE LOCK:\n${shot.character_identity_lock}`
+    : shot.character_ids?.length
+    ? `Canonical Character IDs (never substitute or merge): ${shot.character_ids.join(', ')}`
+    : 'Canonical Character IDs: not assigned; do not infer or substitute character identities.';
+  let dialogueSpeakerLine = 'Dialogue Speaker: none (no spoken dialogue).';
+  if (dialogueLine !== '(No spoken dialogue)') {
+    const explicitIds = shot.dialogue_character_ids ?? [];
+    const dialogueParts = dialogueLine.split(/\r?\n/).map((value) =>
+      value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+    ).filter(Boolean);
+    const attributions = dialogueParts.map((part, index) => {
+      const matches = (scene?.dialogue ?? []).filter((line) =>
+        line.line.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase() === part
+      );
+      if (matches.length !== 1) return null;
+      const line = matches[0];
+      const characterIndex = scene?.characters.findIndex((name) =>
+        name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase() ===
+        line.character.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+      ) ?? -1;
+      const id = line.character_id || (characterIndex >= 0 ? scene?.character_ids?.[characterIndex] : undefined);
+      if (!id || explicitIds[index] !== id) return null;
+      return { id, name: line.character, line: line.line };
+    });
+
+    const resolvedAttributions = attributions.filter(
+      (item): item is NonNullable<typeof item> => item !== null
+    );
+    if (resolvedAttributions.length === dialogueParts.length && resolvedAttributions.length === 1) {
+      const speaker = resolvedAttributions[0];
+      dialogueSpeakerLine = `Dialogue Speaker: [${speaker.id}] ${speaker.name}; exact line: "${speaker.line}"; use this character's locked voice only.`;
+    } else if (resolvedAttributions.length === dialogueParts.length && resolvedAttributions.length > 1) {
+      dialogueSpeakerLine = `Dialogue Speakers (exact line-to-voice mapping): ${resolvedAttributions.map((speaker) => `[${speaker.id}] ${speaker.name}: "${speaker.line}"`).join(' | ')}; never swap voices between lines.`;
+    } else {
+      dialogueSpeakerLine = 'Dialogue Speaker: unresolved canonical speaker; do not guess, substitute, or use another character voice.';
+    }
+  }
   const cameraLine = [
     `Shot Type: ${shot.shot_type || 'Medium Shot'}`,
     `Angle: ${shot.camera_angle || 'Eye-level'}`,
@@ -153,7 +190,8 @@ export function formatShotBox3CompleteCinematic(
     shot.motion_prompt?.trim() || '(No motion timing specified)',
     '',
     '2. Dialogue & Voice Direction',
-    `Dialogue: ${dialogueLine} | Voice Direction: ${voiceDir}`,
+    characterIdentityLine,
+    `Dialogue: ${dialogueLine} | ${dialogueSpeakerLine} | Voice Direction: ${voiceDir}`,
     '',
     '3. Camera & Cinematography',
     cameraLine,
@@ -231,8 +269,11 @@ export function validateSceneForAutomation(scene: SceneRecord): ValidationOutcom
   if (!scene.action.trim() && !scene.scene_description.trim()) {
     reasons.push(`Scene ${scene.scene_id} is missing visual action or description.`);
   }
-  if (!Array.isArray(scene.characters) || scene.characters.length === 0) {
-    reasons.push(`Scene ${scene.scene_id} has no characters assigned.`);
+  if (!Array.isArray(scene.characters)) {
+    reasons.push(`Scene ${scene.scene_id} has an invalid character list.`);
+  }
+  if (scene.characters.length > 0 && (!scene.character_ids || scene.character_ids.length !== scene.characters.length)) {
+    reasons.push(`Scene ${scene.scene_id} is missing one-to-one canonical character ID assignments.`);
   }
   return { valid: reasons.length === 0, reasons };
 }
@@ -247,6 +288,60 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
   }
   if (!shot.motion_prompt || shot.motion_prompt.trim().length < 20) {
     reasons.push(`Shot ${shot.shot_id} Box 3 Motion Prompt is incomplete.`);
+  }
+
+  const firstFrame = shot.first_frame_prompt.trim();
+  const lastFrame = shot.last_frame_prompt.trim();
+  const motion = shot.motion_prompt.trim();
+  if (firstFrame.length >= 20 && !firstFrame.includes('FRAME TIMING: this image is the exact first instant')) {
+    reasons.push(`Shot ${shot.shot_id} First Frame does not explicitly describe the shot's true starting instant/state.`);
+  }
+  const requiredOpeningStateSections = [
+    'COMPLETE OPENING SCENE STATE:',
+    'OPENING STATE — CHARACTER IDENTITY:',
+    'OPENING STATE — INITIAL POSE & POSITION:',
+    'OPENING STATE — FACIAL EXPRESSION & GAZE:',
+    'OPENING STATE — ENVIRONMENT & BACKGROUND:',
+    'OPENING STATE — PROPS & OBJECT STATES:',
+    'OPENING STATE — CAMERA & COMPOSITION:',
+    'OPENING STATE — LIGHTING & COLOR:',
+    'OPENING STATE — VISUAL STYLE:',
+    'OPENING STATE — EXACT MOMENT:',
+  ];
+  for (const section of requiredOpeningStateSections) {
+    if (firstFrame.length >= 20 && !firstFrame.includes(section)) {
+      reasons.push(`Shot ${shot.shot_id} First Frame is missing required Complete Opening Scene State section: ${section}`);
+    }
+  }
+  if (lastFrame.length >= 20 && !lastFrame.includes('FRAME TIMING: this image is the exact final instant')) {
+    reasons.push(`Shot ${shot.shot_id} Last Frame does not explicitly describe the shot's true ending instant/state.`);
+  }
+  if (motion.length >= 20 && !motion.includes('FRAME-TO-MOTION CONTINUITY:')) {
+    reasons.push(`Shot ${shot.shot_id} Motion Prompt does not connect the exact First Frame state to the exact Last Frame state.`);
+  }
+  const requiredMotionSections = [
+    'MOTION EXECUTION BREAKDOWN:',
+    'MOTION STARTING STATE:',
+    'CHARACTER MOVEMENT:',
+    'FACIAL EXPRESSION & GAZE MOVEMENT:',
+    'BODY & GESTURE MOVEMENT:',
+    'PROP & OBJECT MOVEMENT:',
+    'ENVIRONMENT MOVEMENT:',
+    'CAMERA MOVEMENT & FRAMING:',
+    'TIMING & ACTION ORDER:',
+    'MOTION ENDING STATE:',
+  ];
+  for (const section of requiredMotionSections) {
+    if (motion.length >= 20 && !motion.includes(section)) {
+      reasons.push(`Shot ${shot.shot_id} Motion Prompt is missing required execution section: ${section}`);
+    }
+  }
+  if (firstFrame.length >= 20 && lastFrame.length >= 20 &&
+      firstFrame.replace(/\s+/g, ' ').toLowerCase() === lastFrame.replace(/\s+/g, ' ').toLowerCase()) {
+    reasons.push(`Shot ${shot.shot_id} First Frame and Last Frame are identical; distinct opening and ending states are required.`);
+  }
+  if ((shot.character_ids?.length ?? 0) > 0 && !shot.character_identity_lock?.trim()) {
+    reasons.push(`Shot ${shot.shot_id} is missing its canonical character identity/voice lock.`);
   }
   if (!shot.voice_direction.trim()) {
     reasons.push(`Shot ${shot.shot_id} Voice Direction is missing.`);
@@ -281,16 +376,19 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
 }
 
 function buildVisualContinuityDescriptor(project: NovelProject, scene?: SceneRecord): string {
-  const charPool = scene
-    ? project.characters.filter((c) =>
-        scene.characters.some((name) => name.includes(c.character_name))
-      )
+  const byId = new Map(project.characters.map((c) => [c.character_id, c]));
+  const activeChars = scene
+    ? (scene.character_ids ?? []).map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => Boolean(c))
     : project.characters;
-  const activeChars = charPool.length > 0 ? charPool : project.characters.slice(0, 2);
-  if (activeChars.length === 0) return 'Consistent Burmese lead character and period costume';
-  return activeChars
-    .map((c) => `${c.character_name} (${c.identity.appearance}; wearing ${c.current_state.clothing})`)
-    .join('; ');
+  if (scene && activeChars.length === 0) return 'No canonical character is assigned to this scene; do not insert or substitute a character.';
+  if (activeChars.length === 0) return 'No canonical character profile is available.';
+  return activeChars.map((c) => {
+    const v = c.identity.voice_profile;
+    const voice = v
+      ? `Voice [${c.character_id}]: ${v.pitch}; ${v.timbre}; ${v.resonance}; ${v.speaking_pace}; ${v.accent_and_dialect}; ${v.articulation}; signature ${v.vocal_signature}; maintain constraints: ${v.consistency_constraints.join(', ')}.`
+      : `Voice [${c.character_id}]: maintain existing speech pattern ${c.identity.speech_pattern || 'not specified'}.`;
+    return `[${c.character_id}] ${c.character_name} (visual: ${c.identity.appearance || 'not specified'}; wardrobe: ${c.current_state.clothing || 'not specified'}; speech: ${c.identity.speech_pattern || 'not specified'}). ${voice}`;
+  }).join('; ');
 }
 
 function ensureFirstFramePrompt(project: NovelProject, shot: ShotRecord, scene?: SceneRecord): ShotRecord {
@@ -519,11 +617,6 @@ export interface AutomatedPipelineOptions {
   resumeFromCheckpoint?: boolean;
   controlSignal?: ProductionControlSignal;
   aiGenerators?: Partial<PipelineAiGenerators>;
-  /**
-   * Explicitly opt in to offline/test-only mock generators when `aiGenerators` is omitted.
-   * Defaults to false so live generation throws an actionable MISSING_API_KEY error rather than silently generating mock data.
-   */
-  allowMockFallback?: boolean;
   onStageExecute?: (stageId: NotificationStageId, itemKey?: string) => void;
   onProgress?: (
     event: WorkflowNotificationEvent,
@@ -543,16 +636,10 @@ export interface AutomatedPipelineOptions {
   };
 }
 
-function resolveGeneratorOrMock<T>(
-  liveGenerator: T | undefined,
-  mockGenerator: T,
-  allowMockFallback?: boolean,
-  stageLabel?: string
-): T {
+function requireLiveGenerator<T>(liveGenerator: T | undefined, stageLabel: string): T {
   if (liveGenerator) return liveGenerator;
-  if (allowMockFallback === true) return mockGenerator;
   throw createMissingApiKeyError({
-    message: `No active API key or live AI generator configured${stageLabel ? ` for ${stageLabel}` : ''}. Open API Manager to add or select an API key.`,
+    message: `No active API key or live AI generator configured for ${stageLabel}. Open API Manager to add or select an API key.`,
   });
 }
 
@@ -1569,7 +1656,8 @@ export async function runNovelCreationPipeline(
   try {
     const hasRawIdeaAtStart = Boolean(project.story_input.raw_idea.trim());
     const customHint = options.topicHint?.trim();
-    const isGenerateIdeasMode = options.inputMode === 'generate_ideas';
+    const isIdeaDrivenMode =
+      options.inputMode === 'generate_ideas' || options.inputMode === 'ai_novel_creation';
     let stage1ReplacedStorySeed = Boolean(
       !isResuming &&
         ((options.inputMode &&
@@ -1606,7 +1694,7 @@ export async function runNovelCreationPipeline(
       if (postWaitCheck) return postWaitCheck;
 
       let selectedIdeaApplied = false;
-      if (isGenerateIdeasMode && options.selectedIdeaId) {
+      if (isIdeaDrivenMode && options.selectedIdeaId) {
         const targetIdea = project.novel_ideas.find((i) => i.idea_id === options.selectedIdeaId);
         if (targetIdea) {
           project.novel_ideas = project.novel_ideas.map((idea) =>
@@ -1670,7 +1758,7 @@ export async function runNovelCreationPipeline(
           planned_ending: ed.planned_ending.trim() || parsed.planned_ending,
           target_chapters: Math.max(
             2,
-            Math.min(12, Number(ed.target_chapters) || parsed.target_chapters || 3)
+            Math.min(200, Number(ed.target_chapters) || parsed.target_chapters || 3)
           ),
         };
         project.novel_ideas = [
@@ -1703,15 +1791,10 @@ export async function runNovelCreationPipeline(
         project.selected_idea_id = seedIdeaId;
       } else if (
         !selectedIdeaApplied &&
-        ((isGenerateIdeasMode && !options.selectedIdeaId && !options.storyInput?.raw_idea?.trim()) ||
+        ((isIdeaDrivenMode && !options.selectedIdeaId && !options.storyInput?.raw_idea?.trim()) ||
           !hasRawIdeaAtStart)
       ) {
-        const genIdeas = resolveGeneratorOrMock(
-          options.aiGenerators?.generateStoryIdeas,
-          generateMockStoryIdeas,
-          options.allowMockFallback,
-          'generating story ideas'
-        );
+        const genIdeas = requireLiveGenerator(options.aiGenerators?.generateStoryIdeas, 'generating story ideas');
         const ideas = await genIdeas(project, customHint || hint, 0);
         const afterIdeasCheck = await checkControlInterrupt(
           'analyzing_user_input',
@@ -1725,27 +1808,27 @@ export async function runNovelCreationPipeline(
         project.selected_idea_id = chosen.idea_id;
         project.story_input = {
           ...project.story_input,
-          title: isGenerateIdeasMode
+          title: isIdeaDrivenMode
             ? customHint && customHint.length <= 80
               ? customHint
               : chosen.title
             : project.story_input.title.trim() ||
               (customHint && customHint.length <= 80 ? customHint : chosen.title),
           raw_idea: customHint ? `${customHint} — ${chosen.core_premise}` : chosen.core_premise,
-          genre: isGenerateIdeasMode ? chosen.genre : project.story_input.genre.trim() || chosen.genre,
-          setting_and_era: isGenerateIdeasMode
+          genre: isIdeaDrivenMode ? chosen.genre : project.story_input.genre.trim() || chosen.genre,
+          setting_and_era: isIdeaDrivenMode
             ? chosen.setting_and_era
             : project.story_input.setting_and_era.trim() || chosen.setting_and_era,
-          theme: isGenerateIdeasMode
+          theme: isIdeaDrivenMode
             ? chosen.main_theme
             : project.story_input.theme.trim() || chosen.main_theme,
-          main_characters: isGenerateIdeasMode
+          main_characters: isIdeaDrivenMode
             ? chosen.main_character_concept
             : project.story_input.main_characters.trim() || chosen.main_character_concept,
-          central_conflict: isGenerateIdeasMode
+          central_conflict: isIdeaDrivenMode
             ? chosen.central_conflict
             : project.story_input.central_conflict.trim() || chosen.central_conflict,
-          planned_ending: isGenerateIdeasMode
+          planned_ending: isIdeaDrivenMode
             ? chosen.planned_ending
             : project.story_input.planned_ending.trim() || chosen.planned_ending,
           target_chapters: project.story_input.target_chapters || 3,
@@ -1754,14 +1837,9 @@ export async function runNovelCreationPipeline(
       } else if (
         project.novel_ideas.length === 0 ||
         options.inputMode === 'manual_story' ||
-        (isGenerateIdeasMode && !options.selectedIdeaId && Boolean(options.storyInput?.raw_idea?.trim()))
+        (isIdeaDrivenMode && !options.selectedIdeaId && Boolean(options.storyInput?.raw_idea?.trim()))
       ) {
-        const genIdeas = resolveGeneratorOrMock(
-          options.aiGenerators?.generateStoryIdeas,
-          generateMockStoryIdeas,
-          options.allowMockFallback,
-          'generating story ideas'
-        );
+        const genIdeas = requireLiveGenerator(options.aiGenerators?.generateStoryIdeas, 'generating story ideas');
         const ideas = await genIdeas(project, hint, 0);
         const afterIdeasCheck = await checkControlInterrupt(
           'analyzing_user_input',
@@ -1783,12 +1861,7 @@ export async function runNovelCreationPipeline(
         project.selected_idea_id = project.novel_ideas[0].idea_id;
       }
 
-      const interpretInput = resolveGeneratorOrMock(
-        options.aiGenerators?.interpretStoryInput,
-        interpretMockStoryInput,
-        options.allowMockFallback,
-        'interpreting story input'
-      );
+      const interpretInput = requireLiveGenerator(options.aiGenerators?.interpretStoryInput, 'interpreting story input');
       const profile = await interpretInput(project.story_input);
       const afterInterpretCheck = await checkControlInterrupt(
         'analyzing_user_input',
@@ -1849,12 +1922,7 @@ export async function runNovelCreationPipeline(
       const selectedIdea =
         project.novel_ideas.find((i) => i.idea_id === project.selected_idea_id) ??
         project.novel_ideas[0];
-      const genConcept = resolveGeneratorOrMock(
-        options.aiGenerators?.generateStoryConcept,
-        generateMockStoryConcept,
-        options.allowMockFallback,
-        'developing story concept'
-      );
+      const genConcept = requireLiveGenerator(options.aiGenerators?.generateStoryConcept, 'developing story concept');
       let concept = await genConcept(project, selectedIdea);
       const afterConceptCheck = await checkControlInterrupt(
         'developing_story_concept',
@@ -1875,7 +1943,7 @@ export async function runNovelCreationPipeline(
       project.story_concept = {
         ...concept,
         approval_status: 'approved',
-        source_tag: hasRawIdea ? 'USER INPUT' : 'DEMO / MOCK DATA',
+        source_tag: 'USER INPUT',
         updated_at: nowIso(),
       };
       project.workflow.current_stage = 'story_concept';
@@ -1928,13 +1996,8 @@ export async function runNovelCreationPipeline(
           );
           if (afterArchCheck) return afterArchCheck;
           blueprintPayload = generatedBp;
-        } else if (options.aiGenerators?.buildStoryArchitecture || options.allowMockFallback) {
-          const buildArch = resolveGeneratorOrMock(
-            options.aiGenerators?.buildStoryArchitecture,
-            buildMockStoryArchitecture,
-            options.allowMockFallback,
-            'building full story blueprint'
-          );
+        } else if (options.aiGenerators?.buildStoryArchitecture) {
+          const buildArch = requireLiveGenerator(options.aiGenerators?.buildStoryArchitecture, 'building full story blueprint');
           const arch = await buildArch(project, '');
           const afterArchCheck = await checkControlInterrupt(
             'building_story_structure',
@@ -1959,7 +2022,7 @@ export async function runNovelCreationPipeline(
             estimated_parts_count: Math.min(2, ch.planned_parts.length),
           }));
           const bp = buildBlueprintFromProjectFields(project, {
-            source_tag: hasRawIdea ? 'USER INPUT' : 'DEMO / MOCK DATA',
+            source_tag: 'USER INPUT',
           });
           blueprintPayload = {
             main_story_info: bp.main_story_info,
@@ -1969,7 +2032,7 @@ export async function runNovelCreationPipeline(
             plot_architecture: bp.plot_architecture,
             ending_architecture: bp.ending_architecture,
             chapter_outlines: bp.chapter_outlines,
-            source_tag: hasRawIdea ? 'USER INPUT' : 'DEMO / MOCK DATA',
+            source_tag: 'USER INPUT',
           };
         } else {
           throw createMissingApiKeyError({
@@ -2138,142 +2201,6 @@ export async function runNovelCreationPipeline(
 // V5 SINGLE-CHAPTER NOVEL GENERATION PIPELINE (STRICTLY 1 CHAPTER PER CALL)
 // ============================================================================
 
-async function generateMockSingleChapterFallback(
-  project: NovelProject,
-  chapterId: string,
-  mode: 'generate' | 'revise' | 'rewrite' | 'regenerate',
-  options: {
-    userInstruction?: string;
-    existingChunks?: ChapterChunkState[];
-    retryChunkIndex?: number;
-    controlSignal?: ProductionControlSignal;
-    onChunkProgress?: AutomatedPipelineOptions['onChapterChunkProgress'];
-    stepDelayMs?: number;
-  }
-): Promise<SingleChapterDraftPayload> {
-  const outline =
-    project.story_blueprint?.chapter_outlines.find((c) => c.chapter_id === chapterId) ??
-    project.chapter_outline.find((c) => c.chapter_id === chapterId);
-  const baseChunks =
-    options.existingChunks && options.existingChunks.length > 0
-      ? structuredClone(options.existingChunks)
-      : planChapterChunks(project, chapterId);
-
-  const existingChapter = project.chapters.find((c) => c.chapter_id === chapterId);
-  const existingPart = existingChapter?.parts[0];
-  let accumulatedText = '';
-  let lastSummary = '';
-  let lastEnding = '';
-  const allIssues: PartRecord['continuity_report']['issues'] = [];
-  let lastQuality: PartRecord['quality_report'] | undefined;
-  const mergedProposal = createEmptyMemoryUpdateProposal();
-
-  for (let idx = 0; idx < baseChunks.length; idx += 1) {
-    const chunk = baseChunks[idx];
-    if (options.controlSignal?.getRequestedAction() === 'pause') {
-      throw new AiClientError({ code: 'REQUEST_ABORTED', statusCode: 499, message: 'Paused by user' });
-    }
-    if (options.controlSignal?.getRequestedAction() === 'cancel') {
-      throw new AiClientError({ code: 'REQUEST_ABORTED', statusCode: 499, message: 'Cancelled by user' });
-    }
-
-    // Preserve completed chunks when retrying a specific failed chunk or resuming
-    const shouldSkipCompleted =
-      chunk.status === 'completed' &&
-      chunk.prose_text.trim().length > 0 &&
-      (typeof options.retryChunkIndex !== 'number' || chunk.chunk_index !== options.retryChunkIndex);
-
-    if (shouldSkipCompleted) {
-      accumulatedText = [accumulatedText, chunk.prose_text.trim()].filter(Boolean).join('\n\n');
-      lastSummary = chunk.summary || lastSummary;
-      lastEnding = chunk.ending_state || lastEnding;
-      continue;
-    }
-
-    chunk.status = 'generating';
-    chunk.error_message = null;
-    chunk.updated_at = nowIso();
-    await options.onChunkProgress?.({
-      chunkIndex: chunk.chunk_index,
-      totalChunks: baseChunks.length,
-      textDelta: '',
-      accumulatedText,
-      chunks: structuredClone(baseChunks),
-    });
-
-    if (options.stepDelayMs && options.stepDelayMs > 0) {
-      await wait(Math.max(15, Math.round(options.stepDelayMs / 3)), options.controlSignal);
-    }
-
-    const mappedPartNum = Math.min(
-      Math.max(1, outline?.planned_parts.length ?? 1),
-      chunk.chunk_index
-    );
-    const partPayload = generateMockNovelPartWithValidation(
-      project,
-      chapterId,
-      mappedPartNum,
-      mode === 'revise' || mode === 'rewrite' ? mode : 'generate',
-      options.userInstruction,
-      existingPart
-    );
-
-    const chunkText = partPayload.novel_text.trim();
-    chunk.prose_text = chunkText;
-    chunk.summary = partPayload.part_summary;
-    chunk.ending_state = partPayload.ending_state;
-    chunk.status = 'completed';
-    chunk.updated_at = nowIso();
-
-    accumulatedText = [accumulatedText, chunkText].filter(Boolean).join('\n\n');
-    lastSummary = [lastSummary, partPayload.part_summary].filter(Boolean).join(' ');
-    lastEnding = partPayload.ending_state;
-    allIssues.push(...partPayload.continuity_report.issues);
-    lastQuality = partPayload.quality_report;
-    mergedProposal.new_facts.push(...partPayload.memory_update_proposal.new_facts);
-    mergedProposal.character_changes.push(...partPayload.memory_update_proposal.character_changes);
-    mergedProposal.timeline_events.push(...partPayload.memory_update_proposal.timeline_events);
-    mergedProposal.plot_thread_changes.push(
-      ...partPayload.memory_update_proposal.plot_thread_changes
-    );
-    mergedProposal.location_changes.push(...partPayload.memory_update_proposal.location_changes);
-    mergedProposal.object_changes.push(...partPayload.memory_update_proposal.object_changes);
-
-    await options.onChunkProgress?.({
-      chunkIndex: chunk.chunk_index,
-      totalChunks: baseChunks.length,
-      textDelta: chunkText,
-      accumulatedText,
-      chunks: structuredClone(baseChunks),
-    });
-  }
-
-  return {
-    chapter_id: chapterId,
-    title: outline?.title || existingChapter?.title || `Chapter ${outline?.chapter_number ?? 1}`,
-    novel_text: accumulatedText,
-    chapter_summary: lastSummary.trim(),
-    chapter_ending: lastEnding.trim(),
-    continuity_report: {
-      status: allIssues.some((i) => i.severity === 'CRITICAL') ? 'blocked_critical' : 'passed',
-      checked_at: nowIso(),
-      issues: allIssues,
-    },
-    quality_report: lastQuality,
-    memory_update_proposal: mergedProposal,
-    chunks: baseChunks,
-    source:
-      mode === 'revise'
-        ? 'revised'
-        : mode === 'rewrite' || mode === 'regenerate'
-        ? 'rewritten'
-        : baseChunks.length > 1
-        ? 'chunked_generated'
-        : 'generated',
-    revision_reason: options.userInstruction ?? null,
-  };
-}
-
 export async function runSingleChapterPipeline(
   initialProject: NovelProject,
   options: AutomatedPipelineOptions = {}
@@ -2390,15 +2317,6 @@ export async function runSingleChapterPipeline(
           onRetryWait: options.onRetryWait,
         }
       );
-    } else if (options.allowMockFallback === true) {
-      draftPayload = await generateMockSingleChapterFallback(project, chapterId, mode, {
-        userInstruction: options.userInstruction,
-        existingChunks,
-        retryChunkIndex: options.retryChunkIndex,
-        controlSignal: options.controlSignal,
-        onChunkProgress: handleChunkProgress,
-        stepDelayMs: options.stepDelayMs,
-      });
     } else {
       throw createMissingApiKeyError({
         message: `No active API key or live AI generator configured for Chapter ${outline?.chapter_number ?? chapterId}. Open API Manager to add or select an API key.`,
@@ -2981,7 +2899,7 @@ export async function runCinematicProductionPipeline(
   try {
     const hasRawIdea = Boolean(project.story_input.raw_idea.trim());
 
-    // Build an adaptation view backed strictly by the IMMUTABLE ApprovedNovelSnapshot chapters & frozen visualStyleConfig
+    // Build an adaptation view from an immutable approved source: Novel snapshot OR Blueprint-only snapshot.
     const effectiveVisualStyle = normalizeVisualStyleConfig(
       options.visualStyleConfig ?? approvedSnapshot.visualStyleConfig ?? project.visualStyleConfig
     );
@@ -3014,7 +2932,7 @@ export async function runCinematicProductionPipeline(
             version_number: 1,
             status: 'approved',
             approval_status: 'approved',
-            novel_text: snapCh.compiled_text,
+            novel_text: project.production_mode === 'direct_video' ? '' : snapCh.compiled_text,
             opening_state: existingCh?.parts[0]?.opening_state || '',
             ending_state: existingCh?.parts[existingCh.parts.length - 1]?.ending_state || snapCh.summary,
             part_summary: snapCh.summary,
@@ -3074,12 +2992,7 @@ export async function runCinematicProductionPipeline(
           ? project.scenes
           : project.scenes.filter((sc) => sc.source_chapter_id !== selectedSnapCh.chapter_id);
         snapshotAdapterProject.used_ids = project.used_ids;
-        const convertScenes = resolveGeneratorOrMock(
-          options.aiGenerators?.convertChapterToScenes,
-          convertMockChapterToScenes,
-          options.allowMockFallback,
-          `adapting Chapter ${selectedSnapCh.chapter_number} into scenes`
-        );
+        const convertScenes = requireLiveGenerator(options.aiGenerators?.convertChapterToScenes, `adapting Chapter ${selectedSnapCh.chapter_number} into scenes`);
         const rawScenes = await convertScenes(
           snapshotAdapterProject,
           selectedSnapCh.chapter_id
@@ -3114,9 +3027,7 @@ export async function runCinematicProductionPipeline(
           stampSceneCanonProvenance(
             {
               ...sc,
-              source_tag: (hasRawIdea ? 'USER INPUT' : 'DEMO / MOCK DATA') as
-                | 'USER INPUT'
-                | 'DEMO / MOCK DATA',
+              source_tag: 'USER INPUT',
             },
             bpProvenance
           )
@@ -3169,9 +3080,24 @@ export async function runCinematicProductionPipeline(
         );
       }
 
-      const updatedChapterScenes = chapterScenes.map((sc) => {
-        const scCheck = validateSceneForAutomation(sc);
-        if (scCheck.valid) return sc;
+      const sceneIdentityResults = chapterScenes.map((sc) =>
+        normalizeSceneCharacterReferences(sc, project.characters)
+      );
+      const identityIssues = sceneIdentityResults.flatMap((result, index) =>
+        result.issues.map((issue) => `Scene ${chapterScenes[index].scene_id}: ${issue.message}`)
+      );
+      if (identityIssues.length > 0) {
+        return await failStage(
+          'breaking_down_scenes',
+          'blocked',
+          `Character identity references are unresolved. No automatic character substitution was performed. ${identityIssues.join(' | ')}`
+        );
+      }
+      const updatedChapterScenes = chapterScenes.map((sc, index) => {
+        const identity = sceneIdentityResults[index];
+        const normalized = { ...sc, character_ids: identity.character_ids, dialogue: identity.dialogue };
+        const scCheck = validateSceneForAutomation(normalized);
+        if (scCheck.valid) return normalized;
         recordIssue(
           'breaking_down_scenes',
           'MINOR',
@@ -3179,14 +3105,8 @@ export async function runCinematicProductionPipeline(
           true
         );
         return {
-          ...sc,
+          ...normalized,
           location: sc.location.trim() || project.world.locations[0]?.name || 'Yangon Location',
-          characters:
-            sc.characters.length > 0
-              ? sc.characters
-              : approvedSnapshot.character_names.length > 0
-              ? approvedSnapshot.character_names
-              : project.characters.map((c) => c.character_name),
           action: sc.action.trim() || sc.scene_description.trim() || 'Character advances key dramatic beat.',
           updated_at: nowIso(),
         };
@@ -3239,12 +3159,7 @@ export async function runCinematicProductionPipeline(
         );
         if (postScCheck) return postScCheck;
 
-        const genShots = resolveGeneratorOrMock(
-          options.aiGenerators?.generateShotsForScene,
-          (proj, s) => generateMockShotsForScene(proj, s, 2),
-          options.allowMockFallback,
-          `designing shots for Scene ${sc.scene_number}`
-        );
+        const genShots = requireLiveGenerator(options.aiGenerators?.generateShotsForScene, `designing shots for Scene ${sc.scene_number}`);
         const rawGeneratedShots = await genShots(styledProjectView, sc);
         const afterShotsCheck = await checkControlInterrupt(
           'breaking_down_shots',
@@ -3252,6 +3167,17 @@ export async function runCinematicProductionPipeline(
           currentChShots.length > 0 ? currentChShots.length : 1
         );
         if (afterShotsCheck) return afterShotsCheck;
+        const shotIdentityIssues = rawGeneratedShots.flatMap((shot) => [
+          ...validateShotCharacterIds(shot.character_ids, sc.character_ids ?? [], project.characters),
+          ...validateShotDialogueSpeakerIds(shot.dialogue, sc, shot.character_ids),
+        ].map((issue) => `Shot ${shot.shot_id}: ${issue.message}`));
+        if (shotIdentityIssues.length > 0) {
+          return await failStage(
+            'breaking_down_shots',
+            'blocked',
+            `Shot character identity validation failed. No automatic character substitution was performed. ${shotIdentityIssues.join(' | ')}`
+          );
+        }
         const approvedBpVerForShots = !project.story_blueprint?.migration_review_required
           ? resolveApprovedBlueprintVersion(project.story_blueprint)
           : null;
@@ -3267,9 +3193,10 @@ export async function runCinematicProductionPipeline(
           stampShotCanonProvenance(
             {
               ...sh,
-              source_tag: (hasRawIdea ? 'USER INPUT' : 'DEMO / MOCK DATA') as
-                | 'USER INPUT'
-                | 'DEMO / MOCK DATA',
+              dialogue_character_ids: resolveShotDialogueSpeakerIds(sh.dialogue, sc),
+              character_identity_lock: sh.character_identity_lock ||
+                buildCharacterIdentityLock(project.characters, sh.character_ids ?? []),
+              source_tag: 'USER INPUT',
             },
             shotBpProvenance
           )
@@ -3557,12 +3484,30 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
 
       for (const sh of chapterShots) {
-        let shotCandidate = sh;
+        const scene = chapterScenes.find((s) => s.scene_id === sh.scene_id);
+        let shotCandidate: ShotRecord = {
+          ...sh,
+          dialogue_character_ids: resolveShotDialogueSpeakerIds(sh.dialogue, scene ?? { characters: [], character_ids: [], dialogue: [] }),
+        };
+        const dialogueIdentityIssues = scene
+          ? validateShotDialogueSpeakerIds(shotCandidate.dialogue, scene, shotCandidate.character_ids)
+          : [];
+        if (dialogueIdentityIssues.length > 0) {
+          invalidShotIds.add(sh.shot_id);
+          validatedShots.push({ ...shotCandidate, approval_status: 'needs_revision' });
+          recordIssue(
+            'running_ai_quality_validation',
+            'CRITICAL',
+            `Shot ${sh.shot_id} dialogue speaker identity failed: ${dialogueIdentityIssues.map((issue) => issue.message).join(' ')}`,
+            false
+          );
+          continue;
+        }
         if (
           options.faultInjector?.corruptStage === 'running_ai_quality_validation' &&
           sh.shot_number === chapterShots[0]?.shot_number
         ) {
-          shotCandidate = { ...sh, first_frame_prompt: '', motion_prompt: '' };
+          shotCandidate = { ...shotCandidate, first_frame_prompt: '', motion_prompt: '' };
           if (options.faultInjector.unrecoverable) {
             unrecoverableShotIds.add(sh.shot_id);
           }
@@ -3586,6 +3531,12 @@ export async function runCinematicProductionPipeline(
           }
 
           const scene = chapterScenes.find((s) => s.scene_id === shotCandidate.scene_id);
+          shotCandidate = {
+            ...shotCandidate,
+            character_identity_lock: shotCandidate.character_identity_lock?.trim()
+              ? shotCandidate.character_identity_lock
+              : buildCharacterIdentityLock(project.characters, shotCandidate.character_ids ?? []),
+          };
           shotCandidate = ensureBox3Fields(
             styledProjectView,
             ensureLastFramePrompt(

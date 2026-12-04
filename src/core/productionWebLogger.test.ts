@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AiClientError } from './ai/errors';
 import { createEmptyMemoryUpdateProposal } from './chapterGenerationEngine';
-import { clearMockTestData, loadMockLogsState } from './mockModeStore';
 import {
   clearProductionLogsState,
   loadProductionLogsState,
@@ -55,7 +54,6 @@ test('sanitizeStreamPreview extracts clean Burmese prose from JSON novel_text wr
 
 test('runTrackedWebAiStep records RUNNING -> PASS/FAIL/CANCELLED into production store only', async () => {
   clearProductionLogsState();
-  clearMockTestData();
 
   const byok = {
     keyId: 'key_01',
@@ -90,7 +88,6 @@ test('runTrackedWebAiStep records RUNNING -> PASS/FAIL/CANCELLED into production
   assert.equal(prod.streamingResults.length, 1);
   assert.equal(prod.streamingResults[0].status, 'COMPLETED');
   assert.equal(prod.streamingResults[0].progressPercent, 100);
-  assert.equal(loadMockLogsState().apiProcessResults.length, 0);
 
   await assert.rejects(
     runTrackedWebAiStep(
@@ -143,7 +140,6 @@ test('runTrackedWebAiStep records RUNNING -> PASS/FAIL/CANCELLED into production
 
 test('createWebStreamLogSession tracks live stream, key rotations, retries, and idempotent completion', () => {
   clearProductionLogsState();
-  clearMockTestData();
 
   const session = createWebStreamLogSession({
     sessionKey: 'CH_001_TEST',
@@ -245,7 +241,6 @@ test('createWebStreamLogSession tracks live stream, key rotations, retries, and 
 
   assert.equal(prod.streamingResults[0].status, 'COMPLETED');
   assert.equal(prod.streamingResults[0].progressPercent, 100);
-  assert.equal(loadMockLogsState().streamingResults.length, 0);
 });
 
 test('createWebStreamLogSession handles pauseOrCancel and fail cleanly', () => {
@@ -356,7 +351,6 @@ test('createWebStreamLogSession keeps progressPercent monotonically non-decreasi
 
 test('validation testing log helpers record CONT_*, QUAL_*, and P2_T02..P2_T04 automatically', () => {
   clearProductionLogsState();
-  clearMockTestData();
 
   const sample = createCompleteSampleStudioProject();
   const ch = sample.chapters[0];
@@ -394,9 +388,9 @@ test('validation testing log helpers record CONT_*, QUAL_*, and P2_T02..P2_T04 a
     },
   ];
 
-  recordChapterValidationTestingLogs(sample, ch.chapter_id, 'production', 50);
-  recordPartValidationTestingLogs(sample, ch.chapter_id, 1, 'production', 30);
-  recordProcess02ValidationTestingLogs(sample, 'production', 40);
+  recordChapterValidationTestingLogs(sample, ch.chapter_id, 50);
+  recordPartValidationTestingLogs(sample, ch.chapter_id, 1, 30);
+  recordProcess02ValidationTestingLogs(sample, 40);
 
   const prodTests = loadProductionLogsState().testingResults;
   const codes = new Set(prodTests.map((t) => t.testCode));
@@ -408,11 +402,9 @@ test('validation testing log helpers record CONT_*, QUAL_*, and P2_T02..P2_T04 a
   assert.ok(codes.has('P2_T02'));
   assert.ok(codes.has('P2_T03'));
   assert.ok(codes.has('P2_T04'));
-  assert.equal(loadMockLogsState().testingResults.length, 0);
 
   const empty = createEmptyProject('EMPTY', 'Empty');
-  recordChapterValidationTestingLogs(empty, 'NO_SUCH_CH', 'mock', 10);
-  assert.equal(loadMockLogsState().testingResults.length, 0);
+  recordChapterValidationTestingLogs(empty, 'NO_SUCH_CH', 10);
 });
 
 test('sanitizeStreamPreview extracts readable Process 2 JSON fields and Process 2 stage chunks normalize cleanly', () => {

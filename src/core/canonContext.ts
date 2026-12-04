@@ -127,6 +127,8 @@ export interface ScreenplaySceneContext {
     appearance: string;
     clothing: string;
     visual_identity_notes: string;
+    speech_pattern: string;
+    voice_profile: CharacterRecord['identity']['voice_profile'] | null;
   }>;
   locations: LocationRecord[];
   important_objects: ImportantObject[];
@@ -442,15 +444,22 @@ export function resolveScreenplaySceneContext(
   project: NovelProject,
   chapterId: string
 ): ScreenplaySceneContext {
+  const directVideoMode = project.production_mode === 'direct_video';
   const chapter = project.chapters.find((c) => c.chapter_id === chapterId);
-  if (!chapter) {
+  const blueprintChapter = project.story_blueprint?.chapter_outlines.find((c) => c.chapter_id === chapterId);
+  if (!chapter && (!directVideoMode || !blueprintChapter)) {
     throw new Error(`Chapter ${chapterId} not found.`);
   }
-  if (chapter.approval_status !== 'approved' && chapter.chapter_lifecycle_status !== 'APPROVED') {
+  if (!directVideoMode && chapter &&
+    chapter.approval_status !== 'approved' && chapter.chapter_lifecycle_status !== 'APPROVED') {
     throw new Error('Only explicitly approved chapters can be converted to screenplay scenes.');
   }
+  if (directVideoMode && !blueprintChapter) {
+    throw new Error(`Approved Blueprint chapter ${chapterId} not found for Direct Video Mode.`);
+  }
 
-  const approvedParts = chapter.parts
+  const chapterMeta = chapter ?? blueprintChapter!;
+  const approvedParts = directVideoMode ? [] : (chapter?.parts ?? [])
     .filter((p) => p.approval_status === 'approved' || p.novel_text.trim().length > 0)
     .sort((a, b) => a.part_number - b.part_number);
 
@@ -468,6 +477,8 @@ export function resolveScreenplaySceneContext(
           appearance: c.appearance || dyn?.identity.appearance || '',
           clothing: dyn?.current_state.clothing || c.clothing || '',
           visual_identity_notes: c.visual_identity_notes || '',
+          speech_pattern: c.speech_pattern || '',
+          voice_profile: c.voice_profile || null,
         };
       })
     : project.characters.map((c) => ({
@@ -478,13 +489,15 @@ export function resolveScreenplaySceneContext(
         visual_identity_notes: [c.identity.appearance, c.current_state.clothing]
           .filter(Boolean)
           .join(' · '),
+        speech_pattern: c.identity.speech_pattern || '',
+        voice_profile: c.identity.voice_profile || null,
       }));
 
   return {
     provenance: canon?.provenance ?? null,
-    chapter_id: chapter.chapter_id,
-    chapter_number: chapter.chapter_number,
-    chapter_title: chapter.title,
+    chapter_id: chapterMeta.chapter_id,
+    chapter_number: chapterMeta.chapter_number,
+    chapter_title: chapterMeta.title,
     approved_parts: approvedParts,
     characters,
     locations: canon
@@ -523,6 +536,8 @@ export function resolveShotProductionContext(
           appearance: c.appearance || dyn?.identity.appearance || '',
           clothing: dyn?.current_state.clothing || c.clothing || '',
           visual_identity_notes: c.visual_identity_notes || '',
+          speech_pattern: c.speech_pattern || '',
+          voice_profile: c.voice_profile || dyn?.identity.voice_profile || null,
         };
       })
     : project.characters.map((c) => ({
@@ -533,6 +548,8 @@ export function resolveShotProductionContext(
         visual_identity_notes: [c.identity.appearance, c.current_state.clothing]
           .filter(Boolean)
           .join(' · '),
+        speech_pattern: c.identity.speech_pattern || '',
+        voice_profile: c.identity.voice_profile || null,
       }));
 
   return {

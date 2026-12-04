@@ -1,3 +1,6 @@
+import { buildCharacterIdentityLock, normalizeSceneCharacterReferences, validateShotCharacterIds, validateShotDialogueSpeakerIds } from '../characterIdentity';
+import { buildStoryIdeaDirectionInstruction, buildAuthorConstraintProfile, buildStageHandoffInstruction, extractContinuationChapterCount, validateChapterSequence, validateContinuationPreservation, validateRequiredAuthorEntities, validateSemanticReviewResult, type SemanticReviewResult } from '../storyInputCompliance';
+import { buildStoryAuthoringPromptContext } from '../storyStudioConfig';
 import {
   ANIMATION_TYPE_RUBRICS,
   buildReferenceStyleOnlyInstruction,
@@ -387,6 +390,70 @@ async function executeStudioStructuredJson<T>(
   return wrapped.parsed;
 }
 
+
+const STORY_SEMANTIC_REVIEW_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    status: { type: 'STRING', enum: ['pass', 'fail', 'uncertain'] },
+    findings: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          severity: { type: 'STRING', enum: ['critical', 'major', 'minor'] },
+          description: { type: 'STRING' },
+          evidence: { type: 'STRING' },
+          violated_constraint_ids: { type: 'ARRAY', items: { type: 'STRING' } },
+        },
+        required: ['severity', 'description', 'evidence', 'violated_constraint_ids'],
+      },
+    },
+  },
+  required: ['status', 'findings'],
+};
+
+async function reviewStoryStageDirect(
+  upstreamStage: string,
+  downstreamStage: string,
+  authoritativeSource: unknown,
+  generatedOutput: unknown,
+  byok: StudioByokContext,
+  client: DirectAiClient,
+  runtimeOverrides?: DirectAiClientRuntimeOptions
+): Promise<SemanticReviewResult> {
+  const review = await executeStudioStructuredJson<SemanticReviewResult>(
+    {
+      systemInstruction: 'You are a strict story continuity and semantic compliance auditor. Do not rewrite story content. Compare only the supplied authoritative source and generated output. Treat explicit approved facts as canon. Report only demonstrable contradictions or missing required facts; distinguish uncertainty from failure.',
+      userPrompt: `Audit this AI stage handoff: ${upstreamStage} → ${downstreamStage}.
+Return status pass, fail, or uncertain, and findings with severity, description, exact evidence, and violated_constraint_ids.
+Check premise, character identity/attributes/roles, relationships, setting/era, world rules, conflict, causal events, timeline, locations, plot threads, and ending direction. Detect omissions and contradictions. Do not invent facts.
+
+AUTHORITATIVE UPSTREAM SOURCE:
+${JSON.stringify(authoritativeSource, null, 2)}
+
+GENERATED DOWNSTREAM OUTPUT:
+${JSON.stringify(generatedOutput, null, 2)}`,
+      responseSchema: STORY_SEMANTIC_REVIEW_SCHEMA,
+      thinkingLevel: 'LOW',
+      maxJsonRetries: 0,
+      signal: byok.signal,
+      operationLabel: `Semantic Review · ${downstreamStage}`,
+    },
+    byok,
+    client,
+    runtimeOverrides
+  );
+  const validated = validateSemanticReviewResult(review);
+  const blocking = validated.findings.filter((finding) => finding.severity === 'critical' || finding.severity === 'major');
+  if (validated.status === 'uncertain') {
+    throw new Error(`STORY_SEMANTIC_REVIEW_UNCERTAIN: ${downstreamStage} needs clarification before it can be accepted: ${validated.findings.map((finding) => finding.description).join('; ') || 'The reviewer could not confidently verify continuity.'}`);
+  }
+  if (validated.status === 'fail' || blocking.length > 0) {
+    throw new Error(`STORY_SEMANTIC_REVIEW_FAILED: ${downstreamStage} conflicts with approved ${upstreamStage}: ${blocking.map((finding) => finding.description).join('; ') || validated.findings.map((finding) => finding.description).join('; ')}`);
+  }
+  return validated;
+}
+
 async function resolveReferenceImageForStyle(
   project: NovelProject,
   runtimeOverrides?: DirectAiClientRuntimeOptions & {
@@ -415,10 +482,25 @@ export async function generateStoryIdeasDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<StoryIdeaItem[]> {
-  const prompt = `Generate 2 compelling, original Burmese novel concepts for Cinematic AI Studio (batch #${batchIndex + 1}).
-Topic focus / hint from user: ${hint?.trim() || 'Original Myanmar literary cinema drama or mystery'}.
-Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
-Write every field in rich, literary Burmese.`;
+  const authorConstraints = buildAuthorConstraintProfile(project);
+  const prompt = `Generate exactly ONE strongest, fully developed novel concept for Cinematic AI Studio (batch #${batchIndex + 1}). Do not return alternatives, lists, or multiple concepts.
+
+${buildStoryIdeaDirectionInstruction(project, hint)}
+
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
+
+QUALITY REQUIREMENTS (all are mandatory):
+1. FRESHNESS: Use a distinctive central mechanism, premise, or perspective; avoid familiar clichés and obvious copies. Do not claim guaranteed worldwide uniqueness.
+2. INTRIGUE: Create an immediately compelling question, mystery, dilemma, or emotional stake that makes a reader want to continue.
+3. LOGIC: Make the premise, character motivations, conflict, cause-and-effect, and planned resolution internally consistent. Avoid coincidences that solve the main conflict.
+4. NOVEL-SCALE DEPTH: Provide enough character change, escalating complications, subplots, revelations, and thematic depth to sustain a complete novel, not merely a short story.
+5. CHARACTER & CONFLICT: Give the protagonist a concrete goal, personal stakes, credible motivation, and meaningful opposition.
+6. ENDING: Describe a satisfying, earned ending that follows from earlier choices and consequences; do not contradict the premise.
+7. COHERENCE: Every field must describe the same story world and the same causal storyline. Avoid vague filler and repeated wording.
+
+Before answering, silently compare possible approaches and output only the strongest one. Complete every required field with specific, mutually consistent details. Honor AUTHOR-SELECTED OUTPUT LANGUAGE exactly as specified above for every generated field.
+Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
 
   const raw = await executeStudioStructuredJson<{
     ideas: Array<{
@@ -436,10 +518,10 @@ Write every field in rich, literary Burmese.`;
     }>;
   }>(
     {
-      systemInstruction: CORE_SYSTEM_IDENTITY,
+      systemInstruction: `${CORE_SYSTEM_IDENTITY}\nFor this Story Idea generation request, honor the explicit output language specified by the user even when it differs from the default Burmese language.`,
       userPrompt: prompt,
       responseSchema: STORY_IDEAS_SCHEMA,
-      thinkingLevel: 'LOW',
+      thinkingLevel: 'MEDIUM',
       signal: byok.signal,
       processScope: 'process_01',
       pageScope: 'page_01',
@@ -450,10 +532,31 @@ Write every field in rich, literary Burmese.`;
     runtimeOverrides
   );
 
+  const generatedIdeas = raw.ideas ?? [];
+  if (generatedIdeas.length !== 1) {
+    throw new Error(
+      `AI_IDEA_COUNT_INVALID: Expected exactly one story idea, received ${generatedIdeas.length}. The output was not accepted; generate again.`
+    );
+  }
+
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(generatedIdeas), 'idea');
+  await reviewStoryStageDirect(
+    'Author Story Input',
+    'Generate Idea',
+    { storyInput: project.story_input, authorConstraints },
+    generatedIdeas,
+    byok,
+    client,
+    runtimeOverrides
+  );
+  const item = generatedIdeas[0];
+  if (!item || ![item.title, item.genre, item.core_premise, item.setting_and_era, item.main_theme, item.main_character_concept, item.central_conflict, item.planned_ending].every((value) => typeof value === 'string' && value.trim().length > 0)) {
+    throw new Error('AI_EMPTY_IDEA_OUTPUT: AI did not return one complete, usable story idea. Please try Generate Again.');
+  }
   const ts = nowIso();
-  return (raw.ideas ?? []).slice(0, 2).map((item, idx) => ({
+  return [({
     idea_id: allocateId(project, 'IDEA'),
-    title: item.title || `Burmese Story Idea ${idx + 1}`,
+    title: item.title,
     genre: item.genre || 'Drama',
     core_premise: item.core_premise || '',
     setting_and_era: item.setting_and_era || '',
@@ -470,7 +573,7 @@ Write every field in rich, literary Burmese.`;
     source_tag: 'USER INPUT',
     created_at: ts,
     updated_at: ts,
-  }));
+  })];
 }
 
 export async function generateStoryConceptDirect(
@@ -480,14 +583,29 @@ export async function generateStoryConceptDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<StoryConceptState> {
-  const prompt = `Develop a cohesive Burmese Story Concept for Cinematic AI Studio.
-STORY INPUT:
-${JSON.stringify(project.story_input, null, 2)}
-SELECTED IDEA:
-${JSON.stringify(selectedIdea ?? null, null, 2)}
+  const outputLanguage =
+    project.story_input.language === 'english'
+      ? 'English'
+      : project.story_input.language === 'myanmar_english'
+      ? 'Myanmar + English (bilingual)'
+      : 'Myanmar';
+  const authorConstraints = buildAuthorConstraintProfile(project);
+  const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
+  const handoffInstruction = selectedIdea ? buildStageHandoffInstruction('Selected Story Idea', 'Story Concept', 'the selected idea approved by the author') : '';
+  const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.\n${handoffInstruction}
+AUTHOR-ENTERED STORY INPUT:
+${JSON.stringify(promptContext.authorInput, null, 2)}
+SELECTED IDEA SOURCE:
+${JSON.stringify(promptContext.selectedIdea, null, 2)}
+NORMALIZED WRITING PREFERENCES:
+${JSON.stringify(promptContext.writingPreferences, null, 2)}
+ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
+${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
 VISUAL STYLE DIRECTION:
 ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
-Write concept_summary, logline, target_tone, and visual_direction in literary Burmese.`;
+Write concept_summary, logline, target_tone, and visual_direction in the requested output language: ${outputLanguage}. Preserve all explicit user facts and the selected idea's premise.`;
 
   const raw = await executeStudioStructuredJson<{
     concept_summary: string;
@@ -496,16 +614,19 @@ Write concept_summary, logline, target_tone, and visual_direction in literary Bu
     visual_direction: string;
   }>(
     {
-      systemInstruction: CORE_SYSTEM_IDENTITY,
+      systemInstruction: CORE_SYSTEM_IDENTITY + '\nFor this Story Concept generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
       userPrompt: prompt,
       responseSchema: STORY_CONCEPT_SCHEMA,
-      thinkingLevel: 'LOW',
+      thinkingLevel: 'MEDIUM',
       signal: byok.signal,
     },
     byok,
     client,
     runtimeOverrides
   );
+
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'story_concept');
+  await reviewStoryStageDirect('Approved Story Idea', 'Story Concept', { selectedIdea, authorConstraints, storyInput: project.story_input }, raw, byok, client, runtimeOverrides);
 
   return {
     concept_summary: raw.concept_summary,
@@ -582,13 +703,15 @@ export async function buildStoryArchitectureDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<ArchitectureBuildResult> {
-  const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
+  const authorConstraints = buildAuthorConstraintProfile(project);
+  const authoringContext = buildStoryAuthoringPromptContext(project);
+  const targetChapters = authorConstraints.targetChapterCount;
   const prompt = `Execute MODULE 02 (STORY ARCHITECT) for this Burmese novel project.
 Create a complete, cohesive Story Architecture BEFORE any novel writing begins:
 - Story Bible (in Burmese)
 - Character Bible with stable IDs (CHAR_001, CHAR_002...) and rich visual/speech/backstory details
 - World Bible & Location Bible (RULE_001..., LOC_001..., OBJ_001...)
-- ${targetChapters} structured chapters (CH_001..CH_00${targetChapters}), where each chapter is divided into 2 to 3 meaningful narrative parts (planned_parts) with clear objectives.
+- ${targetChapters} structured chapters (CH_001..CH_${String(targetChapters).padStart(3, '0')}), where each chapter is divided into 2 to 3 meaningful narrative parts (planned_parts) with clear objectives.
 - Plot Thread Registry (THREAD_001...).
 
 DO NOT write the novel chapters yet. Build the complete blueprint only.
@@ -599,11 +722,23 @@ ${JSON.stringify(project.story_input, null, 2)}
 INPUT PROFILE & USER ANSWERS:
 ${JSON.stringify(project.input_profile, null, 2)}
 
+SELECTED IDEA AND APPROVED STORY CONCEPT:
+${JSON.stringify({ selectedIdea: authoringContext.selectedIdea, storyConcept: authoringContext.storyConcept }, null, 2)}
+
+AUTHOR-DEFINED CHARACTER / WORLD / WRITING SETTINGS:
+${JSON.stringify(authoringContext.authorSpecificDetails, null, 2)}
+
+CONFIRMED CANON:
+${JSON.stringify(authoringContext.confirmedCanon, null, 2)}
+
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
+
 ADDITIONAL ARCHITECT NOTES:
 ${architectNotes || 'None'}
 
 VISUAL STYLE DIRECTION (DO NOT ALTER ORIGINAL STORY PROSE):
-${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
+${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}\nCHARACTER ID & VOICE IDENTITY (MANDATORY): Assign each character one permanent unique character_id. Define a visually distinctive appearance and a reproducible voice_profile: pitch, timbre, resonance, speaking pace, accent/dialect, articulation, emotional baseline, vocal signature, and explicit consistency constraints. Do not reuse the same voice signature for different characters unless the story explicitly requires it. Keep voice identity stable when emotions change.`;
 
   interface RawArchitectOutput {
     title: string;
@@ -618,6 +753,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
       personality: string;
       backstory: string;
       speech_pattern: string;
+      voice_profile?: CharacterRecord['identity']['voice_profile'];
       arc_goal: string;
       initial_location_id: string;
       initial_location_name: string;
@@ -667,6 +803,9 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     runtimeOverrides
   );
 
+  validateChapterSequence(raw.chapter_outline ?? [], targetChapters, 'blueprint');
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'story_architecture');
+
   const characters: CharacterRecord[] = (raw.characters ?? []).map((c, idx) => ({
     character_id: c.character_id || `CHAR_${String(idx + 1).padStart(3, '0')}`,
     character_name: c.character_name,
@@ -677,6 +816,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
       personality: c.personality,
       backstory: c.backstory,
       speech_pattern: c.speech_pattern,
+      voice_profile: c.voice_profile,
       arc_goal: c.arc_goal,
     },
     current_state: {
@@ -838,11 +978,16 @@ Part Narrative Objective: ${plannedPart?.narrative_objective ?? outline.objectiv
 ${modePrompt}
 
 WRITING REQUIREMENTS:
-1. Write COMPLETE, RICH, LITERARY BURMESE NOVEL PROSE (at least 600–1,000 Burmese words across multiple vivid paragraphs with natural Burmese dialogue, sensory details, cinematic framing, and emotional depth). DO NOT write a summary in novel_text!
-2. Continue seamlessly from exact_previous_part_ending.
-3. End at a compelling, natural continuation point (ending_state).
-4. Evaluate your own output honestly in continuity_issues (CRITICAL / MAJOR / MINOR / INFO) and quality_report (0–100 score + Burmese strengths/weaknesses).
-5. Propose atomic memory updates in memory_update_proposal (new_facts, character_changes, timeline_events, plot_thread_changes).
+1. Write COMPLETE, RICH, LITERARY BURMESE NOVEL PROSE (at least 600–1,000 Burmese words across multiple vivid paragraphs with natural Burmese dialogue, sensory details, vivid atmosphere, and emotional depth). DO NOT write a summary in novel_text; do not force screenplay directions or camera terminology into literary prose.
+2. Continue causally and seamlessly from exact_previous_part_ending. The opening must respect the previous part's exact final physical, emotional, spatial, temporal, and prop states; do not reset or contradict them.
+3. Make every major event understandable through character motivation, established facts, prior setup, and believable cause-and-effect. Do not rely on arbitrary coincidence, unexplained decisions, sudden personality changes, convenient new abilities, or twists without setup.
+4. Give each scene a clear purpose and natural progression: desire or pressure → choice/action → consequence → changed situation. Let conflict escalate at a believable pace and let emotional reactions follow what the characters actually know and experience.
+5. Keep character voice, knowledge, relationships, world rules, timeline, geography, injuries, clothing, possessions, and object ownership consistent. Characters must not know facts they have not learned; changes must happen on-page or be clearly accounted for.
+6. Use natural Burmese dialogue with distinct character voices, subtext, and context-appropriate pacing. Avoid repetitive exposition, unnatural declarations, filler conversations, melodrama without cause, and overly convenient explanations.
+7. Plant important clues and promises before their payoff. Preserve the approved story direction and ending architecture; do not invent a major plot turn that breaks the Blueprint.
+8. End at a compelling but earned continuation point (ending_state), not an artificial cliffhanger. The ending state must accurately describe where everyone and every important object is, what has changed, and what remains unresolved.
+9. Evaluate quality_report honestly using these dimensions: (a) Blueprint/objective fidelity, (b) causal logic and naturalness, (c) continuity with prior parts and established canon, (d) character motivation and emotional progression, (e) scene pacing and tension, (f) natural literary Burmese and dialogue, and (g) setup/payoff. Score 0–100; list concrete weaknesses and required corrections. Do not award a high score merely for length or decorative language.
+10. Propose only evidence-based atomic memory updates in memory_update_proposal (new_facts, character_changes, timeline_events, plot_thread_changes). Do not turn speculation or an unconfirmed inference into canon.
 
 APPROVED 6-LAYER STORY MEMORY CONTEXT:
 ${JSON.stringify(relevantContext, null, 2)}`;
@@ -1099,14 +1244,26 @@ export async function generateScreenplayBridgeDirect(
 ): Promise<ScreenplaySceneBridge[]> {
   const ctx = resolveScreenplaySceneContext(project, chapterId);
   const approvedParts = ctx.approved_parts.filter((p) => p.approval_status === 'approved');
-  if (approvedParts.length === 0) {
+  const directVideoSource = project.production_mode === 'direct_video' && project.story_blueprint
+    ? {
+        source_story_input: project.story_input,
+        user_defined_facts: project.input_profile?.user_defined_facts ?? [],
+        chapter_outline: project.story_blueprint.chapter_outlines.find((chapter) => chapter.chapter_id === chapterId) ?? null,
+        story_structure: project.story_blueprint.story_structure,
+        character_architecture: project.story_blueprint.character_architecture,
+        world_building: project.story_blueprint.world_building,
+        plot_architecture: project.story_blueprint.plot_architecture,
+        ending_architecture: project.story_blueprint.ending_architecture,
+      }
+    : null;
+  if (!directVideoSource && approvedParts.length === 0) {
     throw new Error('Only approved novel parts can be prepared for Screenplay & Shot Breakdown.');
   }
 
-  const prompt = `Convert the APPROVED Burmese novel parts of Chapter ${ctx.chapter_number} into a structured Cinematic Screenplay & Shot Readiness Breakdown (Scene -> Shot -> Visual Continuity -> Dialogue -> SFX/BGM cues).
+  const prompt = `Convert the approved story source for Chapter ${ctx.chapter_number} into a structured Cinematic Screenplay & Shot Readiness Breakdown (Scene -> Shot -> Visual Continuity -> Dialogue -> SFX/BGM cues).\n\nDIRECT VIDEO BLUEPRINT SOURCE:\n${directVideoSource ? JSON.stringify(directVideoSource, null, 2) : '(Novel Mode: use approved novel parts.)'}.
 
 APPROVED PARTS:
-${JSON.stringify(
+${directVideoSource ? 'Not used in Direct Video Mode; use the approved Blueprint source above.' : JSON.stringify(
   approvedParts.map((p) => ({
     part_id: p.part_id,
     title: p.title,
@@ -1155,12 +1312,31 @@ export async function convertChapterToScenesDirect(
     (p) => p.approval_status === 'approved' || p.novel_text.trim().length > 0
   );
 
-  const prompt = `Convert this APPROVED Burmese novel chapter into distinct film Screenplay Scenes.
+  const directVideoSource = project.production_mode === 'direct_video' && project.story_blueprint
+    ? {
+        source_story_input: project.story_input,
+        user_defined_facts: project.input_profile?.user_defined_facts ?? [],
+        chapter_outline: project.story_blueprint.chapter_outlines.find((chapter) => chapter.chapter_id === chapterId) ?? null,
+        story_structure: project.story_blueprint.story_structure,
+        character_architecture: project.story_blueprint.character_architecture,
+        world_building: project.story_blueprint.world_building,
+        plot_architecture: project.story_blueprint.plot_architecture,
+        ending_architecture: project.story_blueprint.ending_architecture,
+      }
+    : null;
+
+  const prompt = `${directVideoSource
+    ? 'Convert the approved Blueprint story source into distinct film Screenplay Scenes.'
+    : 'Convert this APPROVED Burmese novel chapter into distinct film Screenplay Scenes.'}
 Create a new scene whenever location, time of day, or dramatic character grouping changes.
 Keep action, dialogue, and scene titles in rich Burmese (with concise English cinematic descriptors in scene_description).
 Preserve all Story Bible and Visual Continuity rules.
 
 CHAPTER ${ctx.chapter_number}: ${ctx.chapter_title}
+${directVideoSource ? 'DIRECT VIDEO MODE: Use the approved Blueprint below as the sole story source. Do not generate or depend on novel prose.' : 'NOVEL MODE: Adapt the approved novel prose below while preserving canon.'}
+DIRECT VIDEO BLUEPRINT SOURCE:
+${directVideoSource ? JSON.stringify(directVideoSource, null, 2) : '(Not applicable in Novel Mode)'}
+
 APPROVED PARTS:
 ${JSON.stringify(
   approvedParts.map((p) => ({
@@ -1171,6 +1347,13 @@ ${JSON.stringify(
   null,
   2
 )}
+
+CHARACTER IDENTITY & VOICE LOCK (MANDATORY):
+- Use only the exact canonical character_id values supplied below. Never create, rename, merge, or substitute IDs.
+- Return character_ids for every scene and character_id for every dialogue speaker. IDs must correspond exactly to the displayed character names.
+- Each speaker's voice must preserve that character's stable pitch, timbre, resonance, pace, accent/dialect, articulation, and vocal signature. Emotional delivery may change; acoustic identity must not.
+- If a character cannot be matched unambiguously to one supplied ID, do not guess; return no invented identity and flag the ambiguity in scene_description.
+- Never include a character in a scene merely because they are a lead character.
 
 CHARACTERS & LOCATIONS BIBLE:
 ${JSON.stringify(
@@ -1183,7 +1366,7 @@ ${JSON.stringify(
 )}
 
 VISUAL STYLE DIRECTION:
-${ctx.visual_style_direction}`;
+${ctx.visual_style_direction}\nDIRECT VIDEO BLUEPRINT SOURCE (authoritative when present; do not require or invent novel prose):\n${directVideoSource ? JSON.stringify(directVideoSource, null, 2) : 'Novel Mode: use approved parts.'}\n`;
 
   interface RawScene {
     scene_title: string;
@@ -1192,8 +1375,9 @@ ${ctx.visual_style_direction}`;
     interior_or_exterior: string;
     day_or_night: string;
     characters: string[];
+    character_ids: string[];
     action: string;
-    dialogue: Array<{ character: string; parenthetical?: string; line: string }>;
+    dialogue: Array<{ character: string; character_id: string; parenthetical?: string; line: string }>;
     emotional_tone: string;
     scene_description: string;
   }
@@ -1226,6 +1410,14 @@ ${ctx.visual_style_direction}`;
   const baseNumber = project.scenes.length;
 
   return rawScenes.map((rs, idx) => {
+    const identity = normalizeSceneCharacterReferences({
+      characters: rs.characters ?? [],
+      character_ids: rs.character_ids ?? [],
+      dialogue: rs.dialogue ?? [],
+    }, project.characters);
+    if (identity.issues.length > 0) {
+      throw new Error(`Character identity validation failed for generated scene "${rs.scene_title}": ${identity.issues.map((issue) => issue.message).join(' ')}`);
+    }
     const intExt = rs.interior_or_exterior.toUpperCase();
     const tod = rs.day_or_night.toUpperCase();
     return stampSceneCanonProvenance(
@@ -1241,8 +1433,9 @@ ${ctx.visual_style_direction}`;
         day_or_night:
           tod === 'DAY' ? 'DAY' : tod === 'DUSK' ? 'DUSK' : tod === 'DAWN' ? 'DAWN' : 'NIGHT',
         characters: rs.characters ?? [],
+        character_ids: identity.character_ids,
         action: rs.action,
-        dialogue: rs.dialogue ?? [],
+        dialogue: identity.dialogue,
         emotional_tone: rs.emotional_tone,
         scene_description: rs.scene_description,
         approval_status: 'draft',
@@ -1263,7 +1456,12 @@ export async function generateShotsForSceneDirect(
     referenceImageResolver?: (url: string) => Promise<{ mimeType: string; base64Data: string } | null>;
   }
 ): Promise<ShotRecord[]> {
-  const ctx = resolveShotProductionContext(project, scene);
+  const identity = normalizeSceneCharacterReferences(scene, project.characters);
+  if (identity.issues.length > 0) {
+    throw new Error(`Cannot generate shots until scene character identities are resolved: ${identity.issues.map((issue) => issue.message).join(' ')}`);
+  }
+  const normalizedScene: SceneRecord = { ...scene, character_ids: identity.character_ids, dialogue: identity.dialogue };
+  const ctx = resolveShotProductionContext(project, normalizedScene);
 
   const refInstruction = buildReferenceStyleOnlyInstruction(
     project.visualStyleConfig?.activeAnimationReference
@@ -1271,15 +1469,16 @@ export async function generateShotsForSceneDirect(
   const refImageData = await resolveReferenceImageForStyle(project, runtimeOverrides);
 
   const prompt = `Break this APPROVED screenplay scene into 3 to 5 individual cinematic shots ready for Google Flow AI video generation.
+CHARACTER ID & VOICE LOCK: Return exact character_ids per shot from this scene only. Preserve each character's stable pitch, timbre, resonance, pace, accent/dialect, articulation and vocal signature; emotional delivery may vary but acoustic identity cannot.
 CRITICAL RULES:
 - Every shot MUST be independent and self-contained. Never combine multiple shots into one prompt.
 - Write first_frame_prompt, last_frame_prompt, motion_prompt, and negative_prompt in rich cinematic English for AI image/video generation (specify exact character clothing, facial traits, lighting, lens, framing).
 - motion_prompt MUST use chronological timestamped micro-movements (e.g., "0.0s-1.5s: ... 1.5s-3.5s: ...").
 - Keep dialogue in original Burmese from the scene, and specify voice_direction, sound_effects, ambient_sound, and background_music.
-- Maintain strict visual continuity with character bibles and the previous shot.
+- Maintain strict visual continuity with character bibles and the previous shot.\n- Return exact character_ids per shot from this scene only. Do not identify characters by name alone.\n- Preserve each speaker's stable pitch, timbre, resonance, pace, accent/dialect, articulation, and vocal signature; emotional delivery can vary but the underlying voice identity cannot.\n- Every shot must list the exact character_ids visible or speaking in that shot; never use names as identity keys.\n- Preserve each assigned character's stable voice identity (pitch, timbre, resonance, pace, accent, articulation and vocal signature); emotion may vary but voice identity must not change.
 ${refInstruction ? `\n${refInstruction}\n` : ''}
 SCENE TO BREAK DOWN:
-${JSON.stringify(scene, null, 2)}
+${JSON.stringify(normalizedScene, null, 2)}
 
 CHARACTERS & VISUAL CONTINUITY:
 ${JSON.stringify(
@@ -1335,6 +1534,14 @@ ${JSON.stringify(
     });
   }
 
+  const shotIdentityIssues = rawShots.flatMap((shot, index) => [
+    ...validateShotCharacterIds(shot.character_ids, normalizedScene.character_ids ?? [], project.characters),
+    ...validateShotDialogueSpeakerIds(shot.dialogue, normalizedScene, shot.character_ids),
+  ].map((issue) => `Shot ${index + 1}: ${issue.message}`));
+  if (shotIdentityIssues.length > 0) {
+    throw new Error(`Shot character identity validation failed. ${shotIdentityIssues.join(' ')}`);
+  }
+
   const ts = nowIso();
   const existingForScene = project.shots.filter((s) => s.scene_id === scene.scene_id).length;
 
@@ -1345,11 +1552,13 @@ ${JSON.stringify(
           ...rs,
           shot_id: allocateId(project, 'SHOT'),
           scene_id: scene.scene_id,
+          character_ids: rs.character_ids ?? [],
+          character_identity_lock: buildCharacterIdentityLock(project.characters, rs.character_ids ?? []),
           shot_number: existingForScene + idx + 1,
           updated_at: ts,
         },
         project,
-        scene
+        normalizedScene
       ),
       ctx.provenance
     )
@@ -1573,32 +1782,84 @@ export async function generateMacroOutlineDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<NovelOutlineDraft> {
-  const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
+  const authorConstraints = buildAuthorConstraintProfile(project);
+  const targetChapters = authorConstraints.targetChapterCount;
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
-  const prompt = `Execute STEP 1.5 MACRO NOVEL OUTLINE PLANNER for this Burmese novel project.
+  const outputLanguage =
+    project.story_input.language === 'english'
+      ? 'English'
+      : project.story_input.language === 'myanmar_english'
+      ? 'Myanmar + English (bilingual)'
+      : 'Myanmar';
+  const selectedIdea =
+    project.novel_ideas.find((idea) => idea.idea_id === project.selected_idea_id) ?? null;
+  const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
+  const macroOutlineSchema = structuredClone(MACRO_OUTLINE_SCHEMA) as {
+    properties: Record<string, Record<string, unknown>>;
+  };
+  macroOutlineSchema.properties.chapters.minItems = targetChapters;
+  macroOutlineSchema.properties.chapters.maxItems = targetChapters;
+  const prompt = `Execute STEP 1.5 MACRO NOVEL OUTLINE PLANNER for this novel project.
 IMPORTANT:
-- Generate ONLY a lightweight Macro Narrative Spine (beginning_arc, development_arc, climax_arc, planned_ending, central_conflict, plot_threads, and ${targetChapters} chapter outlines CH_001..CH_${String(targetChapters).padStart(3, '0')}).
+SOURCE AUTHORITY (resolve conflicts in this order):
+1. Explicit author-entered Story Input and user-controlled Advanced Author Configuration are hard constraints.
+2. The selected approved idea is the approved creative premise; preserve its central mechanism and stakes.
+3. The approved Story Concept and confirmed Story Bible facts clarify, but must not override explicit author facts.
+4. The current Page 1.5 draft contains user edits; preserve its valid beats and chapter order unless they conflict with a higher-priority author constraint.
+5. Input Profile ai_suggestions are optional suggestions, never established facts. Do not promote guesses into canon.
+If sources genuinely conflict, do not silently choose or invent a resolution; retain the author facts and state the unresolved conflict in an appropriate note.
+
+- Generate ONLY a lightweight Macro Narrative Spine (beginning_arc, development_arc, climax_arc, planned_ending, central_conflict, plot_threads, and exactly ${targetChapters} chapter outlines CH_001..CH_${String(targetChapters).padStart(3, '0')}).
 - Do NOT write chapter prose and do NOT invent an immutable Story Bible or exhaustive World/Cast encyclopedia (Step 1.6 handles deep Story Blueprint Canon separately).
-- Write all narrative fields in natural literary Burmese.
+- Preserve explicit user-defined facts, approved idea/concept, requested audience, genre, tone, point of view, and ending direction. Do not silently contradict or replace them.
+- Treat INPUT PROFILE user_defined_facts as hard constraints. Treat ai_suggestions as optional suggestions only.
+- Preserve the user's current Page 1.5 outline draft and its chapter order; refine and complete it rather than discarding user-edited beats.
+- CONTINUATION RULE: when the requested chapter count exceeds the current outline length, treat every existing chapter as established canon. Preserve its chapter ID, order, title, user-authored beats, and causal events; write only the newly added chapter slots as a forward continuation after the last existing chapter. Do not restart, recap, compress, or replace earlier chapters.
+QUALITY BAR (do not trade coherence for complexity):
+- Build a clear cause-and-effect chain from the opening disruption to the earned ending; every chapter must change the situation.
+- Escalate stakes and opposition progressively. Avoid repetitive investigations, filler chapters, convenient coincidences, and repeated exposition.
+- Give every chapter a distinct dramatic function, a meaningful turning point, and a forward-driving hook or transition.
+- Make each subplot develop alongside the main conflict and specify a plausible setup, progression, and payoff.
+- Seed important revelations before they occur; ensure clues, character decisions, and consequences logically support each reveal.
+- Track protagonist and key supporting-character emotional changes; do not let characters act only to deliver information.
+- Write all narrative fields in the requested output language: ${outputLanguage}.
 
-STORY INPUT & PREFERENCES:
-${JSON.stringify(project.story_input, null, 2)}
+AUTHOR-ENTERED STORY INPUT:
+${JSON.stringify(promptContext.authorInput, null, 2)}
 
-WRITING PREFERENCES:
-${JSON.stringify(project.writing_preferences ?? null, null, 2)}
+USER FACTS, AI SUGGESTIONS & OPEN QUESTIONS:
+${JSON.stringify(promptContext.inputProfile, null, 2)}
 
-STORY CONCEPT:
-${JSON.stringify(project.story_concept ?? null, null, 2)}
+SELECTED APPROVED IDEA SOURCE:
+${JSON.stringify(promptContext.selectedIdea, null, 2)}
+
+STORY CONCEPT SUMMARY:
+${JSON.stringify(promptContext.storyConcept, null, 2)}
+
+CONFIRMED STORY CANON FACTS:
+${JSON.stringify(promptContext.confirmedCanon, null, 2)}
+
+CURRENT PAGE 1.5 OUTLINE DRAFT (preserve user-edited beats and chapter order):
+${JSON.stringify(project.chapter_outline ?? [], null, 2)}
+
+NORMALIZED WRITING PREFERENCES:
+${JSON.stringify(promptContext.writingPreferences, null, 2)}
+
+ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
+${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
+
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
 
 ADDITIONAL NOTES:
 ${notes || 'None'}`;
 
   const raw = await executeStudioStructuredJson<NovelOutlineDraft>(
     {
-      systemInstruction: CORE_SYSTEM_IDENTITY,
+      systemInstruction: CORE_SYSTEM_IDENTITY + '\nFor this Story Outline generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
       userPrompt: prompt,
-      responseSchema: MACRO_OUTLINE_SCHEMA,
-      thinkingLevel: 'LOW',
+      responseSchema: macroOutlineSchema,
+      thinkingLevel: 'MEDIUM',
       maxJsonRetries: 0,
       signal: byok.signal,
       processScope: 'process_01',
@@ -1610,7 +1871,17 @@ ${notes || 'None'}`;
     runtimeOverrides
   );
 
-  const normalizedChapters = (raw.chapters ?? []).map((ch, idx) => {
+  validateChapterSequence(raw.chapters ?? [], targetChapters, 'outline');
+  await reviewStoryStageDirect('Approved Idea + Story Concept', 'Story Outline', { selectedIdea, storyConcept: promptContext.storyConcept, confirmedCanon: promptContext.confirmedCanon, targetChapters }, raw, byok, client, runtimeOverrides);
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw.chapters), 'outline');
+
+  if (!Array.isArray(raw.chapters) || raw.chapters.length !== targetChapters) {
+    throw new Error(
+      `AI_INCOMPLETE_STORY_OUTLINE: Expected exactly ${targetChapters} chapters, but received ${Array.isArray(raw.chapters) ? raw.chapters.length : 0}. Please regenerate the outline.`
+    );
+  }
+
+  const normalizedChapters = raw.chapters.map((ch, idx) => {
     const chNum = idx + 1;
     const chId = `CH_${String(chNum).padStart(3, '0')}`;
     const objective = ch.objective?.trim() || ch.chapter_summary?.trim() || '';
@@ -1651,8 +1922,23 @@ ${notes || 'None'}`;
       key_turning_point: ch.key_turning_point?.trim() || objective,
       ending_hook_or_transition: ch.ending_hook_or_transition?.trim() || '',
       planned_parts: plannedParts,
+      estimated_parts_count: plannedParts.length,
+      status: 'not_started' as const,
+      approval_status: 'not_required' as const,
     };
   });
+
+  const preservedChapterCount = extractContinuationChapterCount(notes);
+  if (preservedChapterCount !== null) {
+    const existingChapters = (project.chapter_outline ?? []).slice(0, preservedChapterCount);
+    if (existingChapters.length !== preservedChapterCount) {
+      throw new Error('AUTHOR_INPUT_COMPLIANCE_CONTINUATION_SOURCE_MISSING: The saved outline does not contain the complete chapter range requested for preservation.');
+    }
+    validateContinuationPreservation(
+      existingChapters,
+      normalizedChapters.slice(0, preservedChapterCount)
+    );
+  }
 
   return {
     title: raw.title?.trim() || project.story_input.title || project.project.title,
@@ -1679,23 +1965,80 @@ export async function generateFullStoryBlueprintDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<BlueprintPayloadInput> {
-  const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
+  const authorConstraints = buildAuthorConstraintProfile(project);
+  const targetChapters = Math.max(2, Math.min(200, project.chapter_outline?.length || authorConstraints.targetChapterCount));
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
-  const prompt = `Execute V5 FULL STORY BLUEPRINT ARCHITECT for this Burmese novel project.
+  const outputLanguage =
+    project.story_input.language === 'english'
+      ? 'English'
+      : project.story_input.language === 'myanmar_english'
+      ? 'Myanmar + English (bilingual)'
+      : 'Myanmar';
+  const selectedIdea =
+    project.novel_ideas.find((idea) => idea.idea_id === project.selected_idea_id) ?? null;
+  const promptContext = buildStoryAuthoringPromptContext(project, selectedIdea);
+  const blueprintSchema = structuredClone(FULL_STORY_BLUEPRINT_SCHEMA) as {
+    properties: Record<string, Record<string, unknown>>;
+  };
+  blueprintSchema.properties.chapter_outlines.minItems = targetChapters;
+  blueprintSchema.properties.chapter_outlines.maxItems = targetChapters;
+  const prompt = `Execute V5 FULL STORY BLUEPRINT ARCHITECT for this novel project.
 IMPORTANT:
+CANON AUTHORITY (resolve conflicts in this order):
+1. Explicit author-defined facts and approved decisions are immutable constraints unless the author changes them.
+2. The approved Page 1.5 Story Outline is the authoritative macro plot: preserve exact chapter count, order, key events, turning points, plot threads, and ending direction.
+3. The selected approved idea and approved Story Concept define the core premise and central dramatic question.
+4. Story Bible and Advanced Author Configuration define character, world, tone, style, and continuity constraints.
+5. Input Profile ai_suggestions are optional only; never treat them as facts.
+Expand the approved plan with causal detail, character motivation, emotional progression, and continuity links. Do not add twists or subplots that undermine established facts or the approved outline. Surface genuine contradictions rather than silently rewriting canon.
+
 - Design the ENTIRE novel plan from beginning to planned ending BEFORE any chapter prose is written.
-- Do NOT write full chapter prose. Produce the structured Blueprint and ALL ${targetChapters} chapter outlines in natural literary Burmese.
+- Do NOT write full chapter prose. Produce the structured Blueprint and exactly ${targetChapters} chapter outlines in the requested output language: ${outputLanguage}.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must cover purpose, key events, important scenes, characters involved, location, conflict, emotional progression, new information revealed, foreshadowing, continuity dependencies, ending hook, and connection to next chapter.
+- PAGE 1.5 REVIEWED OUTLINE is the authoritative chapter sequence and macro plot. Preserve its chapter count, order, core events, plot threads, turning points, and ending direction. Expand it into a detailed blueprint; do not replace it with a different story.
+- Preserve explicit user-defined facts and approved decisions. Treat INPUT PROFILE user_defined_facts as hard constraints and ai_suggestions as optional only. If there is a genuine contradiction, surface it in the blueprint rather than silently changing canon.
+QUALITY BAR (complete-novel architecture, not an encyclopedia):
+- Every major character needs a concrete goal, motivation, fear or flaw, personal stakes, agency, and a believable arc; supporting characters must affect events rather than exist as decoration.
+- The opposing force must have understandable motives, resources, and strategies that create credible pressure.
+- Make every subplot causally relevant to the main plot and give it a setup, turning point, and payoff.
+- Define world rules, limitations, and consequences only where they influence choices or conflict; avoid decorative lore dumps.
+- Ensure twists are earned by earlier clues and character choices. Avoid arbitrary revelations, convenient rescues, contradictions, and repetitive chapter beats.
+- Make chapter-to-chapter cause and effect explicit, with rising stakes, emotional progression, continuity dependencies, and purposeful transitions.
 
-STORY INPUT:
-${JSON.stringify(project.story_input, null, 2)}
 
-STORY CONCEPT:
-${JSON.stringify(project.story_concept ?? null, null, 2)}
+AUTHOR-ENTERED STORY INPUT:
+${JSON.stringify(promptContext.authorInput, null, 2)}
 
-INPUT PROFILE:
-${JSON.stringify(project.input_profile, null, 2)}
+SELECTED APPROVED IDEA SOURCE:
+${JSON.stringify(promptContext.selectedIdea, null, 2)}
+
+STORY CONCEPT SUMMARY:
+${JSON.stringify(promptContext.storyConcept, null, 2)}
+
+USER FACTS, AI SUGGESTIONS & OPEN QUESTIONS:
+${JSON.stringify(promptContext.inputProfile, null, 2)}
+
+PAGE 1.5 REVIEWED STORY OUTLINE:
+${JSON.stringify(project.chapter_outline ?? [], null, 2)}
+
+CONFIRMED STORY CANON FACTS:
+${JSON.stringify(promptContext.confirmedCanon, null, 2)}
+
+EXISTING PAGE 1.6 EDITABLE BLUEPRINT WORKSPACE (exclude version history and Page 1.5 chapter sequence):
+${JSON.stringify(promptContext.blueprintWorkspace, null, 2)}
+
+NORMALIZED WRITING PREFERENCES:
+${JSON.stringify(promptContext.writingPreferences, null, 2)}
+
+ADDITIONAL AUTHOR-DEFINED CHARACTER / WORLD / CHAPTER DETAILS:
+${JSON.stringify(promptContext.authorSpecificDetails, null, 2)}
+
+EXPLICIT AUTHOR CONSTRAINT PROFILE (hard constraints must not be overridden):
+${JSON.stringify(authorConstraints, null, 2)}
+
+GENERATION BUDGET / TARGET CHAPTER LENGTH:
+${JSON.stringify(project.generation_budget_settings ?? null, null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
@@ -1753,9 +2096,9 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
 
   const raw = await executeStudioStructuredJson<RawBlueprintOutput>(
     {
-      systemInstruction: CORE_SYSTEM_IDENTITY,
+      systemInstruction: CORE_SYSTEM_IDENTITY + '\nFor this Story Blueprint generation request, honor the explicit output language requested by the author: ' + outputLanguage + '.',
       userPrompt: prompt,
-      responseSchema: FULL_STORY_BLUEPRINT_SCHEMA,
+      responseSchema: blueprintSchema,
       thinkingLevel: 'MEDIUM',
       maxJsonRetries: 0,
       signal: byok.signal,
@@ -1768,7 +2111,17 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     runtimeOverrides
   );
 
-  const normalizedOutlines: ChapterOutlineItem[] = (raw.chapter_outlines ?? []).map((ch, idx) => {
+  validateChapterSequence(raw.chapter_outlines ?? [], targetChapters, 'blueprint');
+  await reviewStoryStageDirect('Reviewed Story Outline', 'Story Blueprint', { approvedOutline: project.chapter_outline, selectedIdea, storyConcept: promptContext.storyConcept, confirmedCanon: promptContext.confirmedCanon }, raw, byok, client, runtimeOverrides);
+  validateRequiredAuthorEntities(authorConstraints, JSON.stringify(raw), 'blueprint');
+
+  if (!Array.isArray(raw.chapter_outlines) || raw.chapter_outlines.length !== targetChapters) {
+    throw new Error(
+      `AI_INCOMPLETE_STORY_BLUEPRINT: Expected exactly ${targetChapters} chapter outlines, but received ${Array.isArray(raw.chapter_outlines) ? raw.chapter_outlines.length : 0}. Please regenerate the blueprint.`
+    );
+  }
+
+  const normalizedOutlines: ChapterOutlineItem[] = raw.chapter_outlines.map((ch, idx) => {
     const chId = `CH_${String(idx + 1).padStart(3, '0')}`;
     const events = ch.key_events ?? [];
     const scenes = ch.important_scenes ?? [];

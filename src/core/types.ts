@@ -55,7 +55,7 @@ export interface StoryIdeaItem {
   planned_ending: string;
   is_favorite: boolean;
   approval_status: ApprovalStatus;
-  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag: 'USER INPUT';
   created_at: string;
   updated_at: string;
 }
@@ -67,7 +67,7 @@ export interface StoryConceptState {
   visual_direction: string;
   approval_status: ApprovalStatus;
   rejection_reason: string | null;
-  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag: 'USER INPUT';
   updated_at: string | null;
 }
 
@@ -357,6 +357,8 @@ export interface VisualStyleConfig {
 
 export interface StoryInputForm {
   raw_idea: string;
+  /** User's creative direction for idea generation; kept separate from the AI-generated premise. */
+  creative_direction?: string;
   title: string;
   genre: string;
   setting_and_era: string;
@@ -460,6 +462,18 @@ export interface CharacterIdentity {
   personality: string;
   backstory: string;
   speech_pattern: string;
+  /** Stable acoustic identity used by voice/video generation; optional for legacy projects. */
+  voice_profile?: {
+    pitch: string;
+    timbre: string;
+    resonance: string;
+    speaking_pace: string;
+    accent_and_dialect: string;
+    articulation: string;
+    emotional_baseline: string;
+    vocal_signature: string;
+    consistency_constraints: string[];
+  };
   arc_goal: string;
 }
 
@@ -626,6 +640,7 @@ export interface BlueprintCharacterArchitectureEntry {
   appearance?: string;
   clothing?: string;
   speech_pattern?: string;
+  voice_profile?: CharacterIdentity['voice_profile'] | null;
   background?: string;
   personality: string;
   motivation_goal: string;
@@ -722,7 +737,7 @@ export interface StoryBlueprintRecord {
   approved_at: string | null;
   rejection_reason: string | null;
   updated_at: string | null;
-  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
+  source_tag: 'USER INPUT' | 'AI GENERATED';
   main_story_info: BlueprintMainStoryInfo;
   story_structure: BlueprintStoryStructure;
   character_architecture: BlueprintCharacterArchitectureEntry[];
@@ -1169,6 +1184,8 @@ export interface ChapterCinematicJobRecord {
 // PHASE 4 & 6A — SCREENPLAY, SCENE MANAGER, SHOT WORKSPACE & FLOW AI EXPORT
 export interface SceneDialogueLine {
   character: string;
+  /** Canonical speaker reference; character remains as a legacy display label. */
+  character_id?: string | null;
   parenthetical?: string;
   line: string;
 }
@@ -1183,12 +1200,14 @@ export interface SceneRecord {
   interior_or_exterior: 'INT' | 'EXT' | 'INT/EXT';
   day_or_night: 'DAY' | 'NIGHT' | 'DUSK' | 'DAWN';
   characters: string[];
+  /** Canonical IDs corresponding to characters; optional for legacy saved scenes. */
+  character_ids?: string[];
   action: string;
   dialogue: SceneDialogueLine[];
   emotional_tone: string;
   scene_description: string;
   approval_status: 'draft' | 'generated' | 'pending_user_approval' | 'needs_revision' | 'rejected' | 'approved';
-  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag?: 'USER INPUT';
   source_blueprint_version?: number | null;
   source_blueprint_version_id?: string | null;
   source_blueprint_hash?: string | null;
@@ -1226,6 +1245,12 @@ export interface ShotTransitionContinuity {
 export interface ShotRecord {
   shot_id: string;
   scene_id: string;
+  /** Canonical character IDs actually visible/audible in this shot. */
+  character_ids?: string[];
+  /** Canonical speaker IDs for the dialogue spoken in this shot, in dialogue order. */
+  dialogue_character_ids?: string[];
+  /** Fully expanded, immutable identity/voice anchors embedded in every video prompt box. */
+  character_identity_lock?: string;
   shot_number: number;
   shot_duration: string;
   shot_type: string;
@@ -1254,7 +1279,7 @@ export interface ShotRecord {
   end_frame_state_id?: string | null;
   action_sequence_ids?: string[];
   approval_status?: ApprovalStatus;
-  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag?: 'USER INPUT';
   source_blueprint_version?: number | null;
   source_blueprint_version_id?: string | null;
   source_blueprint_hash?: string | null;
@@ -1693,7 +1718,7 @@ export interface ApprovedNovelSnapshot {
   draft_revision?: number;
   content_digest?: string;
   source_project_id: string;
-  source_mode: 'process_01_approval' | 'standalone_approved_import';
+  source_mode: 'process_01_approval' | 'standalone_approved_import' | 'direct_blueprint';
   novel_title: string;
   genre: string[];
   approved_at: string;
@@ -1712,7 +1737,7 @@ export interface ApprovedNovelSnapshot {
 export interface TwoStageProcessRecord {
   process_01_status: 'in_progress' | 'awaiting_approval' | 'user_approved' | 'needs_revision';
   process_01_approved_at: string | null;
-  process_02_entry_mode: 'awaiting_approved_novel' | 'linked_process_01' | 'standalone_import';
+  process_02_entry_mode: 'awaiting_approved_novel' | 'linked_process_01' | 'standalone_import' | 'direct_blueprint';
   process_02_source_snapshot: ApprovedNovelSnapshot | null;
   process_02_unlocked_at: string | null;
   last_synced_at: string | null;
@@ -1720,7 +1745,8 @@ export interface TwoStageProcessRecord {
   process_02_run?: ProcessExecutionState;
 }
 
-export type StoryCreationMode = 'generate_ideas' | 'manual_story' | 'chatgpt_assistant';
+/** Legacy modes remain readable for existing saved projects; Page 01 exposes only the two current modes. */
+export type StoryCreationMode = 'generate_ideas' | 'ai_novel_creation' | 'manual_story' | 'chatgpt_assistant';
 
 export type ChatGptFieldSource = 'IMPORTED' | 'AUTO_DETECTED' | 'MANUAL' | 'AUTO';
 
@@ -1829,12 +1855,16 @@ export interface ChatGptImportRecord {
   warnings: string[];
 }
 
+export type ProductionMode = 'novel' | 'direct_video';
+
 export interface NovelProject {
   schema_version: '1.0';
   project: ProjectMeta;
   configuration: ProjectConfiguration;
   demo_mode: boolean;
   story_creation_mode?: StoryCreationMode;
+  /** Selects whether Process 01 generates novel prose or Process 02 starts from approved Blueprint only. */
+  production_mode?: ProductionMode;
   chatgpt_assistant_animation_type?: string | null;
   chatgpt_import?: ChatGptImportRecord | null;
   novel_ideas: StoryIdeaItem[];
@@ -1867,7 +1897,7 @@ export interface NovelProject {
   story_blueprint?: StoryBlueprintRecord | null;
   generation_budget_settings?: GenerationBudgetSettings;
   chapter_cinematic_jobs?: ChapterCinematicJobRecord[];
-  project_mode?: 'production' | 'mock';
+  project_mode?: 'production';
   owner_uid?: string | null;
   migrated_at?: string | null;
 }

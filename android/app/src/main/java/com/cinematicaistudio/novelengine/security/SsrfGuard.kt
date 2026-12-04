@@ -189,12 +189,23 @@ object SsrfGuard {
         return true
       }
 
-      // Unique Local Addresses fc00::/7
+      // Only accept IPv6 global-unicast space (2000::/3). This blocks
+      // unspecified, loopback, IPv4-compatible, ULA, link-local, multicast,
+      // site-local, and other non-global/special-purpose ranges by default.
       val b0 = bytes[0].toInt() and 0xFF
       val b1 = bytes[1].toInt() and 0xFF
       val b2 = bytes[2].toInt() and 0xFF
       val b3 = bytes[3].toInt() and 0xFF
-      if ((b0 and 0xFE) == 0xFC) return true
+      val firstHextet = (b0 shl 8) or b1
+      if (firstHextet !in 0x2000..0x3FFF) return true
+
+      // IETF special-purpose 2001::/23 and documentation 2001:db8::/32.
+      val secondHextet = (b2 shl 8) or b3
+      if (firstHextet == 0x2001 && (secondHextet <= 0x01FF || secondHextet == 0x0DB8)) {
+        return true
+      }
+      // 6to4 transition and documentation 3fff::/20 (conservative /16 block).
+      if (firstHextet == 0x2002 || firstHextet == 0x3FFF) return true
 
       // Link-local fe80::/10
       if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return true
@@ -243,6 +254,7 @@ object SsrfGuard {
     if (a == 192 && b == 168) return true
     if (a == 100 && b in 64..127) return true // CGNAT 100.64.0.0/10
     if (a == 192 && b == 0 && (c == 0 || c == 2)) return true
+    if (a == 192 && b == 88 && c == 99) return true // Deprecated 6to4 relay anycast
     if (a == 198 && (b == 18 || b == 19)) return true
     if (a == 198 && b == 51 && c == 100) return true // TEST-NET-2
     if (a == 203 && b == 0 && c == 113) return true // TEST-NET-3

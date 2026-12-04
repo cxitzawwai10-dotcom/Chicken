@@ -46,8 +46,6 @@ interface DashboardPanelProps {
     target: StudioSection,
     sceneId?: string
   ) => Promise<void>;
-  onLoadFullSample: () => Promise<void>;
-  onLoadDemo400?: () => Promise<void>;
   onRequestResetDemo: () => void;
   onNavigate: (section: StudioSection) => void;
   onRunAutomatedPipeline: (options?: { topicHint?: string }) => Promise<void>;

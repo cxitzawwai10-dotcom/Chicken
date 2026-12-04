@@ -196,7 +196,6 @@ describe('settingsWorkspace pure helpers', () => {
       {
         mode: 'GEMINI_API_CONNECTED',
         gemini_configured: true,
-        mock_engine: false,
         model: 'gemini-4-hydrogen',
       },
       false,
@@ -207,16 +206,16 @@ describe('settingsWorkspace pure helpers', () => {
 
     const localOnly = deriveApiKeyDialogState(
       {
-        mode: 'DEMO_MOCK_NO_API',
+        mode: 'API_KEY_REQUIRED',
         gemini_configured: false,
-        mock_engine: true,
-        model: 'Local Mock AI Engine (No-API)',
+        model: null,
       },
       false,
       null
     );
     assert.equal(localOnly.isConnected, false);
-    assert.match(localOnly.guidanceText, /GEMINI_API_KEY/);
+    assert.equal(localOnly.badgeText, 'API Key လိုအပ်သည်');
+    assert.match(localOnly.guidanceText, /API Manager/);
 
     const errState = deriveApiKeyDialogState(null, false, 'Network timeout');
     assert.equal(errState.isConnected, false);

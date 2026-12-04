@@ -14,6 +14,48 @@ import {
 } from './novelOutlineEngine';
 import { deriveNovelDashboardSummary } from './novelDashboardViewModel';
 import { createEmptyProject } from './studioEngine';
+import { buildStoryAuthoringPromptContext } from './storyStudioConfig';
+
+test('buildStoryAuthoringPromptContext keeps canonical inputs while removing duplicated full profile/config payloads', () => {
+  const project = createEmptyProject('P_PROMPT_CONTEXT', 'Prompt Context');
+  project.story_input.title = 'အလင်းမဲ့မြို့';
+  project.novel_ideas = [
+    {
+      idea_id: 'IDEA_001',
+      title: 'အလင်းမဲ့မြို့',
+      genre: 'Mystery',
+      main_theme: 'အမှန်တရား',
+      core_premise: 'မီးမရှိသောမြို့တစ်မြို့၏ လျှို့ဝှက်ချက်',
+      main_character_concept: 'သုတေသီတစ်ဦး',
+      central_conflict: 'မြို့၏အမှန်တရားကို ဖုံးကွယ်သူများနှင့် ရင်ဆိုင်ရခြင်း',
+      unique_hook: 'မြို့သူမြို့သားများသည် အလင်းကို မမှတ်မိကြတော့ခြင်း',
+      short_synopsis: 'အလင်းပျောက်ဆုံးမှု၏ အကြောင်းရင်းကို ရှာဖွေခြင်း',
+      cinematic_appeal: 'အလင်းနှင့်အမှောင် ဆန့်ကျင်ဘက်',
+      setting_and_era: 'စိတ်ကူးယဉ်မြို့',
+      planned_ending: 'အမှန်တရားကို ဖော်ထုတ်ခြင်း',
+      is_favorite: false,
+      approval_status: 'approved',
+      source_tag: 'USER INPUT',
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-01-01T00:00:00.000Z',
+    },
+  ];
+  project.selected_idea_id = 'IDEA_001';
+
+  const context = buildStoryAuthoringPromptContext(project);
+  assert.equal(context.authorInput.title, 'အလင်းမဲ့မြို့');
+  assert.equal(context.selectedIdea?.title, 'အလင်းမဲ့မြို့');
+  assert.ok(context.writingPreferences);
+  assert.ok(context.authorSpecificDetails?.character_configuration);
+  assert.ok(context.authorSpecificDetails?.world_building);
+  assert.equal('foundation' in (context.authorSpecificDetails ?? {}), false);
+  assert.equal('writing_structure' in (context.authorSpecificDetails ?? {}), false);
+  assert.equal('extracted_title' in (context.inputProfile ?? {}), false);
+  assert.equal('premise' in context.confirmedCanon, false);
+
+  const withoutIdea = buildStoryAuthoringPromptContext(project, null);
+  assert.equal(withoutIdea.selectedIdea, null);
+});
 
 test('buildInitialNovelOutlineDraft seeds Story Arc and Chapter cards from project story_input', () => {
   const project = createEmptyProject('P_OUTLINE_1', 'မြူနှင်းကြားက အိပ်မက်');
@@ -86,6 +128,27 @@ test('validateNovelOutlineDraft rejects missing premise, ending, or empty chapte
   const result = validateNovelOutlineDraft(emptyDraft);
   assert.equal(result.valid, false);
   assert.ok(result.errors.length >= 3);
+});
+
+test('validateNovelOutlineDraft allows custom chapter counts beyond twelve while enforcing safe bounds', () => {
+  const project = createEmptyProject('P_OUTLINE_CHAPTER_LIMITS', 'Chapter Limits');
+  project.story_input.target_chapters = 2;
+  const validDraft = buildInitialNovelOutlineDraft(project);
+
+  const oneChapter = { ...validDraft, chapters: validDraft.chapters.slice(0, 1) };
+  assert.equal(validateNovelOutlineDraft(oneChapter).valid, false);
+  assert.ok(validateNovelOutlineDraft(oneChapter).errors.some((e) => e.includes('အနည်းဆုံး အခန်း (၂)')));
+
+  const twoHundredOneChapters = {
+    ...validDraft,
+    chapters: Array.from({ length: 201 }, (_, index) => ({
+      ...validDraft.chapters[index % validDraft.chapters.length],
+      chapter_id: `CH_${String(index + 1).padStart(3, '0')}`,
+      chapter_number: index + 1,
+    })),
+  };
+  assert.equal(validateNovelOutlineDraft(twoHundredOneChapters).valid, false);
+  assert.ok(validateNovelOutlineDraft(twoHundredOneChapters).errors.some((e) => e.includes('အများဆုံး (၂၀၀)')));
 });
 
 test('applyNovelOutlineDraftToProject commits approved Story Arc, Plot Threads, Blueprint, and unlocks Chapter 1', () => {
@@ -189,12 +252,14 @@ test('Step 1.5 unapproved draft save preserves existing approved BVER_* canon an
 
   // Now edit Step 1.5 outline as unapproved draft (approve: false)
   const editedDraft = buildInitialNovelOutlineDraft(approvedProject);
+  editedDraft.chapters = editedDraft.chapters.slice(0, 2);
   editedDraft.title = 'မူကြမ်းခေါင်းစဉ်အသစ်';
   editedDraft.premise = 'မူကြမ်း ဇာတ်အိမ်အသစ်';
 
   const afterDraftSave = applyNovelOutlineDraftToProject(approvedProject, editedDraft, {
     approve: false,
   });
+  assert.equal(afterDraftSave.story_input.target_chapters, 2);
 
   // Approved canon pointer and immutable BVER_* version MUST stay intact
   assert.equal(afterDraftSave.story_blueprint?.approved_version_id, approvedVerId);

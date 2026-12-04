@@ -11,7 +11,6 @@ import {
   autoRepairCinematicContinuity,
   decomposeProseActionToAtomicBeats,
 } from './cinematicIntelligence';
-import { refineMockShotPrompts } from './mockAiEngine';
 import {
   analyzeAndApplyShotSequenceTransitions,
   autoCorrectAndRevalidateShotSequence,
@@ -28,6 +27,7 @@ import {
   SHARED_STYLE_AUTO_OPTIONS,
   VISUAL_REFINEMENT_CATEGORIES,
   applyVisualStylePatchWithCompatibility,
+  applyVisualStyleToShotRecord,
   buildCompactFrameStyleClause,
   buildGlobalVisualDirectionPrompt,
   createDefaultVisualStyleConfig,
@@ -228,86 +228,6 @@ test('Legacy projects normalize backward-compatibly and custom/Auto visual refin
   );
 });
 
-test('VisualStyleConfig flows through Process 01, freezes on Approved Snapshot, and shapes Process 02 3-Box Shot Prompts', async () => {
-  const baseProject = createEmptyProject('PROJ_VIS_01');
-  const chosenStyle = normalizeVisualStyleConfig({
-    animationType: 'Anime',
-    artStyle: 'Watercolor',
-    animationStyle: 'Dynamic Anime Motion',
-    visualRefinement: {
-      lighting: 'Volumetric Lighting',
-      colorPalette: 'Warm',
-      texture: 'Painterly Texture',
-      lineArt: 'Thin Lines',
-      rendering: 'Cinematic Render',
-    },
-  });
-
-  // Run Process 01 with chosen visual style (V5 Blueprint + Chapter-by-Chapter)
-  const p1Res = await runV5BlueprintAndChaptersSequentially(baseProject, {
-    inputMode: 'generate_ideas',
-    topicHint: 'ရန်ကုန်မိုးည လျှို့ဝှက်ချက်',
-    visualStyleConfig: chosenStyle,
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-
-  assert.equal(p1Res.awaitingUserApproval, true);
-  assert.equal(p1Res.project.visualStyleConfig?.animationType, 'Anime');
-  assert.equal(p1Res.project.visualStyleConfig?.artStyle, 'Watercolor');
-  assert.ok(p1Res.project.story_concept.visual_direction.includes('Anime'));
-  assert.ok(p1Res.project.story_concept.visual_direction.includes('Watercolor'));
-  assert.ok((p1Res.project.story_bible.custom_instructions ?? '').includes('Dynamic Anime Motion'));
-
-  // Approve Complete Novel -> snapshot freezes chosen visualStyleConfig
-  const approvedProj = approveCompleteNovelTransaction(p1Res.project);
-  const snap = approvedProj.process_architecture?.process_02_source_snapshot;
-  assert.ok(snap);
-  assert.equal(snap.visualStyleConfig?.animationType, 'Anime');
-  assert.equal(snap.visualStyleConfig?.artStyle, 'Watercolor');
-
-  // Mutate working project.visualStyleConfig AFTER approval -> snapshot must stay immutable!
-  approvedProj.visualStyleConfig = normalizeVisualStyleConfig({
-    animationType: 'Pixel Animation',
-    artStyle: 'Pixel Art',
-    animationStyle: 'Stop Motion Movement',
-  });
-  assert.equal(
-    approvedProj.process_architecture?.process_02_source_snapshot?.visualStyleConfig?.animationType,
-    'Anime'
-  );
-
-  // Run Process 02 -> shots must use frozen snapshot Anime + Watercolor, not mutated Pixel Animation!
-  const p2Res = await runCinematicProductionPipeline(approvedProj, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2Res.completed, true);
-  assert.ok(p2Res.project.shots.length >= 2);
-
-  for (const shot of p2Res.project.shots) {
-    assert.ok(shot.first_frame_prompt.includes('Anime'), 'Box 1 should reflect frozen Anime style');
-    assert.ok(
-      shot.first_frame_prompt.includes('Watercolor'),
-      'Box 1 should reflect frozen Watercolor art style'
-    );
-    assert.ok(
-      !shot.first_frame_prompt.toLowerCase().includes('pixel art'),
-      'Box 1 must NOT reflect post-approval mutated style'
-    );
-    assert.ok(shot.last_frame_prompt.includes('Anime'));
-    assert.ok(shot.last_frame_prompt.includes('Watercolor'));
-    assert.ok(shot.motion_prompt.includes('Dynamic Anime Motion'));
-
-    const boxes = formatShotThreeBoxes(shot);
-    assert.ok(boxes.box1FirstFrame.includes('[Visual Style: Anime · Watercolor]'));
-    assert.ok(boxes.box2LastFrame.includes('[Visual Style: Anime · Watercolor]'));
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('Dynamic Anime Motion'));
-    assert.ok(boxes.box3CompleteMotionAndCinematic.toLowerCase().includes('volumetric'));
-  }
-});
-
 test('Action & Motion Continuity decomposes door opening steps and auto-repairs missing intermediate beats & shot boundary inheritance', () => {
   const { beats } = decomposeProseActionToAtomicBeats(
     'Reaches for the door handle, grasps the handle, turns the handle, pushes the door open, and walks through the doorway.',
@@ -499,87 +419,6 @@ test('Action & Motion Continuity decomposes door opening steps and auto-repairs 
   );
 });
 
-test('Stylized presets never receive hardcoded photorealistic or 35mm film markers from sequence transition repairs or prompt refinement', async () => {
-  const baseProject = createEmptyProject('PROJ_NO_PHOTOREAL', 'Stylized Watercolor Anime');
-  const stylizedConfig = normalizeVisualStyleConfig({
-    animationType: 'Anime',
-    artStyle: 'Watercolor',
-    animationStyle: 'Stop Motion Movement',
-    visualRefinement: {
-      lighting: 'Soft Lighting',
-      colorPalette: 'Pastel',
-      texture: 'Paper Texture',
-      lineArt: 'Sketch Lines',
-      rendering: '2D Flat',
-    },
-  });
-
-  const p1 = await runV5BlueprintAndChaptersSequentially(baseProject, {
-    inputMode: 'generate_ideas',
-    topicHint: 'မိုးရွာည ပန်းချီကား',
-    visualStyleConfig: stylizedConfig,
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  const approved = approveCompleteNovelTransaction(p1.project);
-  const p2 = await runCinematicProductionPipeline(approved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2.completed, true);
-
-  // Force a transition mismatch to exercise autoCorrectAndRevalidateShotSequence repair path
-  const brokenShots = p2.project.shots.map((sh, idx) =>
-    idx === 1
-      ? {
-          ...sh,
-          first_frame_prompt: 'Opens door in corridor.',
-          last_frame_prompt: 'Standing inside studio.',
-          motion_prompt: 'Walks into studio.',
-          lighting: '',
-          transition_continuity: undefined,
-        }
-      : sh
-  );
-
-  const styledView = { ...p2.project, visualStyleConfig: stylizedConfig };
-  const analyzed = analyzeAndApplyShotSequenceTransitions(styledView, brokenShots, p2.project.scenes, {
-    matchAdjacentFrames: true,
-  });
-  const repairedSeq = autoCorrectAndRevalidateShotSequence(styledView, analyzed, p2.project.scenes, {
-    maxPasses: 3,
-  });
-  assert.equal(repairedSeq.passed, true);
-
-  for (const shot of repairedSeq.shots) {
-    assert.equal(
-      shot.first_frame_prompt.toLowerCase().includes('photorealistic'),
-      false,
-      `Box 1 must not contain photorealistic: ${shot.first_frame_prompt}`
-    );
-    assert.equal(
-      shot.last_frame_prompt.toLowerCase().includes('photorealistic'),
-      false,
-      `Box 2 must not contain photorealistic: ${shot.last_frame_prompt}`
-    );
-    assert.equal(
-      shot.first_frame_prompt.toLowerCase().includes('cinematic 35mm'),
-      false,
-      `Box 1 must not contain Cinematic 35mm: ${shot.first_frame_prompt}`
-    );
-    assert.ok(shot.first_frame_prompt.includes('Anime'));
-    assert.ok(shot.first_frame_prompt.includes('Watercolor'));
-  }
-
-  // Verify refineMockShotPrompts also preserves Anime/Watercolor without adding photorealistic
-  const refinedPatch = refineMockShotPrompts(styledView, repairedSeq.shots[0], 'Add soft cherry blossom petals');
-  assert.ok(refinedPatch.first_frame_prompt?.includes('Anime'));
-  assert.ok(refinedPatch.first_frame_prompt?.includes('Watercolor'));
-  assert.ok(refinedPatch.motion_prompt?.includes('Stop Motion Movement'));
-  assert.equal(refinedPatch.first_frame_prompt?.toLowerCase().includes('photorealistic'), false);
-});
-
 test('44-image Visual Reference Library separates 9 Animation Types, 9 Animation Styles, and 26 Art Styles with verified local files and metadata', () => {
   assert.equal(ANIMATION_TYPE_OPTIONS.length, 9);
   assert.equal(SHARED_ANIMATION_STYLE_LIBRARY.length, 9);
@@ -639,80 +478,6 @@ test('44-image Visual Reference Library separates 9 Animation Types, 9 Animation
     assert.ok(entry.original_image_url && entry.original_image_url.startsWith('http'));
     const absImg = path.resolve(process.cwd(), 'public', entry.image_file.replace(/^\//, ''));
     assert.equal(fs.existsSync(absImg), true, `Missing manifest asset ${absImg}`);
-  }
-});
-
-test('Shared library stylized selections suppress contradictory photorealistic CGI clause, propagate customInstructions into shots, and keep projects isolated', async () => {
-  // 1) Non-photoreal selections even with legacy animationType='Realistic CGI' must NOT emit photorealistic
-  const inkWash = normalizeVisualStyleConfig({
-    animationType: 'Realistic CGI',
-    animationStyle: 'Hand-Drawn',
-    artStyle: 'Ink Wash',
-    customInstructions: 'Keep diagonal monsoon ink strokes across every exterior alleyway frame',
-  });
-  const compactInkClause = buildCompactFrameStyleClause(inkWash);
-  assert.equal(compactInkClause.toLowerCase().includes('photorealistic'), false);
-  assert.ok(compactInkClause.toLowerCase().includes('ink wash'));
-  assert.ok(compactInkClause.includes('diagonal monsoon ink strokes'));
-
-  // 2) Photoreal selections emit photorealistic film markers
-  const photorealCombo = normalizeVisualStyleConfig({
-    animationStyle: 'Realistic 3D',
-    artStyle: 'Photorealistic Sci-Fi Film',
-  });
-  assert.ok(buildCompactFrameStyleClause(photorealCombo).toLowerCase().includes('photorealistic'));
-
-  // 3) Reset defaults to Auto animationType, animationStyle & artStyle cleanly
-  const resetCfg = createDefaultVisualStyleConfig();
-  assert.equal(resetCfg.animationType, 'Auto');
-  assert.equal(resetCfg.animationStyle, 'Auto');
-  assert.equal(resetCfg.artStyle, 'Auto');
-  assert.equal(resetCfg.customInstructions, '');
-
-  // 4) Per-project isolation: Project A vs Project B stay completely independent across roundtrip
-  const projectA = normalizeProject({
-    ...createEmptyProject('PROJ_SHARED_A', 'Project A'),
-    visualStyleConfig: inkWash,
-  });
-  const projectB = normalizeProject({
-    ...createEmptyProject('PROJ_SHARED_B', 'Project B'),
-    visualStyleConfig: normalizeVisualStyleConfig({
-      animationType: '2D Animation',
-      animationStyle: '2D Animation',
-      artStyle: 'Lantern Rain Anime Painting',
-      customInstructions: 'Warm amber lantern rim reflections on wet pavement',
-    }),
-  });
-
-  const roundtripA = normalizeProject(JSON.parse(JSON.stringify(projectA)));
-  const roundtripB = normalizeProject(JSON.parse(JSON.stringify(projectB)));
-  assert.equal(roundtripA.visualStyleConfig?.animationStyle, 'Hand-Drawn');
-  assert.equal(roundtripA.visualStyleConfig?.artStyle, 'Ink Wash');
-  assert.equal(roundtripB.visualStyleConfig?.animationStyle, '2D Animation');
-  assert.equal(roundtripB.visualStyleConfig?.artStyle, 'Lantern Rain Anime Painting');
-
-  // 5) Selections flow cleanly into Process 01 and Process 02 3-Box Shot Prompts
-  const p1A = await runV5BlueprintAndChaptersSequentially(roundtripA, {
-    inputMode: 'generate_ideas',
-    topicHint: 'မိုးရွာည မင်ရေးပုံ',
-    visualStyleConfig: roundtripA.visualStyleConfig,
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  const approvedA = approveCompleteNovelTransaction(p1A.project);
-  const p2A = await runCinematicProductionPipeline(approvedA, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2A.completed, true);
-  assert.ok(p2A.project.shots.length > 0);
-  for (const shot of p2A.project.shots) {
-    assert.ok(shot.first_frame_prompt.includes('Ink Wash'));
-    assert.ok(shot.first_frame_prompt.includes('Hand-Drawn'));
-    assert.ok(shot.first_frame_prompt.includes('diagonal monsoon ink strokes'));
-    assert.equal(shot.first_frame_prompt.toLowerCase().includes('photorealistic'), false);
-    assert.ok(shot.motion_prompt.includes('Hand-Drawn'));
   }
 });
 
@@ -918,3 +683,51 @@ test('visualRefinementEnabled ON/OFF toggle preserves saved refinement picks whi
 
 
 
+
+test('First Frame enforces a complete opening scene state with identity, pose, expression, environment, props, camera, lighting, and visual style', () => {
+  const project = createEmptyProject('OPENING_STATE_STANDARD', 'Opening State Standard');
+  const shot = {
+    shot_id: 'SHOT_001',
+    scene_id: 'SCENE_001',
+    shot_number: 1,
+    shot_duration: '5 seconds',
+    shot_type: 'Medium Shot',
+    camera_angle: 'Eye-level',
+    camera_movement: 'Static',
+    lens: '35mm',
+    composition: 'Character on the right, closed door on the left',
+    character_position: 'Standing one step before the closed door, right hand lowered before reaching',
+    character_action: 'Reaches toward the door handle',
+    facial_expression: 'Wary expression, eyes fixed on the handle',
+    environment: 'Interior hallway with a closed wooden door',
+    lighting: 'Warm light from frame left',
+    color_palette: 'Muted amber and brown',
+    first_frame_prompt: 'A character stands before a closed wooden door, before reaching for the handle.',
+    last_frame_prompt: 'The character stands beyond the now-open wooden door.',
+    motion_prompt: 'The character reaches for the handle and opens the door.',
+    dialogue: '',
+    voice_direction: '',
+    sound_effects: 'Soft footsteps',
+    ambient_sound: 'Quiet indoor ambience',
+    background_music: 'Subtle suspense score',
+    negative_prompt: 'No extra people',
+    continuity_notes: 'Keep door and character continuity',
+    updated_at: '2026-12-02T00:00:00Z',
+  } as import('./types').ShotRecord;
+  const styled = applyVisualStyleToShotRecord(shot, project);
+  for (const section of [
+    'COMPLETE OPENING SCENE STATE:',
+    'OPENING STATE — CHARACTER IDENTITY:',
+    'OPENING STATE — INITIAL POSE & POSITION:',
+    'OPENING STATE — FACIAL EXPRESSION & GAZE:',
+    'OPENING STATE — ENVIRONMENT & BACKGROUND:',
+    'OPENING STATE — PROPS & OBJECT STATES:',
+    'OPENING STATE — CAMERA & COMPOSITION:',
+    'OPENING STATE — LIGHTING & COLOR:',
+    'OPENING STATE — VISUAL STYLE:',
+    'OPENING STATE — EXACT MOMENT:',
+    'FRAME TIMING: this image is the exact first instant',
+  ]) assert.ok(styled.first_frame_prompt.includes(section), `Missing opening state section: ${section}`);
+  assert.ok(styled.first_frame_prompt.includes('closed door'));
+  assert.ok(styled.first_frame_prompt.includes('35mm'));
+});

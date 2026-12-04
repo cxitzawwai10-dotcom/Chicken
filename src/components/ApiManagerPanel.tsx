@@ -58,11 +58,6 @@ import {
   type ProviderModelDefinition,
   type PublicApiKeyMetadata,
 } from '../core/apiManager';
-import {
-  getStudioExecutionMode,
-  recordMockTestingResult,
-  type StudioExecutionMode,
-} from '../core/mockModeStore';
 import { recordProductionTestingResult } from '../core/productionResultsStore';
 import type { NovelProject } from '../core/types';
 import { getStudioButtonClasses } from '../core/uiTokens';
@@ -78,7 +73,6 @@ import {
 
 interface ApiManagerPanelProps {
   project?: NovelProject | null;
-  mode?: StudioExecutionMode;
 }
 
 interface ApiActionFeedback {
@@ -124,7 +118,6 @@ function toRichModelDefinitions(
 
 export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   project,
-  mode,
 }) => {
   const { user } = useAuth();
   const activeUserId = user?.uid?.trim() || '';
@@ -616,11 +609,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         durationMs,
         summary: summaryText,
       };
-      if (getStudioExecutionMode() === 'mock') {
-        recordMockTestingResult(entry);
-      } else {
-        recordProductionTestingResult(entry);
-      }
+      recordProductionTestingResult(entry);
     };
 
     try {
@@ -647,6 +636,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
           if (
             discovery &&
             discovery.source === 'live' &&
+            discovery.connectionStatus === 'connected' &&
             Array.isArray(discovery.models) &&
             discovery.models.length > 0
           ) {
@@ -1355,7 +1345,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
       </StudioCard>
 
       {/* Testing Results Log (exclusively inside API Manager) */}
-      <TestingResultsLogCard project={project} mode={mode} />
+      <TestingResultsLogCard project={project} />
 
       {/* Safe Delete Confirmation Dialog */}
       <StudioConfirmDialog

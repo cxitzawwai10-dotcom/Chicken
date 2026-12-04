@@ -188,6 +188,7 @@ export function buildBlueprintFromProjectFields(
       appearance: c.identity.appearance || '',
       clothing: c.current_state.clothing || '',
       speech_pattern: c.identity.speech_pattern || 'Natural Burmese literary voice',
+      voice_profile: c.identity.voice_profile || null,
       background: c.identity.backstory || '',
       personality: c.identity.personality,
       motivation_goal: c.identity.arc_goal,

@@ -18,6 +18,7 @@ import {
   syncProcess01ApprovalSnapshotToProcess02,
 } from './twoStageProcess';
 import type { ChapterRecord, PartRecord, SceneRecord, ShotRecord } from './types';
+import { buildCharacterIdentityLock } from './characterIdentity';
 
 function makeApprovedPart(partNumber = 1, text = 'မိုးသည်းထန်သော ညတစ်ညတွင် ဇာတ်လမ်းစတင်သည်။'): PartRecord {
   return {
@@ -202,7 +203,7 @@ test('syncProcess01ApprovalSnapshotToProcess02 throws before Process 01 approval
 });
 
 test('extractThreePromptBoxes enforces strictly 3 prompt boxes per shot', () => {
-  const shot = makeSampleShot('SH_009');
+  const shot = { ...makeSampleShot('SH_009'), character_ids: ['CHAR_001'], character_identity_lock: '[CHAR_001] Kyaw Min: fixed face and clothing; VOICE LOCK: low pitch, warm timbre, slow pace, Yangon accent.' };
   const scene: SceneRecord = {
     scene_id: 'SC_001',
     source_chapter_id: 'CH_001',
@@ -231,6 +232,10 @@ test('extractThreePromptBoxes enforces strictly 3 prompt boxes per shot', () => 
   assert.equal(boxes[0].boxKey, 'first_frame');
   assert.equal(boxes[1].boxKey, 'last_frame');
   assert.equal(boxes[2].boxKey, 'motion_cinematic');
+  assert.ok(boxes[0].content.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(boxes[0].content.includes('[CHAR_001] Kyaw Min'));
+  assert.ok(boxes[1].content.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(boxes[1].content.includes('VOICE LOCK'));
   assert.ok(boxes[2].content.includes(shot.motion_prompt));
 });
 
@@ -343,5 +348,26 @@ test('isFinalOutputAvailable keeps completed Chapter 1 Final Output available ev
   project.process_architecture!.process_02_run!.status = 'RUNNING';
   project.process_architecture!.process_02_run!.selected_chapter_id = 'CH_002';
 
+  assert.equal(isFinalOutputAvailable(project, 'CH_001'), true);
+
+  // Canonical scenes cannot report final output ready when their shot identity lock is missing.
+  project.characters = [{
+    character_id: 'CHAR_HERO', character_name: 'Hero',
+    identity: { age: '30', role: 'lead', appearance: 'short black hair', personality: 'focused', backstory: '', speech_pattern: 'low measured voice', arc_goal: 'survive' },
+    current_state: { location_id: null, location_name: 'Yangon', physical_condition: 'healthy', emotional_condition: 'alert', knowledge: [], relationships: [], possessions: [], clothing: 'dark coat' },
+    state_history: [],
+  }];
+  project.scenes[0].character_ids = ['CHAR_HERO'];
+  project.shots[0].character_ids = ['CHAR_HERO'];
+  project.shots[0].dialogue = '';
+  project.shots[0].character_identity_lock = '';
+  assert.equal(isFinalOutputAvailable(project, 'CH_001'), false);
+  project.shots[0].character_identity_lock = buildCharacterIdentityLock(project.characters, ['CHAR_HERO']);
+  assert.equal(isFinalOutputAvailable(project, 'CH_001'), true);
+
+  project.scenes[0].dialogue = [{ character: 'Hero', character_id: 'CHAR_HERO', line: 'မင်းကို ငါစောင့်နေတယ်။' }];
+  project.shots[0].dialogue = 'မင်းကို ငါစောင့်နေတယ်။';
+  assert.equal(isFinalOutputAvailable(project, 'CH_001'), false);
+  project.shots[0].dialogue_character_ids = ['CHAR_HERO'];
   assert.equal(isFinalOutputAvailable(project, 'CH_001'), true);
 });

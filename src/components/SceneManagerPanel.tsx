@@ -220,8 +220,7 @@ export const SceneManagerPanel: React.FC<SceneManagerPanelProps> = ({
                       </span>
                       <StageStatusBadge
                         status={sc.approval_status}
-                        showDemoTag={false}
-                      />
+                                />
                       <span className="text-xs text-[#8E8E98] tabular-nums">
                         Source: {sc.source_chapter_id} · {shotsCount} shot(s)
                       </span>
@@ -353,14 +352,31 @@ export const SceneManagerPanel: React.FC<SceneManagerPanelProps> = ({
                     </p>
                     {sc.dialogue.length > 0 && (
                       <div className="pt-2 border-t border-white/[0.08] space-y-1">
-                        {sc.dialogue.map((d, di) => (
-                          <p key={di} className="text-[#E4E4E7]">
-                            <strong className="text-[#C9A24D]">
-                              {d.character}:
-                            </strong>{' '}
-                            {d.line}
-                          </p>
-                        ))}
+                        {sc.dialogue.map((d, di) => {
+                          const sceneCastIds = sc.character_ids ?? project.characters
+                            .filter((item) => sc.characters.includes(item.character_name))
+                            .map((item) => item.character_id);
+                          const speaker = project.characters.find((item) => item.character_id === d.character_id) ??
+                            project.characters.find((item) => item.character_name.trim().toLocaleLowerCase() === d.character.trim().toLocaleLowerCase());
+                          const speakerId = d.character_id || speaker?.character_id;
+                          const speakerInCast = Boolean(speakerId && sceneCastIds.includes(speakerId));
+                          return (
+                            <div key={di} className="space-y-0.5">
+                              <p className="text-[#E4E4E7]">
+                                <strong className="text-[#C9A24D]">
+                                  {speakerId ? <span className="font-mono text-[10px] text-[#E6C775]">[{speakerId}] </span> : null}
+                                  {d.character}:
+                                </strong>{' '}
+                                {d.line}
+                              </p>
+                              {!speakerId || !speakerInCast ? (
+                                <p className="text-[10px] text-amber-300">
+                                  {'Dialogue speaker is ' + (!speakerId ? 'not linked to a canonical Character ID' : 'outside this Scene Cast') + '; assign the matching character before generating video prompts.'}
+                                </p>
+                              ) : null}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -451,24 +467,54 @@ export const SceneManagerPanel: React.FC<SceneManagerPanelProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs text-[#A1A1AA] mb-1">
-                      Characters (comma separated)
+                      Scene Cast · Canonical Character IDs
                     </label>
-                    <input
-                      type="text"
-                      value={sc.characters.join(', ')}
-                      onChange={(e) => {
-                        const next = [...scenes];
-                        next[idx] = {
-                          ...sc,
-                          characters: e.target.value
-                            .split(',')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        };
-                        setScenes(next);
-                      }}
-                      className="w-full min-h-[42px] rounded-lg bg-[#130C08] border border-white/[0.1] focus:border-[#C9A24D] px-3 py-2 text-sm text-[#F4F4F5] outline-none"
-                    />
+                    <div className="rounded-lg bg-[#130C08] border border-white/[0.1] p-2.5 space-y-2">
+                      {project.characters.length === 0 ? (
+                        <p className="text-xs text-[#A1A1AA]">
+                          Story Bible ထဲမှာ Character မရှိသေးပါ။ အရင်ဆုံး Character Profile ထည့်ပါ။
+                        </p>
+                      ) : (
+                        project.characters.map((character) => {
+                          const selectedIds = sc.character_ids ??
+                            project.characters
+                              .filter((item) => sc.characters.includes(item.character_name))
+                              .map((item) => item.character_id);
+                          const checked = selectedIds.includes(character.character_id);
+                          return (
+                            <label
+                              key={character.character_id}
+                              className="flex items-center gap-2 min-h-[36px] text-xs text-[#E4E4E7] cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const nextIds = e.target.checked
+                                    ? [...selectedIds, character.character_id]
+                                    : selectedIds.filter((id) => id !== character.character_id);
+                                  const next = [...scenes];
+                                  next[idx] = {
+                                    ...sc,
+                                    character_ids: nextIds,
+                                    characters: project.characters
+                                      .filter((item) => nextIds.includes(item.character_id))
+                                      .map((item) => item.character_name),
+                                  };
+                                  setScenes(next);
+                                }}
+                                className="h-4 w-4 accent-[#C9A24D]"
+                              />
+                              <span className="font-mono text-[#E6C775]">{character.character_id}</span>
+                              <span>{character.character_name}</span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                    <p className="mt-1 text-[10px] text-[#8E8E98]">
+                      ရွေးထားသော ID များကို Scene Cast အဖြစ် သိမ်းဆည်းပြီး Shot များသို့ ဆက်လက်ပို့ပေးမည်။
+                    </p>
                   </div>
                   <div>
                     <label className="block text-xs text-[#A1A1AA] mb-1">

@@ -43,7 +43,7 @@ interface NovelOutlinePanelProps {
   isBusy: boolean;
   isGeneratingOutline?: boolean;
   onSaveOutlineDraft: (draft: NovelOutlineDraft) => Promise<boolean | void>;
-  onAiGenerateOutline: (currentDraft: NovelOutlineDraft) => Promise<void>;
+  onAiGenerateOutline: (currentDraft: NovelOutlineDraft, continuation?: { existingChapterCount: number }) => Promise<void>;
   onApproveAndStart02: (draft: NovelOutlineDraft) => Promise<boolean | void>;
   onSkipAndAuto: (draft: NovelOutlineDraft) => Promise<void>;
   onBackToInput?: (draft: NovelOutlineDraft) => Promise<boolean | void>;
@@ -144,7 +144,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   };
 
   const handleAddChapter = () => {
-    if (isLockedBeforeAiGenerate) return;
+    if (isLockedBeforeAiGenerate || draft.chapters.length >= 200) return;
     const newChapter = createEmptyChapterOutlineDraft(draft.chapters, {
       location:
         draft.chapters[draft.chapters.length - 1]?.location ||
@@ -162,6 +162,38 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
     }));
   };
 
+  const handleContinueStory = async () => {
+    if (isLockedBeforeAiGenerate || isBusy || draft.chapters.length >= 200) return;
+    const addCount = Math.min(5, 200 - draft.chapters.length);
+    let nextChapters = [...draft.chapters];
+    let firstNewChapterId = '';
+    for (let index = 0; index < addCount; index += 1) {
+      const nextChapter = createEmptyChapterOutlineDraft(nextChapters, {
+        location:
+          nextChapters[nextChapters.length - 1]?.location ||
+          project.story_input.setting_and_era ||
+          '',
+        characters: nextChapters[0]?.characters_involved ?? [],
+      });
+      if (!firstNewChapterId) firstNewChapterId = nextChapter.chapter_id;
+      nextChapters = [...nextChapters, nextChapter];
+    }
+    const extendedDraft = { ...draft, chapters: nextChapters };
+    setDraft(extendedDraft);
+    setValidationErrors([]);
+    setSavedNotice(null);
+    onDirtyChange?.(true);
+    if (firstNewChapterId) {
+      setExpandedChapters((prev) => ({ ...prev, [firstNewChapterId]: true }));
+    }
+    const firstIncompleteChapter = draft.chapters.findIndex(
+      (chapter) => !chapter.title.trim() || !(chapter.objective.trim() || chapter.chapter_summary.trim())
+    );
+    const existingChapterCount =
+      firstIncompleteChapter === -1 ? draft.chapters.length : firstIncompleteChapter;
+    await onAiGenerateOutline(extendedDraft, { existingChapterCount });
+  };
+
   const handleMoveChapter = (idx: number, direction: -1 | 1) => {
     if (isLockedBeforeAiGenerate) return;
     const targetIdx = idx + direction;
@@ -173,7 +205,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   };
 
   const handleRemoveChapter = (chapterId: string) => {
-    if (isLockedBeforeAiGenerate || draft.chapters.length <= 1) return;
+    if (isLockedBeforeAiGenerate || draft.chapters.length <= 2) return;
     markDirty((prev) => ({
       ...prev,
       chapters: removeChapterOutlineItem(prev.chapters, chapterId),
@@ -212,6 +244,12 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
 
   const handleSaveDraftClick = async () => {
     if (isLockedBeforeAiGenerate) return;
+    if (draft.chapters.length < 2 || draft.chapters.length > 200) {
+      setValidationErrors([
+        'Novel Outline တွင် အခန်းအရေအတွက်ကို အနည်းဆုံး (၂) ခန်းမှ အများဆုံး (၂၀၀) ခန်းအတွင်း ထားပေးပါ။',
+      ]);
+      return;
+    }
     setValidationErrors([]);
     const ok = await onSaveOutlineDraft(draft);
     if (ok !== false) {
@@ -235,6 +273,12 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
   };
 
   const handleSkipClick = async () => {
+    if (draft.chapters.length < 2 || draft.chapters.length > 200) {
+      setValidationErrors([
+        'အလိုအလျောက်ဆက်လုပ်ရန် Outline တွင် အခန်း (၂) ခန်းမှ (၂၀၀) ခန်းအထိ ရှိရပါမည်။',
+      ]);
+      return;
+    }
     onDirtyChange?.(false);
     await onSkipAndAuto(draft);
   };
@@ -308,7 +352,18 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
           <StudioButton
             variant="outline"
             size="sm"
-            disabled={isBusy || isLockedBeforeAiGenerate}
+            disabled={isBusy || isLockedBeforeAiGenerate || draft.chapters.length >= 200}
+            data-testid="outline-continue-story-btn"
+            onClick={() => void handleContinueStory()}
+            leftIcon={<Sparkles className="w-3.5 h-3.5" strokeWidth={1.9} />}
+            className="min-h-[40px] sm:min-h-[36px]"
+          >
+            နောက်ထပ် အခန်း (၅) ခန်း ဆက်ထုတ်မည်
+          </StudioButton>
+          <StudioButton
+            variant="outline"
+            size="sm"
+            disabled={isBusy || isLockedBeforeAiGenerate || draft.chapters.length >= 200}
             data-testid="outline-add-chapter-btn"
             onClick={handleAddChapter}
             leftIcon={<Plus className="w-3.5 h-3.5" strokeWidth={2} />}
@@ -677,7 +732,7 @@ export const NovelOutlinePanel: React.FC<NovelOutlinePanelProps> = ({
                     </button>
                     <button
                       type="button"
-                      disabled={draft.chapters.length <= 1}
+                      disabled={draft.chapters.length <= 2}
                       aria-label={`Delete Chapter ${chapter.chapter_number}`}
                       data-testid={`outline-delete-chapter-${chapter.chapter_id}`}
                       onClick={() => handleRemoveChapter(chapter.chapter_id)}

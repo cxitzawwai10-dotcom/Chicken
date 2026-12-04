@@ -341,7 +341,7 @@ object NativeModelCatalog {
       }
       "Gemini" -> {
         val models = root.optJSONArray("models") ?: JSONArray()
-        var hasCompatibleModel = false
+        var hasHydrogenModel = false
         for (i in 0 until models.length()) {
           val item = models.optJSONObject(i) ?: continue
           val rawName = item.optString("baseModelId", "").trim()
@@ -350,20 +350,21 @@ object NativeModelCatalog {
           if (modelId.isEmpty() || isExcludedGeminiModelId(modelId)) continue
           val methods = item.optJSONArray("supportedGenerationMethods")
             ?: item.optJSONArray("supportedActions")
-          if (methods != null && methods.length() > 0) {
-            var supportsGenerate = false
-            for (j in 0 until methods.length()) {
-              if (methods.optString(j) == "generateContent") {
-                supportsGenerate = true
-                break
-              }
+          // The app is locked to Gemini 4 Hydrogen. Other Gemini models do
+          // not verify that this exact configured model is available to the key.
+          if (modelId != "gemini-4-hydrogen" || methods == null) continue
+          var supportsGenerate = false
+          for (j in 0 until methods.length()) {
+            if (methods.optString(j) == "generateContent") {
+              supportsGenerate = true
+              break
             }
-            if (!supportsGenerate) continue
           }
-          hasCompatibleModel = true
+          if (!supportsGenerate) continue
+          hasHydrogenModel = true
           break
         }
-        if (!hasCompatibleModel) {
+        if (!hasHydrogenModel) {
           throw IllegalStateException("Gemini model discovery returned no compatible models.")
         }
         curatedFallbackModelsJson("Gemini")

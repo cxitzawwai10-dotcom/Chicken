@@ -15,11 +15,6 @@ import {
 import { DirectAiClient } from './ai/DirectAiClient';
 import { getDefaultModelForProvider } from './ai/models';
 import {
-  clearMockTestData,
-  loadMockLogsState,
-  recordApiProcessResult,
-} from './mockModeStore';
-import {
   clearProductionLogsState,
   loadProductionLogsState,
   recordProductionApiProcessResult,
@@ -118,7 +113,6 @@ test('resolveLoggedKeyName & scrubApiKeySecretPatterns never leak API secrets an
 
 test('API Results Log stores immutable keyId + keyName snapshot and does not retroactively mutate history after deletion/renumbering', async () => {
   clearProductionLogsState();
-  clearMockTestData();
   clearActiveAiSelection('uid_snap_test', true);
 
   try {
@@ -214,32 +208,8 @@ test('API Results Log stores immutable keyId + keyName snapshot and does not ret
     });
     assert.equal(legacyRecord.keyName, 'Unknown');
 
-    // Mock store also snapshots keyId + keyName cleanly and defaults missing to Unknown
-    const mockWithKey = recordApiProcessResult({
-      scenarioCode: 'MOCK_1',
-      keyId: 'KEY_INTERNAL_1',
-      keyName: 'Key 1',
-      operation: 'Mock Novel Generation',
-      stage: 'NOVEL_GENERATION',
-      status: 'PASS',
-      durationMs: 50,
-      summary: 'Mock run',
-    });
-    const mockWithoutKey = recordApiProcessResult({
-      scenarioCode: 'MOCK_2',
-      operation: 'Mock Legacy',
-      stage: 'NOVEL_GENERATION',
-      status: 'PASS',
-      durationMs: 50,
-      summary: 'Mock run without key',
-    });
-    assert.equal(mockWithKey.keyId, 'KEY_INTERNAL_1');
-    assert.equal(mockWithKey.keyName, 'Key 1');
-    assert.equal(mockWithoutKey.keyName, 'Unknown');
-    assert.equal(loadMockLogsState().apiProcessResults.length, 2);
   } finally {
     clearProductionLogsState();
-    clearMockTestData();
-    clearActiveAiSelection('uid_snap_test', true);
+      clearActiveAiSelection('uid_snap_test', true);
   }
 });

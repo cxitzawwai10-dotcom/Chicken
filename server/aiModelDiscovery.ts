@@ -315,7 +315,7 @@ interface RawGeminiModelEntry {
 
 function mapGeminiModelEntries(entries: RawGeminiModelEntry[]): ModelDefinition[] {
   const defaultHydrogen = getDefaultModelForProvider('Gemini');
-  let hasCompatibleGenerateContentModel = false;
+  let hasHydrogenGenerateContentModel = false;
   let hydrogenTokenLimit: number | null = null;
 
   for (const item of entries) {
@@ -329,21 +329,19 @@ function mapGeminiModelEntries(entries: RawGeminiModelEntry[]): ModelDefinition[
     if (!modelId || isExcludedGeminiModelId(modelId)) continue;
 
     const methods = item.supportedGenerationMethods ?? item.supportedActions;
-    if (Array.isArray(methods) && methods.length > 0 && !methods.includes('generateContent')) {
+    // This app intentionally supports Gemini 4 Hydrogen only. A different
+    // generateContent model does not prove that Hydrogen is available to this key.
+    if (modelId !== GEMINI_ONLY_MODEL_ID || !Array.isArray(methods) || !methods.includes('generateContent')) {
       continue;
     }
 
-    hasCompatibleGenerateContentModel = true;
-    if (
-      modelId === GEMINI_ONLY_MODEL_ID &&
-      typeof item.outputTokenLimit === 'number' &&
-      item.outputTokenLimit > 0
-    ) {
+    hasHydrogenGenerateContentModel = true;
+    if (typeof item.outputTokenLimit === 'number' && item.outputTokenLimit > 0) {
       hydrogenTokenLimit = item.outputTokenLimit;
     }
   }
 
-  if (!hasCompatibleGenerateContentModel) {
+  if (!hasHydrogenGenerateContentModel) {
     return [];
   }
 

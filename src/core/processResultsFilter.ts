@@ -1,10 +1,9 @@
 import type {
   ApiProcessResultRecord,
   StreamingResultRecord,
-  StudioExecutionMode,
   StudioLogPageScope,
   TestingResultRecord,
-} from './mockModeStore';
+} from './studioLogTypes';
 import { nowIso } from './studioEngine';
 import type { NovelProject } from './types';
 
@@ -140,7 +139,6 @@ export function filterProcess02TestingResults(
 }
 
 export function buildProcess02ResultsExportPayload(
-  mode: StudioExecutionMode,
   apiResults: ApiProcessResultRecord[],
   testingResults: TestingResultRecord[],
   project?: NovelProject | null
@@ -149,7 +147,7 @@ export function buildProcess02ResultsExportPayload(
   const scopedTesting = filterProcess02TestingResults(testingResults);
   return {
     exported_at: nowIso(),
-    studio_mode: mode,
+    studio_mode: 'production',
     process_scope: 'process_02' as const,
     active_project_id: project?.project.project_id ?? null,
     active_project_title: project?.project.title ?? null,
@@ -161,7 +159,6 @@ export function buildProcess02ResultsExportPayload(
 }
 
 export function buildProcess02TestingResultsExportPayload(
-  mode: StudioExecutionMode,
   testingResults: TestingResultRecord[],
   project?: NovelProject | null
 ) {

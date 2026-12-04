@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pauseProcessRunInProject } from './autoPipeline';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
-import { createEmptyProject } from './studioEngine';
+import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
 import {
   auditSixLayerStoryMemory,
   buildInternalStageWorkspaces,
@@ -176,6 +175,8 @@ test('PromptAssemblyEngine supports editable templates, preserves version histor
   const syntheticShot = {
     shot_id: 'SHOT_001',
     scene_id: 'SCENE_001',
+    character_ids: ['CHAR_AUNG_MIN'],
+    character_identity_lock: '[CHAR_AUNG_MIN] Aung Min: fixed face, short hair, dark jacket; VOICE LOCK: low pitch, warm timbre, measured pace.',
     shot_number: 1,
     shot_duration: '5s',
     shot_type: 'Medium Close-Up',
@@ -222,6 +223,10 @@ test('PromptAssemblyEngine supports editable templates, preserves version histor
 
   const firstBuild = engine.assembleShotThreeBoxes(project, syntheticShot, syntheticScene);
   assert.ok(firstBuild.box1FirstFrame.includes('Opening shot in rainy shophouse'));
+  assert.ok(firstBuild.box1FirstFrame.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(firstBuild.box1FirstFrame.includes('[CHAR_AUNG_MIN] Aung Min'));
+  assert.ok(firstBuild.box2LastFrame.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(firstBuild.box2LastFrame.includes('VOICE LOCK'));
 
   // Edit template -> version increments -> prior version preserved in history
   const updatedTpl = engine.updateTemplate(
@@ -232,10 +237,10 @@ test('PromptAssemblyEngine supports editable templates, preserves version histor
   assert.equal(updatedTpl.isCustom, true);
 
   const secondBuild = engine.assembleShotThreeBoxes(project, syntheticShot, syntheticScene);
-  assert.equal(
-    secondBuild.box1FirstFrame,
-    'CUSTOM_HEADER :: Opening shot in rainy shophouse :: Rainy Shophouse'
-  );
+  assert.ok(secondBuild.box1FirstFrame.startsWith('CUSTOM_HEADER ::'));
+  assert.ok(secondBuild.box1FirstFrame.includes('Opening shot in rainy shophouse'));
+  assert.ok(secondBuild.box1FirstFrame.includes('CHARACTER IDENTITY LOCK'));
+  assert.ok(secondBuild.box1FirstFrame.includes('Rainy Shophouse'));
 
   const history = engine.getVersionHistory('SHOT_001');
   assert.equal(history.length, 2);
@@ -333,101 +338,29 @@ test('RuleBasedContinuityChecker reports missing characters, locations, shot gap
   assert.ok(codes.has('SHOT_SEQUENCE_GAP'));
 });
 
-test('LocalProcessingEngine enforces full Process 01 -> Human Approval Snapshot -> Process 02 isolation, checkpoints, rollback, and inactive Cloud AI', async () => {
+test('LocalProcessingEngine blocks AI generation without a real API key and retains rollback controls', async () => {
   const initial = createEmptyProject('PROJECT_E2E_01', 'End-to-End Local Story');
-  const repo = new InMemoryProjectRepository([initial]);
-  const engine = new LocalProcessingEngine({ repository: repo });
-
-  // Cloud AI gateway must remain strictly inactive in Phase 1
+  const engine = new LocalProcessingEngine({ repository: new InMemoryProjectRepository([initial]) });
   assert.equal(engine.cloudGateway.status, CLOUD_AI_PHASE_STATUS);
   await assert.rejects(
     () => engine.cloudGateway.dispatchNovelGeneration(initial),
     CloudIntegrationDeferredError
   );
-
-  // Rollback point before Process 01
-  const rbpInitial = engine.createRollbackPoint(initial, 'clean_initial');
-
-  // Process 02 must be blocked before Process 01 human approval
+  const rollback = engine.createRollbackPoint(initial, 'clean_initial');
   await assert.rejects(
     () => engine.runProcess02(initial, { stepDelayMs: 0 }),
     /human-approved chapter|approved novel snapshot/i
   );
-
-  // Run Process 01 Blueprint stage independently (stops at AWAITING_USER_APPROVAL; Process 02 stays IDLE)
-  const bpRes = await engine.runProcess01(initial, {
-    stepDelayMs: 0,
-    topicHint: 'A clockmaker uncovers lost memories in old Yangon',
-    allowMockFallback: true,
-  });
-  assert.equal(bpRes.awaitingUserApproval, true);
-  assert.equal(bpRes.project.process_architecture?.process_01_run?.status, 'AWAITING_USER_APPROVAL');
-  assert.equal(bpRes.project.process_architecture?.process_02_run?.status, 'IDLE');
-  // Complete Blueprint Approval + Single-Chapter steps sequentially in V5
-  const p1Res = await runV5BlueprintAndChaptersSequentially(initial, {
-    stepDelayMs: 0,
-    topicHint: 'A clockmaker uncovers lost memories in old Yangon',
-    allowMockFallback: true,
-  });
-
-  // Checkpoint resume planner checks AWAITING_USER_APPROVAL safely
-  const awaitPlan = engine.checkpointEngine.planResume(p1Res.project, 'process_01');
-  assert.equal(awaitPlan.canResume, false);
-
-  // Seal explicit human approval -> immutable snapshot minted & digest verified
-  const approvedProject = await engine.approveNovelAndSealSnapshot(
-    p1Res.project,
-    'Approved locally via LocalProcessingEngine'
+  await assert.rejects(
+    () => engine.runProcess01(initial, {
+      stepDelayMs: 0,
+      topicHint: 'A clockmaker uncovers lost memories in old Yangon',
+    }),
+    (error: unknown) =>
+      Boolean(error && typeof error === 'object' && 'code' in error &&
+        (error as { code?: unknown }).code === 'MISSING_API_KEY')
   );
-  const sealedSnap = approvedProject.process_architecture?.process_02_source_snapshot;
-  assert.ok(sealedSnap);
-  assert.equal(engine.dataManager.verifySnapshotDigest(sealedSnap), true);
-  assert.equal(approvedProject.process_architecture?.process_01_run?.status, 'COMPLETED');
-
-  // Verify sealed frozen wrapper prevents accidental mutation
-  const frozenCopy = engine.dataManager.sealApprovedNovelSnapshot(approvedProject);
-  assert.equal(Object.isFrozen(frozenCopy), true);
-  assert.equal(Object.isFrozen(frozenCopy.chapters), true);
-
-  // Execute Process 02 independently -> Stage 7-16 produce 3-box shots exclusively for CH_001
-  const p2Res = await engine.runProcess02(approvedProject, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2Res.completed, true);
-  assert.equal(p2Res.project.process_architecture?.process_02_run?.status, 'COMPLETED');
-  assert.equal(p2Res.project.process_architecture?.process_02_run?.selected_chapter_id, 'CH_001');
-  assert.ok(p2Res.project.shots.length > 0);
-  assert.ok(p2Res.project.scenes.every((sc) => sc.source_chapter_id === 'CH_001'));
-  assert.notEqual(
-    p2Res.project.process_architecture?.process_01_run?.run_id,
-    p2Res.project.process_architecture?.process_02_run?.run_id
-  );
-
-  // Local PromptAssembly & Rule Continuity Audit succeed on produced project
-  const assembledPkg = await engine.assembleProjectPrompts(p2Res.project, {
-    chapterId: 'CH_001',
-  });
-  assert.equal(assembledPkg.shotCount, p2Res.project.shots.length);
-  assert.equal(assembledPkg.promptBoxesCount, p2Res.project.shots.length * 3);
-
-  const auditAfter = await engine.runContinuityAudit(p2Res.project);
-  assert.equal(auditAfter.criticalCount, 0);
-  assert.equal(auditAfter.passed, true);
-
-  // Pause & checkpoint planning check on synthetic running state
-  const simulatedRunning = structuredClone(approvedProject);
-  simulatedRunning.process_architecture!.process_02_run!.status = 'RUNNING';
-  simulatedRunning.process_architecture!.process_02_run!.current_stage_id = 'breaking_down_scenes';
-  simulatedRunning.process_architecture!.process_02_run!.current_stage_number = 8;
-  const pausedState = pauseProcessRunInProject(simulatedRunning, 'process_02');
-  const p2ResumePlan = engine.checkpointEngine.planResume(pausedState, 'process_02');
-  assert.equal(p2ResumePlan.canResume, true);
-  assert.ok(p2ResumePlan.checkpointId);
-
-  // Rollback restores initial state cleanly
-  const restored = await engine.restoreRollbackPoint('PROJECT_E2E_01', rbpInitial.rollbackId);
+  const restored = await engine.restoreRollbackPoint('PROJECT_E2E_01', rollback.rollbackId);
   assert.equal(restored.chapters.length, 0);
   assert.equal(restored.shots.length, 0);
 });
@@ -556,57 +489,33 @@ test('RuleBasedContinuityChecker checks world, position, action, camera transiti
   assert.equal(worldFinding?.navigationSection, 'bible');
 });
 
-test('auditSixLayerStoryMemory inspects all 6 existing memory layers and buildInternalStageWorkspaces/evaluateDownstreamEditImpact protect downstream outputs', async () => {
-  const project = createEmptyProject('PROJECT_MEM_WS', 'Memory & Workspace Test');
-  const engine = new LocalProcessingEngine({
-    repository: new InMemoryProjectRepository([project]),
-  });
-
-  // Clean workspaces before any chapters/scenes/shots exist
-  const initialWorkspaces = buildInternalStageWorkspaces(project);
+test('auditSixLayerStoryMemory inspects all 6 layers and workspace impact protects downstream outputs', () => {
+  const emptyProject = createEmptyProject('PROJECT_MEM_WS', 'Memory & Workspace Test');
+  const initialWorkspaces = buildInternalStageWorkspaces(emptyProject);
   assert.equal(initialWorkspaces.length, 6);
   assert.deepEqual(
     initialWorkspaces.map((w) => w.id),
     ['architect', 'novel', 'bible', 'screenplay', 'scenes', 'shots']
   );
-  assert.equal(evaluateDownstreamEditImpact(project, 'bible').requiresConfirmation, false);
+  assert.equal(evaluateDownstreamEditImpact(emptyProject, 'bible').requiresConfirmation, false);
 
-  // Produce novel + approve snapshot + run Process 02 -> guarded confirmation must trigger
-  const p1 = await runV5BlueprintAndChaptersSequentially(project, { stepDelayMs: 0, allowMockFallback: true });
-  const approved = await engine.approveNovelAndSealSnapshot(p1.project);
-  const p2 = await engine.runProcess02(approved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-
-  const memReport = auditSixLayerStoryMemory(p2.project);
+  const sample = createCompleteSampleStudioProject('PROJECT_MEM_WS_SAMPLE');
+  const memReport = auditSixLayerStoryMemory(sample);
   assert.equal(memReport.layers.length, 6);
   assert.equal(memReport.criticalCount, 0);
 
-  // Inject an orphan dynamic character state to verify Layer 3 catches conflicts
-  const corrupted = structuredClone(p2.project);
+  const corrupted = structuredClone(sample);
   corrupted.story_memory.character_states.push({
     character_id: 'CHAR_GHOST',
     character_name: 'Ghost',
     identity: {
-      age: null,
-      role: 'Unknown',
-      appearance: '',
-      personality: '',
-      backstory: '',
-      speech_pattern: '',
-      arc_goal: '',
+      age: null, role: 'Unknown', appearance: '', personality: '',
+      backstory: '', speech_pattern: '', arc_goal: '',
     },
     current_state: {
-      location_id: null,
-      location_name: 'Nowhere',
-      physical_condition: 'Unknown',
-      emotional_condition: 'Neutral',
-      knowledge: [],
-      relationships: [],
-      possessions: [],
-      clothing: '',
+      location_id: null, location_name: 'Nowhere', physical_condition: 'Unknown',
+      emotional_condition: 'Neutral', knowledge: [], relationships: [],
+      possessions: [], clothing: '',
     },
     state_history: [],
   });
@@ -614,17 +523,17 @@ test('auditSixLayerStoryMemory inspects all 6 existing memory layers and buildIn
   assert.equal(corruptedReport.overallStatus, 'failed');
   assert.ok(corruptedReport.criticalCount >= 1);
 
-  const impactBible = evaluateDownstreamEditImpact(p2.project, 'bible', {
-    characters: p2.project.characters,
+  const impactBible = evaluateDownstreamEditImpact(sample, 'bible', {
+    characters: sample.characters,
   });
   assert.equal(impactBible.requiresConfirmation, true);
   assert.ok(impactBible.affectedRecords.length >= 2);
 
-  // Simulate active Process 02 running -> screenplay/scenes/shots become read_only
-  const runningP2 = structuredClone(p2.project);
+  const runningP2 = structuredClone(sample);
   runningP2.process_architecture!.process_02_run!.status = 'RUNNING';
   const runningImpact = evaluateDownstreamEditImpact(runningP2, 'shots', {
     shots: runningP2.shots,
   });
   assert.equal(runningImpact.blockedReadOnly, true);
 });
+
