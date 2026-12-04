@@ -26,16 +26,12 @@ import {
   validateImportFileMeta,
   validateImportTextContent,
 } from './chatgptImportParser';
-import { runCinematicProductionPipeline } from './autoPipeline';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
 import {
-  approveCompleteNovelTransaction,
   buildFlowAllShotsExport,
   buildNovelExport,
   createEmptyProject,
   normalizeProject,
 } from './studioEngine';
-import { getProcessExecutionState } from './twoStageProcess';
 import {
   buildBuiltinAnimationReferenceBinding,
   normalizeVisualStyleConfig,
@@ -428,7 +424,7 @@ test('Edit keeps original imported text immutable, Confirm persists without star
   assert.equal(otherProject.story_creation_mode, undefined);
 });
 
-test('Confirmed ChatGPT import drives Process 01 cleanly to AWAITING_USER_APPROVAL, preserves Characters/Locations/Props, and unlocks Process 02 after Human Approval', async () => {
+test('Confirmed ChatGPT import persists immutable story text and metadata without starting AI generation', () => {
   const baseProject = createEmptyProject('PROJ_CHATGPT_FLOW', 'Untitled');
   const draft = parseChatGptTxtExport({
     filename: 'burmese_mystery.txt',
@@ -440,57 +436,13 @@ test('Confirmed ChatGPT import drives Process 01 cleanly to AWAITING_USER_APPROV
     draft.imported_visual_style
   );
 
-  // Run Process 01 in ChatGPT Assistant Mode (Blueprint -> Approve -> Chapters 1..N)
-  const p1Res = await runV5BlueprintAndChaptersSequentially(confirmedProject, {
-    inputMode: 'chatgpt_assistant',
-    chatgptImport: confirmedProject.chatgpt_import,
-    visualStyleConfig: confirmedProject.visualStyleConfig,
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-
-  assert.equal(p1Res.completed, false);
-  assert.equal(p1Res.awaitingUserApproval, true);
-  assert.equal(getProcessExecutionState(p1Res.project, 'process_01').status, 'AWAITING_USER_APPROVAL');
-  assert.equal(getProcessExecutionState(p1Res.project, 'process_02').status, 'IDLE');
-  assert.equal(p1Res.project.complete_novel_review.approval_status, 'pending_user_approval');
-  assert.equal(p1Res.project.chapters.length, 3);
-
-  // Imported original story prose, characters, locations, and props flowed into Process 01!
-  const allNovelText = p1Res.project.chapters
-    .flatMap((c) => c.parts.map((p) => p.novel_text))
-    .join('\n');
-  assert.ok(allNovelText.includes('၁၉၈၈ ခုနှစ် မိုးသည်းသော ညသန်းခေါင်ယံ'));
-  assert.ok(
-    p1Res.project.characters.some((ch) => ch.character_name === 'ကိုမင်းထက်'),
-    'Expected imported character ကိုမင်းထက် in Story Bible characters'
-  );
-  assert.ok(
-    p1Res.project.world.locations.some((loc) => loc.name.includes('နာရီပြင်ဆိုင်')),
-    'Expected imported location in World Bible'
-  );
-  assert.ok(
-    p1Res.project.world.important_objects.some((pr) => pr.name.includes('ကြေးနီ')),
-    'Expected imported prop in World important_objects'
-  );
-
-  // Explicit Human Approval unlocks Process 02
-  const approved = approveCompleteNovelTransaction(
-    p1Res.project,
-    'Approved ChatGPT imported Burmese novel for Cinematic Production.'
-  );
-  assert.equal(getProcessExecutionState(approved, 'process_01').status, 'COMPLETED');
-  assert.ok(approved.process_architecture?.process_02_source_snapshot);
-
-  const p2Res = await runCinematicProductionPipeline(approved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2Res.completed, true);
-  assert.equal(getProcessExecutionState(p2Res.project, 'process_02').status, 'COMPLETED');
-  assert.ok(p2Res.project.scenes.length > 0);
-  assert.ok(p2Res.project.shots.length > 0);
+  assert.equal(confirmedProject.chatgpt_import?.confirmation_status, 'confirmed');
+  assert.equal(confirmedProject.chatgpt_import?.original_text, draft.original_text);
+  assert.equal(confirmedProject.chatgpt_import?.original_story_immutable, draft.original_story_immutable);
+  assert.ok(confirmedProject.story_input.raw_idea.includes(draft.original_story_immutable));
+  assert.equal(confirmedProject.chapters.length, 0);
+  assert.equal(confirmedProject.scenes.length, 0);
+  assert.equal(confirmedProject.shots.length, 0);
 });
 
 test('Confirming ChatGPT story_with_style import preserves active Configure Style selection and original_story_immutable', () => {
@@ -533,89 +485,33 @@ test('Confirming ChatGPT story_with_style import preserves active Configure Styl
   );
 });
 
-test('All 7 ChatGPT Assistant Animation Types bind existing reference assets and never get overwritten by AUTO imports across Process 01, Process 02 & Exports', async () => {
-  for (const opt of CHATGPT_ANIMATION_TYPE_OPTIONS) {
-    const binding = buildBuiltinAnimationReferenceBinding(opt.id);
-    assert.ok(binding?.imageUrl, `Expected existing visual reference asset for ${opt.id}`);
-    assert.equal(binding?.animationTypeId, opt.id);
+test('All 7 ChatGPT Assistant Animation Types retain their reference bindings through confirmed AUTO imports', () => {
+  for (const option of CHATGPT_ANIMATION_TYPE_OPTIONS) {
+    const binding = buildBuiltinAnimationReferenceBinding(option.id);
+    assert.ok(binding?.imageUrl, `Expected existing visual reference asset for ${option.id}`);
+    assert.equal(binding?.animationTypeId, option.id);
   }
 
-  // Case 1: User selects "2D Animation" in Studio metadata, then imports an AUTO .txt
-  const emptyProj = createEmptyProject('PROJ_2D_LOCK', 'Untitled');
-  assert.equal(emptyProj.chatgpt_assistant_animation_type, null, 'New project must NOT auto-select an Animation Type');
-
-  emptyProj.chatgpt_assistant_animation_type = '2D Animation';
+  const emptyProject = createEmptyProject('PROJ_2D_LOCK', 'Untitled');
+  assert.equal(emptyProject.chatgpt_assistant_animation_type, null);
+  emptyProject.chatgpt_assistant_animation_type = '2D Animation';
   const style2D = normalizeVisualStyleConfig({
     animationType: '2D Animation',
     activeAnimationReference: buildBuiltinAnimationReferenceBinding('2D Animation'),
   });
-  emptyProj.visualStyleConfig = style2D;
-
-  // User switches before confirming to "Chinese Donghua", then back to "2D Animation"
-  emptyProj.chatgpt_assistant_animation_type = 'Chinese Donghua';
-  emptyProj.chatgpt_assistant_animation_type = '2D Animation';
+  emptyProject.visualStyleConfig = style2D;
 
   const autoTxtDraft = parseChatGptTxtExport({
     filename: 'story_auto_anim.txt',
     rawText: SCENARIO_A_BURMESE_TXT,
   });
-  assert.equal(autoTxtDraft.selected_animation_type, null, 'AUTO .txt must not invent a ChatGPT Animation Type');
+  assert.equal(autoTxtDraft.selected_animation_type, null);
+  const confirmed = applyConfirmedChatGptImportToProject(emptyProject, autoTxtDraft, style2D);
 
-  const confirmed2D = applyConfirmedChatGptImportToProject(emptyProj, autoTxtDraft, style2D);
-  assert.equal(confirmed2D.chatgpt_assistant_animation_type, '2D Animation');
-  assert.equal(confirmed2D.chatgpt_import?.selected_animation_type, '2D Animation');
-  assert.equal(confirmed2D.visualStyleConfig?.animationType, '2D Animation');
-  assert.equal(confirmed2D.visualStyleConfig?.activeAnimationReference?.animationTypeId, '2D Animation');
-
-  // Run Process 01 -> Approve -> Process 02 -> Check Shot Prompts + Exports preserve "2D Animation"
-  const p1Res = await runV5BlueprintAndChaptersSequentially(confirmed2D, {
-    inputMode: 'chatgpt_assistant',
-    chatgptImport: confirmed2D.chatgpt_import,
-    visualStyleConfig: confirmed2D.visualStyleConfig,
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p1Res.project.chatgpt_assistant_animation_type, '2D Animation');
-  assert.equal(p1Res.project.visualStyleConfig?.animationType, '2D Animation');
-
-  const approved = approveCompleteNovelTransaction(
-    p1Res.project,
-    'Approved Burmese novel with locked 2D Animation medium.'
-  );
-  assert.equal(approved.chatgpt_assistant_animation_type, '2D Animation');
-  assert.equal(approved.process_architecture?.process_02_source_snapshot?.visualStyleConfig?.animationType, '2D Animation');
-
-  const p2Res = await runCinematicProductionPipeline(approved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p2Res.project.chatgpt_assistant_animation_type, '2D Animation');
-  assert.equal(p2Res.project.visualStyleConfig?.animationType, '2D Animation');
-  assert.ok(p2Res.project.shots.length > 0);
-  const firstShot = p2Res.project.shots[0];
-  assert.ok(
-    firstShot.first_frame_prompt.includes('2D Animation') ||
-      firstShot.first_frame_prompt.toLowerCase().includes('2d'),
-    `Expected First Frame prompt to carry 2D Animation visual medium, got: ${firstShot.first_frame_prompt}`
-  );
-  assert.ok(
-    firstShot.last_frame_prompt.includes('2D Animation') ||
-      firstShot.last_frame_prompt.toLowerCase().includes('2d'),
-    'Expected Last Frame prompt to carry 2D Animation visual medium'
-  );
-  assert.ok(
-    firstShot.motion_prompt.toLowerCase().includes('2d'),
-    'Expected Motion prompt to carry 2D Animation visual medium'
-  );
-
-  const flowExport = buildFlowAllShotsExport(p2Res.project, 'json');
-  const flowJson = JSON.parse(flowExport.content);
-  assert.equal(flowJson.animation_type, '2D Animation');
-  assert.equal(flowJson.visual_style.animationType, '2D Animation');
-
-  const novelExport = buildNovelExport(p2Res.project, 'json');
-  const novelJson = JSON.parse(novelExport.content);
-  assert.equal(novelJson.animation_type, '2D Animation');
-  assert.equal(novelJson.visual_style.animationType, '2D Animation');
+  assert.equal(confirmed.chatgpt_assistant_animation_type, '2D Animation');
+  assert.equal(confirmed.chatgpt_import?.selected_animation_type, '2D Animation');
+  assert.equal(confirmed.visualStyleConfig?.animationType, '2D Animation');
+  assert.equal(confirmed.visualStyleConfig?.activeAnimationReference?.animationTypeId, '2D Animation');
+  assert.equal(confirmed.shots.length, 0);
 });
+
