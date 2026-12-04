@@ -367,10 +367,9 @@ export function canInlineEditWorkspace(
 }
 
 export interface StudioApiStatusPayload {
-  mode: 'GEMINI_API_CONNECTED' | 'DEMO_MOCK_NO_API';
+  mode: 'GEMINI_API_CONNECTED' | 'API_KEY_REQUIRED';
   gemini_configured: boolean;
-  mock_engine: boolean;
-  model: string;
+  model: string | null;
 }
 
 export interface ApiKeyDialogPresentation {
@@ -416,11 +415,11 @@ export function deriveApiKeyDialogState(
   }
   return {
     isConnected: false,
-    badgeText: 'စက်တွင်းအင်ဂျင်သီးသန့်',
-    headline: 'Gemini API Key မသတ်မှတ်ရသေးပါ (စက်တွင်းအင်ဂျင်ဖြင့် အသုံးပြုနေသည်)',
-    modelLabel: status?.model || 'Local Mock AI Engine (No-API)',
+    badgeText: 'API Key လိုအပ်သည်',
+    headline: 'Gemini API Key မသတ်မှတ်ရသေးပါ',
+    modelLabel: status?.model || 'API Key မသတ်မှတ်ရသေးပါ',
     guidanceText:
-      'Gemini Cloud AI ကို အသုံးပြုလိုပါက AI Studio ၏ Settings > Secrets ထဲတွင် GEMINI_API_KEY ထည့်သွင်းပြီး ဆာဗာကို ပြန်လည်စတင်ပါ။',
+      'AI Studio ၏ API Manager မှ သင့်ကိုယ်ပိုင် Gemini API Key ကို ထည့်သွင်းပြီး ရွေးချယ်ပါ။',
   };
 }
 
