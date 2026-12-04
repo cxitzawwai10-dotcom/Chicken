@@ -1,4 +1,4 @@
-const __AUTOFIX_SMOKE_TEST_UNUSED__ = "v2.1";
+__AUTOFIX_TRIGGER_CI_FAIL__();
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
