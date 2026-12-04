@@ -3,7 +3,6 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
-import { createDefaultMyOwnStoryConfig } from './src/core/storyStudioConfig';
 import {
   allocateId,
   applyCompleteNovelEditsTransaction,
@@ -15,8 +14,6 @@ import {
   buildNovelExport,
   canConvertChapterToScreenplay,
   canGeneratePart,
-  createBurmeseSampleInput,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -28,7 +25,6 @@ import {
   validateSelectedChapterForProcess02,
 } from './src/core/studioEngine';
 import { PROCESS_01_STAGES, PROCESS_02_STAGES } from './src/core/notificationStages';
-import { createBagan400DemoProject } from './src/core/mockAiEngine';
 import { requireLocalMode } from './server/authMiddleware';
 import { createAppCorsMiddleware } from './server/cors';
 import { createAiGatewayRouter } from './server/aiGatewayRouter';
@@ -386,10 +382,10 @@ async function startServer() {
   app.get('/api/studio/status', requireLocalMode, (_req, res) => {
     const geminiConfigured = isGeminiConfigured();
     res.json({
-      mode: geminiConfigured ? 'GEMINI_API_CONNECTED' : 'DEMO_MOCK_NO_API',
+      mode: geminiConfigured ? 'GEMINI_API_CONNECTED' : 'LOCAL_MODE_API_KEY_REQUIRED',
       gemini_configured: geminiConfigured,
-      mock_engine: !geminiConfigured,
-      model: geminiConfigured ? 'gemini-4-hydrogen' : 'Local Mock AI Engine (No-API)',
+      mock_engine: false,
+      model: geminiConfigured ? 'gemini-4-hydrogen' : 'No AI provider configured',
     });
   });
 
@@ -411,60 +407,20 @@ async function startServer() {
     }
   });
 
-  // Load Burmese sample story input into a project
-  app.post('/api/projects/:id/load-sample', requireLocalMode, (req, res) => {
-    try {
-      const uid = req.authUser!.uid;
-      const project = requireOwnedProject(req.params.id, uid, res);
-      if (!project) return;
-      const sample = createBurmeseSampleInput();
-      project.story_input = sample;
-      project.my_own_story_config = createDefaultMyOwnStoryConfig(sample);
-      project.project.title = sample.title;
-      project.project.genre = sample.genre.split(',').map((g) => g.trim()).filter(Boolean);
-      project.project.updated_at = nowIso();
-      saveProjectForUser(project, uid);
-      res.json(project);
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load sample.' });
-    }
-  });
+  // Sample fixtures are unavailable in local-first production mode.
+  app.post('/api/projects/:id/load-sample', requireLocalMode, (_req, res) =>
+    sendMissingApiKeyError(res)
+  );
 
-  // Load complete sample studio project for exploring the full 12-stage pipeline
-  app.post('/api/projects/:id/load-full-sample', requireLocalMode, (req, res) => {
-    try {
-      const uid = req.authUser!.uid;
-      const existing = requireOwnedProject(req.params.id, uid, res);
-      if (!existing) return;
-      const fullSample = {
-        ...createCompleteSampleStudioProject(existing.project.project_id),
-        owner_uid: uid,
-        migrated_at: existing.migrated_at ?? null,
-      };
-      saveProjectForUser(fullSample, uid);
-      res.json(fullSample);
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load sample project.' });
-    }
-  });
+  // Sample fixtures are unavailable in local-first production mode.
+  app.post('/api/projects/:id/load-full-sample', requireLocalMode, (_req, res) =>
+    sendMissingApiKeyError(res)
+  );
 
-  // Load 400-character complete Bagan demo story into a project
-  app.post('/api/projects/:id/load-demo-400', requireLocalMode, (req, res) => {
-    try {
-      const uid = req.authUser!.uid;
-      const existing = requireOwnedProject(req.params.id, uid, res);
-      if (!existing) return;
-      const demo400 = {
-        ...createBagan400DemoProject(existing.project.project_id),
-        owner_uid: uid,
-        migrated_at: existing.migrated_at ?? null,
-      };
-      saveProjectForUser(demo400, uid);
-      res.json(demo400);
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load 400-char demo project.' });
-    }
-  });
+  // Demo fixtures are unavailable in local-first production mode.
+  app.post('/api/projects/:id/load-demo-400', requireLocalMode, (_req, res) =>
+    sendMissingApiKeyError(res)
+  );
 
   // Import project JSON scoped to authenticated owner
   app.post('/api/projects/import', requireLocalMode, (req, res) => {
@@ -472,7 +428,7 @@ async function startServer() {
       const uid = req.authUser!.uid;
       const importedRaw = sanitizeLocalProjectPatch(
         (req.body ?? {}) as Record<string, unknown>
-      ) as Partial<ReturnType<typeof createCompleteSampleStudioProject>>;
+      ) as Partial<NovelProject>;
       if (!importedRaw || !importedRaw.project) {
         return res.status(400).json({ error: 'Invalid project JSON structure.' });
       }
@@ -1621,7 +1577,6 @@ async function startServer() {
             },
           }
         ),
-        allowMockFallback: false,
         controlSignal: controller.signal,
         onChapterChunkProgress: (update) => {
           if (!clientClosed && !res.writableEnded) {
@@ -2873,7 +2828,6 @@ async function startServer() {
             },
           }
         ),
-        allowMockFallback: false,
         controlSignal: controller.signal,
         faultInjector: pipelineOptions.simulateFault?.corruptStage
           ? {
