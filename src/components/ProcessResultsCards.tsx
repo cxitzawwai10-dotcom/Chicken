@@ -15,7 +15,7 @@ import {
   type ApiProcessResultRecord,
   type StreamingResultRecord,
   type StudioLogPageScope,
-} from '../core/mockModeStore';
+} from '../core/studioLogTypes';
 import {
   buildProductionResultsExportPayload,
   clearProductionApiProcessResults,
