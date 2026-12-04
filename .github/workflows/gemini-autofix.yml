@@ -11,7 +11,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: gemini-autofix-\${{ github.event.workflow_run.head_branch }}
+  group: gemini-autofix-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
@@ -26,14 +26,14 @@ jobs:
       - name: Check out the exact failed commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           persist-credentials: true
 
       - name: Check out trusted auto-fix code from main
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.repository.default_branch }}
           path: trusted
           sparse-checkout: scripts/gemini-autofix.mjs
           persist-credentials: false
@@ -42,7 +42,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Install project dependencies
         run: npm install --no-audit --no-fund
@@ -50,13 +49,13 @@ jobs:
       - name: Analyze failure and apply V2.1 guarded repair
         if: hashFiles('trusted/scripts/gemini-autofix.mjs') != ''
         env:
-          GEMINI_API_KEYS: \${{ secrets.GEMINI_API_KEYS }}
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          FAILED_RUN_ID: \${{ github.event.workflow_run.id }}
-          HEAD_BRANCH: \${{ github.event.workflow_run.head_branch }}
-          HEAD_SHA: \${{ github.event.workflow_run.head_sha }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
-          GITHUB_API_URL: \${{ github.api_url }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FAILED_RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
         run: node trusted/scripts/gemini-autofix.mjs
 
       - name: Skip until trusted V2.1 script is available on main
