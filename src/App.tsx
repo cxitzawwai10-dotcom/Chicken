@@ -44,7 +44,6 @@ import {
   updateCinematicIntelligenceTransaction,
   validateSelectedChapterForProcess02,
 } from './core/studioEngine';
-import { createBagan400DemoProject } from './core/mockAiEngine';
 import {
   clearMockTestData,
   createMockProjectInStore,
@@ -65,32 +64,6 @@ import {
   canGenerateSingleChapter,
   markChapterGenerationInterruptedOrFailed,
 } from './core/chapterGenerationEngine';
-import {
-  mockApproveArchitectureStep,
-  mockApproveBlueprintStep,
-  mockApproveChapterStep,
-  mockBuildArchitectureStep,
-  mockCompleteNovelActionStep,
-  mockConceptActionStep,
-  mockConvertChapterToScreenplayStep,
-  mockGenerateBlueprintStep,
-  mockGenerateIdeasStep,
-  mockGenerateMacroOutlineStep,
-  mockGeneratePartStreamedStep,
-  mockGenerateShotsForSceneStep,
-  mockGenerateSingleChapterStreamedStep,
-  mockIdeaActionStep,
-  mockInterpretInputStep,
-  mockPartActionStep,
-  mockRefineShotStep,
-  mockRejectArchitectureStep,
-  mockRejectBlueprintStep,
-  mockRejectChapterStep,
-  mockSceneActionNonAiStep,
-  mockShotActionNonAiStep,
-  mockSingleChapterActionStep,
-  runMockPipelineExecution,
-} from './core/mockStreamingEngine';
 import {
   cancelProcessRunInProject,
   pauseProcessRunInProject,
@@ -900,13 +873,7 @@ export default function App() {
   }, [projects, activeId, userStorageKey, userCheckpointStorageKey, useNativeStorage, isMockMode]);
 
   const refreshProjects = useCallback(async () => {
-    if (isMockMode) {
-      const ws = loadMockWorkspaceState();
-      setProjects(ws.projects.map((p) => normalizeProject({ ...p, project_mode: 'mock' })));
-      setActiveId(ws.active_project_id);
-      setLegacyMigration(null);
-      return;
-    }
+    
     const reqUid = user?.uid;
     if (!reqUid) return;
     const reqEpoch = getAuthSessionEpoch();
@@ -1039,17 +1006,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isMockMode) {
-      const ws = loadMockWorkspaceState();
-      setProjects(ws.projects);
-      setActiveId(ws.active_project_id);
-      setLegacyMigration(null);
-      setLegacyNotice(null);
-      setErrorMsg(null);
-      setIsMissingKeyError(false);
-      setIsLoading(false);
-      return;
-    }
+    
 
     if (!user?.uid) {
       abortAllInFlightAi();
@@ -1267,12 +1224,7 @@ export default function App() {
       sessionGuard?: { uid: string | null; epoch: number },
       expectedUpdatedAt?: string
     ): Promise<NovelProject> => {
-      if (isMockMode) {
-        const mockProj = normalizeProject({ ...updated, project_mode: 'mock' });
-        upsertMockProjectInStore(mockProj, switchActive);
-        upsertLocalProject(mockProj, switchActive);
-        return mockProj;
-      }
+      
 
       const reqUid = sessionGuard ? sessionGuard.uid : user?.uid ?? null;
       const reqEpoch = sessionGuard ? sessionGuard.epoch : getAuthSessionEpoch();
@@ -1479,12 +1431,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     await runAction(async () => {
-      if (isMockMode) {
-        const { created } = createMockProjectInStore();
-        upsertLocalProject(created, true);
-        navigateTo('new_story');
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const created = await nativeCreateProject(reqUid, getSharedStorageRepository());
         if (!isAuthSessionActive(reqUid, reqEpoch)) return;
@@ -1512,12 +1459,7 @@ export default function App() {
     abortAllInFlightAi();
     setShowResetModal(false);
     await runAction(async () => {
-      if (isMockMode) {
-        const { reset } = resetMockProjectInStore(activeProject.project.project_id);
-        upsertLocalProject(reset, true);
-        navigateTo('new_story');
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const reset = await nativeResetDemoProject(
           reqUid,
@@ -1551,14 +1493,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     await runAction(async () => {
-      if (isMockMode) {
-        const ws = loadMockWorkspaceState();
-        const target = ws.projects.find((p) => p.project.project_id === projectId);
-        if (!target) throw new Error('Mock project not found.');
-        saveMockWorkspaceState({ ...ws, active_project_id: projectId });
-        upsertLocalProject(target, true);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const target = await nativeActivateProject(
           reqUid,
@@ -1602,13 +1537,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     await runAction(async () => {
-      if (isMockMode) {
-        const nextWs = deleteMockProjectFromStore(activeProject.project.project_id);
-        setProjects(nextWs.projects);
-        setActiveId(nextWs.active_project_id);
-        navigateTo('new_story');
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const data = await nativeDeleteProject(
           reqUid,
@@ -1653,26 +1582,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     abortAllInFlightAi();
     await runAction(async () => {
-      if (isMockMode) {
-        const rawObj = (rawJson && typeof rawJson === 'object' ? rawJson : {}) as Partial<NovelProject>;
-        const importedId =
-          rawObj.project?.project_id || `MOCK_IMP_${Date.now().toString(36).toUpperCase()}`;
-        const imported = normalizeProject({
-          ...rawObj,
-          project: {
-            project_id: importedId,
-            title: rawObj.project?.title || '[MOCK] Imported Story',
-            language: 'myanmar',
-            genre: Array.isArray(rawObj.project?.genre) ? rawObj.project.genre : [],
-            created_at: rawObj.project?.created_at ?? nowIso(),
-            updated_at: nowIso(),
-          },
-          project_mode: 'mock',
-        });
-        upsertMockProjectInStore(imported, true);
-        upsertLocalProject(imported, true);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const imported = await nativeImportProject(
           reqUid,
@@ -1716,25 +1626,7 @@ export default function App() {
         })
       : undefined;
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = normalizeProject({
-          ...activeProject,
-          project_mode: 'mock',
-          story_input,
-          ...(my_own_story_config ? { my_own_story_config } : {}),
-          ...(nextWritingPreferences ? { writing_preferences: nextWritingPreferences } : {}),
-          ...(nextBudgetSettings ? { generation_budget_settings: nextBudgetSettings } : {}),
-          ...(visualStyleConfig ? { visualStyleConfig } : {}),
-          project: {
-            ...activeProject.project,
-            title: story_input.title.trim() || activeProject.project.title,
-            updated_at: nowIso(),
-          },
-        });
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeSaveProjectPatch(
           reqUid,
@@ -1790,22 +1682,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
-      if (isMockMode) {
-        const sample = createBurmeseSampleInput();
-        const saved = normalizeProject({
-          ...targetProj,
-          project_mode: 'mock',
-          story_input: sample,
-          project: {
-            ...targetProj.project,
-            title: sample.title || targetProj.project.title,
-            updated_at: nowIso(),
-          },
-        });
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeLoadSampleProject(
           reqUid,
@@ -1838,15 +1715,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
-      if (isMockMode) {
-        const saved = normalizeProject({
-          ...createCompleteSampleStudioProject(targetProj.project.project_id),
-          project_mode: 'mock',
-        });
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeLoadSampleProject(
           reqUid,
@@ -1871,44 +1740,6 @@ export default function App() {
     });
   };
 
-  const handleLoadDemo400 = async () => {
-    if (!activeProject) return;
-    const reqUid = user?.uid ?? null;
-    const reqEpoch = getAuthSessionEpoch();
-    await runAction(async () => {
-      const targetProj = activeProjectRef.current ?? activeProject;
-      if (isMockMode) {
-        const saved = normalizeProject({
-          ...createBagan400DemoProject(targetProj.project.project_id),
-          project_mode: 'mock',
-        });
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
-      if (useNativeStorage && reqUid) {
-        const saved = await nativeLoadSampleProject(
-          reqUid,
-          targetProj.project.project_id,
-          'demo_400',
-          getSharedStorageRepository()
-        );
-        if (!isAuthSessionActive(reqUid, reqEpoch)) return;
-        upsertLocalProject(saved);
-        return;
-      }
-      const res = await projectApiFetch(
-        targetProj.project.project_id,
-        `/api/projects/${targetProj.project.project_id}/load-demo-400`,
-        { method: 'POST' },
-        targetProj
-      );
-      const data = await res.json();
-      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
-      if (!res.ok) throw new Error(data.error || 'Failed to load 400-char demo project.');
-      upsertLocalProject(data);
-    });
-  };
 
   const handleGenerateIdeas = async (
     hint?: string,
@@ -1920,20 +1751,7 @@ export default function App() {
     await runAction(async () => {
       setIsGeneratingIdeas(true);
       try {
-        if (isMockMode) {
-          const signal = createSingleStepSignal();
-          const saved = await mockGenerateIdeasStep(
-            activeProject,
-            hint,
-            batchIndex,
-            visualStyleConfig,
-            selectedIdeaId,
-            signal
-          );
-          upsertMockProjectInStore(saved);
-          upsertLocalProject(saved);
-          return;
-        }
+        
 
         const reqUid = user?.uid ?? null;
         const reqEpoch = getAuthSessionEpoch();
@@ -2049,12 +1867,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = await mockIdeaActionStep(activeProject, ideaId, action, payload);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeApplyIdeaAction(
           reqUid,
@@ -2098,12 +1911,7 @@ export default function App() {
   ) => {
     if (!activeProject) return;
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = await mockConceptActionStep(activeProject, action, payload);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -2198,12 +2006,7 @@ export default function App() {
     if (!activeProject) return;
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
-      if (isMockMode) {
-        const saved = await mockInterpretInputStep(targetProj, story_input, visualStyleConfig);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -2306,15 +2109,7 @@ export default function App() {
     if (!activeProject) return;
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
-      if (isMockMode) {
-        const saved = await mockBuildArchitectureStep(targetProj, notes, visualStyleConfig);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        if (getCurrentSection(navHistoryRef.current) !== 'novel') {
-          navigateTo('novel');
-        }
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -2430,22 +2225,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
-      if (isMockMode) {
-        const saved = normalizeProject({
-          ...targetProj,
-          ...patch,
-          project: {
-            ...targetProj.project,
-            ...(patch.project ?? {}),
-            project_id: targetProj.project.project_id,
-            updated_at: nowIso(),
-          },
-          project_mode: 'mock',
-        });
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeSaveProjectPatch(
           reqUid,
@@ -2483,19 +2263,7 @@ export default function App() {
       const reqUid = sessionGuard ? sessionGuard.uid : user?.uid ?? null;
       const reqEpoch = sessionGuard ? sessionGuard.epoch : getAuthSessionEpoch();
 
-      if (isMockMode) {
-        const saved = normalizeProject({
-          ...nextProj,
-          project: {
-            ...nextProj.project,
-            updated_at: nowIso(),
-          },
-          project_mode: 'mock',
-        });
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return saved;
-      }
+      
 
       if (useNativeStorage && reqUid) {
         const saved = await persistNativeProjectUpdate(
@@ -2597,24 +2365,7 @@ export default function App() {
           ? `CONTINUE THE EXISTING NOVEL. Preserve chapters CH_001 through CH_${String(continuation.existingChapterCount).padStart(3, '0')} exactly in their established order and causal events. Do not rewrite or summarize them. Develop only the newly added chapters CH_${String(continuation.existingChapterCount + 1).padStart(3, '0')} through CH_${String(currentDraft.chapters.length).padStart(3, '0')}, continuing directly from the last existing chapter's ending hook. Escalate the existing conflict and advance character arcs; do not introduce an unrelated new premise.`
           : '';
 
-        if (isMockMode) {
-          if (
-            !working.story_input.raw_idea.trim() &&
-            !working.story_concept.concept_summary.trim()
-          ) {
-            working.story_input.raw_idea =
-              lastProcess01Options?.topicHint?.trim() ||
-              currentDraft.title.trim() ||
-              working.story_input.genre.trim() ||
-              createBurmeseSampleInput().raw_idea;
-          }
-          const signal = createSingleStepSignal();
-          const generated = await mockGenerateMacroOutlineStep(working, outlineNotes, undefined, signal);
-          upsertMockProjectInStore(generated);
-          upsertLocalProject(generated);
-          setSectionDirty('story_outline', false);
-          return;
-        }
+        
 
         const signal = createSingleStepSignal();
         const byok = requireStudioByokContext(user?.uid, signal);
@@ -2758,24 +2509,7 @@ export default function App() {
           sourceTag: isMockMode ? 'DEMO / MOCK DATA' : 'USER INPUT',
         });
 
-        if (isMockMode) {
-          if (
-            !working.story_input.raw_idea.trim() &&
-            !working.story_concept.concept_summary.trim()
-          ) {
-            working.story_input.raw_idea =
-              currentDraft.premise.trim() ||
-              lastProcess01Options?.topicHint?.trim() ||
-              currentDraft.title.trim() ||
-              createBurmeseSampleInput().raw_idea;
-          }
-          const signal = createSingleStepSignal();
-          const generated = await mockGenerateBlueprintStep(working, '', undefined, signal);
-          upsertMockProjectInStore(generated);
-          upsertLocalProject(generated);
-          setSectionDirty('story_blueprint', false);
-          return;
-        }
+        
 
         const signal = createSingleStepSignal();
         const byok = requireStudioByokContext(user?.uid, signal);
@@ -3072,16 +2806,12 @@ export default function App() {
             ...(nextArch ? { process_architecture: nextArch } : {}),
             ...(isMockMode ? { project_mode: 'mock' as const } : {}),
           });
-          if (isMockMode) {
-            upsertMockProjectInStore(nextProj);
-          }
+          
           return nextProj;
         })
       );
 
-      if (isMockMode) {
-        return;
-      }
+      
 
       try {
         if (useNativeStorage && reqUid) {
@@ -3130,12 +2860,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockApproveArchitectureStep(activeProject, scope);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeApproveArchitecture(
           reqUid,
@@ -3173,12 +2898,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockRejectArchitectureStep(activeProject, scope, reason);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeRejectArchitecture(
           reqUid,
@@ -3214,12 +2934,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockApproveBlueprintStep(activeProject, notes);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeApproveBlueprint(
           reqUid,
@@ -3254,15 +2969,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockRejectBlueprintStep(
-          activeProject,
-          reason || 'Blueprint revision requested'
-        );
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeRejectBlueprint(
           reqUid,
@@ -3331,34 +3038,7 @@ export default function App() {
       singleChapterSuppressPersistRef.current = false;
       activeChapterGenIdRef.current = chapterId;
       try {
-        if (isMockMode) {
-          const signal = createSingleStepSignal();
-          try {
-            const saved = await mockGenerateSingleChapterStreamedStep(
-              currentProj,
-              chapterId,
-              mode,
-              {
-                signal,
-                speed: loadMockLogsState().streamSpeed,
-                userInstruction: instruction,
-              }
-            );
-            upsertMockProjectInStore(saved);
-            upsertLocalProject(saved);
-          } catch (err) {
-            const partial =
-              err && typeof err === 'object' && 'partialProject' in err
-                ? (err as { partialProject?: NovelProject }).partialProject
-                : undefined;
-            if (partial) {
-              upsertMockProjectInStore(partial);
-              upsertLocalProject(partial);
-            }
-            throw err;
-          }
-          return true;
-        }
+        
 
         const signal = createSingleStepSignal();
         const byok = requireStudioByokContext(user?.uid, signal);
@@ -3656,9 +3336,7 @@ export default function App() {
     activeChapterGenIdRef.current = null;
     workflowLiveStore.resetIdle();
 
-    if (isMockMode) {
-      return;
-    }
+    
 
     if (useNativeStorage || isNativeAiHttpAvailable()) {
       const targetChapter = currentProj.chapters.find((c) => c.chapter_id === chapterId);
@@ -3707,12 +3385,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const shouldNavigateToPage04 = await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockSingleChapterActionStep(activeProject, chapterId, action, payload);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return action === 'APPROVE';
-      }
+      
 
       if (
         useNativeStorage &&
@@ -3823,25 +3496,7 @@ export default function App() {
   ) => {
     if (!activeProject) return;
     await runAction(async () => {
-      if (isMockMode) {
-        const signal = streamHooks?.signal ?? createSingleStepSignal();
-        const saved = await mockGeneratePartStreamedStep(
-          activeProject,
-          chapterId,
-          partNumber,
-          mode,
-          instruction,
-          {
-            signal,
-            speed: streamHooks?.speed,
-            faultMode: streamHooks?.faultMode,
-            onChunk: streamHooks?.onChunk,
-          }
-        );
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -3933,24 +3588,7 @@ export default function App() {
   ) => {
     if (!activeProject) return;
     await runAction(async () => {
-      if (isMockMode) {
-        const signal =
-          action === 'APPROVE_AND_CONTINUE' ? createSingleStepSignal() : undefined;
-        const saved = await mockPartActionStep(
-          activeProject,
-          chapterId,
-          partId,
-          action,
-          payload,
-          {
-            signal,
-            speed: loadMockLogsState().streamSpeed,
-          }
-        );
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -4115,12 +3753,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const approved = await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockApproveChapterStep(activeProject, chapterId, summary);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return true;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeApproveChapter(
           reqUid,
@@ -4161,12 +3794,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockRejectChapterStep(activeProject, chapterId, reason);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeRejectChapter(
           reqUid,
@@ -4209,16 +3837,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const result = await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockCompleteNovelActionStep(activeProject, action, payload);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        if (action === 'APPROVE') {
-          setPage4ResetKey((k) => k + 1);
-          navigateTo('cinematic_dashboard');
-        }
-        return true;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeCompleteNovelAction(
           reqUid,
@@ -4266,16 +3885,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const result = await runAction(async () => {
-      if (isMockMode) {
-        const saved = updateCinematicIntelligenceTransaction(
-          { ...activeProject, project_mode: 'mock' },
-          cinematicIntelligence,
-          reason
-        );
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return true;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeUpdateCinematicIntelligence(
           reqUid,
@@ -4318,12 +3928,7 @@ export default function App() {
   const handleConvertChapterToScreenplay = async (chapterId: string) => {
     if (!activeProject) return;
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = await mockConvertChapterToScreenplayStep(activeProject, chapterId);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -4401,26 +4006,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
-      if (isMockMode) {
-        const ts = nowIso();
-        const working = { ...structuredClone(activeProject), project_mode: 'mock' as const };
-        working.scenes = working.scenes.map((sc) =>
-          sc.source_chapter_id === chapterId
-            ? {
-                ...sc,
-                approval_status: action === 'APPROVE' ? 'approved' : 'rejected',
-                updated_at: ts,
-              }
-            : sc
-        );
-        working.workflow.screenplay_approval_status =
-          action === 'APPROVE' ? 'approved' : 'rejected';
-        working.project.updated_at = ts;
-        const saved = normalizeProject(working);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeApplyScreenplayAction(
           reqUid,
@@ -4458,12 +4044,7 @@ export default function App() {
   ) => {
     if (!activeProject) return;
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockSceneActionNonAiStep(activeProject, sceneId, action);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -4559,12 +4140,7 @@ export default function App() {
   const handleGenerateShotsForScene = async (sceneId: string) => {
     if (!activeProject) return;
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = await mockGenerateShotsForSceneStep(activeProject, sceneId);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -4635,12 +4211,7 @@ export default function App() {
   ) => {
     if (!activeProject) return;
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = mockShotActionNonAiStep(activeProject, shotId, action);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -4738,12 +4309,7 @@ export default function App() {
   const handleRefineShot = async (shotId: string, instruction: string) => {
     if (!activeProject) return;
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = await mockRefineShotStep(activeProject, shotId, instruction);
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
 
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
@@ -4823,39 +4389,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     const res = await runAction(async () => {
-      if (isMockMode) {
-        const exportResult = buildNovelExport(
-          { ...activeProject, project_mode: 'mock' },
-          format
-        );
-        const nextProj = normalizeProject({
-          ...activeProject,
-          project_mode: 'mock',
-          export_history: [
-            ...activeProject.export_history,
-            {
-              export_id: allocateId(activeProject, 'EXP'),
-              exported_at: nowIso(),
-              format,
-              approved_chapters_count: activeProject.chapters.filter(
-                (c) => c.approval_status === 'approved'
-              ).length,
-              approved_parts_count: activeProject.chapters.reduce(
-                (sum, c) =>
-                  sum + c.parts.filter((p) => p.approval_status === 'approved').length,
-                0
-              ),
-            },
-          ],
-          project: {
-            ...activeProject.project,
-            updated_at: nowIso(),
-          },
-        });
-        upsertMockProjectInStore(nextProj);
-        upsertLocalProject(nextProj);
-        return exportResult;
-      }
+      
       if (useNativeStorage && reqUid) {
         const { project: savedProj, exportResult } = await nativeExportNovel(
           reqUid,
@@ -4892,24 +4426,7 @@ export default function App() {
     const reqUid = user?.uid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
-      if (isMockMode) {
-        const saved = normalizeProject({
-          ...activeProject,
-          project_mode: 'mock',
-          active_job: null,
-          workflow: {
-            ...activeProject.workflow,
-            generation_status: 'idle',
-          },
-          project: {
-            ...activeProject.project,
-            updated_at: nowIso(),
-          },
-        });
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const saved = await nativeClearActiveJob(
           reqUid,
@@ -4949,19 +4466,7 @@ export default function App() {
         )
       );
       if (!activeProject) return;
-      if (isMockMode) {
-        const saved = normalizeProject({
-          ...activeProject,
-          project_mode: 'mock',
-          project: {
-            ...activeProject.project,
-            updated_at: nowIso(),
-          },
-        });
-        upsertMockProjectInStore(saved);
-        upsertLocalProject(saved);
-        return;
-      }
+      
       const reqUid = user?.uid ?? null;
       const reqEpoch = getAuthSessionEpoch();
       try {
@@ -5223,105 +4728,6 @@ export default function App() {
     }
   };
 
-  const executeMockPipeline = async (
-    targetProject: NovelProject,
-    processKind: ProcessKind,
-    streamGen: number,
-    abortController: AbortController,
-    pipelineOptions: {
-      resumeFromCheckpoint: boolean;
-      topicHint?: string;
-      inputMode?: StoryCreationMode;
-      selectedIdeaId?: string;
-      storyInput?: StoryInputForm;
-      myOwnStoryConfig?: MyOwnStoryConfig;
-      visualStyleConfig?: VisualStyleConfig;
-      chatgptImport?: ChatGptImportRecord | null;
-      chapterId?: string;
-    }
-  ) => {
-    const controlState: {
-      action: ProductionControlAction;
-      listeners: Set<() => void>;
-      suppressPersistOnAbort: boolean;
-    } = {
-      action: 'none',
-      listeners: new Set(),
-      suppressPersistOnAbort: false,
-    };
-    nativeControlRefs.current[processKind] = controlState;
-
-    const controlSignal: ProductionControlSignal = {
-      getRequestedAction: () => controlState.action,
-      subscribeInterrupt: (listener) => {
-        controlState.listeners.add(listener);
-        return () => {
-          controlState.listeners.delete(listener);
-        };
-      },
-    };
-
-    const onAbort = () => {
-      if (controlState.action === 'none') {
-        controlState.action = 'cancel';
-      }
-      controlState.listeners.forEach((l) => l());
-    };
-    abortController.signal.addEventListener('abort', onAbort, { once: true });
-
-    try {
-      const speed = loadMockLogsState().streamSpeed;
-      const result = await runMockPipelineExecution(targetProject, processKind, {
-        resumeFromCheckpoint: pipelineOptions.resumeFromCheckpoint,
-        topicHint: pipelineOptions.topicHint,
-        inputMode: pipelineOptions.inputMode,
-        selectedIdeaId: pipelineOptions.selectedIdeaId,
-        storyInput: pipelineOptions.storyInput,
-        myOwnStoryConfig: pipelineOptions.myOwnStoryConfig,
-        visualStyleConfig: pipelineOptions.visualStyleConfig,
-        chatgptImport: pipelineOptions.chatgptImport,
-        chapterId: pipelineOptions.chapterId,
-        speed,
-        signal: abortController.signal,
-        controlSignal,
-        onProgress: async (event: WorkflowNotificationEvent, snapshot: NovelProject) => {
-          if (
-            !controlState.suppressPersistOnAbort &&
-            streamGen === streamGenRef.current[processKind] &&
-            !abortController.signal.aborted
-          ) {
-            const mockSnap = normalizeProject({ ...snapshot, project_mode: 'mock' });
-            upsertMockProjectInStore(mockSnap);
-            upsertLocalProject(mockSnap);
-          }
-          if (!controlState.suppressPersistOnAbort) {
-            setActiveToasts((prev) => {
-              const withoutSameStage = prev.filter((t) => t.stage_id !== event.stage_id);
-              return [...withoutSameStage, { ...event, dismissed: false }];
-            });
-          }
-        },
-      });
-
-      if (controlState.suppressPersistOnAbort) {
-        throw createAbortedRequestError();
-      }
-      const saved = normalizeProject({ ...result.project, project_mode: 'mock' });
-      upsertMockProjectInStore(saved);
-      upsertLocalProject(saved);
-      if (result.blockedReason) {
-        setErrorMsg(result.blockedReason);
-      }
-    } finally {
-      abortController.signal.removeEventListener('abort', onAbort);
-      if (nativeControlRefs.current[processKind] === controlState) {
-        nativeControlRefs.current[processKind] = null;
-      }
-      if (processAbortRefs.current[processKind] === abortController) {
-        processAbortRefs.current[processKind] = null;
-      }
-    }
-  };
 
   const executeNativePipeline = async (
     targetProject: NovelProject,
@@ -5621,25 +5027,7 @@ export default function App() {
 
     await runAction(async () => {
       setActiveToasts([]);
-      if (isMockMode) {
-        await executeMockPipeline(
-          snapshotBeforeRun,
-          'process_01',
-          streamGen,
-          controller,
-          {
-            resumeFromCheckpoint: false,
-            topicHint: options?.topicHint,
-            inputMode: options?.inputMode,
-            selectedIdeaId: options?.selectedIdeaId,
-            storyInput: options?.storyInput,
-            myOwnStoryConfig: options?.myOwnStoryConfig,
-            visualStyleConfig: effectiveVisualStyle,
-            chatgptImport: options?.chatgptImport,
-          }
-        );
-        return;
-      }
+      
       if (!byok) {
         throw createMissingApiKeyError();
       }
@@ -5864,20 +5252,7 @@ export default function App() {
 
     await runAction(async () => {
       setActiveToasts([]);
-      if (isMockMode) {
-        await executeMockPipeline(
-          snapshotBeforeRun,
-          'process_02',
-          streamGen,
-          controller,
-          {
-            resumeFromCheckpoint: false,
-            chapterId: selectedChapter.chapter_id,
-            visualStyleConfig,
-          }
-        );
-        return;
-      }
+      
       if (!byok) {
         throw createMissingApiKeyError();
       }
@@ -6021,15 +5396,7 @@ export default function App() {
 
     const slug = kind === 'process_01' ? 'process-01' : 'process-02';
     try {
-      if (isMockMode) {
-        const pausedProj = pauseProcessRunInProject(
-          { ...activeProject, project_mode: 'mock' },
-          kind
-        );
-        upsertMockProjectInStore(pausedProj);
-        upsertLocalProject(pausedProj);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const pausedProj = await nativePauseProcess(
           reqUid,
@@ -6138,22 +5505,7 @@ export default function App() {
     setIsControlPending(false);
     const slug = kind === 'process_01' ? 'process-01' : 'process-02';
     await runAction(async () => {
-      if (isMockMode) {
-        await executeMockPipeline(
-          targetProject,
-          kind,
-          streamGen,
-          controller,
-          {
-            resumeFromCheckpoint: true,
-            chapterId:
-              kind === 'process_02'
-                ? targetRun.selected_chapter_id ?? targetRun.checkpoint?.selected_chapter_id ?? undefined
-                : undefined,
-          }
-        );
-        return;
-      }
+      
       if (!byok) {
         throw createMissingApiKeyError();
       }
@@ -6252,15 +5604,7 @@ export default function App() {
 
     const slug = kind === 'process_01' ? 'process-01' : 'process-02';
     try {
-      if (isMockMode) {
-        const cancelledProj = cancelProcessRunInProject(
-          { ...activeProject, project_mode: 'mock' },
-          kind
-        );
-        upsertMockProjectInStore(cancelledProj);
-        upsertLocalProject(cancelledProj);
-        return;
-      }
+      
       if (useNativeStorage && reqUid) {
         const cancelledProj = await nativeCancelProcess(
           reqUid,
@@ -7139,7 +6483,6 @@ export default function App() {
                 onSaveInput={handleSaveInput}
                 onLoadSample={handleLoadSample}
                 onLoadFullSample={handleLoadFullSample}
-                onLoadDemo400={handleLoadDemo400}
                 onGenerateIdeas={handleGenerateIdeas}
                 onIdeaAction={handleIdeaAction}
                 onConceptAction={handleConceptAction}
