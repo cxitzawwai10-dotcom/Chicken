@@ -31,7 +31,6 @@ import {
   approveStoryArchitecture,
   buildNovelExport,
   createBurmeseSampleInput,
-  createCompleteSampleStudioProject,
   createEmptyProject,
   normalizeProject,
   nowIso,
@@ -332,7 +331,7 @@ export async function nativeResetDemoProject(
 export async function nativeLoadSampleProject(
   ownerUid: string,
   projectId: string,
-  mode: 'input' | 'full',
+  mode: 'input',
   repo: StorageRepository
 ): Promise<NovelProject> {
   const uid = requireUid(ownerUid);
@@ -358,14 +357,6 @@ export async function nativeLoadSampleProject(
       },
     });
     return repo.saveProjectAtomic(uid, updated);
-  }
-  if (mode === 'full') {
-    const fullSample = normalizeProject({
-      ...createCompleteSampleStudioProject(existing.project.project_id),
-      owner_uid: uid,
-      migrated_at: existing.migrated_at ?? null,
-    });
-    return repo.saveProjectAtomic(uid, fullSample);
   }
   throw new Error('Unsupported sample project mode.');
 }
