@@ -648,8 +648,7 @@ test('Process 01 builds Cinematic Intelligence at Stage 6 before AWAITING_USER_A
   const p1 = await runV5BlueprintAndChaptersSequentially(project, {
     topicHint: 'A clockmaker uncovers a brass chronometer in 1962 Yangon',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
 
   assert.equal(p1.awaitingUserApproval, true);
   assert.equal(getProcessExecutionState(p1.project, 'process_01').status, 'AWAITING_USER_APPROVAL');
@@ -684,8 +683,7 @@ test('Process 01 builds Cinematic Intelligence at Stage 6 before AWAITING_USER_A
   const p2 = await runCinematicProductionPipeline(reapproved, {
     chapterId: 'CH_001',
     stepDelayMs: 0,
-    allowMockFallback: true,
-  });
+    });
   assert.equal(p2.completed, true);
   assert.ok((p2.project.cinematic_intelligence?.frame_states.length ?? 0) >= p2.project.shots.length * 2);
   for (const shot of p2.project.shots) {
