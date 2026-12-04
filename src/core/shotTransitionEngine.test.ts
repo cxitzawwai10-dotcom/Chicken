@@ -10,15 +10,14 @@ import {
   formatShotThreeBoxes,
   runCinematicProductionPipeline,
 } from './autoPipeline';
-import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
+import { createProductionSampleStudioProject, runV5BlueprintAndChaptersSequentially } from './testHelpers';
 import {
   approveCompleteNovelTransaction,
-  createCompleteSampleStudioProject,
   createEmptyProject,
 } from './studioEngine';
 
 test('sequence transition engine assigns contextual opening, middle, and ending transitions without phantom references', () => {
-  const sample = createCompleteSampleStudioProject('PROJECT_SEQ_1');
+  const sample = createProductionSampleStudioProject('PROJECT_SEQ_1');
   const shots = analyzeAndApplyShotSequenceTransitions(sample, sample.shots, sample.scenes, {
     matchAdjacentFrames: true,
   });
@@ -60,7 +59,7 @@ test('sequence transition engine assigns contextual opening, middle, and ending 
 });
 
 test('sequence validator detects pairwise lighting, wardrobe, era, and boundary continuity errors and auto-repair fixes neighbors cleanly', () => {
-  const sample = createCompleteSampleStudioProject('PROJECT_SEQ_REPAIR');
+  const sample = createProductionSampleStudioProject('PROJECT_SEQ_REPAIR');
   const corrupted = structuredClone(sample.shots);
 
   // Inject multiple realistic sequence continuity defects into SHOT_002 & SHOT_003
@@ -104,7 +103,7 @@ test('sequence validator detects pairwise lighting, wardrobe, era, and boundary 
 });
 
 test('unrecoverable continuity failure refuses silent approval and preserves existing data', () => {
-  const sample = createCompleteSampleStudioProject('PROJECT_SEQ_UNREC');
+  const sample = createProductionSampleStudioProject('PROJECT_SEQ_UNREC');
   const broken = structuredClone(sample.shots);
   broken[1] = {
     ...broken[1],
