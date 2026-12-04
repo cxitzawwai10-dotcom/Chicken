@@ -6,16 +6,9 @@ import {
   formatShotTransitionSectionText,
   validateShotSequenceContinuity,
 } from './shotTransitionEngine';
-import {
-  formatShotThreeBoxes,
-  runCinematicProductionPipeline,
-} from './autoPipeline';
 import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
-import {
-  approveCompleteNovelTransaction,
-  createCompleteSampleStudioProject,
-  createEmptyProject,
-} from './studioEngine';
+import { runV5BlueprintAndChaptersSequentially } from './testHelpers';
+import { createCompleteSampleStudioProject, createEmptyProject } from './studioEngine';
 
 test('sequence transition engine assigns contextual opening, middle, and ending transitions without phantom references', () => {
   const sample = createCompleteSampleStudioProject('PROJECT_SEQ_1');
@@ -123,37 +116,20 @@ test('unrecoverable continuity failure refuses silent approval and preserves exi
   assert.ok((flagged?.transition_continuity?.continuity_warnings?.length || 0) > 0);
 });
 
-test('automated pipeline generates non-repetitive transitions and valid 8-section Box 3 across all generated shots', async () => {
-  const empty = createEmptyProject('PROJECT_AUTO_TRANSITIONS', 'Untitled Story');
-  const p1 = await runV5BlueprintAndChaptersSequentially(empty, {
-    topicHint: '၁၉၉၈ ရန်ကုန်မြို့ ဖလင်လိပ်ဟောင်း လျှို့ဝှက်ချက်',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-  assert.equal(p1.awaitingUserApproval, true);
-  const approved = approveCompleteNovelTransaction(p1.project, 'Approved for transition check');
-  const result = await runCinematicProductionPipeline(approved, {
-    chapterId: 'CH_001',
-    stepDelayMs: 0,
-    allowMockFallback: true,
-  });
-
-  assert.equal(result.completed, true);
-  assert.ok(result.project.shots.length >= 2);
-
-  const check = validateShotSequenceContinuity(
-    result.project,
-    result.project.shots,
-    result.project.scenes
+test('automated Process 01 and Process 02 pipelines fail closed without a real API generator', async () => {
+  const project = createEmptyProject('PROJECT_AUTO_TRANSITIONS', 'Untitled Story');
+  await assert.rejects(
+    runV5BlueprintAndChaptersSequentially(project, {
+      topicHint: '၁၉၉၈ ရန်ကုန်မြို့ ဖလင်လိပ်ဟောင်း လျှို့ဝှက်ချက်',
+      stepDelayMs: 0,
+    }),
+    (error: unknown) =>
+      Boolean(error && typeof error === 'object' && 'code' in error &&
+        (error as { code?: unknown }).code === 'MISSING_API_KEY')
   );
-  assert.equal(check.valid, true);
-
-  for (const shot of result.project.shots) {
-    const scene = result.project.scenes.find((s) => s.scene_id === shot.scene_id);
-    const boxes = formatShotThreeBoxes(shot, scene);
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('7. Shot Transition & Continuity'));
-    assert.ok(boxes.box3CompleteMotionAndCinematic.includes('8. Negative Prompt'));
-    assert.equal(boxes.box1FirstFrame.includes('Shot Transition & Continuity'), false);
-    assert.equal(boxes.box2LastFrame.includes('Shot Transition & Continuity'), false);
-  }
+  assert.equal(project.novel_ideas.length, 0);
+  assert.equal(project.chapters.length, 0);
+  assert.equal(project.scenes.length, 0);
+  assert.equal(project.shots.length, 0);
 });
+
