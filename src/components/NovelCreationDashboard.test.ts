@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createCompleteSampleStudioProject } from '../core/studioEngine';
+import { createEmptyProject } from '../core/studioEngine';
 import { NovelCreationDashboard } from './NovelCreationDashboard';
 
+function createProductionDashboardFixture() {
+  return createEmptyProject('DASHBOARD_PRODUCTION_FIXTURE', 'Production Dashboard Fixture');
+}
+
 test('NovelCreationDashboard removes chapter-by-chapter write/review button while keeping Start Chapter 1 and completion review actions', () => {
-  const readyProject = createCompleteSampleStudioProject();
+  const readyProject = createProductionDashboardFixture();
   readyProject.workflow.architecture_approved = true;
   readyProject.workflow.outline_approved = true;
   if (readyProject.story_blueprint) {
@@ -34,10 +38,8 @@ test('NovelCreationDashboard removes chapter-by-chapter write/review button whil
   if (completeProject.story_blueprint) {
     completeProject.story_blueprint.status = 'approved';
   }
-  completeProject.chapter_outline = completeProject.chapter_outline.slice(
-    0,
-    completeProject.chapters.length
-  );
+  completeProject.chapter_outline = [{ chapter_id: 'CH_001', chapter_number: 1, title: 'Completed Chapter', summary: 'Production outline.' } as never];
+  completeProject.chapters = [{ chapter_id: 'CH_001', chapter_number: 1, title: 'Completed Chapter', approval_status: 'approved', chapter_lifecycle_status: 'APPROVED', parts: [] } as never];
 
   const completeHtml = renderToStaticMarkup(
     React.createElement(NovelCreationDashboard, {
