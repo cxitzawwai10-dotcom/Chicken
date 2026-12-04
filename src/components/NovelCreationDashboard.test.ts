@@ -14,7 +14,7 @@ function createProductionDashboardFixture() {
   return createEmptyProject('DASHBOARD_PRODUCTION_FIXTURE', 'Production Dashboard Fixture');
 }
 
-test('NovelCreationDashboard removes chapter-by-chapter write/review button while keeping Start Chapter 1 and completion review actions', () => {
+test('NovelCreationDashboard keeps Local-First Start Chapter 1 and Process 02 actions for an unapproved completed-chapter fixture', () => {
   const readyProject = createProductionDashboardFixture();
   readyProject.workflow.architecture_approved = true;
   readyProject.workflow.outline_approved = true;
@@ -85,7 +85,9 @@ test('NovelCreationDashboard removes chapter-by-chapter write/review button whil
   );
 
   assertLocalFirstUi(completeHtml);
-  assert.match(completeHtml, /data-testid="p1-goto-review-btn"/);
-  assert.match(completeHtml, /ဝတ္ထုစစ်ဆေးဖတ်ရှုရန်/);
+  assert.match(completeHtml, /data-testid="p1-start-ch1-btn"/);
+  assert.match(completeHtml, /အခန်း \(၁\) စတင်ရေးသားမည်/);
+  assert.match(completeHtml, /data-testid="p1-goto-process02-btn"/);
+  assert.match(completeHtml, /Flow Ai Prompt ထုတ်ရန်နှိပ်ပါ/);
   assert.doesNotMatch(completeHtml, /အခန်းတစ်ခန်းချင်း ရေးသား\/စစ်ဆေးရန်/);
 });
