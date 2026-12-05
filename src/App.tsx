@@ -2800,17 +2800,7 @@ export default function App() {
         }
 
         throw new Error('Native Direct AI transport is unavailable. Chapter generation is fail-closed; no remote server fallback is permitted.');
-        } catch (err) {
-          if (!streamSession.isFinalized()) {
-            const cancelled = signal.aborted || isAbortedError(err);
-            streamSession.fail(
-              err instanceof Error ? err.message : 'Single-chapter generation failed.',
-              { isCancelled: cancelled }
-            );
-          }
-          throw err;
-        }
-      finally {
+      } finally {
         if (activeChapterGenIdRef.current === chapterId) {
           activeChapterGenIdRef.current = null;
         }
