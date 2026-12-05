@@ -240,7 +240,6 @@ import {
   recordChapterValidationTestingLogs,
   recordPartValidationTestingLogs,
   recordProcess02ValidationTestingLogs,
-  runTrackedWebAiStep as runTrackedWebAiStepRemote,
   type ServerAiChunkPayload,
   type ServerApiAttemptPayload,
 } from './core/productionWebLogger';
@@ -275,16 +274,6 @@ import { apiFetch } from './lib/apiClient';
 
 const LOCAL_STORAGE_KEY = 'cinematic_ai_studio_projects_v1';
 const CHECKPOINT_STORAGE_KEY = 'cinematic_ai_studio_checkpoint_v1';
-
-// Local-First mode never delegates AI work to a remote server. Native Direct
-// transport is the only permitted AI execution path; unavailable means fail closed.
-const runTrackedWebAiStep = async (
-  ..._args: Parameters<typeof runTrackedWebAiStepRemote>
-): Promise<NovelProject> => {
-  throw new Error(
-    'Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'
-  );
-};
 
 const WORKFLOW_PAGES: Array<{
   id: StudioSection;
@@ -1747,49 +1736,7 @@ export default function App() {
         }
 
         const targetProj = activeProjectRef.current ?? activeProject;
-        const data = await runTrackedWebAiStep(
-          {
-            operation: 'Generate Story Ideas',
-            stage: 'STORY_IDEA',
-            processScope: 'process_01',
-            pageScope: 'page_01',
-            byok: byok as never,
-            signal,
-            trackStream: true,
-            summarizeSuccess: (proj) => ({
-              summary: `Generated ${proj.novel_ideas?.length ?? 0} story idea(s) via ${byok?.providerId} (${byok.keyName || 'Active Key'}).`,
-            }),
-          },
-          async () => {
-            const res = await projectApiFetch(
-              targetProj.project.project_id,
-              `/api/studio/${targetProj.project.project_id}/ideas/generate`,
-              {
-                method: 'POST',
-                headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-                signal,
-                body: JSON.stringify(
-                  attachByokPayload(
-                    {
-                      hint,
-                      batch_index: batchIndex,
-                      ...(visualStyleConfig ? { visual_style_config: visualStyleConfig } : {}),
-                      ...(selectedIdeaId ? { selected_idea_id: selectedIdeaId } : {}),
-                    },
-                    byok
-                  )
-                ),
-              },
-              targetProj
-            );
-            if (!res.ok) await throwGatewayResponseError(res, 'Idea generation failed.');
-            const parsed = (await res.json()) as NovelProject;
-            if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-              throw createAbortedRequestError(byok?.providerId);
-            }
-            return parsed;
-          }
-        );
+        const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
         upsertLocalProject(data);
       } finally {
         singleStepAbortRef.current = null;
@@ -1922,18 +1869,7 @@ export default function App() {
         return parsed;
       };
       const data = needsAi
-        ? await runTrackedWebAiStep(
-            {
-              operation:
-                action === 'REGENERATE' ? 'Regenerate Story Concept' : 'Generate Story Concept',
-              stage: 'STORY_CONCEPT',
-              processScope: 'process_01',
-              byok: byok as never,
-              signal,
-              trackStream: true,
-            },
-            execConceptRequest
-          )
+        ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
         : await execConceptRequest();
       upsertLocalProject(data);
     });
@@ -2001,43 +1937,7 @@ export default function App() {
         return;
       }
 
-      const data = await runTrackedWebAiStep(
-        {
-          operation: 'Analyze Story Input',
-          stage: 'INPUT_VALIDATION',
-          processScope: 'process_01',
-          byok: byok as never,
-          signal,
-          trackStream: true,
-        },
-        async () => {
-          const res = await projectApiFetch(
-            targetProj.project.project_id,
-            `/api/studio/${targetProj.project.project_id}/interpret`,
-            {
-              method: 'POST',
-              headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-              signal,
-              body: JSON.stringify(
-                attachByokPayload(
-                  {
-                    story_input,
-                    ...(visualStyleConfig ? { visual_style_config: visualStyleConfig } : {}),
-                  },
-                  byok
-                )
-              ),
-            },
-            targetProj
-          );
-          if (!res.ok) await throwGatewayResponseError(res, 'Input interpretation failed.');
-          const parsed = (await res.json()) as NovelProject;
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok?.providerId);
-          }
-          return parsed;
-        }
-      );
+      const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
       upsertLocalProject(data);
     });
   };
@@ -2114,46 +2014,7 @@ export default function App() {
         return;
       }
 
-      const data = await runTrackedWebAiStep(
-        {
-          operation: 'Build Story Architecture',
-          stage: 'STORY_ARCHITECTURE',
-          processScope: 'process_01',
-          byok: byok as never,
-          signal,
-          trackStream: true,
-          summarizeSuccess: (proj) => ({
-            summary: `Architecture built (${proj.chapter_outline.length} chapters, ${proj.characters.length} characters, ${proj.world.locations.length} locations).`,
-          }),
-        },
-        async () => {
-          const res = await projectApiFetch(
-            targetProj.project.project_id,
-            `/api/studio/${targetProj.project.project_id}/architect`,
-            {
-              method: 'POST',
-              headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-              signal,
-              body: JSON.stringify(
-                attachByokPayload(
-                  {
-                    notes,
-                    ...(visualStyleConfig ? { visual_style_config: visualStyleConfig } : {}),
-                  },
-                  byok
-                )
-              ),
-            },
-            targetProj
-          );
-          if (!res.ok) await throwGatewayResponseError(res, 'Architecture generation failed.');
-          const parsed = (await res.json()) as NovelProject;
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok?.providerId);
-          }
-          return parsed;
-        }
-      );
+      const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
       upsertLocalProject(data);
       navigateTo('architect');
     });
@@ -2343,47 +2204,7 @@ export default function App() {
           uid: reqUid,
           epoch: reqEpoch,
         });
-        const data = await runTrackedWebAiStep(
-          {
-            operation: 'Generate Story Outline (Step 1.5)',
-            stage: 'STORY_OUTLINE',
-            processScope: 'process_01',
-            pageScope: 'page_1_5',
-            byok: byok as never,
-            signal,
-            trackStream: true,
-            summarizeSuccess: (proj) => ({
-              summary: `Generated Story Outline (${proj.chapter_outline?.length || proj.story_blueprint?.chapter_outlines?.length || 0} chapters).`,
-            }),
-          },
-          async () => {
-            const res = await projectApiFetch(
-              savedDraft.project.project_id,
-              `/api/studio/${savedDraft.project.project_id}/outline/generate`,
-              {
-                method: 'POST',
-                headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-                signal,
-                body: JSON.stringify(
-                  attachByokPayload(
-                    {
-                      notes: outlineNotes,
-                      visual_style_config: savedDraft.visualStyleConfig,
-                    },
-                    byok
-                  )
-                ),
-              },
-              savedDraft
-            );
-            if (!res.ok) await throwGatewayResponseError(res, 'Story Outline generation failed.');
-            const parsed = (await res.json()) as NovelProject;
-            if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-              throw createAbortedRequestError(byok?.providerId);
-            }
-            return parsed;
-          }
-        );
+        const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
         upsertLocalProject(normalizeProject(data));
         setSectionDirty('story_outline', false);
       } finally {
@@ -2489,47 +2310,7 @@ export default function App() {
           uid: reqUid,
           epoch: reqEpoch,
         });
-        const data = await runTrackedWebAiStep(
-          {
-            operation: 'Generate Story Blueprint (Step 1.6)',
-            stage: 'STORY_BLUEPRINT',
-            processScope: 'process_01',
-            pageScope: 'page_1_6',
-            byok: byok as never,
-            signal,
-            trackStream: true,
-            summarizeSuccess: (proj) => ({
-              summary: `Generated Full Story Blueprint (${proj.story_blueprint?.chapter_outlines?.length ?? proj.chapter_outline.length} chapters, ${proj.story_blueprint?.character_architecture?.length ?? proj.characters.length} characters).`,
-            }),
-          },
-          async () => {
-            const res = await projectApiFetch(
-              savedDraft.project.project_id,
-              `/api/studio/${savedDraft.project.project_id}/blueprint/generate`,
-              {
-                method: 'POST',
-                headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-                signal,
-                body: JSON.stringify(
-                  attachByokPayload(
-                    {
-                      notes: '',
-                      visual_style_config: savedDraft.visualStyleConfig,
-                    },
-                    byok
-                  )
-                ),
-              },
-              savedDraft
-            );
-            if (!res.ok) await throwGatewayResponseError(res, 'Story Blueprint generation failed.');
-            const parsed = (await res.json()) as NovelProject;
-            if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-              throw createAbortedRequestError(byok?.providerId);
-            }
-            return parsed;
-          }
-        );
+        const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
         upsertLocalProject(normalizeProject(data));
         setSectionDirty('story_blueprint', false);
       } finally {
@@ -3196,16 +2977,7 @@ export default function App() {
       };
       const tStart = Date.now();
       const data = needsAi
-        ? await runTrackedWebAiStep(
-            {
-              operation: `Revalidate Edited ${chapterId}`,
-              stage: 'CHAPTER_EDIT',
-              processScope: 'process_01',
-              byok: byok as never,
-              signal,
-            },
-            execChapterAction
-          )
+        ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
         : await execChapterAction();
       if (needsAi) {
         recordChapterValidationTestingLogs(data, chapterId, 'production', Date.now() - tStart);
@@ -3273,37 +3045,7 @@ export default function App() {
 
       const targetProj = activeProjectRef.current ?? activeProject;
       const partStart = Date.now();
-      const data = await runTrackedWebAiStep(
-        {
-          operation: `Generate ${chapterId} Part ${partNumber} (${mode})`,
-          stage: 'PART_GENERATION',
-          processScope: 'process_01',
-          byok: byok as never,
-          signal,
-          trackStream: true,
-        },
-        async () => {
-          const res = await projectApiFetch(
-            targetProj.project.project_id,
-            `/api/studio/${targetProj.project.project_id}/chapters/${chapterId}/parts`,
-            {
-              method: 'POST',
-              headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-              signal,
-              body: JSON.stringify(
-                attachByokPayload({ part_number: partNumber, mode, instruction }, byok)
-              ),
-            },
-            targetProj
-          );
-          if (!res.ok) await throwGatewayResponseError(res, 'Part generation failed.');
-          const parsed = (await res.json()) as NovelProject;
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok?.providerId);
-          }
-          return parsed;
-        }
-      );
+      const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
       recordPartValidationTestingLogs(
         data,
         chapterId,
@@ -3464,20 +3206,7 @@ export default function App() {
       };
       const data =
         needsAiRequired || needsAiForContinue
-          ? await runTrackedWebAiStep(
-              {
-                operation:
-                  action === 'EDIT'
-                    ? `Revalidate Edited ${partId}`
-                    : `Approve & Generate Next Part (${partId})`,
-                stage: 'PART_GENERATION',
-                processScope: 'process_01',
-                byok: byok as never,
-                signal,
-                trackStream: needsAiForContinue,
-              },
-              execPartAction
-            )
+          ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
           : await execPartAction();
       upsertLocalProject(data);
     });
@@ -3695,38 +3424,7 @@ export default function App() {
 
       const targetProj = activeProjectRef.current ?? activeProject;
       const spStart = Date.now();
-      const data = await runTrackedWebAiStep(
-        {
-          operation: `Convert ${chapterId} to Screenplay`,
-          stage: 'CONVERTING_NOVEL_INTO_SCREENPLAY',
-          processScope: 'process_02',
-          byok: byok as never,
-          signal,
-          trackStream: true,
-          summarizeSuccess: (proj) => ({
-            summary: `Converted ${chapterId} into ${proj.scenes.filter((s) => s.source_chapter_id === chapterId).length} screenplay scene(s).`,
-          }),
-        },
-        async () => {
-          const res = await projectApiFetch(
-            targetProj.project.project_id,
-            `/api/studio/${targetProj.project.project_id}/chapters/${chapterId}/screenplay`,
-            {
-              method: 'POST',
-              headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-              signal,
-              body: JSON.stringify(attachByokPayload({}, byok)),
-            },
-            targetProj
-          );
-          if (!res.ok) await throwGatewayResponseError(res, 'Screenplay conversion failed.');
-          const parsed = (await res.json()) as NovelProject;
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok?.providerId);
-          }
-          return parsed;
-        }
-      );
+      const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
       recordProcess02ValidationTestingLogs(data, 'production', Date.now() - spStart);
       upsertLocalProject(data);
     });
@@ -3852,17 +3550,7 @@ export default function App() {
         return parsed;
       };
       const data = needsAi
-        ? await runTrackedWebAiStep(
-            {
-              operation: `Regenerate Scene ${sceneId}`,
-              stage: 'BREAKING_DOWN_SCENES',
-              processScope: 'process_02',
-              byok: byok as never,
-              signal,
-              trackStream: true,
-            },
-            execSceneAction
-          )
+        ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
         : await execSceneAction();
       upsertLocalProject(data);
     });
@@ -3903,38 +3591,7 @@ export default function App() {
 
       const targetProj = activeProjectRef.current ?? activeProject;
       const shotStart = Date.now();
-      const data = await runTrackedWebAiStep(
-        {
-          operation: `Generate Shots for ${sceneId}`,
-          stage: 'BREAKING_DOWN_SHOTS',
-          processScope: 'process_02',
-          byok: byok as never,
-          signal,
-          trackStream: true,
-          summarizeSuccess: (proj) => ({
-            summary: `Generated ${proj.shots.filter((sh) => sh.scene_id === sceneId).length} 3-box cinematic shot(s) for ${sceneId}.`,
-          }),
-        },
-        async () => {
-          const res = await projectApiFetch(
-            targetProj.project.project_id,
-            `/api/studio/${targetProj.project.project_id}/scenes/${sceneId}/shots`,
-            {
-              method: 'POST',
-              headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-              signal,
-              body: JSON.stringify(attachByokPayload({}, byok)),
-            },
-            targetProj
-          );
-          if (!res.ok) await throwGatewayResponseError(res, 'Shot generation failed.');
-          const parsed = (await res.json()) as NovelProject;
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok?.providerId);
-          }
-          return parsed;
-        }
-      );
+      const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
       recordProcess02ValidationTestingLogs(data, 'production', Date.now() - shotStart);
       upsertLocalProject(data);
     });
@@ -4025,17 +3682,7 @@ export default function App() {
         return parsed;
       };
       const data = needsAi
-        ? await runTrackedWebAiStep(
-            {
-              operation: `Regenerate Shot ${shotId}`,
-              stage: 'SHOT_REFINEMENT',
-              processScope: 'process_02',
-              byok: byok as never,
-              signal,
-              trackStream: true,
-            },
-            execShotAction
-          )
+        ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
         : await execShotAction();
       upsertLocalProject(data);
     });
@@ -4084,35 +3731,7 @@ export default function App() {
       }
 
       const targetProj = activeProjectRef.current ?? activeProject;
-      const data = await runTrackedWebAiStep(
-        {
-          operation: `Refine Shot ${shotId} Prompts`,
-          stage: 'SHOT_REFINEMENT',
-          processScope: 'process_02',
-          byok: byok as never,
-          signal,
-          trackStream: true,
-        },
-        async () => {
-          const res = await projectApiFetch(
-            targetProj.project.project_id,
-            `/api/studio/${targetProj.project.project_id}/shots/${shotId}/refine`,
-            {
-              method: 'POST',
-              headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-              signal,
-              body: JSON.stringify(attachByokPayload({ instruction }, byok)),
-            },
-            targetProj
-          );
-          if (!res.ok) await throwGatewayResponseError(res, 'Prompt refinement failed.');
-          const parsed = (await res.json()) as NovelProject;
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
-            throw createAbortedRequestError(byok?.providerId);
-          }
-          return parsed;
-        }
-      );
+      const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
       upsertLocalProject(data);
     });
   };
