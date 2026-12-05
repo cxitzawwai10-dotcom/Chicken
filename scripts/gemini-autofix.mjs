@@ -11,6 +11,7 @@ const runId = Number(process.env.GITHUB_RUN_ID || "0");
 const runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
 const MAX_COOLDOWN_WAIT_MS = 90_000;
 let totalCooldownWaitMs = 0;
+const attemptReports = [];
 const keys = (process.env.GEMINI_API_KEYS || "").split(",").map((value) => value.trim()).filter(Boolean)
   .map((value, index) => ({ value, slot: index + 1, status: "active", cooldownUntil: 0 }));
 const forbiddenMarkers = [/firebase/i, /@capacitor-firebase/i, /firestore/i, /mockAiEngine/i, /mockStreamingEngine/i, /demo_mode\s*:\s*true/i];
@@ -26,10 +27,15 @@ let activePrNumber = null;
 
 async function gracefulExit(reason) {
   console.warn("[gemini-autofix] Graceful exit: " + reason);
+  const report = attemptReports.length
+    ? "\n\nGemini API attempt report:\n" + attemptReports.map((item) =>
+      "- Key Slot #" + item.keySlot + " | Model: " + item.model +
+      " | HTTP Status: " + item.status + " | Error reason: " + item.reason).join("\n")
+    : "\n\nGemini API attempt report: No HTTP attempts were recorded.";
   if (activePrNumber) {
     try {
       await commentOnPr(activePrNumber, "Auto-Fix ကို လုံခြုံစွာရပ်တန့်ထားသည်။ အကြောင်းရင်း: " + reason +
-        "\n\nGemini Auto-Fix exited safely without failing the workflow: " + reason);
+        "\n\nGemini Auto-Fix exited safely without failing the workflow: " + reason + report);
     } catch (error) {
       console.error("Could not post graceful-exit comment: " + error.message);
     }
@@ -199,40 +205,33 @@ function classifyTier(context, retryCount) {
 }
 
 function modelMatrix(tier) {
-  if (tier === 1) return [
+  const primary = [{ name: "gemini-2.5-flash" }, { name: "gemini-2.5-pro" }];
+  if (tier === 1) return [...primary,
     { name: "gemini-3.5-flash-lite" },
     { name: "gemini-3.8-flash" },
-    { name: "gemini-2.5-flash" },
-    { name: "gemini-2.5-pro" },
   ];
-  if (tier === 3) return [
+  if (tier === 3) return [...primary,
     { name: "gemini-4-hydrogen", thinkingLevel: "HIGH" },
     { name: "gemini-4-neon" },
     { name: "gemini-4-carbon" },
     { name: "gemini-3.8-flash" },
-    { name: "gemini-2.5-flash" },
-    { name: "gemini-2.5-pro" },
   ];
-  return [
+  return [...primary,
     { name: "gemini-4-hydrogen" },
     { name: "gemini-3.8-flash" },
     { name: "gemini-3.5-flash-lite" },
-    { name: "gemini-2.5-flash" },
-    { name: "gemini-2.5-pro" },
   ];
-}
-
-async function notifyInvalidKey(prNumber, key, detail) {
-  await commentOnPr(prNumber,
-    "Gemini API key warning: Key slot #" + key.slot +
-    " returned HTTP 403 and is exhausted for this run. Verify that the key is valid and has Generative Language API access. Detail: " +
-    detail.slice(0, 500));
 }
 
 async function notifyDailyQuota(prNumber, key, detail) {
   await commentOnPr(prNumber,
     "Gemini API key warning: Key slot #" + key.slot +
-    " exhausted its daily quota (HTTP 429) and was disabled for this run. Detail: " + detail.slice(0, 500));
+    " returned HTTP 429 and was placed on cooldown for this run. Detail: " + detail.slice(0, 500));
+}
+
+function recordAttempt(key, model, status, reason) {
+  attemptReports.push({ keySlot: key.slot, model: model.name, status, reason: String(reason || "No error detail").replace(/\\s+/g, " ").slice(0, 600) });
+  if (attemptReports.length > 50) attemptReports.shift();
 }
 
 async function callModelOnAllActiveKeys(model, prompt, prNumber) {
@@ -280,25 +279,30 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
       if (!response) continue;
       if (response.status === 429) {
         const detail = await response.text();
-        if (isDailyQuotaError(detail)) {
-          key.status = "exhausted";
-          await notifyDailyQuota(prNumber, key, detail);
-        } else {
-          key.status = "cooldown";
-          key.cooldownUntil = Date.now() + getRetryAfterMs(response.headers.get("Retry-After"));
-          attemptedSlots.delete(key.slot);
-        }
+        recordAttempt(key, model, response.status, detail);
+        key.status = "cooldown";
+        key.cooldownUntil = Date.now() + (isDailyQuotaError(detail)
+          ? Math.max(getRetryAfterMs(response.headers.get("Retry-After")), 86_400_000)
+          : getRetryAfterMs(response.headers.get("Retry-After")));
+        if (isDailyQuotaError(detail)) await notifyDailyQuota(prNumber, key, detail);
         continue;
       }
-      if (response.status === 403) {
+      if ([400, 403, 404].includes(response.status)) {
         const detail = await response.text();
-        key.status = "exhausted";
-        await notifyInvalidKey(prNumber, key, detail);
+        recordAttempt(key, model, response.status, detail);
+        console.warn("Model unavailable on key slot #" + key.slot + " (" + model.name +
+          ", HTTP " + response.status + "): " + detail.slice(0, 600));
+        return { unavailable: true };
+      }
+      if ([500, 503].includes(response.status)) {
+        recordAttempt(key, model, response.status, "Transient server error after retry: " + (await response.text()).slice(0, 600));
         continue;
       }
-      if ([500, 503].includes(response.status)) continue;
-      if (response.status === 404) return { unavailable: true };
-      if (!response.ok) throw new Error("Gemini API HTTP " + response.status + ": " + (await response.text()).slice(0, 1600));
+      if (!response.ok) {
+        const detail = await response.text();
+        recordAttempt(key, model, response.status, detail);
+        throw new Error("Gemini API HTTP " + response.status + ": " + detail.slice(0, 1600));
+      }
       const payload = await response.json();
       const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || "";
       if (!text) throw new Error("Gemini " + model.name + " returned an empty response.");
