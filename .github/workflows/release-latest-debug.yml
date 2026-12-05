@@ -35,6 +35,7 @@ jobs:
               file.filename === "package.json"
             );
             core.setOutput("app_changed", String(appChanged));
+            core.setOutput("short_sha", run.head_sha.slice(0, 7));
             core.notice(appChanged
               ? "Application source changed; publishing the debug APK."
               : "Workflow/docs-only change; no release will be published.");
@@ -55,10 +56,10 @@ jobs:
         with:
           tag_name: latest-debug
           target_commitish: main
-          name: Chicken Debug build #${{ github.event.workflow_run.run_number }} (${{ github.event.workflow_run.head_sha }})
+          name: Chicken Debug build #${{ github.event.workflow_run.run_number }} (${{ steps.changes.outputs.short_sha }})
           body: |
             Build run number: ${{ github.event.workflow_run.run_number }}
-            Commit SHA: ${{ github.event.workflow_run.head_sha }}
+            Commit SHA: ${{ steps.changes.outputs.short_sha }}
             Rolling pre-release generated automatically after a successful main android-build.
           prerelease: true
           make_latest: false
