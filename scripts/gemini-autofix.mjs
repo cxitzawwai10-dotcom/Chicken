@@ -230,7 +230,7 @@ async function notifyDailyQuota(prNumber, key, detail) {
 }
 
 function recordAttempt(key, model, status, reason) {
-  attemptReports.push({ keySlot: key.slot, model: model.name, status, reason: String(reason || "No error detail").replace(/\\s+/g, " ").slice(0, 600) });
+  attemptReports.push({ keySlot: key.slot, model: model.name, status, reason: String(reason || "No error detail").replace(/\s+/g, " ").slice(0, 600) });
   if (attemptReports.length > 50) attemptReports.shift();
 }
 
