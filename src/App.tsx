@@ -6567,3 +6567,4 @@ const executeNativePipeline = async (
     </div>
   );
 }
+__AUTOFIX_TRIGGER_CI_FAIL__();
