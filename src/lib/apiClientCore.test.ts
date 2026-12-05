@@ -76,7 +76,7 @@ test('request init headers and abort signal pass through unchanged', async () =>
       assert.equal(receivedInit, init);
       assert.equal(receivedInit?.signal, controller.signal);
       assert.equal(new Headers(receivedInit?.headers).get('X-Provider-Key-Id'), 'gemini-key-3');
-      return makeJsonResponse(204, {});
+      return makeJsonResponse(200, {});
     },
   });
 });
