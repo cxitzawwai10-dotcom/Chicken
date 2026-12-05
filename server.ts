@@ -14,7 +14,6 @@ import {
   buildNovelExport,
   canConvertChapterToScreenplay,
   canGeneratePart,
-  createEmptyProject,
   normalizeProject,
   nowIso,
   rejectChapterTransaction,
@@ -42,11 +41,9 @@ import {
 import { executePutProjectUpdate } from './server/projectPutHandler';
 import { executeRehydrateProject } from './server/projectRehydrateHandler';
 import {
-  claimLegacyProjectsForOwner,
   createBackupPointForUser,
   createNewProjectForUser,
   deleteProjectForUser,
-  getLegacyMigrationStatus,
   getLocalStorageStatsForUser,
   getProjectAccessForUser,
   getProjectById,
@@ -321,43 +318,6 @@ async function startServer() {
     return access.project;
   };
 
-  // Auth Session & Non-Destructive Legacy Project Migration Endpoints
-  app.get('/api/auth/me', requireLocalMode, (req, res) => {
-    try {
-      const uid = req.authUser!.uid;
-      res.json({
-        user: req.authUser,
-        legacy_migration: getLegacyMigrationStatus(uid),
-      });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to inspect auth session.' });
-    }
-  });
-
-  app.get('/api/auth/legacy-migration', requireLocalMode, (req, res) => {
-    try {
-      res.json(getLegacyMigrationStatus(req.authUser!.uid));
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to check legacy migration status.' });
-    }
-  });
-
-  app.post('/api/auth/claim-legacy-projects', requireLocalMode, (req, res) => {
-    try {
-      const result = claimLegacyProjectsForOwner(req.authUser!.uid);
-      res.json(result);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to migrate legacy projects.';
-      if (msg.startsWith('CONFLICT:')) {
-        return res.status(409).json({ error: msg.replace(/^CONFLICT:\s*/, '') });
-      }
-      if (msg.startsWith('NO_UNCLAIMED:')) {
-        return res.status(400).json({ error: msg.replace(/^NO_UNCLAIMED:\s*/, '') });
-      }
-      res.status(500).json({ error: msg });
-    }
-  });
-
   // List authenticated user's projects & active ID
   app.get('/api/projects', requireLocalMode, (req, res) => {
     try {
@@ -387,24 +347,6 @@ async function startServer() {
       mock_engine: false,
       model: geminiConfigured ? 'gemini-4-hydrogen' : 'No AI provider configured',
     });
-  });
-
-  // Reset active project cleanly to fresh empty demo project
-  app.post('/api/projects/:id/reset-demo', requireLocalMode, (req, res) => {
-    try {
-      const uid = req.authUser!.uid;
-      const existing = requireOwnedProject(req.params.id, uid, res);
-      if (!existing) return;
-      const resetProject = {
-        ...createEmptyProject(existing.project.project_id, 'Untitled Story'),
-        owner_uid: uid,
-        migrated_at: existing.migrated_at ?? null,
-      };
-      saveProjectForUser(resetProject, uid);
-      res.json(resetProject);
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to reset demo project.' });
-    }
   });
 
   // Sample fixtures are unavailable in local-first production mode.
