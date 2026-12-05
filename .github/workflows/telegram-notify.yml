@@ -1,0 +1,146 @@
+name: Zero-Quota Telegram Notifications
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  notify-main-apk:
+    name: Notify successful main APK build
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm android-build and APK artifact
+        id: result
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({
+              ...context.repo, run_id: run.id, per_page: 100
+            });
+            const android = jobs.jobs.find(job => job.name === 'android-build' && job.conclusion === 'success');
+            if (!android) {
+              core.setOutput('ready', 'false');
+              return;
+            }
+            const { data: artifacts } = await github.rest.actions.listWorkflowRunArtifacts({
+              ...context.repo, run_id: run.id, per_page: 100
+            });
+            const apk = artifacts.artifacts.find(item => item.name === 'chicken-debug-apk' && !item.expired);
+            core.setOutput('ready', apk ? 'true' : 'false');
+            core.setOutput('message', [
+              'Chicken main Android APK build succeeded.',
+              'Commit: ' + run.head_sha,
+              'Run: ' + run.html_url,
+              'Artifact: chicken-debug-apk'
+            ].join('\n'));
+      - name: Send Telegram notification (skip if secrets are missing)
+        if: steps.result.outputs.ready == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MESSAGE: ${{ steps.result.outputs.message }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram secrets are not configured; notification skipped."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MESSAGE}"
+
+  notify-pr-merged:
+    name: Notify merged pull request
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Telegram notification (skip if secrets are missing)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MESSAGE: "Chicken PR #${{ github.event.pull_request.number }} merged into main: ${{ github.event.pull_request.title }}"
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram secrets are not configured; notification skipped."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MESSAGE}"
+
+  notify-ci-failure:
+    name: Notify failed PR or main CI
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Identify failed CI jobs and PR
+        id: result
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({
+              ...context.repo, run_id: run.id, per_page: 100
+            });
+            const failed = jobs.jobs
+              .filter(job => job.conclusion === 'failure')
+              .map(job => job.name);
+            if (!failed.length) {
+              core.setOutput('has_failure', 'false');
+              return;
+            }
+            let pr = run.pull_requests?.[0];
+            if (!pr && run.head_branch) {
+              const { data: candidates } = await github.rest.pulls.list({
+                ...context.repo, state: 'open', head: context.repo.owner + ':' + run.head_branch, per_page: 10
+              });
+              pr = candidates[0];
+            }
+            const target = pr
+              ? 'PR: ' + pr.html_url
+              : 'Main/commit: https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/commit/' + run.head_sha;
+            core.setOutput('has_failure', 'true');
+            core.setOutput('message', [
+              'Chicken CI failed.',
+              target,
+              'Failed job(s): ' + failed.join(', '),
+              'Run: ' + run.html_url
+            ].join('\n'));
+      - name: Send Telegram notification (skip if secrets are missing)
+        if: steps.result.outputs.has_failure == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MESSAGE: ${{ steps.result.outputs.message }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram secrets are not configured; notification skipped."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MESSAGE}"
