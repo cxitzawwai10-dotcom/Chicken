@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-05T15:57:57.034Z
-- **Current main commit:** [5583e1b020c3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/5583e1b020c3fa4ae747fe62a493b8c6ca33d763)
+- **Last updated (UTC):** 2026-12-05T15:59:50.308Z
+- **Current main commit:** [d7e34793ac74](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d7e34793ac74eae18e3b138dbda50bc9776004f2)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#38](https://github.com/cxitzawwai10-dotcom/Chicken/pull/38) | chore(ci): add Telegram retry and actionable notification guidance |
 | [#37](https://github.com/cxitzawwai10-dotcom/Chicken/pull/37) | chore(ci): add zero-quota Telegram notifications |
 | [#36](https://github.com/cxitzawwai10-dotcom/Chicken/pull/36) | chore(ci): rebase zero-quota project status tracker |
 | [#35](https://github.com/cxitzawwai10-dotcom/Chicken/pull/35) | feat: port four studio modes with Local-First AI transport |
 | [#32](https://github.com/cxitzawwai10-dotcom/Chicken/pull/32) | feat(ci): hybrid zero-quota alerts and on-demand Gemini fixes |
-| [#31](https://github.com/cxitzawwai10-dotcom/Chicken/pull/31) | fix(local-first): bind native API Key Vault to device identity |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#38](https://github.com/cxitzawwai10-dotcom/Chicken/pull/38) | chore(ci): add Telegram retry and actionable notification guidance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47538806475) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
