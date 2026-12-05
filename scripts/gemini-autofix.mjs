@@ -12,9 +12,29 @@ const runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
 const MAX_COOLDOWN_WAIT_MS = 90_000;
 let totalCooldownWaitMs = 0;
 const attemptReports = [];
-const keys = (process.env.GEMINI_API_KEYS || "").split(",").map((value) => value.trim()).filter(Boolean)
+function normalizeApiKey(value) {
+  let normalized = String(value ?? "").trim();
+  while ((normalized.startsWith('"') && normalized.endsWith('"')) ||
+    (normalized.startsWith("'") && normalized.endsWith("'"))) {
+    normalized = normalized.slice(1, -1).trim();
+  }
+  return normalized;
+}
+
+const keys = (process.env.GEMINI_API_KEYS || "").split(",")
+  .map(normalizeApiKey)
+  .filter(Boolean)
   .map((value, index) => ({ value, slot: index + 1, status: "active", cooldownUntil: 0 }));
 console.log(`Loaded ${keys.length} GEMINI_API_KEYS slot(s)`);
+for (const key of keys) console.log(`Slot #${key.slot} (len=${key.value.length})`);
+
+function resetKeysForRun() {
+  for (const key of keys) {
+    key.status = "active";
+    key.cooldownUntil = 0;
+  }
+  console.log(`Reset ${keys.length} Gemini key slot(s) to Fresh / Active for this run`);
+}
 const forbiddenMarkers = [/firebase/i, /@capacitor-firebase/i, /firestore/i, /mockAiEngine/i, /mockStreamingEngine/i, /demo_mode\s*:\s*true/i];
 
 function isProtectedPath(path) {
@@ -243,15 +263,32 @@ function buildGeminiRequestBody(prompt, model) {
   let boundedPrompt = prompt;
   let body = makeBody(boundedPrompt);
   if (body.length > MAX_GEMINI_REQUEST_CHARS) {
-    const available = Math.max(0, MAX_GEMINI_REQUEST_CHARS - 2_048 - PROMPT_TRUNCATION_MARKER.length);
-    const headLength = Math.floor(available * 0.7);
-    const tailLength = available - headLength;
-    boundedPrompt = prompt.slice(0, headLength) + PROMPT_TRUNCATION_MARKER +
-      (tailLength ? prompt.slice(-tailLength) : "");
-    body = makeBody(boundedPrompt);
+    // JSON escaping can expand quotes, backslashes, and control characters.
+    // Binary-search against the serialized body, not the raw prompt length.
+    let low = 0;
+    let high = prompt.length;
+    let bestBody = makeBody("");
+    let bestPrompt = "";
+    while (low <= high) {
+      const retained = Math.floor((low + high) / 2);
+      const headLength = Math.ceil(retained * 0.7);
+      const tailLength = retained - headLength;
+      const candidatePrompt = prompt.slice(0, headLength) + PROMPT_TRUNCATION_MARKER +
+        (tailLength ? prompt.slice(-tailLength) : "");
+      const candidateBody = makeBody(candidatePrompt);
+      if (candidateBody.length <= MAX_GEMINI_REQUEST_CHARS) {
+        bestPrompt = candidatePrompt;
+        bestBody = candidateBody;
+        low = retained + 1;
+      } else {
+        high = retained - 1;
+      }
+    }
+    boundedPrompt = bestPrompt;
+    body = bestBody;
   }
   if (body.length > MAX_GEMINI_REQUEST_CHARS) {
-    throw new Error("Gemini request payload exceeds the 100,000-character token guardrail.");
+    throw new Error("Gemini request payload exceeds the 100,000-character token guardrail after serialized-size trimming.");
   }
   if (boundedPrompt.length < prompt.length) {
     console.warn("Gemini request context truncated from " + prompt.length +
@@ -274,14 +311,18 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
       attemptedSlots.add(key.slot);
       const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model.name +
         ":generateContent?key=" + encodeURIComponent(key.value);
+      // Build and validate the payload before entering the network-error handler.
+      // A local payload error must never be mislabeled as a failed HTTP request.
+      const requestBody = buildGeminiRequestBody(prompt, model);
       let response = null;
       for (let retry = 0; retry < 2; retry += 1) {
         try {
+          console.log(`Dispatching Gemini HTTP request: Slot #${key.slot} (len=${key.value.length}), model ${model.name}`);
           response = await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: AbortSignal.timeout(25_000),
-            body: buildGeminiRequestBody(prompt, model),
+            body: requestBody,
           });
         } catch (error) {
           const transient = error.name === "TimeoutError" || error.name === "AbortError" ||
@@ -337,6 +378,7 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
 }
 async function askGemini(prompt, tier, prNumber) {
   if (!keys.length) throw new Error("GEMINI_API_KEYS is empty; configure comma-separated Gemini API keys.");
+  resetKeysForRun();
   for (let pass = 0; pass < 2; pass += 1) {
     for (const model of modelMatrix(tier)) {
       const result = await callModelOnAllActiveKeys(model, prompt, prNumber);
