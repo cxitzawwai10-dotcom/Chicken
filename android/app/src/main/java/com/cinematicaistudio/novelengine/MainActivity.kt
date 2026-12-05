@@ -1,6 +1,7 @@
 package com.cinematicaistudio.novelengine
 
 import android.os.Bundle
+import androidx.core.view.WindowCompat
 import com.cinematicaistudio.novelengine.plugins.NativeAiHttpPlugin
 import com.cinematicaistudio.novelengine.plugins.NativeDeviceIdentityPlugin
 import com.cinematicaistudio.novelengine.plugins.NativeKeyVaultPlugin
@@ -14,6 +15,7 @@ class MainActivity : BridgeActivity() {
     registerPlugin(NativeKeyVaultPlugin::class.java)
     registerPlugin(NativeAiHttpPlugin::class.java)
     super.onCreate(savedInstanceState)
+    WindowCompat.setDecorFitsSystemWindows(window, true)
     bridge?.webView?.settings?.apply {
       setSupportZoom(false)
       builtInZoomControls = false
