@@ -2824,7 +2824,7 @@ export async function runCinematicProductionPipeline(
             version_number: 1,
             status: 'approved',
             approval_status: 'approved',
-            novel_text: snapCh.compiled_text,
+            novel_text: project.production_mode === 'direct_video' ? '' : snapCh.compiled_text,
             opening_state: existingCh?.parts[0]?.opening_state || '',
             ending_state: existingCh?.parts[existingCh.parts.length - 1]?.ending_state || snapCh.summary,
             part_summary: snapCh.summary,
