@@ -240,7 +240,7 @@ import {
   recordChapterValidationTestingLogs,
   recordPartValidationTestingLogs,
   recordProcess02ValidationTestingLogs,
-  runTrackedWebAiStep,
+  runTrackedWebAiStep as runTrackedWebAiStepRemote,
   type ServerAiChunkPayload,
   type ServerApiAttemptPayload,
 } from './core/productionWebLogger';
@@ -275,6 +275,16 @@ import { apiFetch } from './lib/apiClient';
 
 const LOCAL_STORAGE_KEY = 'cinematic_ai_studio_projects_v1';
 const CHECKPOINT_STORAGE_KEY = 'cinematic_ai_studio_checkpoint_v1';
+
+// Local-First mode never delegates AI work to a remote server. Native Direct
+// transport is the only permitted AI execution path; unavailable means fail closed.
+const runTrackedWebAiStep = async (
+  ..._args: Parameters<typeof runTrackedWebAiStepRemote>
+): Promise<NovelProject> => {
+  throw new Error(
+    'Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'
+  );
+};
 
 const WORKFLOW_PAGES: Array<{
   id: StudioSection;
@@ -1056,30 +1066,7 @@ export default function App() {
         return;
       }
 
-      const res = await apiFetch('/api/auth/claim-legacy-projects', {
-        method: 'POST',
-      });
-      const data = (await res.json()) as {
-        claimedCount?: number;
-        backup?: { backup_id?: string };
-        active_project_id?: string;
-        projects?: NovelProject[];
-        legacy_migration?: LegacyMigrationStatus;
-        error?: string;
-      };
-      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
-      if (!res.ok) {
-        throw new Error(data.error || 'ယခင်ပရောဂျက်များ ချိတ်ဆက်မှု မအောင်မြင်ပါ။');
-      }
-      const normalized = (data.projects ?? []).map((p) => normalizeProject(p));
-      setProjects(normalized);
-      if (data.active_project_id) {
-        setActiveId(data.active_project_id);
-      }
-      setLegacyMigration(data.legacy_migration ?? null);
-      setLegacyNotice(
-        `ယခင် Cinematic AI Studio ပရောဂျက် ${data.claimedCount ?? 0} ခုကို ဘေးကင်းစွာ Backup ယူပြီး သင့်အကောင့်နှင့် ချိတ်ဆက်ပြီးပါပြီ။`
-      );
+      throw new Error('Legacy project migration requires Native Local Storage; remote auth endpoints are disabled.');
     } catch (err) {
       if (!isAuthSessionActive(reqUid, reqEpoch)) return;
       setErrorMsg(
@@ -1407,20 +1394,7 @@ export default function App() {
         navigateTo('new_story');
         return;
       }
-      const targetProj = activeProjectRef.current ?? activeProject;
-      const res = await projectApiFetch(
-        targetProj.project.project_id,
-        `/api/projects/${targetProj.project.project_id}/reset-demo`,
-        {
-          method: 'POST',
-        },
-        targetProj
-      );
-      const data = await res.json();
-      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
-      if (!res.ok) throw new Error(data.error || 'Failed to reset demo project.');
-      upsertLocalProject(data, true);
-      navigateTo('new_story');
+      throw new Error('Project reset requires Native Local Storage; remote reset-demo API is disabled.');
     });
   };
 
@@ -3044,232 +3018,7 @@ export default function App() {
           return true;
         }
 
-        const targetChMeta =
-          currentProj.chapters.find((c) => c.chapter_id === chapterId) ??
-          currentProj.chapter_outline.find((c) => c.chapter_id === chapterId);
-        const chapterLabel = targetChMeta
-          ? `Ch ${targetChMeta.chapter_number}: ${targetChMeta.title || chapterId}`
-          : chapterId;
-        const streamSession = createWebStreamLogSession({
-          sessionKey: `CH_${chapterId}_${Date.now().toString(36)}`,
-          operation: `Write ${chapterLabel} (${mode})`,
-          stage: 'CHAPTER_GENERATION',
-          processScope: 'process_01',
-          byok: byok as never,
-          initialTotalChunks: 1,
-        });
-
-        type StreamErrorPayload = {
-          error: string;
-          code?: string;
-          httpStatus?: number;
-          retryResetKnown?: boolean;
-          retryAfterMs?: number;
-          errorDetails?: WorkflowErrorDetails;
-          timedOutPhase?: 'response_start' | 'overall';
-        };
-        const streamErrorState: { value: StreamErrorPayload | null } = { value: null };
-
-        try {
-          const res = await projectApiFetch(
-            currentProj.project.project_id,
-            `/api/studio/${currentProj.project.project_id}/chapters/${chapterId}/generate-stream`,
-            {
-              method: 'POST',
-              headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-              signal,
-              body: JSON.stringify(
-                attachByokPayload(
-                  {
-                    mode,
-                    instruction,
-                    ...(genOptions?.resumeFromCheckpoint ? { resume_from_checkpoint: true } : {}),
-                    ...(typeof genOptions?.retryChunkIndex === 'number'
-                      ? { retry_chunk_index: genOptions.retryChunkIndex }
-                      : {}),
-                  },
-                  byok
-                )
-              ),
-            },
-            currentProj
-          );
-          if (!res.ok) await throwGatewayResponseError(res, 'Chapter generation failed.');
-          if (!res.body) throw new Error('Streaming response unavailable.');
-
-          workflowLiveStore.registerActivePassHandler(() => {
-            void apiFetch('/api/studio/workflow/pass', { method: 'POST' }).catch(() => undefined);
-            return true;
-          });
-
-          const reader = res.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-
-          const handleLine = (line: string) => {
-            if (signal.aborted || (reqUid && !isAuthSessionActive(reqUid, reqEpoch))) {
-              throw createAbortedRequestError(byok?.providerId);
-            }
-            const trimmed = line.trim();
-            if (!trimmed) return;
-            const msg = JSON.parse(trimmed) as {
-              type?: string;
-              project?: NovelProject;
-              snapshot?: Partial<WorkflowLiveSnapshot>;
-              attempt?: ServerApiAttemptPayload;
-              chunk?: ServerAiChunkPayload;
-              update?: SingleChapterStreamProgress;
-              info?: {
-                chunkIndex?: number;
-                retryAfterMs?: number;
-                message?: string;
-                attempt?: number;
-              };
-              event?: WorkflowNotificationEvent;
-              progressPercent?: number;
-              completed?: boolean;
-              awaitingUserApproval?: boolean;
-              blockedReason?: string | null;
-              error?: string;
-              code?: string;
-              httpStatus?: number;
-              retryResetKnown?: boolean;
-              retryAfterMs?: number;
-              errorDetails?: WorkflowErrorDetails;
-              timedOutPhase?: 'response_start' | 'overall';
-            };
-            if (msg.type === 'workflow_status' && msg.snapshot) {
-              workflowLiveStore.patch(msg.snapshot);
-              streamSession.onWorkflowStatus(msg.snapshot);
-              return;
-            }
-            if (msg.type === 'api_attempt' && msg.attempt) {
-              streamSession.onApiAttempt(msg.attempt);
-              return;
-            }
-            if (msg.type === 'ai_chunk' && msg.chunk) {
-              streamSession.onAiChunk(msg.chunk);
-              return;
-            }
-            if (msg.type === 'chunk_progress' && msg.update) {
-              streamSession.onChapterChunkProgress(msg.update);
-              return;
-            }
-            if (msg.type === 'retry_wait' && msg.info) {
-              streamSession.onRetryWait(msg.info);
-              return;
-            }
-            if (msg.project) {
-              upsertLocalProject(msg.project);
-            }
-            if (msg.type === 'progress' && msg.event) {
-              const stagePct =
-                typeof msg.progressPercent === 'number'
-                  ? msg.progressPercent
-                  : Math.min(95, Math.max(15, (msg.event.stage_number || 1) * 30));
-              streamSession.onStageProgress(msg.event, stagePct, 3);
-              return;
-            }
-            if (msg.type === 'paused') {
-              streamSession.pauseOrCancel('paused', 'Chapter generation paused by user.');
-              return;
-            }
-            if (msg.type === 'cancelled') {
-              streamSession.pauseOrCancel('cancelled', 'Chapter generation cancelled by user.');
-              return;
-            }
-            if (msg.type === 'done') {
-              const ch = msg.project?.chapters.find((c) => c.chapter_id === chapterId);
-              const latestVer = ch?.versions?.[ch.versions.length - 1];
-              const wordCount = latestVer?.word_count ?? 0;
-              streamSession.complete({
-                summary:
-                  msg.blockedReason ||
-                  `Completed ${chapterLabel}${wordCount > 0 ? ` (${wordCount} words)` : ''}.`,
-                previewSnippet:
-                  latestVer?.compiled_prose || ch?.chapter_summary || `${chapterLabel} ready for review.`,
-                blockedReason: msg.blockedReason ?? null,
-                tokens: ch?.token_usage_summary?.total_tokens ?? null,
-              });
-              if (msg.project) {
-                recordChapterValidationTestingLogs(
-                  msg.project,
-                  chapterId,
-                  'production',
-                  Date.now() - streamSession.startedAt
-                );
-              }
-              return;
-            }
-            if (msg.type === 'error') {
-              const errMsg = msg.error || 'Single-chapter generation failed.';
-              streamSession.fail(errMsg, { isCancelled: false });
-              if (msg.project) {
-                recordChapterValidationTestingLogs(
-                  msg.project,
-                  chapterId,
-                  'production',
-                  Date.now() - streamSession.startedAt
-                );
-              }
-              streamErrorState.value = {
-                error: errMsg,
-                code: msg.code,
-                httpStatus: msg.httpStatus,
-                retryResetKnown: msg.retryResetKnown,
-                retryAfterMs: msg.retryAfterMs,
-                errorDetails: msg.errorDetails,
-                timedOutPhase: msg.timedOutPhase,
-              };
-            }
-          };
-
-          try {
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              buffer += decoder.decode(value, { stream: true });
-              let nlIdx = buffer.indexOf('\n');
-              while (nlIdx !== -1) {
-                const line = buffer.slice(0, nlIdx);
-                buffer = buffer.slice(nlIdx + 1);
-                handleLine(line);
-                nlIdx = buffer.indexOf('\n');
-              }
-            }
-            if (buffer.trim()) {
-              handleLine(buffer);
-            }
-          } finally {
-            workflowLiveStore.registerActivePassHandler(null);
-            reader.releaseLock();
-          }
-
-          const streamErrorMsg = streamErrorState.value;
-          if (streamErrorMsg) {
-            if (streamErrorMsg.code === 'MISSING_API_KEY') {
-              throw createMissingApiKeyError({ message: streamErrorMsg.error });
-            }
-            const err = new Error(streamErrorMsg.error) as Error & StreamErrorPayload;
-            Object.assign(err, streamErrorMsg);
-            throw err;
-          }
-          if (!streamSession.isFinalized()) {
-            streamSession.complete({
-              summary: `Completed ${chapterLabel}.`,
-            });
-          }
-          return true;
-        } catch (err) {
-          if (!streamSession.isFinalized()) {
-            const cancelled = signal.aborted || isAbortedError(err);
-            streamSession.fail(
-              err instanceof Error ? err.message : 'Single-chapter generation failed.',
-              { isCancelled: cancelled }
-            );
-          }
-          throw err;
-        }
+        throw new Error('Native Direct AI transport is unavailable. Chapter generation is fail-closed; no remote server fallback is permitted.');
       } finally {
         if (activeChapterGenIdRef.current === chapterId) {
           activeChapterGenIdRef.current = null;
@@ -5006,101 +4755,9 @@ const executeNativePipeline = async (
         return;
       }
 
-      const projectId = targetProject.project.project_id;
-      let res: Response;
-      try {
-        res = await projectApiFetch(
-          projectId,
-          `/api/studio/${projectId}/process-01/start`,
-          {
-            method: 'POST',
-            headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-            signal: controller.signal,
-            body: JSON.stringify(
-              attachByokPayload(
-                {
-                  topic_hint: options?.topicHint,
-                  input_mode: options?.inputMode,
-                  selected_idea_id: options?.selectedIdeaId,
-                  story_input: options?.storyInput,
-                  my_own_story_config: options?.myOwnStoryConfig,
-                  visual_style_config: effectiveVisualStyle,
-                  chatgpt_import: options?.chatgptImport,
-                },
-                byok
-              )
-            ),
-          },
-          snapshotBeforeRun
-        );
-      } catch (networkErr) {
-        if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok?.providerId);
-        }
-        if (isAbortedError(networkErr)) {
-          upsertLocalProject(snapshotBeforeRun);
-          throw networkErr;
-        }
-        const msg =
-          networkErr instanceof Error ? networkErr.message : 'Network error starting Process 01.';
-        upsertLocalProject({
-          ...activeProject,
-          process_architecture: {
-            ...baseArch,
-            process_01_run: {
-              ...optimisticP1,
-              status: 'ERROR',
-              error_message: msg,
-              stages: optimisticP1.stages.map((st, idx) =>
-                idx === 0 ? { ...st, status: 'failed', detail: msg } : st
-              ),
-            },
-          },
-        });
+      throw new Error('Native Direct AI transport is unavailable. Production pipelines are fail-closed; no remote server fallback is permitted.');
+    });
         throw networkErr;
-      }
-
-      if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-        throw createAbortedRequestError(byok?.providerId);
-      }
-
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-        if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok?.providerId);
-        }
-        const msg = errData.error || 'Process 01 failed to start.';
-        if (errData.code === 'MISSING_API_KEY') {
-          upsertLocalProject(snapshotBeforeRun);
-          throw createMissingApiKeyError({ message: msg });
-        }
-        upsertLocalProject({
-          ...activeProject,
-          process_architecture: {
-            ...baseArch,
-            process_01_run: {
-              ...optimisticP1,
-              status: 'ERROR',
-              error_message: msg,
-              stages: optimisticP1.stages.map((st, idx) =>
-                idx === 0 ? { ...st, status: 'failed', detail: msg } : st
-              ),
-            },
-          },
-        });
-        throw new Error(msg);
-      }
-
-      try {
-        await consumeProcessStream(res, 'process_01', streamGen, controller.signal, {
-          uid: reqUid,
-          epoch: reqEpoch,
-        });
-      } finally {
-        if (processAbortRefs.current.process_01 === controller) {
-          processAbortRefs.current.process_01 = null;
-        }
-      }
     }, async () => {
       const latest = activeProjectRef.current;
       const run = latest ? getProcessExecutionState(latest, 'process_01') : null;
@@ -5226,52 +4883,8 @@ const executeNativePipeline = async (
         return;
       }
 
-      const projectId = snapshotBeforeRun.project.project_id;
-      let res: Response;
-      try {
-        res = await projectApiFetch(
-          projectId,
-          `/api/studio/${projectId}/process-02/start`,
-          {
-            method: 'POST',
-            headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-            signal: controller.signal,
-            body: JSON.stringify(
-              attachByokPayload(
-                {
-                  chapterId: selectedChapter.chapter_id,
-                  ...(visualStyleConfig ? { visual_style_config: visualStyleConfig } : {}),
-                },
-                byok
-              )
-            ),
-          },
-          snapshotBeforeRun
-        );
-      } catch (networkErr) {
-        if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok?.providerId);
-        }
-        if (isAbortedError(networkErr)) {
-          upsertLocalProject(snapshotBeforeRun);
-          throw networkErr;
-        }
-        const msg =
-          networkErr instanceof Error ? networkErr.message : 'Network error starting Process 02.';
-        upsertLocalProject({
-          ...activeProject,
-          process_architecture: {
-            ...baseArch,
-            process_02_run: {
-              ...optimisticP2,
-              status: 'ERROR',
-              error_message: msg,
-              stages: optimisticP2.stages.map((st, idx) =>
-                idx === 0 ? { ...st, status: 'failed', detail: msg } : st
-              ),
-            },
-          },
-        });
+      throw new Error('Native Direct AI transport is unavailable. Production pipelines are fail-closed; no remote server fallback is permitted.');
+    });
         throw networkErr;
       }
 
@@ -5459,6 +5072,7 @@ const executeNativePipeline = async (
     setIsControlPending(false);
     const slug = kind === 'process_01' ? 'process-01' : 'process-02';
     await runAction(async () => {
+      try {
       
       if (!byok) {
         throw createMissingApiKeyError();
@@ -5481,37 +5095,7 @@ const executeNativePipeline = async (
         return;
       }
 
-      const res = await projectApiFetch(
-        targetProject.project.project_id,
-        `/api/studio/${targetProject.project.project_id}/${slug}/resume`,
-        {
-          method: 'POST',
-          headers: buildByokHeaders(byok, { 'Content-Type': 'application/json' }),
-          signal: controller.signal,
-          body: JSON.stringify(attachByokPayload({}, byok)),
-        },
-        targetProject
-      );
-      if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-        throw createAbortedRequestError(byok?.providerId);
-      }
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-        if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
-          throw createAbortedRequestError(byok?.providerId);
-        }
-        const msg = errData.error || `Failed to resume ${kind}.`;
-        await refreshProjects().catch(() => undefined);
-        if (errData.code === 'MISSING_API_KEY') {
-          throw createMissingApiKeyError({ message: msg });
-        }
-        throw new Error(msg);
-      }
-      try {
-        await consumeProcessStream(res, kind, streamGen, controller.signal, {
-          uid: reqUid,
-          epoch: reqEpoch,
-        });
+      throw new Error('Native Direct AI transport is unavailable. Process resume is fail-closed; no remote server fallback is permitted.');
       } finally {
         if (processAbortRefs.current[kind] === controller) {
           processAbortRefs.current[kind] = null;
