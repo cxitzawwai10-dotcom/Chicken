@@ -75,6 +75,14 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Keep the debug signing certificate stable across main builds so APK updates
+      # can be installed over the previously released app without a signature mismatch.
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: chicken-android-debug-keystore-v1
+
       - name: Accept Android SDK licenses and install API 36
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
