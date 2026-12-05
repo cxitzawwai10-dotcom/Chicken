@@ -15,7 +15,7 @@ export async function executeApiFetch(
   init: RequestInit | undefined,
   runtime: ApiFetchRuntime
 ): Promise<Response> {
-  // BYOK provider responses are returned untouched. No Firebase bearer token,
+  // BYOK provider responses are returned untouched. No remote bearer token,
   // token refresh, retry, or auth-session side effect is ever added here.
   return runtime.fetchImpl(input, init);
 }
