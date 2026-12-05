@@ -207,16 +207,17 @@ describe('settingsWorkspace pure helpers', () => {
 
     const localOnly = deriveApiKeyDialogState(
       {
-        mode: 'DEMO_MOCK_NO_API',
+        mode: 'LOCAL_MODE_API_KEY_REQUIRED',
         gemini_configured: false,
-        mock_engine: true,
-        model: 'Local Mock AI Engine (No-API)',
+        mock_engine: false,
+        model: 'No AI provider configured',
       },
       false,
       null
     );
     assert.equal(localOnly.isConnected, false);
-    assert.match(localOnly.guidanceText, /GEMINI_API_KEY/);
+    assert.match(localOnly.guidanceText, /API Manager/);
+    assert.equal(localOnly.modelLabel, 'No AI provider configured');
 
     const errState = deriveApiKeyDialogState(null, false, 'Network timeout');
     assert.equal(errState.isConnected, false);
