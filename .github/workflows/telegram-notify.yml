@@ -42,10 +42,9 @@ jobs:
             const apk = artifacts.artifacts.find(item => item.name === 'chicken-debug-apk' && !item.expired);
             core.setOutput('ready', apk ? 'true' : 'false');
             core.setOutput('message', [
-              'Chicken main Android APK build succeeded.',
-              'Commit: ' + run.head_sha,
-              'Run: ' + run.html_url,
-              'Artifact: chicken-debug-apk'
+              '✅ Chicken Debug APK အသစ် ထွက်ပါပြီ!',
+              '👉 လုပ်သင့်သည်: Run Link မှ Artifacts ထဲဝင်ပြီး APK ဒေါင်းစမ်းပါ။',
+              'Run URL: ' + run.html_url
             ].join('\n'));
       - name: Send Telegram notification (skip if secrets are missing)
         if: steps.result.outputs.ready == 'true'
@@ -59,6 +58,7 @@ jobs:
             exit 0
           fi
           curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 2 --retry-all-errors \
             --request POST \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
@@ -76,26 +76,27 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          MESSAGE: "Chicken PR #${{ github.event.pull_request.number }} merged into main: ${{ github.event.pull_request.title }}"
+          MESSAGE: "🎉 PR #${{ github.event.pull_request.number }} (${{ github.event.pull_request.title }}) Main ထဲ ပေါင်းပြီးပါပြီ!\n👉 လုပ်သင့်သည်: ခဏစောင့်ပါ၊ မကြာမီ APK အသစ် ထွက်လာပါမည်။"
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "Telegram secrets are not configured; notification skipped."
             exit 0
           fi
           curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 2 --retry-all-errors \
             --request POST \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "text=${MESSAGE}"
 
   notify-ci-failure:
-    name: Notify failed PR or main CI
+    name: Notify failed PR verify or android-build
     if: >-
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     steps:
-      - name: Identify failed CI jobs and PR
+      - name: Identify failed PR CI jobs
         id: result
         uses: actions/github-script@v7
         with:
@@ -105,7 +106,7 @@ jobs:
               ...context.repo, run_id: run.id, per_page: 100
             });
             const failed = jobs.jobs
-              .filter(job => job.conclusion === 'failure')
+              .filter(job => job.conclusion === 'failure' && ['verify', 'android-build'].includes(job.name))
               .map(job => job.name);
             if (!failed.length) {
               core.setOutput('has_failure', 'false');
@@ -118,15 +119,16 @@ jobs:
               });
               pr = candidates[0];
             }
-            const target = pr
-              ? 'PR: ' + pr.html_url
-              : 'Main/commit: https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/commit/' + run.head_sha;
+            if (!pr?.number) {
+              core.setOutput('has_failure', 'false');
+              core.info('Failed verify/android-build run is not associated with an identifiable PR; skipping PR-specific notification.');
+              return;
+            }
             core.setOutput('has_failure', 'true');
             core.setOutput('message', [
-              'Chicken CI failed.',
-              target,
-              'Failed job(s): ' + failed.join(', '),
-              'Run: ' + run.html_url
+              '🚨 PR #' + pr.number + ' တွင် CI Error တက်နေပါသည်!',
+              '👉 လုပ်သင့်သည်: အောက်ပါ Command ကို Copy ကူးပြီး ChatGPT ထဲ ပို့လိုက်ပါ:',
+              'PR #' + pr.number + ' ၏ CI error comment ကို စစ်ဆေးပြီး fix လုပ်ပေးပါ။'
             ].join('\n'));
       - name: Send Telegram notification (skip if secrets are missing)
         if: steps.result.outputs.has_failure == 'true'
@@ -140,6 +142,7 @@ jobs:
             exit 0
           fi
           curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 2 --retry-all-errors \
             --request POST \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
