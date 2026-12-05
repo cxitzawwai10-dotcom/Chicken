@@ -77,7 +77,7 @@ jobs:
               } catch (error) {
                 core.warning(`Could not resolve CI for PR #${pr.number}: ${error.message}`);
               }
-              openRows.push(`| [#${pr.number}](${pr.html_url}) | ${pr.title.replace(/\\|/g, '\\|')} | ${verify} | ${android} | ${runUrl ? `[Run](${runUrl})` : '—'} |`);
+              openRows.push(`| [#${pr.number}](${pr.html_url}) | ${pr.title.replaceAll('|', '/')} | ${verify} | ${android} | ${runUrl ? `[Run](${runUrl})` : '—'} |`);
             }
 
             const { data: mainRuns } = await github.rest.actions.listWorkflowRuns({
@@ -103,7 +103,7 @@ jobs:
 
             const updatedAt = new Date().toISOString();
             const mergedRows = merged.map(pr =>
-              `| [#${pr.number}](${pr.html_url}) | ${pr.title.replace(/\\|/g, '\\|')} |`
+              `| [#${pr.number}](${pr.html_url}) | ${pr.title.replaceAll('|', '/')} |`
             );
             const status = [
               '# Chicken Project Status',
@@ -132,7 +132,7 @@ jobs:
               '',
               '> Generated automatically via GitHub API. No Gemini API or external AI quota is used.',
               ''
-            ].filter(line => line !== undefined).join('\\n');
+            ].filter(line => line !== undefined).join('\n');
 
             let sha;
             try {
