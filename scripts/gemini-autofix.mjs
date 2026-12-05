@@ -499,7 +499,19 @@ async function main() {
   const eligible = tracked.filter(isEligiblePath);
   const originals = new Map();
   for (const path of eligible) if (fs.statSync(path).size <= 80_000) originals.set(path, fs.readFileSync(path, "utf8"));
-  const available = eligible.filter((path) => originals.has(path));
+  // Prefer files named by failed CI diagnostics so the model receives the
+  // relevant source instead of a truncated repository-wide file dump.
+  const failureText = JSON.stringify(context);
+  const failurePaths = new Set(
+    [...failureText.matchAll(/((?:src|test|tests|android)\/[A-Za-z0-9_./-]+\.(?:[cm]?[jt]sx?|kt|kts|gradle))/g)]
+      .map((match) => match[1])
+      .filter((path) => !path.includes("..") && !path.startsWith("/"))
+  );
+  const available = eligible.filter((path) =>
+    originals.has(path) && (!failurePaths.size || failurePaths.has(path))
+  );
+  console.log("Failure-context source files selected: " + available.length +
+    (failurePaths.size ? " from " + failurePaths.size + " diagnostic path(s)" : " (diagnostic path fallback)"));
   if (!available.length) { await gracefulExit("ပြင်ဆင်ခွင့်ရှိသော source/test ဖိုင် မတွေ့ပါ။"); return; }
 
   const tier = classifyTier(context, priorFixes);
