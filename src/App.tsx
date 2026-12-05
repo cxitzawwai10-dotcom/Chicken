@@ -5620,7 +5620,7 @@ const executeNativePipeline = async (
 
   if ((authLoading || (Boolean(ownerUid) && !nativeSessionReady && !nativeSessionError))) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5]">
+      <div className="app-safe-area min-h-[100dvh] flex items-center justify-center bg-[#100906] text-[#F4F4F5]">
         <div className="flex items-center gap-3 text-sm font-medium">
           <Loader2 className="w-5 h-5 animate-spin text-[#C9A24D]" strokeWidth={1.75} />
           <span>Cinematic AI Studio ဖွင့်လှစ်နေသည်...</span>
@@ -5631,7 +5631,7 @@ const executeNativePipeline = async (
 
   if (nativeSessionError && !false) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
+      <div className="app-safe-area min-h-[100dvh] flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
         <div
           role="alert"
           data-testid="native-session-error-gate"
@@ -5666,7 +5666,7 @@ const executeNativePipeline = async (
     (!useNativeStorage || !isNativeAiHttpAvailable() || !isNativeKeyVaultAvailable())
   ) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
+      <div className="app-safe-area min-h-[100dvh] flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
         <div role="alert" className="max-w-md w-full rounded-2xl bg-[#1D130D] border border-[#EF4444]/40 p-6 space-y-4">
           <h1 className="text-base font-semibold text-[#F6F1E7]">
             Local Mode Native Services မပြည့်စုံပါ
@@ -5681,7 +5681,7 @@ const executeNativePipeline = async (
 
   if (!ownerUid && !browserPreview) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
+      <div className="app-safe-area min-h-[100dvh] flex items-center justify-center bg-[#100906] text-[#F4F4F5] p-6">
         <div role="alert" className="max-w-md rounded-2xl border border-[#EF4444]/40 bg-[#1D130D] p-6">
           <h1 className="text-base font-semibold text-[#F6F1E7]">Local Device Identity မရရှိနိုင်ပါ</h1>
           <p className="mt-2 text-sm text-[#C7C2B6]">Account Login မရှိပါ။ Android Native Local Mode ကို စတင်နိုင်မှသာ ကိုယ်ပိုင်ဒေတာသိုလှောင်မှုကို ဖွင့်နိုင်ပါသည်။</p>
@@ -5693,7 +5693,7 @@ const executeNativePipeline = async (
 
   if (isLoading || !activeProject) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#100906] text-[#F4F4F5]">
+      <div className="app-safe-area min-h-[100dvh] flex items-center justify-center bg-[#100906] text-[#F4F4F5]">
         <div className="flex items-center gap-3 text-sm font-medium">
           <Loader2 className="w-5 h-5 animate-spin text-[#C9A24D]" strokeWidth={1.75} />
           <span>Cinematic AI Studio ဖွင့်လှစ်နေသည်...</span>
@@ -5715,10 +5715,10 @@ const executeNativePipeline = async (
 
   return (
     <div
-      className={`relative flex flex-col lg:flex-row bg-transparent text-[#F4F1EA] ${
+      className={`app-safe-area relative flex flex-col lg:flex-row bg-transparent text-[#F4F1EA] ${
         isZeroScrollViewport
           ? 'h-[100dvh] overflow-hidden'
-          : 'min-h-screen overflow-x-clip lg:overflow-x-visible'
+          : 'min-h-[100dvh] overflow-x-clip lg:overflow-x-visible'
       }`}
     >
       {browserPreview && (
