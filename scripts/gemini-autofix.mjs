@@ -663,14 +663,8 @@ async function main() {
         if (forbiddenMarkers.some((pattern) => pattern.test(after))) throw new Error("GUARDRAIL: Firebase/Mock marker in " + path);
         if (skipMarkerCount(after) > skipMarkerCount(originals.get(path))) throw new Error("GUARDRAIL: added .skip( or @Ignore in " + path);
       }
-      const webChanges = changed.some((path) => /^(src|test|tests)\//.test(path));
-      const androidChanges = changed.some((path) => path.startsWith("android/"));
-      if (webChanges && !runCommand("npm", ["run", "lint"])) throw new Error("VERIFY_ERROR: npm run lint failed.");
-      if (webChanges && !runCommand("npm", ["test"])) throw new Error("VERIFY_ERROR: npm test failed.");
-      if (androidChanges && !runCommand("./gradlew", ["compileDebugKotlin"], { cwd: "android" })) {
-        throw new Error("VERIFY_ERROR: ./gradlew compileDebugKotlin failed.");
-      }
-
+      // Never execute PR-controlled npm or Gradle scripts inside this privileged issue_comment job.
+      // The normal GitHub Actions CI workflow verifies the pushed minimal fix.
       git(["add", "--", ...changed]);
       git(["commit", "-m", "[gemini-autofix] guarded targeted CI repair"]);
       let pushed = spawnSync("git", ["push", "origin", "HEAD:" + branch], { encoding: "utf8", stdio: "inherit" });
