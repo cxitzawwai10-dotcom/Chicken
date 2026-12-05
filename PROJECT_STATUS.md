@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-05T14:09:54.596Z
-- **Current main commit:** [3c0809ad6a0e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/3c0809ad6a0ef1c3985a334d069a0d8a023aa09b)
+- **Last updated (UTC):** 2026-12-05T14:10:43.834Z
+- **Current main commit:** [9994cb7f9e2b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/9994cb7f9e2bf0e2b322337f1cd9e134d189c281)
 
 ## Last 5 merged PRs
 
@@ -17,11 +17,11 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#33](https://github.com/cxitzawwai10-dotcom/Chicken/pull/33) | ci: add zero-quota PROJECT_STATUS auto tracker | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47528935964) |
+| [#33](https://github.com/cxitzawwai10-dotcom/Chicken/pull/33) | ci: add zero-quota PROJECT_STATUS auto tracker | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47529021633) |
 
 ## Latest successful main Android build
 
-- **Run:** [#952](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47523701788)
-- **APK artifact:** [Download chicken-debug-apk](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/15934541397/zip) (expires 2026-12-12T13:15:23Z)
+- **Run:** [#955](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47528581873)
+- **APK artifact:** [Download chicken-debug-apk](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/15936113544/zip) (expires 2026-12-12T14:10:09Z)
 
 > Generated automatically via GitHub API. No Gemini API or external AI quota is used.
