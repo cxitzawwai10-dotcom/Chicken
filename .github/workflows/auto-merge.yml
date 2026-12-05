@@ -29,12 +29,14 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
 
-            const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({
+            const res = await github.rest.actions.listJobsForWorkflowRun({
               owner,
               repo,
               run_id: run.id,
               per_page: 100
             });
+            const jobsResponse = Array.isArray(res) ? res : (res?.jobs || res?.data?.jobs || []);
+            const jobs = Array.isArray(jobsResponse) ? jobsResponse : [];
 
             const required = ["verify", "android-build"];
             const results = Object.fromEntries(
