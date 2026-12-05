@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-05T17:30:19.124Z
-- **Current main commit:** [8876dd22f321](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8876dd22f32174c3b9e6b5e69d1e2429d89ee3c0)
+- **Last updated (UTC):** 2026-12-05T23:58:49.668Z
+- **Current main commit:** [492ee1222030](https://github.com/cxitzawwai10-dotcom/Chicken/commit/492ee1222030288c80bb81a947040b0e4862282c)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#47](https://github.com/cxitzawwai10-dotcom/Chicken/pull/47) | ci: auto-send Telegram report on main merges | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47585245934) |
 
 ## Latest successful main Android build
 
