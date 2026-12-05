@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 
 const repo = process.env.GITHUB_REPOSITORY;
-const token = process.env.GH_TOKEN;
+const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
 const failedRunId = process.env.FAILED_RUN_ID;
 const branch = process.env.HEAD_BRANCH;
 const headSha = process.env.HEAD_SHA;
