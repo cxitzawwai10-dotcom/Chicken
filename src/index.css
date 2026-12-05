@@ -9,6 +9,7 @@
 @layer base {
   :root,
   html {
+    min-height: 100%;
     color-scheme: dark;
     font-family: var(--font-sans);
     color: #F7EFE2;
@@ -46,6 +47,8 @@
   }
 
   body {
+    min-height: 100dvh;
+    margin: 0;
     background-color: #120B08;
     background-image:
       radial-gradient(
@@ -435,4 +438,15 @@
 }
 .studio-custom-scroll::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #f3da94, #c9a24d);
+}
+
+
+/* Keep every top-level studio view clear of Android system bars and display cutouts. */
+.app-safe-area {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
