@@ -1,0 +1,67 @@
+name: Publish Rolling Debug APK Release
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish-latest-debug:
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check whether application code changed
+        id: changes
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { data: commit } = await github.rest.repos.getCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: run.head_sha
+            });
+            const files = commit.files || [];
+            const appChanged = files.some(file =>
+              file.filename.startsWith("src/") ||
+              file.filename.startsWith("android/") ||
+              file.filename === "package.json"
+            );
+            core.setOutput("app_changed", String(appChanged));
+            core.setOutput("short_sha", run.head_sha.slice(0, 7));
+            core.notice(appChanged
+              ? "Application source changed; publishing the debug APK."
+              : "Workflow/docs-only change; no release will be published.");
+
+      - name: Download successful Android debug APK
+        if: steps.changes.outputs.app_changed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: chicken-debug-apk
+          path: release-assets
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Publish or update latest-debug release
+        if: steps.changes.outputs.app_changed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-debug
+          target_commitish: main
+          name: Chicken Debug build #${{ github.event.workflow_run.run_number }} (${{ steps.changes.outputs.short_sha }})
+          body: |
+            Build run number: ${{ github.event.workflow_run.run_number }}
+            Commit SHA: ${{ steps.changes.outputs.short_sha }}
+            Rolling pre-release generated automatically after a successful main android-build.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: release-assets/app-debug.apk

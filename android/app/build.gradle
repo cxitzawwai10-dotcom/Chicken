@@ -4,12 +4,19 @@ apply plugin: 'kotlin-android'
 android {
     namespace = "com.cinematicaistudio.novelengine"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         applicationId "com.cinematicaistudio.novelengine"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        def buildRunNumber = System.getenv("GITHUB_RUN_NUMBER") ?: project.findProperty("BUILD_RUN_NUMBER") ?: "0"
+        def buildCommitSha = System.getenv("GITHUB_SHA") ?: project.findProperty("BUILD_COMMIT_SHA") ?: "local"
+        versionCode Math.max(1, buildRunNumber.toInteger())
+        versionName "1.0.${buildRunNumber}"
+        buildConfigField "String", "BUILD_RUN_NUMBER", "\"${buildRunNumber}\""
+        buildConfigField "String", "BUILD_COMMIT_SHA", "\"${buildCommitSha}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

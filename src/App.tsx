@@ -257,6 +257,14 @@ import { type ActiveToastItem } from './components/FloatingNotificationCenter';
 import { WorkflowLiveControlBar } from './components/WorkflowLiveControlBar';
 import { StudioWorkflowNav } from './components/StudioWorkflowNav';
 import { StudioButton, StudioModal, StudioSelect } from './components/ui/StudioPrimitives';
+import { UpdateBanner } from './components/UpdateBanner';
+import {
+  AppUpdater,
+  isAppUpdaterAvailable,
+  type AppUpdaterCheckResult,
+  type AppUpdaterDownloadProgress,
+} from './core/updater/AppUpdaterPlugin';
+import type { PluginListenerHandle } from '@capacitor/core';
 
 const ApiManagerPanel = lazy(() => import('./components/ApiManagerPanel').then((module) => ({ default: module.ApiManagerPanel })));
 const CinematicProductionDashboard = lazy(() => import('./components/CinematicProductionDashboard').then((module) => ({ default: module.CinematicProductionDashboard })));
@@ -367,6 +375,10 @@ export default function App() {
     retryNativeSessionSync,
   } = useLocalSession();
   const useNativeStorage = isDualModeNativeEnvironment() || isNativeStorageAvailable();
+  const [availableUpdate, setAvailableUpdate] = useState<AppUpdaterCheckResult | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
   const initialSection: StudioSection = resolveInitialWorkflowSection();
   const [projects, setProjects] = useState<NovelProject[]>([]);
   const [activeId, setActiveId] = useState<string>('');
@@ -486,6 +498,47 @@ export default function App() {
       }
     | undefined
   >(undefined);
+
+  useEffect(() => {
+    if (!isAppUpdaterAvailable()) return;
+    let active = true;
+    let progressListener: PluginListenerHandle | undefined;
+
+    void AppUpdater.addListener('downloadProgress', (event: AppUpdaterDownloadProgress) => {
+      if (active) setUpdateProgress(event.progress >= 0 ? event.progress : null);
+    }).then((handle) => {
+      if (active) progressListener = handle;
+      else void handle.remove();
+    }).catch(() => {
+      // Update checks are optional and must never interrupt workspace startup.
+    });
+
+    void AppUpdater.checkForUpdate().then((result) => {
+      if (active && result.available) setAvailableUpdate(result);
+    }).catch(() => {
+      // Offline/GitHub failures are intentionally silent for Local-First use.
+    });
+
+    return () => {
+      active = false;
+      if (progressListener) void progressListener.remove();
+    };
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!availableUpdate) return;
+    setIsInstallingUpdate(true);
+    setUpdateError(null);
+    setUpdateProgress(0);
+    try {
+      await AppUpdater.installUpdate();
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : 'Update တင်မရပါ။ ထပ်မံကြိုးစားပါ။');
+    } finally {
+      setIsInstallingUpdate(false);
+      setUpdateProgress(null);
+    }
+  }, [availableUpdate]);
 
   useEffect(() => {
     navHistoryRef.current = navHistory;
@@ -5314,6 +5367,16 @@ const executeNativePipeline = async (
               : 'max-w-[1260px] mx-auto space-y-4'
           }
         >
+          {availableUpdate && (
+            <UpdateBanner
+              update={availableUpdate}
+              progress={updateProgress}
+              error={updateError}
+              isInstalling={isInstallingUpdate}
+              onInstall={() => void handleInstallUpdate()}
+              onDismiss={() => setAvailableUpdate(null)}
+            />
+          )}
           <div className="shrink-0">
             <WorkflowLiveControlBar
               isBusy={isBusy}
