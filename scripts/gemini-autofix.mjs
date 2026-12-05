@@ -9,6 +9,8 @@ const headSha = process.env.HEAD_SHA;
 const apiBase = process.env.GITHUB_API_URL || "https://api.github.com";
 const runId = Number(process.env.GITHUB_RUN_ID || "0");
 const runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT || "1");
+const MAX_COOLDOWN_WAIT_MS = 90_000;
+let totalCooldownWaitMs = 0;
 const keys = (process.env.GEMINI_API_KEYS || "").split(",").map((value) => value.trim()).filter(Boolean)
   .map((value, index) => ({ value, slot: index + 1, status: "active", cooldownUntil: 0 }));
 const forbiddenMarkers = [/firebase/i, /@capacitor-firebase/i, /firestore/i, /mockAiEngine/i, /mockStreamingEngine/i, /demo_mode\s*:\s*true/i];
@@ -168,14 +170,22 @@ function activeKeysInRotation() {
     .filter((key) => key.status === "active");
 }
 
-async function waitForActiveKey() {
+async function waitForActiveKey(prNumber) {
   refreshKeyStatuses();
   const deadlines = keys.filter((key) => key.status === "cooldown").map((key) => key.cooldownUntil);
   if (!deadlines.length) return false;
   const delay = Math.max(0, Math.min(...deadlines) - Date.now());
   if (delay > 0) {
-    console.log("All keys are cooling down; waiting " + delay + "ms for the earliest slot.");
+    const remaining = MAX_COOLDOWN_WAIT_MS - totalCooldownWaitMs;
+    if (remaining <= 0 || delay > remaining) {
+      await gracefulExit("Layer 5 Safe Exit: cumulative Gemini key cooldown would exceed the " +
+        MAX_COOLDOWN_WAIT_MS + "ms limit (waited " + totalCooldownWaitMs + "ms; next wait " + delay + "ms).");
+      return "safe-exit";
+    }
+    console.log("All keys are cooling down; waiting " + delay + "ms for the earliest slot (budget " +
+      remaining + "ms remaining).");
     await new Promise((resolve) => setTimeout(resolve, delay));
+    totalCooldownWaitMs += delay;
   }
   refreshKeyStatuses();
   return keys.some((key) => key.status === "active");
@@ -189,14 +199,27 @@ function classifyTier(context, retryCount) {
 }
 
 function modelMatrix(tier) {
-  if (tier === 1) return [{ name: "gemini-3.5-flash-lite" }, { name: "gemini-3.8-flash" }];
+  if (tier === 1) return [
+    { name: "gemini-3.5-flash-lite" },
+    { name: "gemini-3.8-flash" },
+    { name: "gemini-2.5-flash" },
+    { name: "gemini-2.5-pro" },
+  ];
   if (tier === 3) return [
     { name: "gemini-4-hydrogen", thinkingLevel: "HIGH" },
     { name: "gemini-4-neon" },
     { name: "gemini-4-carbon" },
     { name: "gemini-3.8-flash" },
+    { name: "gemini-2.5-flash" },
+    { name: "gemini-2.5-pro" },
   ];
-  return [{ name: "gemini-4-hydrogen" }, { name: "gemini-3.8-flash" }, { name: "gemini-3.5-flash-lite" }];
+  return [
+    { name: "gemini-4-hydrogen" },
+    { name: "gemini-3.8-flash" },
+    { name: "gemini-3.5-flash-lite" },
+    { name: "gemini-2.5-flash" },
+    { name: "gemini-2.5-pro" },
+  ];
 }
 
 async function notifyInvalidKey(prNumber, key, detail) {
@@ -216,10 +239,7 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
   const attemptedSlots = new Set();
   while (true) {
     const candidates = activeKeysInRotation().filter((key) => !attemptedSlots.has(key.slot));
-    if (!candidates.length) {
-      if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
-      return null;
-    }
+    if (!candidates.length) return null;
     for (const key of candidates) {
       attemptedSlots.add(key.slot);
       const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model.name +
@@ -284,17 +304,24 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
       if (!text) throw new Error("Gemini " + model.name + " returned an empty response.");
       return { text, model: model.name, keySlot: key.slot };
     }
-    if (keys.some((key) => key.status === "cooldown") && await waitForActiveKey()) continue;
     return null;
   }
 }
 async function askGemini(prompt, tier, prNumber) {
   if (!keys.length) throw new Error("GEMINI_API_KEYS is empty; configure comma-separated Gemini API keys.");
-  for (const model of modelMatrix(tier)) {
-    const result = await callModelOnAllActiveKeys(model, prompt, prNumber);
-    if (result?.text) return result;
-    if (result?.unavailable) continue;
-    if (!keys.some((key) => key.status === "active" || key.status === "cooldown")) break;
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const model of modelMatrix(tier)) {
+      const result = await callModelOnAllActiveKeys(model, prompt, prNumber);
+      if (result?.text) return result;
+      if (result?.unavailable) continue;
+      if (!keys.some((key) => key.status === "active" || key.status === "cooldown")) break;
+    }
+    if (pass === 0 && keys.some((key) => key.status === "cooldown")) {
+      const waitResult = await waitForActiveKey(prNumber);
+      if (waitResult === "safe-exit") return { safeExit: true };
+      if (waitResult) continue;
+    }
+    break;
   }
   throw new Error("All Gemini keys are exhausted or all configured models are unavailable.");
 }
@@ -425,6 +452,7 @@ async function main() {
     let result;
     try {
       result = await askGemini(prompt, activeTier, prNumber);
+      if (result?.safeExit) return;
     } catch (error) {
       const exhausted = keys.length && keys.every((key) => key.status === "exhausted");
       if (exhausted || /All Gemini keys are exhausted/.test(error.message)) {
