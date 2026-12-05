@@ -132,11 +132,13 @@ test('Stage 3 Step 3: MainActivity registers all four native plugins without dup
     assert.ok(src.includes('handleOnDestroy()'), `${label} must clean up resources in handleOnDestroy()`);
   }
 
-  // Native KeyVault owner binding must verify a Firebase ID token before unlocking.
-  assert.ok(keyVaultKt.includes('verifyFirebaseIdToken'));
-  assert.ok(keyVaultKt.includes('accounts:lookup'));
-  assert.ok(keyVaultKt.includes('Firebase token UID does not match'));
-  assert.ok(keyVaultKt.includes('ownerVerificationGeneration'));
+  // Native KeyVault owner binding must rely only on the native device-local identity.
+  assert.ok(keyVaultKt.includes('ActiveSessionOwnerHolder.isActiveLocalSession()'));
+  assert.ok(keyVaultKt.includes('ActiveSessionOwnerHolder.requireAuthorizedOwner(requestedOwner)'));
+  assert.ok(keyVaultKt.includes('native device-local identity'));
+  assert.ok(!keyVaultKt.includes('verifyFirebaseIdToken'));
+  assert.ok(!keyVaultKt.includes('identitytoolkit.googleapis.com'));
+  assert.ok(!keyVaultKt.includes('firebaseApiKey'));
 
   // NativeAiHttpPlugin must enforce SsrfGuard, redirect checks, provider key matching, and byte wiping
   assert.ok(aiHttpKt.includes('SsrfGuard.validateProviderRequestUrl'));
