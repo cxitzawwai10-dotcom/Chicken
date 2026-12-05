@@ -4643,8 +4643,6 @@ const executeNativePipeline = async (
       true
     );
 
-    const reqUid = ownerUid ?? null;
-    const reqEpoch = getAuthSessionEpoch();
     setIsControlPending(false);
     try {
       await runAction(async () => {
@@ -4674,10 +4672,9 @@ const executeNativePipeline = async (
       });
     } finally {
       if (processAbortRefs.current[kind] === controller) {
-          processAbortRefs.current[kind] = null;
-        }
+        processAbortRefs.current[kind] = null;
       }
-    });
+    }
   };
 
   const handleResumeProcess = async (kind: ProcessKind) => {
