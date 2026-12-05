@@ -5,11 +5,13 @@ import androidx.core.view.WindowCompat
 import com.cinematicaistudio.novelengine.plugins.NativeAiHttpPlugin
 import com.cinematicaistudio.novelengine.plugins.NativeDeviceIdentityPlugin
 import com.cinematicaistudio.novelengine.plugins.NativeKeyVaultPlugin
+import com.cinematicaistudio.novelengine.plugins.AppUpdaterPlugin
 import com.cinematicaistudio.novelengine.plugins.NativeStoragePlugin
 import com.getcapacitor.BridgeActivity
 
 class MainActivity : BridgeActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
+    registerPlugin(AppUpdaterPlugin::class.java)
     registerPlugin(NativeStoragePlugin::class.java)
     registerPlugin(NativeDeviceIdentityPlugin::class.java)
     registerPlugin(NativeKeyVaultPlugin::class.java)
