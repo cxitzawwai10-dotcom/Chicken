@@ -22,7 +22,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm android-build and APK artifact
+      - name: Prepare APK card
         id: result
         uses: actions/github-script@v7
         with:
@@ -40,18 +40,27 @@ jobs:
               ...context.repo, run_id: run.id, per_page: 100
             });
             const apk = artifacts.artifacts.find(item => item.name === 'chicken-debug-apk' && !item.expired);
-            core.setOutput('ready', apk ? 'true' : 'false');
+            if (!apk) {
+              core.setOutput('ready', 'false');
+              return;
+            }
+            const shortSha = (run.head_sha || '').slice(0, 7);
+            core.setOutput('ready', 'true');
             core.setOutput('message', [
-              '✅ Chicken Debug APK အသစ် ထွက်ပါပြီ!',
-              '👉 လုပ်သင့်သည်: Run Link မှ Artifacts ထဲဝင်ပြီး APK ဒေါင်းစမ်းပါ။',
-              'Run URL: ' + run.html_url
+              '🟢 <b>BUILD SUCCEEDED</b> • <code>Chicken APK</code>',
+              '<blockquote>📦 <b>Build:</b> #' + run.run_number + ' (<code>' + shortSha + '</code>)',
+              '💡 <b>လုပ်သင့်သည်:</b> အောက်က ခလုတ်ကို နှိပ်ပြီး Artifacts ထဲမှ APK ဒေါင်းစမ်းပါ။</blockquote>'
             ].join('\n'));
-      - name: Send Telegram notification (skip if secrets are missing)
+            core.setOutput('reply_markup', JSON.stringify({
+              inline_keyboard: [[{ text: '📲 Download Debug APK', url: run.html_url }]]
+            }));
+      - name: Send Telegram APK card
         if: steps.result.outputs.ready == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MESSAGE: ${{ steps.result.outputs.message }}
+          REPLY_MARKUP: ${{ steps.result.outputs.reply_markup }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "Telegram secrets are not configured; notification skipped."
@@ -62,7 +71,10 @@ jobs:
             --request POST \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=${MESSAGE}"
+            --data-urlencode "text=${MESSAGE}" \
+            --data-urlencode "parse_mode=HTML" \
+            --data-urlencode 'link_preview_options={"is_disabled":true}' \
+            --data-urlencode "reply_markup=${REPLY_MARKUP}"
 
   notify-pr-merged:
     name: Notify merged pull request
@@ -72,11 +84,27 @@ jobs:
       github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
-      - name: Send Telegram notification (skip if secrets are missing)
+      - name: Prepare PR merged card
+        id: result
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const escapeHtml = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            core.setOutput('message', [
+              '🟣 <b>PR MERGED</b> • <code>#' + pr.number + '</code>',
+              '<blockquote>📝 <b>ခေါင်းစဉ်:</b> ' + escapeHtml(pr.title),
+              '⏳ <b>လုပ်သင့်သည်:</b> ခဏစောင့်ပါ၊ မကြာမီ APK အသစ် ထွက်လာပါမည်။</blockquote>'
+            ].join('\n'));
+            core.setOutput('reply_markup', JSON.stringify({
+              inline_keyboard: [[{ text: '🔗 View PR #' + pr.number, url: pr.html_url }]]
+            }));
+      - name: Send Telegram PR merged card
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          MESSAGE: "🎉 PR #${{ github.event.pull_request.number }} (${{ github.event.pull_request.title }}) Main ထဲ ပေါင်းပြီးပါပြီ!\n👉 လုပ်သင့်သည်: ခဏစောင့်ပါ၊ မကြာမီ APK အသစ် ထွက်လာပါမည်။"
+          MESSAGE: ${{ steps.result.outputs.message }}
+          REPLY_MARKUP: ${{ steps.result.outputs.reply_markup }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "Telegram secrets are not configured; notification skipped."
@@ -87,7 +115,10 @@ jobs:
             --request POST \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=${MESSAGE}"
+            --data-urlencode "text=${MESSAGE}" \
+            --data-urlencode "parse_mode=HTML" \
+            --data-urlencode 'link_preview_options={"is_disabled":true}' \
+            --data-urlencode "reply_markup=${REPLY_MARKUP}"
 
   notify-ci-failure:
     name: Notify failed PR verify or android-build
@@ -96,7 +127,7 @@ jobs:
       github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     steps:
-      - name: Identify failed PR CI jobs
+      - name: Identify failed PR CI jobs and prepare card
         id: result
         uses: actions/github-script@v7
         with:
@@ -126,16 +157,21 @@ jobs:
             }
             core.setOutput('has_failure', 'true');
             core.setOutput('message', [
-              '🚨 PR #' + pr.number + ' တွင် CI Error တက်နေပါသည်!',
-              '👉 လုပ်သင့်သည်: အောက်ပါ Command ကို Copy ကူးပြီး ChatGPT ထဲ ပို့လိုက်ပါ:',
-              'PR #' + pr.number + ' ၏ CI error comment ကို စစ်ဆေးပြီး fix လုပ်ပေးပါ။'
+              '🔴 <b>CI FAILED</b> • <code>#' + pr.number + '</code>',
+              '<blockquote>⚠️ <b>ကျရှုံးသည့် Job:</b> <code>' + failed.join(', ') + '</code>',
+              '🛠️ <b>လုပ်သင့်သည်:</b> အောက်ပါ Command ကို တစ်ချက်နှိပ် Copy ကူးပြီး ChatGPT ထဲ ပို့ပါ:</blockquote>',
+              '<code>PR #' + pr.number + ' ၏ CI error comment ကို စစ်ဆေးပြီး fix လုပ်ပေးပါ။</code>'
             ].join('\n'));
-      - name: Send Telegram notification (skip if secrets are missing)
+            core.setOutput('reply_markup', JSON.stringify({
+              inline_keyboard: [[{ text: '🔍 Check Error Logs', url: run.html_url }]]
+            }));
+      - name: Send Telegram CI failure card
         if: steps.result.outputs.has_failure == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MESSAGE: ${{ steps.result.outputs.message }}
+          REPLY_MARKUP: ${{ steps.result.outputs.reply_markup }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "Telegram secrets are not configured; notification skipped."
@@ -146,4 +182,7 @@ jobs:
             --request POST \
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=${MESSAGE}"
+            --data-urlencode "text=${MESSAGE}" \
+            --data-urlencode "parse_mode=HTML" \
+            --data-urlencode 'link_preview_options={"is_disabled":true}' \
+            --data-urlencode "reply_markup=${REPLY_MARKUP}"
