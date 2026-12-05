@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 
 const repo = process.env.GITHUB_REPOSITORY;
-const token = process.env.GH_TOKEN;
+const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
 const failedRunId = process.env.FAILED_RUN_ID;
 const branch = process.env.HEAD_BRANCH;
 const headSha = process.env.HEAD_SHA;
@@ -663,14 +663,8 @@ async function main() {
         if (forbiddenMarkers.some((pattern) => pattern.test(after))) throw new Error("GUARDRAIL: Firebase/Mock marker in " + path);
         if (skipMarkerCount(after) > skipMarkerCount(originals.get(path))) throw new Error("GUARDRAIL: added .skip( or @Ignore in " + path);
       }
-      const webChanges = changed.some((path) => /^(src|test|tests)\//.test(path));
-      const androidChanges = changed.some((path) => path.startsWith("android/"));
-      if (webChanges && !runCommand("npm", ["run", "lint"])) throw new Error("VERIFY_ERROR: npm run lint failed.");
-      if (webChanges && !runCommand("npm", ["test"])) throw new Error("VERIFY_ERROR: npm test failed.");
-      if (androidChanges && !runCommand("./gradlew", ["compileDebugKotlin"], { cwd: "android" })) {
-        throw new Error("VERIFY_ERROR: ./gradlew compileDebugKotlin failed.");
-      }
-
+      // Never execute PR-controlled npm or Gradle scripts inside this privileged issue_comment job.
+      // The normal GitHub Actions CI workflow verifies the pushed minimal fix.
       git(["add", "--", ...changed]);
       git(["commit", "-m", "[gemini-autofix] guarded targeted CI repair"]);
       let pushed = spawnSync("git", ["push", "origin", "HEAD:" + branch], { encoding: "utf8", stdio: "inherit" });
@@ -699,4 +693,34 @@ async function main() {
   }
   await gracefulExit("Recovery attempts exhausted: " + previousError);
 }
-main().catch((error) => fail(error.message));
+async function zeroQuotaAlertMode() {
+  const context = await getFailureContext();
+  const failed = (context.failedJobs || []).filter((job) => ["verify", "android-build"].includes(job.name));
+  if (!failed.length) return;
+  const prNumber = await getPullRequestNumber(context.run);
+  if (!prNumber) return;
+  const extracted = [];
+  const seen = new Set();
+  for (const job of failed) {
+    for (const raw of String(job.log || "").split(/\r?\n/)) {
+      const line = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
+      const hasLocation = /(?:[A-Za-z0-9_./-]+\.(?:tsx?|jsx?|kt|kts|gradle|java))(?::|\()(\d+)/i.test(line);
+      const isError = /\b(error|failed|failure|exception|fatal|TS\d+|FAILURE:)\b/i.test(line);
+      if ((hasLocation || isError) && line && !seen.has(line)) {
+        seen.add(line);
+        extracted.push("- [" + job.name + "] " + line.slice(0, 700));
+        if (extracted.length >= 15) break;
+      }
+    }
+    if (extracted.length >= 15) break;
+  }
+  const details = extracted.length ? extracted.join("\n") :
+    "- Failed jobs: " + failed.map((job) => job.name).join(", ") + " (no file/line diagnostic extracted)";
+  await commentOnPr(prNumber,
+    "## CI Failure Alert (Zero-Quota Mode)\n\nGemini API ကို မခေါ်ထားပါ။ verify / android-build failure log မှ ထုတ်ယူထားသော အချက်အလက်သာ ဖြစ်သည်။\n\n" +
+    details + "\n\nGemini Bot ဖြင့် ပြင်လိုပါက /gemini-fix ဟု comment ရေးပါ");
+  console.log("Zero-quota alert posted to PR #" + prNumber);
+}
+if (process.env.MODE === "alert") zeroQuotaAlertMode().catch((error) => fail(error.message));
+else if (process.env.MODE === "fix") main().catch((error) => fail(error.message));
+else fail("MODE must be alert or fix.");
