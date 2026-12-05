@@ -8,7 +8,7 @@ import type { AiProviderId } from '../ai/types';
  * SECURITY INVARIANT:
  * - `rawSecret` may cross JS -> Native ONLY ONCE during `saveKey` or explicit key rotation
  *   inside `updateKey`, where native Kotlin immediately seals it with Android Keystore AES-GCM.
- * - `setActiveOwner` requires a Firebase ID token verified natively against Identity Toolkit before unlocking an owner UID.
+ * - `setActiveOwner` can only confirm an owner already activated by native Device Identity; JavaScript cannot activate arbitrary owners.
  * - `rawSecret` is NEVER returned to JavaScript, NEVER written to SQLite plaintext, logs, or backups.
  * - `testConnectionAndDiscoverModels` and `NativeAiHttpPlugin.executeRequest` accept `keyId`
  *   (+ `ownerUid`) ONLY and resolve secrets inside Kotlin.
@@ -16,8 +16,6 @@ import type { AiProviderId } from '../ai/types';
 export interface NativeKeyVaultPlugin {
   setActiveOwner(options: {
     ownerUid: string | null;
-    idToken?: string;
-    firebaseApiKey?: string;
   }): Promise<{ ownerUid: string | null }>;
 
   listKeys(options: { ownerUid: string }): Promise<{ keys: PublicApiKeyMetadata[] }>;
