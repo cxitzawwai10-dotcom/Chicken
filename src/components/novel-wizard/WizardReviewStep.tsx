@@ -94,7 +94,7 @@ export const WizardReviewStep: React.FC<WizardReviewStepProps> = ({
   const displayPremise =
     mode === 'chatgpt_assistant' && confirmedImport
       ? confirmedImport.edited_metadata.synopsis || confirmedImport.parsed_data.synopsis
-      : mode === 'generate_ideas' && hasConcept
+      : (mode === 'generate_ideas' || mode === 'ai_novel_creation') && hasConcept
       ? concept.concept_summary
       : form.raw_idea.trim() || 'No description provided yet.';
 
@@ -288,7 +288,7 @@ export const WizardReviewStep: React.FC<WizardReviewStepProps> = ({
           </div>
         </div>
 
-        {mode !== 'generate_ideas' && (
+        {(mode === 'manual_story' || mode === 'chatgpt_assistant') && (
           <StudioCollapsible
             variant="well"
             icon={<Sliders className="w-4 h-4" strokeWidth={1.75} />}

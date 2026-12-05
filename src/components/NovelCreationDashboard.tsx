@@ -219,7 +219,8 @@ export const NovelCreationDashboard: React.FC<NovelCreationDashboardProps> = ({
               </StudioButton>
             )}
 
-            {!isRunning &&
+            {project.production_mode !== 'direct_video' &&
+              !isRunning &&
               !isPaused &&
               !isError &&
               !isComplete &&
