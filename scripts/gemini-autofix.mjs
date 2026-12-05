@@ -699,4 +699,34 @@ async function main() {
   }
   await gracefulExit("Recovery attempts exhausted: " + previousError);
 }
-main().catch((error) => fail(error.message));
+async function zeroQuotaAlertMode() {
+  const context = await getFailureContext();
+  const failed = (context.failedJobs || []).filter((job) => ["verify", "android-build"].includes(job.name));
+  if (!failed.length) return;
+  const prNumber = await getPullRequestNumber(context.run);
+  if (!prNumber) return;
+  const extracted = [];
+  const seen = new Set();
+  for (const job of failed) {
+    for (const raw of String(job.log || "").split(/\r?\n/)) {
+      const line = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
+      const hasLocation = /(?:[A-Za-z0-9_./-]+\.(?:tsx?|jsx?|kt|kts|gradle|java))(?::|\()(\d+)/i.test(line);
+      const isError = /\b(error|failed|failure|exception|fatal|TS\d+|FAILURE:)\b/i.test(line);
+      if ((hasLocation || isError) && line && !seen.has(line)) {
+        seen.add(line);
+        extracted.push("- [" + job.name + "] " + line.slice(0, 700));
+        if (extracted.length >= 15) break;
+      }
+    }
+    if (extracted.length >= 15) break;
+  }
+  const details = extracted.length ? extracted.join("\n") :
+    "- Failed jobs: " + failed.map((job) => job.name).join(", ") + " (no file/line diagnostic extracted)";
+  await commentOnPr(prNumber,
+    "## CI Failure Alert (Zero-Quota Mode)\n\nGemini API ကို မခေါ်ထားပါ။ verify / android-build failure log မှ ထုတ်ယူထားသော အချက်အလက်သာ ဖြစ်သည်။\n\n" +
+    details + "\n\nGemini Bot ဖြင့် ပြင်လိုပါက /gemini-fix ဟု comment ရေးပါ");
+  console.log("Zero-quota alert posted to PR #" + prNumber);
+}
+if (process.env.MODE === "alert") zeroQuotaAlertMode().catch((error) => fail(error.message));
+else if (process.env.MODE === "fix") main().catch((error) => fail(error.message));
+else fail("MODE must be alert or fix.");
