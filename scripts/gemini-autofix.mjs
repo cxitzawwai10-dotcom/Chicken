@@ -189,20 +189,22 @@ function classifyTier(context, retryCount) {
 }
 
 function modelMatrix(tier) {
-  if (tier === 1) return [{ name: "gemini-3.5-flash-lite" }, { name: "gemini-3.8-flash" }];
+  if (tier === 1) return [{ name: "gemini-3.5-flash-lite" }, { name: "gemini-3.8-flash" }, { name: "gemini-2.5-flash" }, { name: "gemini-2.5-pro" }];
   if (tier === 3) return [
     { name: "gemini-4-hydrogen", thinkingLevel: "HIGH" },
     { name: "gemini-4-neon" },
     { name: "gemini-4-carbon" },
     { name: "gemini-3.8-flash" },
+    { name: "gemini-2.5-flash" },
+    { name: "gemini-2.5-pro" },
   ];
-  return [{ name: "gemini-4-hydrogen" }, { name: "gemini-3.8-flash" }, { name: "gemini-3.5-flash-lite" }];
+  return [{ name: "gemini-4-hydrogen" }, { name: "gemini-3.8-flash" }, { name: "gemini-3.5-flash-lite" }, { name: "gemini-2.5-flash" }, { name: "gemini-2.5-pro" }];
 }
 
 async function notifyInvalidKey(prNumber, key, detail) {
   await commentOnPr(prNumber,
     "Gemini API key warning: Key slot #" + key.slot +
-    " returned HTTP 403 and is exhausted for this run. Verify that the key is valid and has Generative Language API access. Detail: " +
+    " returned HTTP 403 for every model in the selected tier and is exhausted for this run. Verify the key/model access. Detail: " +
     detail.slice(0, 500));
 }
 
@@ -212,7 +214,7 @@ async function notifyDailyQuota(prNumber, key, detail) {
     " exhausted its daily quota (HTTP 429) and was disabled for this run. Detail: " + detail.slice(0, 500));
 }
 
-async function callModelOnAllActiveKeys(model, prompt, prNumber) {
+async function callModelOnAllActiveKeys(model, models, prompt, prNumber) {
   const attemptedSlots = new Set();
   while (true) {
     const candidates = activeKeysInRotation().filter((key) => !attemptedSlots.has(key.slot));
@@ -272,8 +274,14 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
       }
       if (response.status === 403) {
         const detail = await response.text();
-        key.status = "exhausted";
-        await notifyInvalidKey(prNumber, key, detail);
+        key.failedModels ||= new Set();
+        key.failedModels.add(model.name);
+        if (models.every((candidate) => key.failedModels.has(candidate.name))) {
+          key.status = "exhausted";
+          await notifyInvalidKey(prNumber, key, detail);
+        } else {
+          console.warn("HTTP 403 for model " + model.name + " on key slot #" + key.slot + "; trying the next model with the same key.");
+        }
         continue;
       }
       if ([500, 503].includes(response.status)) continue;
@@ -290,8 +298,9 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
 }
 async function askGemini(prompt, tier, prNumber) {
   if (!keys.length) throw new Error("GEMINI_API_KEYS is empty; configure comma-separated Gemini API keys.");
-  for (const model of modelMatrix(tier)) {
-    const result = await callModelOnAllActiveKeys(model, prompt, prNumber);
+  const models = modelMatrix(tier);
+  for (const model of models) {
+    const result = await callModelOnAllActiveKeys(model, models, prompt, prNumber);
     if (result?.text) return result;
     if (result?.unavailable) continue;
     if (!keys.some((key) => key.status === "active" || key.status === "cooldown")) break;
