@@ -108,6 +108,12 @@ export function canGenerateSingleChapter(
   chapterId: string,
   mode: 'generate' | 'revise' | 'rewrite' | 'regenerate' = 'generate'
 ): { allowed: boolean; reason?: string } {
+  if (project.production_mode === 'direct_video') {
+    return {
+      allowed: false,
+      reason: 'Direct Video Mode does not generate novel prose. Continue from the approved Blueprint to Process 02 Cinematic Production.',
+    };
+  }
   const bp = project.story_blueprint;
   if (!bp) {
     return {

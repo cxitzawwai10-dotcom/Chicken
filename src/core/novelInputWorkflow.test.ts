@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ACTIVE_NOVEL_INPUT_MODE_IDS,
   NOVEL_INPUT_MODES,
   WIZARD_STEPS,
   buildStoryDescriptionFromIdea,
@@ -10,20 +11,41 @@ import {
   filterNovelWritingInputs,
   getMaxReachableWizardStep,
   resolveIdeaCardState,
+  validateIdeaGenerationInput,
   validateWizardStepAdvance,
 } from './novelInputWorkflow';
 import { createEmptyProject } from './studioEngine';
 import { createDefaultVisualStyleConfig } from './visualStyleConfig';
 
-test('NOVEL_INPUT_MODES exposes all 3 required Wizard Step 01 methods cleanly', () => {
+test('NOVEL_INPUT_MODES exposes exactly two active creation methods and keeps legacy metadata readable', () => {
+  assert.deepEqual(ACTIVE_NOVEL_INPUT_MODE_IDS, ['generate_ideas', 'ai_novel_creation']);
   assert.equal(NOVEL_INPUT_MODES.generate_ideas.optionLetter, 'A');
   assert.equal(NOVEL_INPUT_MODES.generate_ideas.title, 'Generate a New Story with AI');
-  assert.equal(NOVEL_INPUT_MODES.manual_story.optionLetter, 'B');
+  assert.equal(NOVEL_INPUT_MODES.ai_novel_creation.optionLetter, 'B');
+  assert.equal(NOVEL_INPUT_MODES.ai_novel_creation.title, 'Create a Novel with AI');
+  // Legacy modes remain in the schema so older saved projects can still be opened safely.
   assert.equal(NOVEL_INPUT_MODES.manual_story.title, 'Write / Provide My Own Story');
-  assert.equal(NOVEL_INPUT_MODES.chatgpt_assistant.optionLetter, 'C');
   assert.equal(NOVEL_INPUT_MODES.chatgpt_assistant.title, 'Import an Existing Structured Story');
   assert.equal(Object.keys(WIZARD_STEPS).length, 5);
   assert.equal(WIZARD_STEPS[3].optional, true);
+});
+
+test('Generate Idea requires genre and creative direction while AI Novel Creation accepts empty preferences', () => {
+  const empty = createEmptyProject('P_MODE_INPUT', 'Untitled');
+  assert.match(validateIdeaGenerationInput('generate_ideas', empty.story_input) ?? '', /Genre/);
+  assert.equal(
+    validateIdeaGenerationInput('generate_ideas', { ...empty.story_input, genre: 'Fantasy' }),
+    'Generate Idea Mode တွင် Creative Direction ကို မဖြစ်မနေ ဖြည့်ပါ။'
+  );
+  assert.equal(
+    validateIdeaGenerationInput('generate_ideas', {
+      ...empty.story_input,
+      genre: 'Fantasy',
+      creative_direction: 'Dark fantasy with a mystery at its heart',
+    }),
+    null
+  );
+  assert.equal(validateIdeaGenerationInput('ai_novel_creation', empty.story_input), null);
 });
 
 test('combineCreativeDirectionHint joins optional direction, genre, and theme cleanly', () => {
@@ -91,6 +113,30 @@ test('Method A (generate_ideas) requires an idea selection but does NOT require 
     reviewConfirmed: false,
   });
   assert.equal(unapprovedConceptGate.canAdvance, true);
+});
+
+test('AI Novel Creation needs an AI-generated idea before proceeding but no user-entered preferences', () => {
+  const project = createEmptyProject('P_AI_NOVEL', 'Untitled');
+  const gate = validateWizardStepAdvance({
+    step: 2,
+    mode: 'ai_novel_creation',
+    project,
+    form: project.story_input,
+    hasPendingChatGptReview: false,
+    reviewConfirmed: false,
+  });
+  assert.equal(gate.canAdvance, false);
+  assert.equal(gate.fieldTarget, 'ideas');
+  project.story_concept.concept_summary = 'AI-generated story concept';
+  const ready = validateWizardStepAdvance({
+    step: 2,
+    mode: 'ai_novel_creation',
+    project,
+    form: project.story_input,
+    hasPendingChatGptReview: false,
+    reviewConfirmed: false,
+  });
+  assert.equal(ready.canAdvance, true);
 });
 
 test('Method B (manual_story) validates required main story description and allows optional Step 03', () => {
@@ -340,7 +386,7 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
       source: 'user',
     },
   ];
-  rawCfg.writing_structure.custom_chapter_count = 20;
+  rawCfg.writing_structure.custom_chapter_count = 200;
   rawCfg.writing_structure.chapter_word_count = 2000;
 
   const filtered = filterNovelWritingInputs(
@@ -349,6 +395,7 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
       genre: '  Mystery, Drama  ',
       theme: '  Justice  ',
       raw_idea: '  လျှို့ဝှက်နာရီစင် ဇာတ်လမ်း  ',
+      creative_direction: 'Dark mystery with a hopeful ending',
       language: 'myanmar',
       target_chapters: 5,
     },
@@ -359,18 +406,19 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
   assert.equal(filtered.storyInput.title, 'မန္တလေးည');
   assert.equal(filtered.storyInput.genre, 'Mystery, Drama');
   assert.equal(filtered.storyInput.theme, 'Justice');
+  assert.equal(filtered.storyInput.creative_direction, 'Dark mystery with a hopeful ending');
   // Canonical story_input.target_chapters takes precedence over legacy custom_chapter_count
   assert.equal(filtered.storyInput.target_chapters, 5);
   assert.equal(filtered.targetChapterLengthWords, 2000);
   assert.deepEqual(filtered.writingPreferences?.genres, ['Mystery', 'Drama']);
-  assert.equal(filtered.myOwnStoryConfig?.foundation.story_source, '');
+  assert.equal(filtered.myOwnStoryConfig?.foundation.story_source, 'Story Outline');
   assert.deepEqual(filtered.myOwnStoryConfig?.foundation.genres, ['Mystery', 'Drama']);
   assert.deepEqual(filtered.myOwnStoryConfig?.foundation.themes, ['Justice']);
-  assert.deepEqual(filtered.myOwnStoryConfig?.characters_config.development_focus, []);
+  assert.deepEqual(filtered.myOwnStoryConfig?.characters_config.development_focus, ['Character Arc']);
   assert.equal(filtered.myOwnStoryConfig?.characters_config.profiles.length, 1);
   assert.equal(filtered.myOwnStoryConfig?.characters_config.character_mode, 'Custom Character Profiles');
 
-  // Legacy fallback: when target_chapters is undefined, custom_chapter_count clamps safely to [2, 12]
+  // Legacy fallback: when target_chapters is undefined, custom_chapter_count is preserved up to 200.
   const legacyFallback = filterNovelWritingInputs(
     {
       title: 'Fallback',
@@ -379,7 +427,13 @@ test('filterNovelWritingInputs isolates and normalizes only novel-writing inputs
     },
     rawCfg
   );
-  assert.equal(legacyFallback.storyInput.target_chapters, 12);
+  assert.equal(legacyFallback.storyInput.target_chapters, 200);
+
+  const explicitMax = filterNovelWritingInputs(
+    { title: 'Max chapters', raw_idea: 'A long-form story', target_chapters: 200 },
+    rawCfg
+  );
+  assert.equal(explicitMax.storyInput.target_chapters, 200);
 });
 
 test('resolveIdeaCardState keeps single unified card in generate vs results states cleanly', () => {

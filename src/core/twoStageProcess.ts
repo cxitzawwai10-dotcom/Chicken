@@ -628,6 +628,52 @@ export function validateApprovedNovelSnapshotForProcess02(
   project: NovelProject
 ): { valid: true; snapshot: ApprovedNovelSnapshot } | { valid: false; reason: string } {
   const arch = normalizeTwoStageProcessRecord(project.process_architecture, project);
+  if (project.production_mode === 'direct_video') {
+    const blueprint = project.story_blueprint;
+    if (!blueprint || blueprint.status !== 'approved' || !blueprint.approved_version_id) {
+      return { valid: false, reason: 'Direct Video Mode requires an explicitly approved Story Blueprint with a valid approved version.' };
+    }
+    const blueprintChapters = blueprint.chapter_outlines ?? [];
+    if (blueprintChapters.length === 0) {
+      return { valid: false, reason: 'The approved Story Blueprint has no chapter outlines to adapt into video scenes.' };
+    }
+    const directSnapshot: ApprovedNovelSnapshot = {
+      snapshot_id: `DIRECT_${blueprint.approved_version_id}`,
+      version_id: blueprint.approved_version_id,
+      source_project_id: project.project.project_id,
+      source_mode: 'direct_blueprint',
+      novel_title: blueprint.main_story_info.title || project.project.title,
+      genre: blueprint.main_story_info.genre ?? project.project.genre,
+      approved_at: blueprint.approved_at || new Date().toISOString(),
+      approval_notes: 'Approved Story Blueprint source. No novel prose is generated or used in Direct Video Mode.',
+      chapters_count: blueprintChapters.length,
+      parts_count: 0,
+      word_count: 0,
+      char_count: 0,
+      story_bible_summary: blueprint.main_story_info.premise || project.story_bible.premise || '',
+      character_names: blueprint.character_architecture.map((character) => character.name),
+      chapters: blueprintChapters.map((chapter) => ({
+        chapter_id: chapter.chapter_id,
+        chapter_number: chapter.chapter_number,
+        title: chapter.title,
+        summary: chapter.chapter_summary || chapter.objective,
+        compiled_text: JSON.stringify({
+          chapter_id: chapter.chapter_id,
+          chapter_number: chapter.chapter_number,
+          title: chapter.title,
+          objective: chapter.objective,
+          key_events: chapter.key_events ?? [],
+          important_scenes: chapter.important_scenes ?? [],
+          emotional_arc: chapter.emotional_arc ?? '',
+          ending_hook_or_transition: chapter.ending_hook_or_transition ?? '',
+        }),
+        word_count: 0,
+      })),
+      cinematic_intelligence: project.cinematic_intelligence ?? null,
+      visualStyleConfig: project.visualStyleConfig ?? null,
+    };
+    return { valid: true, snapshot: directSnapshot };
+  }
   const snapshot =
     arch.process_02_source_snapshot ??
     buildApprovedChaptersOnlySnapshot(project, 'process_01_approval');

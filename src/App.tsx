@@ -60,7 +60,6 @@ import {
   subscribeActiveAiSelection,
 } from './core/ai/activeSelectionStore';
 import {
-  ApiKeyPoolManager,
   clearWorkflowHttp400Error,
   registerWorkflowRetryAfterFixHandler,
   workflowLiveStore,
@@ -73,6 +72,15 @@ import {
   createMissingApiKeyError,
 } from './core/ai/errors';
 import { listVaultKeys } from './core/ai/keyVaultClient';
+import {
+  attachByokPayload,
+  buildByokHeaders,
+  getOrCreateStandaloneSessionPool,
+  getStudioByokContext,
+  requireStudioByokContext,
+  resetStudioProviderPools,
+  type StudioByokContext,
+} from './core/ai/studioAiSession';
 import { isNativeAiHttpAvailable } from './core/ai/NativeAiHttpPlugin';
 import { isNativeKeyVaultAvailable } from './core/ai/NativeKeyVaultPlugin';
 import {
@@ -122,31 +130,6 @@ import {
   nativeUpdateCinematicIntelligence,
   persistProcessCheckpointToRepo,
 } from './core/storage/nativeStudioService';
-// Local fail-closed defaults: AI generation requires a configured live key context.
-function getStudioByokContext(_ownerUid: string | null, _signal?: AbortSignal): StudioByokContext | null {
-  return null;
-}
-function requireStudioByokContext(_ownerUid: string | null, _signal?: AbortSignal): StudioByokContext {
-  throw createMissingApiKeyError({ message: 'No active API key context is available. Open API Manager and configure a real provider key.' });
-}
-function attachByokPayload<T extends Record<string, unknown>>(payload: T, _byok: StudioByokContext | null | undefined): T {
-  return payload;
-}
-function buildByokHeaders(byok: StudioByokContext | null | undefined, headers: Record<string, string> = {}): Record<string, string> {
-  return headers;
-}
-function getOrCreateStandaloneSessionPool(byok: StudioByokContext): ApiKeyPoolManager {
-  return new ApiKeyPoolManager({
-    provider: byok.providerId,
-    modelId: byok.modelId,
-    initialKeys: byok.poolKeys ?? [],
-    refreshKeys: byok.refreshPoolKeys,
-    publishToGlobalStore: false,
-  });
-}
-function resetStudioProviderPools() {}
-
-
 type GenerationBudgetSettings = {
   target_chapter_length_words: number;
   output_token_budget: number;
@@ -208,7 +191,6 @@ import {
 } from './core/storyBlueprintDraft';
 import { extractWritingPreferences } from './core/storyStudioConfig';
 import type { ActiveAiSelection, WorkflowErrorDetails } from './core/ai/types';
-import type { StudioByokContext } from './core/ai/studioAiClient';
 import type { PublicApiKeyMetadata } from './core/apiManager';
 import {
   buildBackNavigationDecision,

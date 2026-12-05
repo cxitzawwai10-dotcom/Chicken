@@ -164,6 +164,7 @@ export function createEmptyProject(projectId = 'PROJECT_001', title = 'Untitled 
     },
     demo_mode: false,
     story_creation_mode: undefined,
+    production_mode: 'novel',
     chatgpt_assistant_animation_type: null,
     chatgpt_import: null,
     novel_ideas: [],
@@ -291,6 +292,7 @@ export function normalizeProject(raw: Partial<NovelProject>): NovelProject {
     project_mode: 'production',
     demo_mode: false,
     story_creation_mode: raw.story_creation_mode,
+    production_mode: raw.production_mode === 'direct_video' ? 'direct_video' : 'novel',
     chatgpt_assistant_animation_type: isChatGptAnimationTypeId(raw.chatgpt_assistant_animation_type)
       ? raw.chatgpt_assistant_animation_type
       : null,
@@ -1374,9 +1376,16 @@ export function canConvertChapterToScreenplay(
 ): GateCheckResult {
   const arch = normalizeTwoStageProcessRecord(project.process_architecture, project);
   const standaloneSnap =
-    arch.process_02_entry_mode === 'standalone_import'
+    arch.process_02_entry_mode === 'standalone_import' || arch.process_02_entry_mode === 'direct_blueprint'
       ? arch.process_02_source_snapshot
       : null;
+  if (project.production_mode === 'direct_video') {
+    const directGate = validateApprovedNovelSnapshotForProcess02(project);
+    if (directGate.valid && directGate.snapshot.chapters.some((chapter) => chapter.chapter_id === chapterId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: directGate.valid ? 'Selected Blueprint chapter was not found.' : directGate.reason };
+  }
   if (standaloneSnap && standaloneSnap.chapters.some((c) => c.chapter_id === chapterId)) {
     const snapCh = standaloneSnap.chapters.find((c) => c.chapter_id === chapterId);
     if (snapCh && snapCh.compiled_text.trim().length > 0) {
