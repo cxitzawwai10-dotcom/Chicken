@@ -5715,10 +5715,10 @@ const executeNativePipeline = async (
 
   return (
     <div
-      className={`relative flex flex-col lg:flex-row bg-transparent text-[#F4F1EA] ${
+      className={`app-safe-area relative flex flex-col lg:flex-row bg-transparent text-[#F4F1EA] ${
         isZeroScrollViewport
           ? 'h-[100dvh] overflow-hidden'
-          : 'min-h-screen overflow-x-clip lg:overflow-x-visible'
+          : 'min-h-[100dvh] overflow-x-clip lg:overflow-x-visible'
       }`}
     >
       {browserPreview && (
