@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-05T16:56:42.133Z
-- **Current main commit:** [015f86855420](https://github.com/cxitzawwai10-dotcom/Chicken/commit/015f868554203b77616df2cbacecd77bc5567d8a)
+- **Last updated (UTC):** 2026-12-05T17:00:15.077Z
+- **Current main commit:** [469c3b9454e1](https://github.com/cxitzawwai10-dotcom/Chicken/commit/469c3b9454e1031c48cd4307d95fa8419ac37eaf)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#43](https://github.com/cxitzawwai10-dotcom/Chicken/pull/43) | chore: remove legacy auth, demo labels, and remote AI fallbacks | failure | failure | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47544853473) |
+| [#44](https://github.com/cxitzawwai10-dotcom/Chicken/pull/44) | fix: repair PR #43 CI failures | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47545217119) |
 
 ## Latest successful main Android build
 
