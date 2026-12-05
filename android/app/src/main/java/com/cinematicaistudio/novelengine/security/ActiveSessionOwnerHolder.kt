@@ -7,8 +7,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Process-scoped holder tracking the active data owner and a monotonic session epoch.
- * Account sessions are Firebase-verified. Local Mode is separately marked and may use a
- * native-generated device UID or one existing on-device owner adopted for offline access.
+ * Local Mode is separately marked and may use a native-generated device UID or one
+ * existing on-device owner adopted for offline access. No remote identity provider is used.
  * A local owner never implies remote/Gateway authentication. Epoch checks prevent races.
  */
 object ActiveSessionOwnerHolder {
@@ -39,7 +39,7 @@ object ActiveSessionOwnerHolder {
 
   /**
    * Invalidates a pending native identity activation even when no owner has been
-   * published yet. Used when Local Mode is cleared during asynchronous DB inspection.
+   * published yet. Used when the device-local session is cleared during asynchronous DB inspection.
    */
   fun invalidatePendingSessionTransitions(): Long = synchronized(transitionLock) {
     sessionEpoch.incrementAndGet()
@@ -58,7 +58,7 @@ object ActiveSessionOwnerHolder {
 
   /**
    * Activates Local Mode only if no account/session transition occurred while native
-   * storage was being inspected. This closes the async startup race with Firebase login.
+   * storage was being inspected. This closes asynchronous startup races with other native session transitions.
    */
   fun setActiveLocalOwnerIfSessionUnchanged(
     ownerUid: String?,
