@@ -17,12 +17,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: gemini-hybrid-\${{ github.event.workflow_run.head_branch || github.event.issue.number || github.head_ref }}
+  group: gemini-hybrid-${{ github.event.workflow_run.head_branch || github.event.issue.number || github.head_ref }}
   cancel-in-progress: false
 
 jobs:
   validate-bot:
-    if: \${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: scripts/gemini-autofix.mjs
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -59,11 +59,11 @@ jobs:
       - name: Post zero-quota CI alert (Gemini is never called)
         env:
           MODE: alert
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
-          GITHUB_API_URL: \${{ github.api_url }}
-          FAILED_RUN_ID: \${{ github.event.workflow_run.id }}
-          GITHUB_RUN_ID: \${{ github.run_id }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          FAILED_RUN_ID: ${{ github.event.workflow_run.id }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
         run: node scripts/gemini-autofix.mjs
 
   on-demand-fix:
@@ -83,7 +83,7 @@ jobs:
       - name: Check out PR source branch
         uses: actions/checkout@v4
         with:
-          ref: refs/pull/\${{ github.event.issue.number }}/head
+          ref: refs/pull/${{ github.event.issue.number }}/head
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted bot code from main
@@ -126,13 +126,13 @@ jobs:
       - name: Run Gemini only for the authorized on-demand command
         env:
           MODE: fix
-          GEMINI_API_KEYS: \${{ secrets.GEMINI_API_KEYS }}
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
-          GITHUB_API_URL: \${{ github.api_url }}
-          FAILED_RUN_ID: \${{ steps.pr-context.outputs.failed_run_id }}
-          HEAD_BRANCH: \${{ steps.pr-context.outputs.head_branch }}
-          HEAD_SHA: \${{ steps.pr-context.outputs.head_sha }}
-          GITHUB_RUN_ID: \${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: \${{ github.run_attempt }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          FAILED_RUN_ID: ${{ steps.pr-context.outputs.failed_run_id }}
+          HEAD_BRANCH: ${{ steps.pr-context.outputs.head_branch }}
+          HEAD_SHA: ${{ steps.pr-context.outputs.head_sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: node trusted/scripts/gemini-autofix.mjs
