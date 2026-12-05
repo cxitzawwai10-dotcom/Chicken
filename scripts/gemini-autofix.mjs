@@ -14,6 +14,7 @@ let totalCooldownWaitMs = 0;
 const attemptReports = [];
 const keys = (process.env.GEMINI_API_KEYS || "").split(",").map((value) => value.trim()).filter(Boolean)
   .map((value, index) => ({ value, slot: index + 1, status: "active", cooldownUntil: 0 }));
+console.log(`Loaded ${keys.length} GEMINI_API_KEYS slot(s)`);
 const forbiddenMarkers = [/firebase/i, /@capacitor-firebase/i, /firestore/i, /mockAiEngine/i, /mockStreamingEngine/i, /demo_mode\s*:\s*true/i];
 
 function isProtectedPath(path) {
@@ -27,11 +28,11 @@ let activePrNumber = null;
 
 async function gracefulExit(reason) {
   console.warn("[gemini-autofix] Graceful exit: " + reason);
-  const report = attemptReports.length
+  const report = "\n\nTotal Key Slots: " + keys.length + (attemptReports.length
     ? "\n\nGemini API attempt report:\n" + attemptReports.map((item) =>
       "- Key Slot #" + item.keySlot + " | Model: " + item.model +
       " | HTTP Status: " + item.status + " | Error reason: " + item.reason).join("\n")
-    : "\n\nGemini API attempt report: No HTTP attempts were recorded.";
+    : "\n\nGemini API attempt report: No HTTP attempts were recorded.");
   if (activePrNumber) {
     try {
       await commentOnPr(activePrNumber, "Auto-Fix ကို လုံခြုံစွာရပ်တန့်ထားသည်။ အကြောင်းရင်း: " + reason +
@@ -226,7 +227,8 @@ function modelMatrix(tier) {
 async function notifyDailyQuota(prNumber, key, detail) {
   await commentOnPr(prNumber,
     "Gemini API key warning: Key slot #" + key.slot +
-    " returned HTTP 429 and was placed on cooldown for this run. Detail: " + detail.slice(0, 500));
+    " returned HTTP 429 and was placed on cooldown for this run. Total Key Slots: " + keys.length +
+    ". Detail: " + detail.slice(0, 500));
 }
 
 function recordAttempt(key, model, status, reason) {
@@ -524,7 +526,7 @@ async function main() {
         if (pushed.status !== 0) throw new Error("PUSH_ERROR: push rejected after rebase.");
       }
       await commentOnPr(prNumber, "Gemini Auto-Fix: model " + result.model + ", key slot #" + result.keySlot +
-        ", Tier " + activeTier + "; changed: " + changed.join(", ") + ". Pre-push checks passed.");
+        ", Tier " + activeTier + "; Total Key Slots: " + keys.length + "; changed: " + changed.join(", ") + ". Pre-push checks passed.");
       return;
     } catch (error) {
       previousError = error.message;
