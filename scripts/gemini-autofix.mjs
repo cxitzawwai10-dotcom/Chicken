@@ -158,6 +158,71 @@ async function getFailureContext() {
   };
 }
 
+const MAX_SOURCE_FILE_BYTES = 1_000_000;
+const TYPE_SCRIPT_CONTEXT_RADIUS = 60;
+
+function collectTypeScriptDiagnosticLines(context) {
+  const linesByPath = new Map();
+  const add = (path, line) => {
+    if (!path || !Number.isInteger(line) || line < 1 || !/^(src|test|tests)\//.test(path)) return;
+    if (!/\.tsx?$/.test(path) || path.includes("..") || path.startsWith("/")) return;
+    if (!linesByPath.has(path)) linesByPath.set(path, new Set());
+    linesByPath.get(path).add(line);
+  };
+  const patterns = [
+    /((?:src|test|tests)\/[A-Za-z0-9_./-]+\.tsx?)\((\d+),\d+\):\s*error TS\d+/g,
+    /((?:src|test|tests)\/[A-Za-z0-9_./-]+\.tsx?):(\d+):\d+\s+-\s+error TS\d+/g,
+  ];
+  for (const job of context.failedJobs || []) {
+    const log = String(job.log || "");
+    for (const pattern of patterns) {
+      pattern.lastIndex = 0;
+      for (const match of log.matchAll(pattern)) add(match[1], Number(match[2]));
+    }
+  }
+  for (const annotation of context.annotations || []) {
+    const diagnostic = String(annotation.message || "") + " " + String(annotation.title || "");
+    if (/\bTS\d+\b|typescript|type error/i.test(diagnostic)) {
+      add(annotation.path, Number(annotation.line));
+    }
+  }
+  return linesByPath;
+}
+
+function buildWindowedFileContext(path, source, diagnosticLines) {
+  const lineList = source.split(/\r?\n/);
+  const locations = [...(diagnosticLines || [])].filter((line) => line <= lineList.length).sort((a, b) => a - b);
+  if (!locations.length) return { path, content: source };
+
+  const ranges = [];
+  for (const line of locations) {
+    const startLine = Math.max(1, line - TYPE_SCRIPT_CONTEXT_RADIUS);
+    const endLine = Math.min(lineList.length, line + TYPE_SCRIPT_CONTEXT_RADIUS);
+    const previous = ranges[ranges.length - 1];
+    if (previous && startLine <= previous.endLine + 1) {
+      previous.endLine = Math.max(previous.endLine, endLine);
+      previous.diagnosticLines.push(line);
+    } else {
+      ranges.push({ startLine, endLine, diagnosticLines: [line] });
+    }
+  }
+  return {
+    path,
+    windows: ranges.map((range) => ({
+      startLine: range.startLine,
+      endLine: range.endLine,
+      diagnosticLines: range.diagnosticLines,
+      content: lineList.slice(range.startLine - 1, range.endLine).join("\n"),
+    })),
+  };
+}
+
+function searchExistsInPatchContext(search, windows) {
+  return (windows || []).some((window) =>
+    window.includes(search) || Boolean(findNormalizedMatch(window, search))
+  );
+}
+
 async function getRecentAutoFixCount(prNumber) {
   if (!prNumber) return 0;
   const commits = await getJson("pulls/" + prNumber + "/commits?per_page=100");
@@ -431,7 +496,7 @@ function findNormalizedMatch(source, search) {
   return { start: offsets[normalizedIndex].start, end: offsets[normalizedIndex + needle.length - 1].end };
 }
 
-function validateEdits(proposal, eligible, originals) {
+function validateEdits(proposal, eligible, originals, patchContexts = new Map()) {
   if (!proposal || typeof proposal.analysis !== "string" || !Array.isArray(proposal.edits)) {
     throw new Error('JSON_FORMAT_ERROR: expected "analysis" string and "edits" array.');
   }
@@ -445,6 +510,10 @@ function validateEdits(proposal, eligible, originals) {
     }
     const before = changed.get(edit.path) ?? originals.get(edit.path);
     if (typeof before !== "string") throw new Error("PATCH_FORMAT_ERROR: no source content for " + edit.path + ".");
+    const suppliedWindows = patchContexts.get(edit.path);
+    if (suppliedWindows && !searchExistsInPatchContext(edit.search, suppliedWindows)) {
+      throw new Error("PATCH_FORMAT_ERROR: search block is outside the supplied diagnostic context window for " + edit.path + ".");
+    }
     let index = before.indexOf(edit.search);
     let end = index + edit.search.length;
     if (index >= 0 && before.indexOf(edit.search, index + edit.search.length) >= 0) {
@@ -497,10 +566,18 @@ async function main() {
 
   const tracked = git(["ls-files", "-z"]).split("\0").filter(Boolean);
   const eligible = tracked.filter(isEligiblePath);
+  const typeScriptDiagnosticLines = collectTypeScriptDiagnosticLines(context);
   const originals = new Map();
-  for (const path of eligible) if (fs.statSync(path).size <= 80_000) originals.set(path, fs.readFileSync(path, "utf8"));
-  // Prefer files named by failed CI diagnostics so the model receives the
-  // relevant source instead of a truncated repository-wide file dump.
+  for (const path of eligible) {
+    const size = fs.statSync(path).size;
+    const hasTypeScriptDiagnostics = typeScriptDiagnosticLines.has(path);
+    if (size <= 80_000 || (hasTypeScriptDiagnostics && size <= MAX_SOURCE_FILE_BYTES)) {
+      originals.set(path, fs.readFileSync(path, "utf8"));
+    }
+  }
+  // Prefer files named by failed CI diagnostics. Large TypeScript files are
+  // loaded only when a diagnostic identifies them, then reduced to +/-60-line
+  // context windows before being sent to Gemini.
   const failureText = JSON.stringify(context);
   const failurePaths = new Set(
     [...failureText.matchAll(/((?:src|test|tests|android)\/[A-Za-z0-9_./-]+\.(?:[cm]?[jt]sx?|kt|kts|gradle))/g)]
@@ -515,16 +592,23 @@ async function main() {
   if (!available.length) { await gracefulExit("ပြင်ဆင်ခွင့်ရှိသော source/test ဖိုင် မတွေ့ပါ။"); return; }
 
   const tier = classifyTier(context, priorFixes);
-  const fileContext = available.map((path) => ({ path, content: originals.get(path) }));
+  const fileContext = available.map((path) =>
+    buildWindowedFileContext(path, originals.get(path), typeScriptDiagnosticLines.get(path))
+  );
+  const patchContexts = new Map(fileContext.map((file) => [
+    file.path,
+    file.windows ? file.windows.map((window) => window.content) : [file.content],
+  ]));
   const basePrompt = [
     "Repair the failed CI run in this local-first Android/Web AI Studio repository.",
     'Return ONLY JSON: { "analysis": "...", "edits": [{ "path": "...", "search": "...", "replace": "..." }] }.',
     "Each search block must be a unique exact substring; whitespace-normalized matching is allowed only if exact matching fails.",
+    "For TypeScript diagnostics, supplied file context contains only windows from 60 lines before through 60 lines after each error line. Build search/replace edits strictly inside those supplied windows; do not assume unseen source.",
     'If no safe fix is justified, return {"analysis":"No safe repair","edits":[]}.',
     "Use only supplied existing paths. Never add/delete files, dependencies, Firebase, mock AI, skipped/ignored tests, or secrets.",
     "Protected: .github/workflows/*, scripts/gemini-autofix.mjs, AndroidManifest.xml, StudioSqlCipherOpenHelper.kt.",
     "Maximum 5 files and 300 changed lines. Preserve unrelated behavior.",
-    "Failure context:", JSON.stringify(context), "Eligible files:", JSON.stringify(fileContext),
+    "Failure context:", JSON.stringify(context), "Eligible files and bounded context:", JSON.stringify(fileContext),
   ].join("\n\n");
 
   let previousError = "";
@@ -546,7 +630,7 @@ async function main() {
     let updated;
     try {
       const cleaned = result.text.trim().replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
-      updated = validateEdits(JSON.parse(cleaned), available, originals);
+      updated = validateEdits(JSON.parse(cleaned), available, originals, patchContexts);
     } catch (error) {
       if (/GUARDRAIL:/.test(error.message)) {
         await gracefulExit("Guardrail ချိုးဖောက်မှုကြောင့် ပြင်ဆင်မှုကို ပယ်ချခဲ့သည်။ " + error.message);
