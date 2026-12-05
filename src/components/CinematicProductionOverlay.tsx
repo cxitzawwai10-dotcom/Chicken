@@ -277,9 +277,6 @@ export const CinematicProductionOverlay: React.FC<CinematicProductionOverlayProp
                           : 'PROCESS 02 · CINEMATIC PRODUCTION'}
                       </span>
                     )}
-                    <span className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.1] text-[10px] font-mono text-[#A1A1AA]">
-                      DEMO MODE · LOCAL MOCK AI
-                    </span>
                   </div>
                   <p className="text-xs sm:text-sm text-[#A1A1AA] truncate">
                     {effectiveProcessKind === 'process_01'
