@@ -206,22 +206,19 @@ function classifyTier(context, retryCount) {
 }
 
 function modelMatrix(tier) {
-  const primary = [{ name: "gemini-2.5-flash" }, { name: "gemini-2.5-pro" }];
-  if (tier === 1) return [...primary,
+  const preferred = [
     { name: "gemini-3.5-flash-lite" },
     { name: "gemini-3.8-flash" },
+    { name: "gemini-2.5-flash" },
+    { name: "gemini-2.5-pro" },
   ];
-  if (tier === 3) return [...primary,
+  if (tier === 1) return preferred;
+  if (tier === 3) return [...preferred,
     { name: "gemini-4-hydrogen", thinkingLevel: "HIGH" },
     { name: "gemini-4-neon" },
     { name: "gemini-4-carbon" },
-    { name: "gemini-3.8-flash" },
   ];
-  return [...primary,
-    { name: "gemini-4-hydrogen" },
-    { name: "gemini-3.8-flash" },
-    { name: "gemini-3.5-flash-lite" },
-  ];
+  return [...preferred, { name: "gemini-4-hydrogen" }];
 }
 
 async function notifyDailyQuota(prNumber, key, detail) {
@@ -229,6 +226,38 @@ async function notifyDailyQuota(prNumber, key, detail) {
     "Gemini API key warning: Key slot #" + key.slot +
     " returned HTTP 429 and was placed on cooldown for this run. Total Key Slots: " + keys.length +
     ". Detail: " + detail.slice(0, 500));
+}
+
+const MAX_GEMINI_REQUEST_CHARS = 100_000;
+const PROMPT_TRUNCATION_MARKER = "\n\n[Context truncated to fit the 100,000-character Gemini request limit.]\n";
+
+function buildGeminiRequestBody(prompt, model) {
+  const makeBody = (text) => JSON.stringify({
+    contents: [{ role: "user", parts: [{ text }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature: 0.1,
+      ...(model.thinkingLevel ? { thinkingConfig: { thinkingLevel: model.thinkingLevel } } : {}),
+    },
+  });
+  let boundedPrompt = prompt;
+  let body = makeBody(boundedPrompt);
+  if (body.length > MAX_GEMINI_REQUEST_CHARS) {
+    const available = Math.max(0, MAX_GEMINI_REQUEST_CHARS - 2_048 - PROMPT_TRUNCATION_MARKER.length);
+    const headLength = Math.floor(available * 0.7);
+    const tailLength = available - headLength;
+    boundedPrompt = prompt.slice(0, headLength) + PROMPT_TRUNCATION_MARKER +
+      (tailLength ? prompt.slice(-tailLength) : "");
+    body = makeBody(boundedPrompt);
+  }
+  if (body.length > MAX_GEMINI_REQUEST_CHARS) {
+    throw new Error("Gemini request payload exceeds the 100,000-character token guardrail.");
+  }
+  if (boundedPrompt.length < prompt.length) {
+    console.warn("Gemini request context truncated from " + prompt.length +
+      " to " + boundedPrompt.length + " prompt characters (request body " + body.length + ").");
+  }
+  return body;
 }
 
 function recordAttempt(key, model, status, reason) {
@@ -252,14 +281,7 @@ async function callModelOnAllActiveKeys(model, prompt, prNumber) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: AbortSignal.timeout(25_000),
-            body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text: prompt }] }],
-              generationConfig: {
-                responseMimeType: "application/json",
-                temperature: 0.1,
-                ...(model.thinkingLevel ? { thinkingConfig: { thinkingLevel: model.thinkingLevel } } : {}),
-              },
-            }),
+            body: buildGeminiRequestBody(prompt, model),
           });
         } catch (error) {
           const transient = error.name === "TimeoutError" || error.name === "AbortError" ||
