@@ -70,7 +70,6 @@ export async function apiFetch(
     throw new Error('Browser Preview is read-only. Use the Android APK for AI generation and Native Local Mode.');
   }
   return executeApiFetch(input, init, {
-    getCurrentUser: () => null,
     fetchImpl: (reqInput, reqInit) => fetch(resolveApiInput(reqInput), reqInit),
   });
 }
