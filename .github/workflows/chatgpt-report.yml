@@ -19,82 +19,185 @@ on:
         description: "Optional reference URL"
         required: false
         type: string
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 jobs:
   send-chatgpt-report:
     name: Send ChatGPT report to Telegram
     runs-on: ubuntu-latest
     steps:
-      - name: Build Telegram HTML card payload
+      - name: Resolve merged PR and latest Debug APK
+        id: report
         env:
-          STATUS: ${{ inputs.status }}
-          SUMMARY: ${{ inputs.summary }}
-          NEXT_ACTION: ${{ inputs.next_action }}
-          REFERENCE_URL: ${{ inputs.reference_url }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          INPUT_STATUS: ${{ inputs.status }}
+          INPUT_SUMMARY: ${{ inputs.summary }}
+          INPUT_NEXT_ACTION: ${{ inputs.next_action }}
+          INPUT_REFERENCE_URL: ${{ inputs.reference_url }}
         run: |
-          if [ -z "$TELEGRAM_CHAT_ID" ]; then
-            echo "::error::TELEGRAM_CHAT_ID secret is not configured."
-            exit 1
-          fi
-
           python3 - <<'PY'
           import html
           import json
           import os
-          from urllib.parse import urlparse
+          import urllib.error
+          import urllib.request
 
-          status = html.escape(os.environ["STATUS"].strip(), quote=True)
-          summary = html.escape(os.environ["SUMMARY"].strip(), quote=True)
-          next_action = html.escape(os.environ["NEXT_ACTION"].strip(), quote=True)
-          reference_url = os.environ.get("REFERENCE_URL", "").strip()
+          token = os.environ["GH_TOKEN"]
+          repository = os.environ["REPOSITORY"]
+          event_name = os.environ["EVENT_NAME"]
+          api_root = f"https://api.github.com/repos/{repository}"
 
-          if not status or not summary or not next_action:
-              raise SystemExit("status, summary, and next_action must not be empty")
+          def github_get(path):
+              request = urllib.request.Request(
+                  api_root + path,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "User-Agent": "Chicken-Telegram-Reporter",
+                  },
+              )
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.loads(response.read().decode("utf-8"))
 
-          message = (
-              f"🤖 <b>CHATGPT REPORT</b> • <code>{status}</code>\n"
-              "<blockquote>📋 <b>လုပ်ဆောင်ပြီးစီးမှု:</b>\n"
-              f"{summary}\n\n"
-              f"👉 <b>ဆက်လုပ်ရမည်:</b>\n{next_action}</blockquote>"
+          if event_name == "push":
+              associated_prs = github_get(
+                  f"/commits/{os.environ['COMMIT_SHA']}/pulls"
+              )
+              merged_prs = [pr for pr in associated_prs if pr.get("merged_at")]
+              if not merged_prs:
+                  print("No merged PR is associated with this main commit; skipping report.")
+                  with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                      output.write("skip=true\n")
+                  raise SystemExit(0)
+
+              pr = sorted(
+                  merged_prs,
+                  key=lambda item: item.get("merged_at") or "",
+                  reverse=True,
+              )[0]
+              status = "Merged to Main"
+              title = pr.get("title") or "Merged pull request"
+              summary = (pr.get("body") or "").strip()
+              if not summary:
+                  summary = "Pull request merged successfully into main."
+              next_action = "CI and Android build continue on main; download the latest successful Debug APK below."
+              pr_url = pr.get("html_url") or ""
+          else:
+              status = os.environ.get("INPUT_STATUS", "").strip()
+              title = "Manual ChatGPT report"
+              summary = os.environ.get("INPUT_SUMMARY", "").strip()
+              next_action = os.environ.get("INPUT_NEXT_ACTION", "").strip()
+              pr_url = os.environ.get("INPUT_REFERENCE_URL", "").strip()
+
+          # CI workflow ID 437093952 is the repository's verify + android-build workflow.
+          runs_response = github_get(
+              "/actions/workflows/437093952/runs?branch=main&status=success&per_page=20"
+          )
+          runs = [
+              run for run in runs_response.get("workflow_runs", [])
+              if run.get("head_branch") == "main"
+              and run.get("conclusion") == "success"
+          ]
+
+          apk_run = None
+          for run in runs:
+              artifacts_response = github_get(
+                  f"/actions/runs/{run['id']}/artifacts?per_page=100"
+              )
+              artifacts = artifacts_response.get("artifacts", [])
+              debug_artifact = next(
+                  (
+                      artifact for artifact in artifacts
+                      if artifact.get("name") == "chicken-debug-apk"
+                      and not artifact.get("expired", False)
+                  ),
+                  None,
+              )
+              if debug_artifact:
+                  apk_run = run
+                  break
+
+          apk_url = (
+              (apk_run.get("html_url", "") + "#artifacts")
+              if apk_run else ""
           )
 
+          def safe(value):
+              return html.escape(str(value or "").strip(), quote=True)
+
+          message = (
+              f"🤖 <b>CHICKEN • TELEGRAM REPORT</b>\n"
+              f"<b>Status:</b> <code>{safe(status)}</code>\n"
+              f"<b>PR:</b> {safe(title)}\n"
+              f"<b>Summary:</b>\n{safe(summary[:3500])}\n"
+              f"<b>Next:</b>\n{safe(next_action)}\n"
+              f"<b>Gemini API quota:</b> 0%\n"
+          )
+
+          keyboard = []
+          if pr_url:
+              keyboard.append([{"text": "🔗 Open merged PR / reference", "url": pr_url}])
+          if apk_url:
+              keyboard.append([{"text": "⬇️ Download Latest Debug APK", "url": apk_url}])
+          else:
+              message += "\n⚠️ No unexpired successful main Debug APK artifact was found."
+
           payload = {
-              "chat_id": os.environ["TELEGRAM_CHAT_ID"],
+              "chat_id": os.environ.get("TELEGRAM_CHAT_ID", ""),
               "text": message,
               "parse_mode": "HTML",
-              "link_preview_options": {"is_disabled": True},
+              "disable_web_page_preview": True,
           }
-
-          if reference_url:
-              parsed = urlparse(reference_url)
-              if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                  raise SystemExit("reference_url must be a valid HTTP or HTTPS URL")
-              payload["reply_markup"] = {
-                  "inline_keyboard": [[
-                      {"text": "🔗 Open Link", "url": reference_url}
-                  ]]
-              }
+          if keyboard:
+              payload["reply_markup"] = {"inline_keyboard": keyboard}
 
           with open("/tmp/telegram-report.json", "w", encoding="utf-8") as output:
               json.dump(payload, output, ensure_ascii=False)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("skip=false\n")
           PY
 
       - name: Send Telegram HTML UI card
+        if: steps.report.outputs.skip != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
-            echo "::error::TELEGRAM_BOT_TOKEN secret is not configured."
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::error::TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets must be configured."
             exit 1
           fi
 
-          curl --fail-with-body --silent --show-error \
-            --retry 3 --retry-delay 2 --retry-all-errors \
-            --request POST \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            --header "Content-Type: application/json" \
-            --data-binary @/tmp/telegram-report.json
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          with open("/tmp/telegram-report.json", encoding="utf-8") as source:
+              payload = json.load(source)
+          payload["chat_id"] = os.environ["TELEGRAM_CHAT_ID"]
+
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage",
+              data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              result = json.loads(response.read().decode("utf-8"))
+          if not result.get("ok"):
+              raise SystemExit("Telegram API rejected the report message")
+          print("Telegram HTML UI card sent successfully.")
+          PY
