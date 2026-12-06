@@ -77,7 +77,7 @@ class AppUpdaterPlugin : Plugin() {
     val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(publicKeyBytes))
     val verifier = Signature.getInstance("Ed25519"); verifier.initVerify(publicKey); verifier.update(payloadText.toByteArray(Charsets.UTF_8))
     if (!verifier.verify(android.util.Base64.decode(signatureText, android.util.Base64.DEFAULT))) throw IOException("Update manifest signature is invalid.")
-    val payload = JSONObject(payloadText); val run = payload.optLong("buildRun", -1L); val url = payload.optString("apkUrl)
+    val payload = JSONObject(payloadText); val run = payload.optLong("buildRun", -1L); val url = payload.optString("apkUrl")
     val digest = payload.optString("sha256").lowercase(); val size = payload.optLong("sizeBytes", -1L)
     val packageName = payload.optString("packageName"); val cert = payload.optString("signingCertSha256").lowercase()
     if (run <= 0L || !url.startsWith(APK_URL_PREFIX) || !trustedUrl(url, false) || !digest.matches(Regex("[0-9a-f]{64}")) || size <= 0L || packageName != BuildConfig.APPLICATION_ID || cert.isBlank()) throw IOException("Update manifest identity or asset validation failed.")
@@ -124,19 +124,20 @@ class AppUpdaterPlugin : Plugin() {
         val body = response.body ?: throw IOException("APK download body is empty.")
         if (body.contentLength() > 0L && body.contentLength() != update.sizeBytes) throw IOException("APK size does not match the signed manifest.")
         var received = 0L
+        val digest = MessageDigest.getInstance("SHA-256")
         body.byteStream().use { input -> FileOutputStream(temp).use { output ->
           val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
           while (true) {
             if (UpdateDownloadForegroundService.cancelRequested) throw IOException("DOWNLOAD_CANCELED")
             val count = input.read(buffer); if (count < 0) break
-            output.write(buffer, 0, count); received += count
+            output.write(buffer, 0, count); digest.update(buffer, 0, count); received += count
             val progress = ((received * 100L) / update.sizeBytes).toInt().coerceIn(0, 100)
             UpdateDownloadForegroundService.update(context, progress)
             notifyListeners("downloadProgress", JSObject().put("receivedBytes", received).put("totalBytes", update.sizeBytes).put("progress", progress))
           }; output.fd.sync()
         } }
       }
-      if (temp.length() != update.sizeBytes || sha256(temp.readBytes()) != update.sha256) throw IOException("APK SHA-256 verification failed.")
+      if (temp.length() != update.sizeBytes || digest.digest().joinToString("") { "%02x".format(it) } != update.sha256) throw IOException("APK SHA-256 verification failed.")
       val apkInfo = if (Build.VERSION.SDK_INT >= P) context.packageManager.getPackageArchiveInfo(temp.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES) else { @Suppress("DEPRECATION") context.packageManager.getPackageArchiveInfo(temp.absolutePath, PackageManager.GET_SIGNATURES) } ?: throw IOException("Downloaded file is not a valid Android APK.")
       apkInfo.applicationInfo?.sourceDir = temp.absolutePath; apkInfo.applicationInfo?.publicSourceDir = temp.absolutePath
       if (apkInfo.packageName != update.packageName) throw IOException("APK package ID mismatch.")
