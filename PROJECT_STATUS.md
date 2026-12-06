@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-06T09:38:35.601Z
-- **Current main commit:** [4e86b67456ed](https://github.com/cxitzawwai10-dotcom/Chicken/commit/4e86b67456ed689fe8f05b23ae58e6db3f2e2b97)
+- **Last updated (UTC):** 2026-12-06T14:48:20.372Z
+- **Current main commit:** [f2ea61be74ed](https://github.com/cxitzawwai10-dotcom/Chicken/commit/f2ea61be74ed77065d5c66332568e6292998ef4f)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#58](https://github.com/cxitzawwai10-dotcom/Chicken/pull/58) | chore(ci): add manual signing key generation workflow | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47663009027) |
 
 ## Latest successful main Android build
 
