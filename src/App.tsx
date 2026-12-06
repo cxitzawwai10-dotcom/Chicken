@@ -523,9 +523,9 @@ export default function App() {
           if (active && event.granted) setUpdateCheckStatus('Install permission ရရှိပါပြီ။ Update ရယူထားပါက Install Now ကို ထပ်နှိပ်ပါ။');
         }));
         const result = await AppUpdater.checkForUpdate();
-        if (active && result.available) {
+        if (active) {
           setAvailableUpdate(result);
-          setIsUpdateReadyToInstall(Boolean(result.downloaded));
+          setIsUpdateReadyToInstall(Boolean(result.available && result.downloaded));
         }
       } catch {
         // Background update discovery is fail-silent and never blocks Local-First startup.
@@ -540,13 +540,16 @@ export default function App() {
     setIsCheckingForUpdate(true); setUpdateCheckStatus(null);
     try {
       const result = await AppUpdater.checkForUpdate({ force: true });
+      setAvailableUpdate(result);
       if (result.available) {
-        setAvailableUpdate(result); setIsUpdateBannerDismissed(false);
+        setIsUpdateBannerDismissed(false);
         setIsUpdateReadyToInstall(Boolean(result.downloaded));
         setUpdateCheckStatus('Update အသစ် ရရှိနိုင်ပါသည်။');
       } else {
-        setAvailableUpdate(null); setIsUpdateReadyToInstall(false);
-        setUpdateCheckStatus('လက်ရှိအသုံးပြုနေသော Version သည် နောက်ဆုံးဖြစ်ပါသည်။');
+        setIsUpdateReadyToInstall(false);
+        setUpdateCheckStatus(result.updaterConfigured === false
+          ? 'Signed updater ကို ဖွင့်ရန် GitHub Secrets နှစ်ခု ထည့်သွင်းရန် လိုအပ်ပါသည်။'
+          : 'လက်ရှိအသုံးပြုနေသော Version သည် နောက်ဆုံးဖြစ်ပါသည်။');
       }
     } catch (error) {
       setUpdateCheckStatus(error instanceof Error ? error.message : 'Update စစ်ဆေးမရပါ။');
@@ -5409,7 +5412,7 @@ const executeNativePipeline = async (
               : 'max-w-[1260px] mx-auto space-y-4'
           }
         >
-          {availableUpdate && !isUpdateBannerDismissed && (
+          {availableUpdate?.available && !isUpdateBannerDismissed && (
             <UpdateBanner
               update={availableUpdate}
               progress={updateProgress}
