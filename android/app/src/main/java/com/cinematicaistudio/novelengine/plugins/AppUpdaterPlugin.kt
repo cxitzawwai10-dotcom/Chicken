@@ -21,6 +21,7 @@ import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,9 +74,12 @@ class AppUpdaterPlugin : Plugin() {
     val envelope = executeTrusted(MANIFEST_URL).use { JSONObject(it.body?.string() ?: throw IOException("Empty update manifest.")) }
     val payloadText = envelope.optString("payload"); val keyId = envelope.optString("keyId"); val signatureText = envelope.optString("signature")
     if (keyId != TRUSTED_KEY_ID || payloadText.isBlank() || signatureText.isBlank()) throw IOException("Update manifest key registry validation failed.")
-    val publicKeyBytes = android.util.Base64.decode(BuildConfig.UPDATER_ED25519_PUBLIC_KEY, android.util.Base64.DEFAULT)
-    val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(publicKeyBytes))
-    val verifier = Signature.getInstance("Ed25519"); verifier.initVerify(publicKey); verifier.update(payloadText.toByteArray(Charsets.UTF_8))
+    val trustedKeys = mapOf(TRUSTED_KEY_ID to BuildConfig.UPDATER_ED25519_PUBLIC_KEY)
+    val encodedKey = trustedKeys[keyId]?.takeIf { it.isNotBlank() } ?: throw IOException("Unknown updater signing key ID.")
+    val provider = BouncyCastleProvider()
+    val publicKeyBytes = android.util.Base64.decode(encodedKey, android.util.Base64.DEFAULT)
+    val publicKey = KeyFactory.getInstance("Ed25519", provider).generatePublic(X509EncodedKeySpec(publicKeyBytes))
+    val verifier = Signature.getInstance("Ed25519", provider); verifier.initVerify(publicKey); verifier.update(payloadText.toByteArray(Charsets.UTF_8))
     if (!verifier.verify(android.util.Base64.decode(signatureText, android.util.Base64.DEFAULT))) throw IOException("Update manifest signature is invalid.")
     val payload = JSONObject(payloadText); val run = payload.optLong("buildRun", -1L); val url = payload.optString("apkUrl")
     val digest = payload.optString("sha256").lowercase(); val size = payload.optLong("sizeBytes", -1L)
@@ -108,8 +112,13 @@ class AppUpdaterPlugin : Plugin() {
       val force = call.getBoolean("force", false) ?: false; val prefs = context.getSharedPreferences(PREFS, 0); val now = System.currentTimeMillis()
       val cached = prefs.getString(CHECK_RESULT, null)
       if (!force && cached != null && now - prefs.getLong(CHECK_AT, 0L) < CACHE_MILLIS) { call.resolve(JSObject(cached)); return@launch }
+      if (BuildConfig.UPDATER_ED25519_PUBLIC_KEY.isBlank()) {
+        val currentRun = BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L
+        val disabled = JSObject().put("available", false).put("updaterConfigured", false).put("currentBuildRun", currentRun).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", BuildConfig.VERSION_NAME).put("latestBuildRun", currentRun).put("latestCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("latestVersionName", BuildConfig.VERSION_NAME).put("sizeBytes", 0L).put("downloaded", false)
+        prefs.edit().putLong(CHECK_AT, now).putString(CHECK_RESULT, disabled.toString()).apply(); call.resolve(disabled); return@launch
+      }
       val update = verifyManifest()
-      val result = JSObject().put("available", update.buildRun > (BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L)).put("currentBuildRun", BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", BuildConfig.VERSION_NAME).put("latestBuildRun", update.buildRun).put("latestCommitSha", update.payload.optString("commitSha")).put("latestVersionName", update.versionName).put("sizeBytes", update.sizeBytes).put("downloaded", File(verifiedDirectory(), APK_FILE).exists())
+      val result = JSObject().put("available", update.buildRun > (BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L)).put("updaterConfigured", true).put("currentBuildRun", BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", BuildConfig.VERSION_NAME).put("latestBuildRun", update.buildRun).put("latestCommitSha", update.payload.optString("commitSha")).put("latestVersionName", update.versionName).put("sizeBytes", update.sizeBytes).put("downloaded", File(verifiedDirectory(), APK_FILE).exists())
       prefs.edit().putLong(CHECK_AT, now).putString(CHECK_RESULT, result.toString()).apply(); call.resolve(result)
     } catch (error: Exception) { call.reject(error.message ?: "Update check unavailable.", "UPDATE_CHECK_FAILED") }
   } }
