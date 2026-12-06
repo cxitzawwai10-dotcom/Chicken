@@ -1,0 +1,6 @@
+{
+  "status": "Telegram အခြေအနေ Report စနစ် အသင့်ဖြစ်",
+  "summary": "status-ping.json ကို main branch တွင် ပြောင်းလဲသည့်အခါ PROJECT_STATUS.md နှင့် နောက်ဆုံး PR/CI အခြေအနေများကို Telegram HTML Card ဖြင့် ပို့ပေးမည်။",
+  "next_action": "Telegram Card ထဲမှ နောက်ဆုံး PR နှင့် Main CI အခြေအနေကို စစ်ဆေးပါ။",
+  "reference_url": "https://github.com/cxitzawwai10-dotcom/Chicken/blob/main/PROJECT_STATUS.md"
+}

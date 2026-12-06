@@ -3,9 +3,16 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/status-ping.json'
+      - '.github/workflows/chatgpt-report.yml'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/auto-merge.yml'
+      - '.github/workflows/auto-status.yml'
+      - 'PROJECT_STATUS.md'
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -16,8 +23,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detect-dispatch-scope:
+    runs-on: ubuntu-latest
+    outputs:
+      status_only: ${{ steps.scope.outputs.status_only }}
+    steps:
+      - name: Checkout dispatched main commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Detect status-only commit
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "status_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed_files="$(git diff-tree --no-commit-id --name-only -r HEAD^ HEAD)"
+          status_only=true
+          if [ -z "$changed_files" ]; then
+            status_only=false
+          else
+            while IFS= read -r path; do
+              case "$path" in
+                .github/status-ping.json|.github/workflows/chatgpt-report.yml|.github/workflows/ci.yml|.github/workflows/auto-merge.yml|.github/workflows/auto-status.yml|PROJECT_STATUS.md) ;;
+                *) status_only=false ;;
+              esac
+            done <<< "$changed_files"
+          fi
+          echo "status_only=$status_only" >> "$GITHUB_OUTPUT"
+
   verify:
-    if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
+    needs: [detect-dispatch-scope]
+    if: >-
+      ${{ github.event_name != 'workflow_dispatch' || needs.detect-dispatch-scope.outputs.status_only != 'true' }}
     runs-on: ubuntu-latest
     env:
       VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.APP_URL || secrets.APP_URL }}
@@ -45,7 +87,9 @@ jobs:
         run: npm run build
 
   android-build:
-    if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
+    needs: [detect-dispatch-scope]
+    if: >-
+      ${{ github.event_name != 'workflow_dispatch' || needs.detect-dispatch-scope.outputs.status_only != 'true' }}
     runs-on: ubuntu-latest
     env:
       VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.APP_URL || secrets.APP_URL }}
