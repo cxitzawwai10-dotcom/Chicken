@@ -118,6 +118,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: android/**/*.gradle*
 
       # Keep the debug signing certificate stable across main builds so APK updates
       # can be installed over the previously released app without a signature mismatch.
@@ -126,6 +128,33 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: chicken-android-debug-keystore-v1
+
+      - name: Prepare stable debug signer and updater public key
+        shell: bash
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          UPDATER_ED25519_PRIVATE_KEY: ${{ secrets.UPDATER_ED25519_PRIVATE_KEY }}
+        run: |
+          mkdir -p "$HOME/.android"
+          KEYSTORE="$HOME/.android/debug.keystore"
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          elif [ ! -s "$KEYSTORE" ]; then
+            keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          chmod 600 "$KEYSTORE"
+          echo "ANDROID_DEBUG_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          CERT_SHA256="$(keytool -exportcert -keystore "$KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
+          echo "ANDROID_SIGNING_CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
+          if [ -n "$UPDATER_ED25519_PRIVATE_KEY" ]; then
+            printf '%s\n' "$UPDATER_ED25519_PRIVATE_KEY" > "$RUNNER_TEMP/updater-ed25519-private.pem"
+            openssl pkey -in "$RUNNER_TEMP/updater-ed25519-private.pem" -pubout -outform DER -out "$RUNNER_TEMP/updater-ed25519-public.der"
+            echo "UPDATER_ED25519_PUBLIC_KEY=$(base64 -w0 "$RUNNER_TEMP/updater-ed25519-public.der")" >> "$GITHUB_ENV"
+          else
+            echo "UPDATER_ED25519_PUBLIC_KEY=" >> "$GITHUB_ENV"
+            echo "::notice::UPDATER_ED25519_PRIVATE_KEY is not configured; signed updater is safely disabled for this build."
+          fi
 
       - name: Accept Android SDK licenses and install API 36
         run: |
@@ -139,11 +168,17 @@ jobs:
         working-directory: android
         run: bash ./gradlew --no-daemon assembleDebug assembleRelease testDebugUnitTest
 
+      - name: Stage Android debug APK and signer identity
+        run: |
+          mkdir -p release-package
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-package/app-debug.apk
+          printf '%s\n' "$ANDROID_SIGNING_CERT_SHA256" > release-package/signing-cert-sha256.txt
+
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
           name: chicken-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: release-package/*
           if-no-files-found: error
           retention-days: 7
 

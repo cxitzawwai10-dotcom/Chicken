@@ -379,6 +379,11 @@ export default function App() {
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
+  const [isDownloadingUpdate, setIsDownloadingUpdate] = useState(false);
+  const [isUpdateReadyToInstall, setIsUpdateReadyToInstall] = useState(false);
+  const [isUpdateBannerDismissed, setIsUpdateBannerDismissed] = useState(false);
+  const [isCheckingForUpdate, setIsCheckingForUpdate] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<string | null>(null);
   const initialSection: StudioSection = resolveInitialWorkflowSection();
   const [projects, setProjects] = useState<NovelProject[]>([]);
   const [activeId, setActiveId] = useState<string>('');
@@ -502,43 +507,83 @@ export default function App() {
   useEffect(() => {
     if (!isAppUpdaterAvailable()) return;
     let active = true;
-    let progressListener: PluginListenerHandle | undefined;
-
-    void AppUpdater.addListener('downloadProgress', (event: AppUpdaterDownloadProgress) => {
-      if (active) setUpdateProgress(event.progress >= 0 ? event.progress : null);
-    }).then((handle) => {
-      if (active) progressListener = handle;
-      else void handle.remove();
-    }).catch(() => {
-      // Update checks are optional and must never interrupt workspace startup.
-    });
-
-    void AppUpdater.checkForUpdate().then((result) => {
-      if (active && result.available) setAvailableUpdate(result);
-    }).catch(() => {
-      // Offline/GitHub failures are intentionally silent for Local-First use.
-    });
-
-    return () => {
-      active = false;
-      if (progressListener) void progressListener.remove();
+    const handles: PluginListenerHandle[] = [];
+    const listen = async () => {
+      try {
+        handles.push(await AppUpdater.addListener('downloadProgress', (event: AppUpdaterDownloadProgress) => {
+          if (active) setUpdateProgress(event.progress >= 0 ? event.progress : null);
+        }));
+        handles.push(await AppUpdater.addListener('downloadComplete', () => {
+          if (active) { setIsDownloadingUpdate(false); setIsUpdateReadyToInstall(true); setUpdateProgress(100); }
+        }));
+        handles.push(await AppUpdater.addListener('downloadCanceled', () => {
+          if (active) { setIsDownloadingUpdate(false); setUpdateProgress(null); }
+        }));
+        handles.push(await AppUpdater.addListener('installPermissionChanged', (event) => {
+          if (active && event.granted) setUpdateCheckStatus('Install permission ရရှိပါပြီ။ Update ရယူထားပါက Install Now ကို ထပ်နှိပ်ပါ။');
+        }));
+        const result = await AppUpdater.checkForUpdate();
+        if (active) {
+          setAvailableUpdate(result);
+          setIsUpdateReadyToInstall(Boolean(result.available && result.downloaded));
+        }
+      } catch {
+        // Background update discovery is fail-silent and never blocks Local-First startup.
+      }
     };
+    void listen();
+    return () => { active = false; handles.forEach((handle) => void handle.remove()); };
   }, []);
 
-  const handleInstallUpdate = useCallback(async () => {
-    if (!availableUpdate) return;
-    setIsInstallingUpdate(true);
-    setUpdateError(null);
-    setUpdateProgress(0);
+  const handleCheckForUpdate = useCallback(async () => {
+    if (!isAppUpdaterAvailable()) { setUpdateCheckStatus('App Update ကို Android App တွင်သာ အသုံးပြုနိုင်ပါသည်။'); return; }
+    setIsCheckingForUpdate(true); setUpdateCheckStatus(null);
     try {
-      await AppUpdater.installUpdate();
+      const result = await AppUpdater.checkForUpdate({ force: true });
+      setAvailableUpdate(result);
+      if (result.available) {
+        setIsUpdateBannerDismissed(false);
+        setIsUpdateReadyToInstall(Boolean(result.downloaded));
+        setUpdateCheckStatus('Update အသစ် ရရှိနိုင်ပါသည်။');
+      } else {
+        setIsUpdateReadyToInstall(false);
+        setUpdateCheckStatus(result.updaterConfigured === false
+          ? 'Signed updater ကို ဖွင့်ရန် GitHub Secrets နှစ်ခု ထည့်သွင်းရန် လိုအပ်ပါသည်။'
+          : 'လက်ရှိအသုံးပြုနေသော Version သည် နောက်ဆုံးဖြစ်ပါသည်။');
+      }
     } catch (error) {
-      setUpdateError(error instanceof Error ? error.message : 'Update တင်မရပါ။ ထပ်မံကြိုးစားပါ။');
-    } finally {
-      setIsInstallingUpdate(false);
-      setUpdateProgress(null);
+      setUpdateCheckStatus(error instanceof Error ? error.message : 'Update စစ်ဆေးမရပါ။');
+    } finally { setIsCheckingForUpdate(false); }
+  }, []);
+
+  const handleDownloadUpdate = useCallback(async () => {
+    if (!availableUpdate) return;
+    setIsDownloadingUpdate(true); setUpdateProgress(0); setUpdateError(null);
+    try {
+      const result = await AppUpdater.downloadUpdate();
+      if (result.canceled) setIsDownloadingUpdate(false);
+      else { setIsDownloadingUpdate(false); setIsUpdateReadyToInstall(true); }
+    } catch (error) {
+      setIsDownloadingUpdate(false);
+      setUpdateError(error instanceof Error ? error.message : 'Update download မအောင်မြင်ပါ။ Retry လုပ်ပါ။');
     }
   }, [availableUpdate]);
+
+  const handleCancelUpdateDownload = useCallback(async () => {
+    try { await AppUpdater.cancelDownload(); } finally { setIsDownloadingUpdate(false); setUpdateProgress(null); }
+  }, []);
+
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!isUpdateReadyToInstall) return;
+    setIsInstallingUpdate(true); setUpdateError(null);
+    try {
+      const result = await AppUpdater.installUpdate();
+      if (result.permissionRequired) setUpdateCheckStatus('Android Settings တွင် Allow from this source ကို ဖွင့်ပြီးနောက် Install Now ကို ထပ်နှိပ်ပါ။');
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : 'Update install မအောင်မြင်ပါ။');
+    } finally { setIsInstallingUpdate(false); }
+  }, [isUpdateReadyToInstall]);
 
   useEffect(() => {
     navHistoryRef.current = navHistory;
@@ -5367,14 +5412,18 @@ const executeNativePipeline = async (
               : 'max-w-[1260px] mx-auto space-y-4'
           }
         >
-          {availableUpdate && (
+          {availableUpdate?.available && !isUpdateBannerDismissed && (
             <UpdateBanner
               update={availableUpdate}
               progress={updateProgress}
               error={updateError}
+              isDownloading={isDownloadingUpdate}
+              isReadyToInstall={isUpdateReadyToInstall}
               isInstalling={isInstallingUpdate}
+              onDownload={() => void handleDownloadUpdate()}
+              onCancel={() => void handleCancelUpdateDownload()}
               onInstall={() => void handleInstallUpdate()}
-              onDismiss={() => setAvailableUpdate(null)}
+              onLater={() => setIsUpdateBannerDismissed(true)}
             />
           )}
           <div className="shrink-0">
@@ -5744,6 +5793,18 @@ const executeNativePipeline = async (
               onNavigateToFinding={handleNavigateFromContinuity}
               onBeforeRestoreBackup={abortAllInFlightAi}
               onRestoreBackupDatabase={handleRestoreBackupDatabase}
+              appUpdate={availableUpdate}
+              updateProgress={updateProgress}
+              updateError={updateError}
+              isDownloadingUpdate={isDownloadingUpdate}
+              isUpdateReadyToInstall={isUpdateReadyToInstall}
+              isInstallingUpdate={isInstallingUpdate}
+              isCheckingForUpdate={isCheckingForUpdate}
+              updateCheckStatus={updateCheckStatus}
+              onCheckForUpdate={() => void handleCheckForUpdate()}
+              onDownloadUpdate={() => void handleDownloadUpdate()}
+              onCancelUpdateDownload={() => void handleCancelUpdateDownload()}
+              onInstallUpdate={() => void handleInstallUpdate()}
             />
           )}
 
