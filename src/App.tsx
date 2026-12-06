@@ -376,6 +376,9 @@ export default function App() {
   } = useLocalSession();
   const useNativeStorage = isDualModeNativeEnvironment() || isNativeStorageAvailable();
   const [availableUpdate, setAvailableUpdate] = useState<AppUpdaterCheckResult | null>(null);
+  const [isUpdateBannerDismissed, setIsUpdateBannerDismissed] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<string | null>(null);
+  const [isCheckingForUpdate, setIsCheckingForUpdate] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
@@ -514,7 +517,7 @@ export default function App() {
     });
 
     void AppUpdater.checkForUpdate().then((result) => {
-      if (active && result.available) setAvailableUpdate(result);
+      if (active && result.available) { setAvailableUpdate(result); setIsUpdateBannerDismissed(false); }
     }).catch(() => {
       // Offline/GitHub failures are intentionally silent for Local-First use.
     });
@@ -525,6 +528,16 @@ export default function App() {
     };
   }, []);
 
+  const handleCheckForUpdate = useCallback(async () => {
+    if (!isAppUpdaterAvailable()) { setUpdateCheckStatus('App Update ကို Android App တွင်သာ အသုံးပြုနိုင်ပါသည်။'); return; }
+    setIsCheckingForUpdate(true); setUpdateCheckStatus(null); setUpdateError(null);
+    try {
+      const result = await AppUpdater.checkForUpdate({ force: true });
+      if (result.available) { setAvailableUpdate(result); setIsUpdateBannerDismissed(false); setUpdateCheckStatus('Update အသစ် ရှိပါသည်။ Download / Install လုပ်နိုင်ပါသည်။'); }
+      else { setAvailableUpdate(null); setIsUpdateBannerDismissed(false); setUpdateCheckStatus('လက်ရှိအသုံးပြုနေသော Version သည် နောက်ဆုံးဖြစ်ပါသည်။'); }
+    } catch (error) { setUpdateCheckStatus(error instanceof Error ? error.message : 'Update စစ်ဆေးမရပါ။'); }
+    finally { setIsCheckingForUpdate(false); }
+  }, []);
   const handleInstallUpdate = useCallback(async () => {
     if (!availableUpdate) return;
     setIsInstallingUpdate(true);
@@ -5367,14 +5380,14 @@ const executeNativePipeline = async (
               : 'max-w-[1260px] mx-auto space-y-4'
           }
         >
-          {availableUpdate && (
+          {availableUpdate && !isUpdateBannerDismissed && (
             <UpdateBanner
               update={availableUpdate}
               progress={updateProgress}
               error={updateError}
               isInstalling={isInstallingUpdate}
               onInstall={() => void handleInstallUpdate()}
-              onDismiss={() => setAvailableUpdate(null)}
+              onLater={() => setIsUpdateBannerDismissed(true)}
             />
           )}
           <div className="shrink-0">
@@ -5744,6 +5757,14 @@ const executeNativePipeline = async (
               onNavigateToFinding={handleNavigateFromContinuity}
               onBeforeRestoreBackup={abortAllInFlightAi}
               onRestoreBackupDatabase={handleRestoreBackupDatabase}
+              appUpdate={availableUpdate}
+              updateProgress={updateProgress}
+              updateError={updateError}
+              isInstallingUpdate={isInstallingUpdate}
+              isCheckingForUpdate={isCheckingForUpdate}
+              updateCheckStatus={updateCheckStatus}
+              onCheckForUpdate={() => void handleCheckForUpdate()}
+              onInstallUpdate={() => void handleInstallUpdate()}
             />
           )}
 
