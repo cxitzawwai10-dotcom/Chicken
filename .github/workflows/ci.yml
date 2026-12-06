@@ -132,10 +132,10 @@ jobs:
       - name: Prepare stable Android signer and updater public key
         shell: bash
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
           ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY || secrets.UPDATER_ED25519_PRIVATE_KEY }}
         run: |
@@ -172,7 +172,13 @@ jobs:
           if [[ -n "$ED25519_PRIVATE_KEY" ]]; then
             printf '%s\n' "$ED25519_PRIVATE_KEY" > "$RUNNER_TEMP/updater-ed25519-private.pem"
             openssl pkey -in "$RUNNER_TEMP/updater-ed25519-private.pem" -pubout -outform DER -out "$RUNNER_TEMP/updater-ed25519-public.der"
-            echo "UPDATER_ED25519_PUBLIC_KEY=$(base64 -w0 "$RUNNER_TEMP/updater-ed25519-public.der")" >> "$GITHUB_ENV"
+            ACTUAL_UPDATER_PUBLIC_KEY="$(base64 -w0 "$RUNNER_TEMP/updater-ed25519-public.der")"
+          EXPECTED_UPDATER_PUBLIC_KEY="MCowBQYDK2VwAyEAszWlxVCnRDCgIoUeqak8DlCftFYdQ8a2so3fV7sURL8="
+          if [[ "$ACTUAL_UPDATER_PUBLIC_KEY" != "$EXPECTED_UPDATER_PUBLIC_KEY" ]]; then
+            echo "::error::The configured Ed25519 private key does not match the pinned updater public key."
+            exit 1
+          fi
+          echo "UPDATER_ED25519_PUBLIC_KEY=$ACTUAL_UPDATER_PUBLIC_KEY" >> "$GITHUB_ENV"
           else
             echo "UPDATER_ED25519_PUBLIC_KEY=" >> "$GITHUB_ENV"
             echo "::notice::ED25519_PRIVATE_KEY is not configured; signed updater is safely disabled for this build."
