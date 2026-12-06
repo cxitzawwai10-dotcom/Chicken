@@ -372,10 +372,10 @@ jobs:
           )
           log_sections = []
           error_patterns = re.compile(
-              r"##\\[error\\]|FAILURE:|What went wrong:|Caused by:|"
+              r"##\[error\]|FAILURE:|What went wrong:|Caused by:|"
               r"Execution failed for task|Process completed with exit code|"
-              r"npm ERR!|(?i:\\berror:|\\bexception\\b|\\bkey mismatch\\b|"
-              r"\\bpermission denied\\b|\\bnot found\\b|\\bcould not\\b)"
+              r"npm ERR!|(?i:\berror:|\bexception\b|\bkey mismatch\b|"
+              r"\bpermission denied\b|\bnot found\b|\bcould not\b)"
           )
           for job in failed_jobs:
               job_id = job.get("id")
@@ -412,7 +412,7 @@ jobs:
                               if pos not in seen:
                                   selected.append((pos, lines[pos][:500]))
                                   seen.add(pos)
-                      excerpt = "\\n".join(line for _, line in sorted(selected))
+                      excerpt = "\n".join(line for _, line in sorted(selected))
                       if excerpt:
                           log_sections.append((f"{job.get('name', 'job')} / {name}", excerpt))
               except Exception as exc:
@@ -435,10 +435,10 @@ jobs:
 
           detail_parts = []
           if failed_lines:
-              detail_parts.append("FAILED JOBS / STEPS:\\n" + "\\n".join(failed_lines))
+              detail_parts.append("FAILED JOBS / STEPS:\n" + "\n".join(failed_lines))
           for name, excerpt in log_sections[:4]:
-              detail_parts.append(f"LOG: {name}\\n{excerpt}")
-          details = "\\n\\n".join(detail_parts) or (
+              detail_parts.append(f"LOG: {name}\n{excerpt}")
+          details = "\n\n".join(detail_parts) or (
               "GitHub Actions reported a failure, but failed job logs were unavailable. "
               "Open the workflow run link for the complete diagnostic output."
           )
