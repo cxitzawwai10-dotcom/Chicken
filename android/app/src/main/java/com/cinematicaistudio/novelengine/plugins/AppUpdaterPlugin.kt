@@ -83,7 +83,7 @@ class AppUpdaterPlugin : Plugin() {
     if (run <= 0L || !url.startsWith(APK_URL_PREFIX) || !trustedUrl(url, false) || !digest.matches(Regex("[0-9a-f]{64}")) || size <= 0L || packageName != BuildConfig.APPLICATION_ID || cert.isBlank()) throw IOException("Update manifest identity or asset validation failed.")
     val currentRun = BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L; val prefs = context.getSharedPreferences(PREFS, 0)
     val highestSeen = prefs.getLong(HIGHEST_RUN, currentRun)
-    if (run <= currentRun || run < highestSeen) throw IOException("Update rejected by monotonic anti-replay guard.")
+    if (run < currentRun || run < highestSeen) throw IOException("Update rejected by monotonic anti-replay guard.")
     val installedCert = installedSigningCertificateSha256()
     if (cert != installedCert || (BuildConfig.SIGNING_CERT_SHA256.isNotBlank() && cert != BuildConfig.SIGNING_CERT_SHA256.lowercase())) throw IOException("Update signing certificate does not match this installation.")
     prefs.edit().putLong(HIGHEST_RUN, maxOf(highestSeen, run)).apply()
@@ -109,7 +109,7 @@ class AppUpdaterPlugin : Plugin() {
       val cached = prefs.getString(CHECK_RESULT, null)
       if (!force && cached != null && now - prefs.getLong(CHECK_AT, 0L) < CACHE_MILLIS) { call.resolve(JSObject(cached)); return@launch }
       val update = verifyManifest()
-      val result = JSObject().put("available", true).put("currentBuildRun", BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", BuildConfig.VERSION_NAME).put("latestBuildRun", update.buildRun).put("latestCommitSha", update.payload.optString("commitSha")).put("latestVersionName", update.versionName).put("sizeBytes", update.sizeBytes).put("downloaded", File(verifiedDirectory(), APK_FILE).exists())
+      val result = JSObject().put("available", update.buildRun > (BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L)).put("currentBuildRun", BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", BuildConfig.VERSION_NAME).put("latestBuildRun", update.buildRun).put("latestCommitSha", update.payload.optString("commitSha")).put("latestVersionName", update.versionName).put("sizeBytes", update.sizeBytes).put("downloaded", File(verifiedDirectory(), APK_FILE).exists())
       prefs.edit().putLong(CHECK_AT, now).putString(CHECK_RESULT, result.toString()).apply(); call.resolve(result)
     } catch (error: Exception) { call.reject(error.message ?: "Update check unavailable.", "UPDATE_CHECK_FAILED") }
   } }
@@ -117,7 +117,9 @@ class AppUpdaterPlugin : Plugin() {
   @PluginMethod fun downloadUpdate(call: PluginCall) { scope.launch {
     val temp = File(verifiedDirectory(), "$APK_FILE.part")
     try {
-      val update = verifyManifest(); requireStorage(update.sizeBytes); UpdateDownloadForegroundService.cancelRequested = false
+      val update = verifyManifest()
+      if (update.buildRun <= (BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L)) throw IOException("လက်ရှိအသုံးပြုနေသော Version သည် နောက်ဆုံးဖြစ်သည်။")
+      requireStorage(update.sizeBytes); UpdateDownloadForegroundService.cancelRequested = false
       val service = Intent(context, UpdateDownloadForegroundService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service) else context.startService(service)
       executeTrusted(update.apkUrl).use { response ->
