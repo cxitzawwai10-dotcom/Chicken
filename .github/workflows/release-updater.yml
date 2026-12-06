@@ -147,9 +147,16 @@ jobs:
           SIGNATURE="$(base64 -w0 "$RUNNER_TEMP/chicken-updater/signature.bin")"
           python3 - "$RUNNER_TEMP/chicken-updater/payload.json" "$SIGNATURE" "$RUNNER_TEMP/chicken-updater/latest.json" <<'PY'
           import json, sys
-          payload = open(sys.argv[1], encoding="utf-8").read()
+          payload_text = open(sys.argv[1], encoding="utf-8").read()
+          payload_fields = json.loads(payload_text)
+          manifest = {
+              **payload_fields,
+              "keyId": "chicken-ed25519-v1",
+              "payload": payload_text,
+              "signature": sys.argv[2],
+          }
           with open(sys.argv[3], "w", encoding="utf-8") as f:
-              json.dump({"keyId": "chicken-ed25519-v1", "payload": payload, "signature": sys.argv[2]}, f, ensure_ascii=False, separators=(",", ":"))
+              json.dump(manifest, f, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
           PY
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$BUILD_RUN_NUMBER" >> "$GITHUB_OUTPUT"
