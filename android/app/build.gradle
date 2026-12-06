@@ -11,10 +11,11 @@ android {
         applicationId "com.cinematicaistudio.novelengine"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        def buildRunNumber = System.getenv("GITHUB_RUN_NUMBER") ?: project.findProperty("BUILD_RUN_NUMBER") ?: "0"
+        def buildRunNumber = System.getenv("BUILD_RUN_NUMBER") ?: System.getenv("GITHUB_RUN_NUMBER") ?: project.findProperty("BUILD_RUN_NUMBER") ?: "0"
+        def buildDisplayNumber = System.getenv("GITHUB_RUN_NUMBER") ?: buildRunNumber
         def buildCommitSha = System.getenv("GITHUB_SHA") ?: project.findProperty("BUILD_COMMIT_SHA") ?: "local"
         versionCode Math.max(1, buildRunNumber.toInteger())
-        versionName "1.0.${buildRunNumber}"
+        versionName "1.0.${buildDisplayNumber}"
         buildConfigField "String", "BUILD_RUN_NUMBER", "\"${buildRunNumber}\""
         buildConfigField "String", "BUILD_COMMIT_SHA", "\"${buildCommitSha}\""
         def updaterPublicKey = (System.getenv("UPDATER_ED25519_PUBLIC_KEY") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
