@@ -8,6 +8,7 @@ on:
       - feat/local-mode-device-identity
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
 
 permissions:
@@ -19,6 +20,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     env:
       VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.APP_URL || secrets.APP_URL }}
@@ -46,6 +48,7 @@ jobs:
         run: npm run build
 
   android-build:
+    if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     env:
       VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.APP_URL || secrets.APP_URL }}
@@ -114,7 +117,7 @@ jobs:
   notify-main-success:
     name: Notify Telegram after successful main CI
     needs: [verify, android-build]
-    if: success() && github.ref == 'refs/heads/main'
+    if: success() && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
