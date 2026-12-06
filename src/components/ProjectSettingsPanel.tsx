@@ -19,6 +19,9 @@ import {
   Lock,
   Pencil,
   RefreshCw,
+  Download,
+  Smartphone,
+  X,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -63,6 +66,7 @@ import {
   nativeSaveLocalControls,
 } from '../core/storage/nativeStudioService';
 import type { NovelProject } from '../core/types';
+import type { AppUpdaterCheckResult } from '../core/updater/AppUpdaterPlugin';
 import { apiFetch } from '../lib/apiClient';
 import type { StudioSection } from './DashboardPanel';
 import { StudioCollapsible, StudioSelect } from './ui/StudioPrimitives';
@@ -100,6 +104,18 @@ interface ProjectSettingsPanelProps {
     projects: NovelProject[];
   }) => void;
   onStatusNotice?: (message: string) => void;
+  appUpdate: AppUpdaterCheckResult | null;
+  updateProgress: number | null;
+  updateError: string | null;
+  isDownloadingUpdate: boolean;
+  isUpdateReadyToInstall: boolean;
+  isInstallingUpdate: boolean;
+  isCheckingForUpdate: boolean;
+  updateCheckStatus: string | null;
+  onCheckForUpdate: () => void;
+  onDownloadUpdate: () => void;
+  onCancelUpdateDownload: () => void;
+  onInstallUpdate: () => void;
 }
 
 function formatBytesCompact(bytes: number): string {
@@ -205,6 +221,18 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   onBeforeRestoreBackup,
   onRestoreBackupDatabase,
   onStatusNotice,
+  appUpdate,
+  updateProgress,
+  updateError,
+  isDownloadingUpdate,
+  isUpdateReadyToInstall,
+  isInstallingUpdate,
+  isCheckingForUpdate,
+  updateCheckStatus,
+  onCheckForUpdate,
+  onDownloadUpdate,
+  onCancelUpdateDownload,
+  onInstallUpdate,
 }) => {
   const { ownerUid } = useLocalSession();
   const activeUid = ownerUid?.trim() || '';
@@ -957,6 +985,46 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
             </div>
           </div>
         </header>
+
+        <section data-testid="app-update-version-card" className="rounded-xl border border-emerald-400/25 bg-[#102019]/70 px-4 py-3.5 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <Smartphone className="w-4 h-4 mt-0.5 text-emerald-300 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-emerald-50">App Update &amp; Version</h2>
+                <p className="mt-1 text-xs text-emerald-100/65">
+                  {appUpdate ? `Version ${appUpdate.currentVersionName} · Build #${appUpdate.currentBuildRun}` : 'လက်ရှိ App Version ကို စစ်ဆေးပါ။'}
+                </p>
+                {appUpdate?.available && <p className="mt-1 text-xs text-emerald-200/80">New version: {appUpdate.latestVersionName} · Build #{appUpdate.latestBuildRun}</p>}
+              </div>
+            </div>
+            <button type="button" data-testid="manual-update-check-btn" onClick={onCheckForUpdate}
+              disabled={isCheckingForUpdate || isDownloadingUpdate || isInstallingUpdate}
+              className="min-h-[38px] px-3 rounded-lg border border-emerald-300/25 text-xs font-medium text-emerald-100 hover:bg-emerald-300/10 disabled:opacity-50 inline-flex items-center gap-1.5">
+              <RefreshCw className={`w-3.5 h-3.5 ${isCheckingForUpdate ? 'animate-spin' : ''}`} />
+              {isCheckingForUpdate ? 'စစ်ဆေးနေသည်…' : 'Check for Updates'}
+            </button>
+          </div>
+          {updateCheckStatus && <p role="status" className="text-xs text-emerald-100/80">{updateCheckStatus}</p>}
+          {appUpdate?.available && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-emerald-300/15 pt-3">
+              <p className="text-xs text-emerald-100/75">{appUpdate.latestCommitSha.slice(0, 7)} · {(appUpdate.sizeBytes / (1024 * 1024)).toFixed(1)} MB</p>
+              {isUpdateReadyToInstall ? (
+                <button type="button" onClick={onInstallUpdate} disabled={isInstallingUpdate} className="min-h-10 px-3.5 rounded-lg bg-emerald-400 text-xs font-semibold text-[#07130D] disabled:opacity-50">Install Now</button>
+              ) : isDownloadingUpdate ? (
+                <button type="button" onClick={onCancelUpdateDownload} className="min-h-10 px-3.5 rounded-lg border border-rose-300/30 text-xs font-semibold text-rose-100 inline-flex items-center gap-1.5"><X className="w-3.5 h-3.5" /> Cancel</button>
+              ) : (
+                <button type="button" onClick={onDownloadUpdate} className="min-h-10 px-3.5 rounded-lg bg-emerald-400 text-xs font-semibold text-[#07130D] inline-flex items-center gap-1.5"><Download className="w-4 h-4" /> Download</button>
+              )}
+            </div>
+          )}
+          {(isDownloadingUpdate || isInstallingUpdate) && (
+            <div className="space-y-1"><div className="h-1.5 overflow-hidden rounded-full bg-black/30"><div className="h-full rounded-full bg-emerald-300 transition-all" style={{ width: `${updateProgress ?? 0}%` }} /></div>
+              <p className="text-right text-[11px] text-emerald-100/70">{isInstallingUpdate ? 'Install စတင်နေသည်…' : updateProgress === null ? 'Downloading…' : `Downloading ${updateProgress}%`}</p></div>
+          )}
+          {updateError && <p role="alert" className="text-xs text-rose-300">{updateError}</p>}
+          <p className="text-[11px] text-emerald-100/50">Background check သည် ၂၄ နာရီ Cache ကို အသုံးပြုသည်။ ဤနေရာမှ Manual Check သည် Cache ကို ကျော်လွှားစစ်ဆေးသည်။</p>
+        </section>
 
         {/* Strict 3-Section Single-Line Segmented Navigation */}
         <nav
