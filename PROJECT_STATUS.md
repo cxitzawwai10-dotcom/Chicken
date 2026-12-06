@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-06T01:24:41.557Z
-- **Current main commit:** [658baec57cbb](https://github.com/cxitzawwai10-dotcom/Chicken/commit/658baec57cbb3f70bc33c4ef3f72f8d43661cc41)
+- **Last updated (UTC):** 2026-12-06T01:56:33.498Z
+- **Current main commit:** [f30d20fdff9b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/f30d20fdff9b6d8c99da89553131e535ed8284f7)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#53](https://github.com/cxitzawwai10-dotcom/Chicken/pull/53) | ci: use GH_PAT for main CI triggers and auto-merge |
 | [#52](https://github.com/cxitzawwai10-dotcom/Chicken/pull/52) | fix(ci): validate and notify after GitHub App merges |
 | [#51](https://github.com/cxitzawwai10-dotcom/Chicken/pull/51) | ci: send Telegram success card directly from main CI |
 | [#50](https://github.com/cxitzawwai10-dotcom/Chicken/pull/50) | ci: trigger Telegram report after main CI workflow |
 | [#48](https://github.com/cxitzawwai10-dotcom/Chicken/pull/48) | ci: fix Telegram notification on PR merge |
-| [#47](https://github.com/cxitzawwai10-dotcom/Chicken/pull/47) | ci: auto-send Telegram report on main merges |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#53](https://github.com/cxitzawwai10-dotcom/Chicken/pull/53) | ci: use GH_PAT for main CI triggers and auto-merge | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47592551795) |
+| [#54](https://github.com/cxitzawwai10-dotcom/Chicken/pull/54) | ci: dispatch main CI after verified squash merge | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47595622618) |
 
 ## Latest successful main Android build
 
