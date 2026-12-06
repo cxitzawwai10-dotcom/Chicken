@@ -82,14 +82,35 @@ jobs:
 
             core.notice(`Squash-merged PR #${pr.number} after verify and android-build passed.`);
 
-            // Start a fresh CI run on main after the squash merge. Use GH_PAT
-            // when configured so GitHub's GITHUB_TOKEN loop prevention does not
-            // suppress the workflow_dispatch event.
-            await github.rest.actions.createWorkflowDispatch({
+            // Dispatch a main app build only when the PR contains app changes.
+            // Status/report workflow-only PRs already pass both PR verification jobs;
+            // rebuilding Android for those metadata changes is unnecessary.
+            const changedFiles = await github.rest.pulls.listFiles({
               owner,
               repo,
-              workflow_id: "ci.yml",
-              ref: "main"
+              pull_number: pr.number,
+              per_page: 100
             });
+            const statusOnlyPaths = new Set([
+              ".github/status-ping.json",
+              ".github/workflows/chatgpt-report.yml",
+              ".github/workflows/ci.yml",
+              ".github/workflows/auto-merge.yml",
+              ".github/workflows/auto-status.yml",
+              "PROJECT_STATUS.md"
+            ]);
+            const hasAppChanges = changedFiles.data.some(file => !statusOnlyPaths.has(file.filename));
 
-            core.notice(`Dispatched .github/workflows/ci.yml on main after PR #${pr.number} merge.`);
+            if (hasAppChanges) {
+              // Use GH_PAT when configured so GITHUB_TOKEN loop prevention does not
+              // suppress the workflow_dispatch event.
+              await github.rest.actions.createWorkflowDispatch({
+                owner,
+                repo,
+                workflow_id: "ci.yml",
+                ref: "main"
+              });
+              core.notice(`Dispatched main CI after app changes in PR #${pr.number}.`);
+            } else {
+              core.notice(`Skipped main app CI dispatch for status-only PR #${pr.number}; PR verification already passed.`);
+            }
