@@ -81,3 +81,15 @@ jobs:
             });
 
             core.notice(`Squash-merged PR #${pr.number} after verify and android-build passed.`);
+
+            // Start a fresh CI run on main after the squash merge. Use GH_PAT
+            // when configured so GitHub's GITHUB_TOKEN loop prevention does not
+            // suppress the workflow_dispatch event.
+            await github.rest.actions.createWorkflowDispatch({
+              owner,
+              repo,
+              workflow_id: "ci.yml",
+              ref: "main"
+            });
+
+            core.notice(`Dispatched .github/workflows/ci.yml on main after PR #${pr.number} merge.`);
