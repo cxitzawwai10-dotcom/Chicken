@@ -25,8 +25,12 @@ export interface AppUpdaterPlugin {
   cancelDownload(): Promise<{ canceled: boolean }>;
   installUpdate(): Promise<{ started: boolean; permissionRequired?: boolean }>;
   addListener(
-    eventName: 'downloadProgress' | 'downloadComplete' | 'downloadCanceled' | 'installPermissionChanged',
-    listenerFunc: (event: any) => void,
+    eventName: 'downloadProgress',
+    listenerFunc: (event: AppUpdaterDownloadProgress) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'downloadComplete' | 'downloadCanceled' | 'installPermissionChanged',
+    listenerFunc: (event: { ready?: boolean; canceled?: boolean; granted?: boolean; buildRun?: number }) => void,
   ): Promise<PluginListenerHandle>;
 }
 
