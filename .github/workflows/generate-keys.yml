@@ -22,16 +22,16 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          keytool -genkeypair -v \\
-            -keystore chicken-release.jks \\
-            -storetype JKS \\
-            -storepass 'ChangeMe123!' \\
-            -keypass 'ChangeMe123!' \\
-            -alias chicken-key \\
-            -keyalg RSA \\
-            -keysize 2048 \\
-            -validity 10000 \\
-            -dname "CN=Chicken Release,O=Chicken,C=US" \\
+          keytool -genkeypair -v \
+            -keystore chicken-release.jks \
+            -storetype JKS \
+            -storepass 'ChangeMe123!' \
+            -keypass 'ChangeMe123!' \
+            -alias chicken-key \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Chicken Release,O=Chicken,C=US" \
             -noprompt
           base64 -w 0 chicken-release.jks > keystore_base64.txt
           chmod 600 chicken-release.jks keystore_base64.txt
