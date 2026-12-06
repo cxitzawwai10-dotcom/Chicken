@@ -81,7 +81,13 @@ class AppUpdaterPlugin : Plugin() {
     val publicKey = KeyFactory.getInstance("Ed25519", provider).generatePublic(X509EncodedKeySpec(publicKeyBytes))
     val verifier = Signature.getInstance("Ed25519", provider); verifier.initVerify(publicKey); verifier.update(payloadText.toByteArray(Charsets.UTF_8))
     if (!verifier.verify(android.util.Base64.decode(signatureText, android.util.Base64.DEFAULT))) throw IOException("Update manifest signature is invalid.")
-    val payload = JSONObject(payloadText); val run = payload.optLong("versionCode", payload.optLong("buildRun", -1L)); val url = payload.optString("apkUrl")
+    val payload = JSONObject(payloadText)
+    if (envelope.optLong("versionCode", -1L) != payload.optLong("versionCode", -2L) ||
+      envelope.optString("versionName") != payload.optString("versionName") ||
+      envelope.optString("apkUrl") != payload.optString("apkUrl") ||
+      envelope.optString("sha256") != payload.optString("sha256") ||
+      envelope.optString("releaseNotes") != payload.optString("releaseNotes")) throw IOException("Signed manifest fields do not match the signed payload.")
+    val run = payload.optLong("versionCode", payload.optLong("buildRun", -1L)); val url = payload.optString("apkUrl")
     val digest = payload.optString("sha256").lowercase(); val size = payload.optLong("sizeBytes", -1L)
     val packageName = payload.optString("packageName"); val cert = payload.optString("signingCertSha256").lowercase()
     if (run <= 0L || url != "$APK_URL_PREFIX$APK_ASSET_NAME" || !trustedUrl(url, false) || !digest.matches(Regex("[0-9a-f]{64}")) || size <= 0L || packageName != BuildConfig.APPLICATION_ID || cert.isBlank()) throw IOException("Update manifest identity or asset validation failed.")
