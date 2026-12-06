@@ -520,7 +520,7 @@ export default function App() {
           if (active) { setIsDownloadingUpdate(false); setUpdateProgress(null); }
         }));
         handles.push(await AppUpdater.addListener('installPermissionChanged', (event: { granted: boolean }) => {
-          if (active && event.granted && isUpdateReadyToInstall) setUpdateCheckStatus('Install permission ရရှိပါပြီ။ Install Now ကို ထပ်နှိပ်ပါ။');
+          if (active && event.granted) setUpdateCheckStatus('Install permission ရရှိပါပြီ။ Update ရယူထားပါက Install Now ကို ထပ်နှိပ်ပါ။');
         }));
         const result = await AppUpdater.checkForUpdate();
         if (active && result.available) {
