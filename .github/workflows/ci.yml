@@ -114,7 +114,7 @@ jobs:
   notify-main-success:
     name: Notify Telegram after successful main CI
     needs: [verify, android-build]
-    if: success() && github.ref == 'refs/heads/main'
+    if: success() && (github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
