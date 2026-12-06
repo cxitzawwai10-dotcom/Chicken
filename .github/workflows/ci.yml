@@ -7,6 +7,7 @@ on:
       - '.github/status-ping.json'
       - '.github/workflows/chatgpt-report.yml'
       - '.github/workflows/ci.yml'
+      - '.github/workflows/auto-merge.yml'
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, closed]
