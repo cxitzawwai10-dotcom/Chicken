@@ -66,17 +66,13 @@ jobs:
           BUILD_RUN: ${{ github.event.workflow_run.run_number }}
           COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
           REPOSITORY: ${{ github.repository }}
-          SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
           APK_PATH="release-assets/app-debug.apk"
           APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
           APK_SIZE="$(stat -c '%s' "$APK_PATH")"
-          CERT_SHA256="$SIGNING_CERT_SHA256"
-          if [ -z "$CERT_SHA256" ]; then
-            echo "::error::ANDROID_SIGNING_CERT_SHA256 repository variable is required for signed updater releases."
-            exit 1
-          fi
+          CERT_SHA256="$(cat release-assets/signing-cert-sha256.txt)"
+          if [ -z "$CERT_SHA256" ]; then echo "::error::Missing signer identity from successful Android build."; exit 1; fi
           VERSION_NAME="1.0.$BUILD_RUN"
           APK_URL="https://github.com/$REPOSITORY/releases/download/build-$BUILD_RUN/app-debug.apk"
           export APK_URL BUILD_RUN COMMIT_SHA APK_SHA256 APK_SIZE VERSION_NAME CERT_SHA256
