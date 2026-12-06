@@ -118,6 +118,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: android/**/*.gradle*
 
       # Keep the debug signing certificate stable across main builds so APK updates
       # can be installed over the previously released app without a signature mismatch.
