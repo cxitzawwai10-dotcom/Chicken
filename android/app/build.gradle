@@ -18,7 +18,7 @@ android {
         versionName "1.0.${buildDisplayNumber}"
         buildConfigField "String", "BUILD_RUN_NUMBER", "\"${buildRunNumber}\""
         buildConfigField "String", "BUILD_COMMIT_SHA", "\"${buildCommitSha}\""
-        def updaterPublicKey = (System.getenv("UPDATER_ED25519_PUBLIC_KEY") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        def updaterPublicKey = (System.getenv("UPDATER_ED25519_PUBLIC_KEY") ?: "MCowBQYDK2VwAyEAszWlxVCnRDCgIoUeqak8DlCftFYdQ8a2so3fV7sURL8=").replace("\\", "\\\\").replace("\"", "\\\"")
         def signingCertSha256 = (System.getenv("ANDROID_SIGNING_CERT_SHA256") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField "String", "UPDATER_ED25519_PUBLIC_KEY", "\"${updaterPublicKey}\""
         buildConfigField "String", "SIGNING_CERT_SHA256", "\"${signingCertSha256}\""
