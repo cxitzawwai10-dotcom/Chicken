@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-06T15:15:40.847Z
-- **Current main commit:** [8326efccab6b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8326efccab6bd88981d8e6c8926458cdd49c19de)
+- **Last updated (UTC):** 2026-12-06T15:16:02.285Z
+- **Current main commit:** [c77b96732bd7](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c77b96732bd70a8b15c93a0d155b70b3ea671a49)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#60](https://github.com/cxitzawwai10-dotcom/Chicken/pull/60) | chore: add encrypted signing key generator |
 | [#59](https://github.com/cxitzawwai10-dotcom/Chicken/pull/59) | feat: wire signed in-app Android auto-updater releases |
 | [#57](https://github.com/cxitzawwai10-dotcom/Chicken/pull/57) | chore(report): send main API and workflow audit to Telegram |
 | [#56](https://github.com/cxitzawwai10-dotcom/Chicken/pull/56) | feat: secure in-app Android auto-updater |
 | [#55](https://github.com/cxitzawwai10-dotcom/Chicken/pull/55) | ci: trigger instant Telegram status reports from file updates |
-| [#54](https://github.com/cxitzawwai10-dotcom/Chicken/pull/54) | ci: dispatch main CI after verified squash merge |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#60](https://github.com/cxitzawwai10-dotcom/Chicken/pull/60) | chore: add encrypted signing key generator | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47665488452) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
