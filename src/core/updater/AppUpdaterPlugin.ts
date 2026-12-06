@@ -7,6 +7,8 @@ export interface AppUpdaterCheckResult {
   currentCommitSha: string;
   latestBuildRun: number;
   latestCommitSha: string;
+  currentVersionName: string;
+  latestVersionName: string;
 }
 
 export interface AppUpdaterDownloadProgress {
@@ -16,7 +18,7 @@ export interface AppUpdaterDownloadProgress {
 }
 
 export interface AppUpdaterPlugin {
-  checkForUpdate(): Promise<AppUpdaterCheckResult>;
+  checkForUpdate(options?: { force?: boolean }): Promise<AppUpdaterCheckResult>;
   installUpdate(): Promise<void>;
   addListener(
     eventName: 'downloadProgress',
