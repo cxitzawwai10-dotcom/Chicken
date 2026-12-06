@@ -47,7 +47,7 @@ export function UpdateBanner({
             </button>
           )}
           <button type="button" onClick={onLater} aria-label="Later" title="Later"
-            className="rounded-lg p-2 text-emerald-100/70 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
+            className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs text-emerald-100/70 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /> Later</button>
         </div>
       </div>
       {(isDownloading || isInstalling) && (
