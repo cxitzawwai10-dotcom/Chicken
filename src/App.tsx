@@ -519,7 +519,7 @@ export default function App() {
         handles.push(await AppUpdater.addListener('downloadCanceled', () => {
           if (active) { setIsDownloadingUpdate(false); setUpdateProgress(null); }
         }));
-        handles.push(await AppUpdater.addListener('installPermissionChanged', (event: { granted: boolean }) => {
+        handles.push(await AppUpdater.addListener('installPermissionChanged', (event) => {
           if (active && event.granted) setUpdateCheckStatus('Install permission ရရှိပါပြီ။ Update ရယူထားပါက Install Now ကို ထပ်နှိပ်ပါ။');
         }));
         const result = await AppUpdater.checkForUpdate();
