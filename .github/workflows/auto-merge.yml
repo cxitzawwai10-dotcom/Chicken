@@ -24,6 +24,7 @@ jobs:
       - name: Merge only fully verified pull requests
         uses: actions/github-script@v7
         with:
+          github-token: ${{ secrets.GH_PAT || github.token }}
           script: |
             const run = context.payload.workflow_run;
             const owner = context.repo.owner;
