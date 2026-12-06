@@ -42,14 +42,14 @@ jobs:
 
       - name: Prepare Telegram status card
         env:
-          GH_TOKEN: \${{ github.token }}
-          REPOSITORY: \${{ github.repository }}
-          EVENT_NAME: \${{ github.event_name }}
-          INPUT_STATUS: \${{ inputs.status }}
-          INPUT_SUMMARY: \${{ inputs.summary }}
-          INPUT_NEXT_ACTION: \${{ inputs.next_action }}
-          INPUT_REFERENCE_URL: \${{ inputs.reference_url }}
-          TELEGRAM_CHAT_ID: \${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_STATUS: ${{ inputs.status }}
+          INPUT_SUMMARY: ${{ inputs.summary }}
+          INPUT_NEXT_ACTION: ${{ inputs.next_action }}
+          INPUT_REFERENCE_URL: ${{ inputs.reference_url }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           python3 - <<'PY'
           import html
@@ -180,7 +180,8 @@ jobs:
 
       - name: Send Telegram HTML UI card
         env:
-          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "::error::TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets must be configured."
@@ -192,4 +193,4 @@ jobs:
             --request POST \
             --header "Content-Type: application/json" \
             --data-binary @/tmp/telegram-report.json \
-            "https://api.telegram.org/bot\${TELEGRAM_BOT_TOKEN}/sendMessage"
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
