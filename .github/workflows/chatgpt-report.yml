@@ -19,37 +19,20 @@ on:
         description: "Optional reference URL"
         required: false
         type: string
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
   actions: read
-  pull-requests: read
 
 jobs:
   send-chatgpt-report:
-    name: Send ChatGPT report to Telegram
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main') }}
+    name: Send manual ChatGPT report to Telegram
     runs-on: ubuntu-latest
     steps:
-      - name: Resolve completed main CI, associated PR, and latest Debug APK
-        id: report
+      - name: Resolve latest successful main Debug APK
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
-          COMMIT_SHA: ${{ github.sha }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
-          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          HEAD_COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
-          EVENT_PULL_REQUESTS: ${{ toJson(github.event.workflow_run.pull_requests) }}
           INPUT_STATUS: ${{ inputs.status }}
           INPUT_SUMMARY: ${{ inputs.summary }}
           INPUT_NEXT_ACTION: ${{ inputs.next_action }}
@@ -61,144 +44,62 @@ jobs:
           import os
           import urllib.request
 
-          token = os.environ["GH_TOKEN"]
-          repository = os.environ["REPOSITORY"]
-          api_root = f"https://api.github.com/repos/{repository}"
+          repo = os.environ["REPOSITORY"]
+          request = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=30",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "User-Agent": "Chicken-Telegram-Reporter",
+              },
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              runs = json.loads(response.read().decode("utf-8")).get("workflow_runs", [])
 
-          def github_get(path):
-              request = urllib.request.Request(
-                  api_root + path,
+          apk_url = ""
+          for run in runs:
+              if run.get("head_branch") != "main":
+                  continue
+              artifact_request = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/actions/runs/{run['id']}/artifacts?per_page=100",
                   headers={
                       "Accept": "application/vnd.github+json",
-                      "Authorization": f"Bearer {token}",
+                      "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
                       "X-GitHub-Api-Version": "2022-11-28",
                       "User-Agent": "Chicken-Telegram-Reporter",
                   },
               )
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  return json.loads(response.read().decode("utf-8"))
+              with urllib.request.urlopen(artifact_request, timeout=30) as response:
+                  artifacts = json.loads(response.read().decode("utf-8")).get("artifacts", [])
+              if any(item.get("name") == "chicken-debug-apk" and not item.get("expired", False) for item in artifacts):
+                  apk_url = run.get("html_url", "") + "#artifacts"
+                  break
 
-          def find_debug_apk(run_id):
-              artifacts = github_get(
-                  f"/actions/runs/{run_id}/artifacts?per_page=100"
-              ).get("artifacts", [])
-              return next(
-                  (
-                      item for item in artifacts
-                      if item.get("name") == "chicken-debug-apk"
-                      and not item.get("expired", False)
-                  ),
-                  None,
-              )
-
-          if os.environ["EVENT_NAME"] == "workflow_run":
-              run_id = os.environ["RUN_ID"]
-              run_number = os.environ.get("RUN_NUMBER", "")
-              conclusion = os.environ.get("RUN_CONCLUSION", "unknown").upper()
-              head_sha = os.environ.get("HEAD_SHA", "") or os.environ["COMMIT_SHA"]
-              commit_message = os.environ.get("HEAD_COMMIT_MESSAGE", "").strip()
-              reference_url = os.environ.get("RUN_URL", "")
-              status = f"Main CI {conclusion}"
-              next_action = "Download the latest successful Chicken Debug APK using the button below."
-              pr_number = "Not associated"
-              pr_title = "Main branch CI build"
-              pr_body = commit_message or "CI workflow completed on main."
-
-              try:
-                  event_prs = json.loads(os.environ.get("EVENT_PULL_REQUESTS", "[]") or "[]")
-              except json.JSONDecodeError:
-                  event_prs = []
-              pr = next((item for item in event_prs if item.get("number")), None)
-
-              if not pr and head_sha:
-                  associated = github_get(f"/commits/{head_sha}/pulls")
-                  pr = next(
-                      (item for item in associated if item.get("merged_at") or item.get("state") == "closed"),
-                      associated[0] if associated else None,
-                  )
-
-              if pr:
-                  pr_number = str(pr.get("number", "Not associated"))
-                  pr_title = pr.get("title") or pr_title
-                  pr_body = pr.get("body") or pr_body
-                  reference_url = pr.get("html_url") or reference_url
-
-              apk = find_debug_apk(run_id) if conclusion == "SUCCESS" else None
-              if not apk:
-                  successful_runs = github_get(
-                      "/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=30"
-                  ).get("workflow_runs", [])
-                  for successful_run in successful_runs:
-                      if successful_run.get("head_branch") != "main":
-                          continue
-                      apk = find_debug_apk(successful_run["id"])
-                      if apk:
-                          reference_apk_run = successful_run
-                          break
-                  else:
-                      reference_apk_run = None
-                  if apk and reference_apk_run:
-                      apk_url = reference_apk_run.get("html_url", "") + "#artifacts"
-                  else:
-                      apk_url = ""
-              else:
-                  apk_url = os.environ.get("RUN_URL", "") + "#artifacts"
-          else:
-              run_id = ""
-              run_number = "Manual"
-              head_sha = os.environ["COMMIT_SHA"]
-              conclusion = os.environ.get("INPUT_STATUS", "Manual report").strip().upper()
-              commit_message = os.environ.get("INPUT_SUMMARY", "").strip()
-              status = os.environ.get("INPUT_STATUS", "Manual report").strip()
-              pr_number = "Manual"
-              pr_title = "Manual ChatGPT report"
-              pr_body = commit_message
-              next_action = os.environ.get("INPUT_NEXT_ACTION", "").strip()
-              reference_url = os.environ.get("INPUT_REFERENCE_URL", "").strip()
-              successful_runs = github_get(
-                  "/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=30"
-              ).get("workflow_runs", [])
-              apk_url = ""
-              for successful_run in successful_runs:
-                  if successful_run.get("head_branch") != "main":
-                      continue
-                  if find_debug_apk(successful_run["id"]):
-                      apk_url = successful_run.get("html_url", "") + "#artifacts"
-                      break
-
-          def esc(value):
-              return html.escape(str(value or "").strip(), quote=True)
-
+          esc = lambda value: html.escape(str(value or "").strip(), quote=True)
+          reference = os.environ.get("INPUT_REFERENCE_URL", "").strip()
           text = (
-              "<b>CHICKEN • MAIN CI REPORT</b>\n"
-              f"<b>Status:</b> <code>{esc(status)}</code>\n"
-              f"<b>CI Run:</b> <code>#{esc(run_number)}</code>\n"
-              f"<b>Related PR:</b> <code>#{esc(pr_number)}</code>\n"
-              f"<b>PR / Commit:</b> {esc(pr_title)}\n"
-              f"<b>Commit SHA:</b> <code>{esc(head_sha)}</code>\n"
-              f"<blockquote>{esc(pr_body[:3000])}</blockquote>\n"
+              "<b>CHICKEN • CHATGPT REPORT</b>\n"
+              f"<b>Status:</b> <code>{esc(os.environ['INPUT_STATUS'])}</code>\n"
+              f"<blockquote>{esc(os.environ['INPUT_SUMMARY'])}</blockquote>\n"
+              f"<b>Next:</b> {esc(os.environ['INPUT_NEXT_ACTION'])}\n"
               "<b>Gemini API quota:</b> 0%"
           )
+          keyboard = []
           if apk_url:
-              keyboard = [[{"text": "⬇️ Download Latest Debug APK", "url": apk_url}]]
-          else:
-              keyboard = []
-              text += "\n\n⚠️ No unexpired successful main Debug APK artifact was found."
-          if reference_url:
-              keyboard.append([{"text": "Open CI / PR Details", "url": reference_url}])
-
+              keyboard.append([{"text": "⬇️ Download Latest Debug APK", "url": apk_url}])
+          if reference:
+              keyboard.append([{"text": "Open Reference", "url": reference}])
           payload = {
-              "chat_id": os.environ.get("TELEGRAM_CHAT_ID", ""),
+              "chat_id": os.environ["TELEGRAM_CHAT_ID"],
               "text": text,
               "parse_mode": "HTML",
               "disable_web_page_preview": True,
           }
           if keyboard:
               payload["reply_markup"] = {"inline_keyboard": keyboard}
-
           with open("/tmp/telegram-report.json", "w", encoding="utf-8") as output:
               json.dump(payload, output, ensure_ascii=False)
-          print(f"Prepared main CI report: {status}; commit {head_sha}; PR {pr_number}.")
           PY
 
       - name: Send Telegram HTML UI card
@@ -210,7 +111,6 @@ jobs:
             echo "::error::TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets must be configured."
             exit 1
           fi
-
           curl --fail-with-body --silent --show-error \
             --retry 3 --retry-delay 2 --retry-all-errors \
             --request POST \
