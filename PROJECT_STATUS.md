@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-06T16:38:13.733Z
-- **Current main commit:** [d6d35ee11186](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d6d35ee11186722c63adc66449b716f5c4d07ec8)
+- **Last updated (UTC):** 2026-12-06T16:42:00.733Z
+- **Current main commit:** [28c48bea1c65](https://github.com/cxitzawwai10-dotcom/Chicken/commit/28c48bea1c656f89fa135cec04067276ca8167a2)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#63](https://github.com/cxitzawwai10-dotcom/Chicken/pull/63) | fix: keep Android CI green with invalid updater key | success | failure | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47674137338) |
+| [#64](https://github.com/cxitzawwai10-dotcom/Chicken/pull/64) | fix: tolerate invalid updater PEM in Android CI | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47674599300) |
 
 ## Latest successful main Android build
 
