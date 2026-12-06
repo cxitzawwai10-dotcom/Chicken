@@ -31,18 +31,26 @@ jobs:
       - name: Checkout dispatched main commit
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Detect status-only commit
         id: scope
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          PR_MERGED: ${{ github.event.pull_request.merged }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            changed_files="$(git diff-tree --no-commit-id --name-only -r HEAD^ HEAD)"
+          elif [ "$EVENT_NAME" = "pull_request" ] && [ "$EVENT_ACTION" = "closed" ] && [ "$PR_MERGED" = "true" ]; then
+            git fetch --no-tags origin "$PR_BASE_SHA" "$PR_HEAD_SHA"
+            changed_files="$(git diff --name-only "$PR_BASE_SHA" "$PR_HEAD_SHA")"
+          else
             echo "status_only=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed_files="$(git diff-tree --no-commit-id --name-only -r HEAD^ HEAD)"
           status_only=true
           if [ -z "$changed_files" ]; then
             status_only=false
@@ -60,7 +68,7 @@ jobs:
     needs: [detect-dispatch-scope]
     if: >-
       ${{ (github.event_name != 'workflow_dispatch' || needs.detect-dispatch-scope.outputs.status_only != 'true') &&
-          (github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged == true) }}
+          (github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged != true || needs.detect-dispatch-scope.outputs.status_only != 'true') }}
     runs-on: ubuntu-latest
     env:
       VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.APP_URL || secrets.APP_URL }}
