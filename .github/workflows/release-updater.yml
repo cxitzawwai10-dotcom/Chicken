@@ -224,18 +224,6 @@ jobs:
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Download completed workflow logs
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          curl --location --fail --silent --show-error \
-            --retry 3 --retry-delay 2 --retry-all-errors \
-            --header "Authorization: Bearer $GH_TOKEN" \
-            --header "Accept: application/vnd.github+json" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/logs" \
-            --output "$RUNNER_TEMP/actions-logs.zip"
-
       - name: Send failed job, step, and error details to Telegram
         env:
           GH_TOKEN: ${{ github.token }}
@@ -249,10 +237,11 @@ jobs:
         run: |
           python3 - <<'PY'
           import html
+          import io
           import json
           import os
           import re
-          import urllib.error
+          import subprocess
           import urllib.request
           import zipfile
 
@@ -288,28 +277,55 @@ jobs:
               r"\bpermission denied\b|\bnot found\b|\bcould not\b)"
           )
           log_sections = []
-          archive_path = os.path.join(os.environ["RUNNER_TEMP"], "actions-logs.zip")
-          if os.path.isfile(archive_path):
+          error_patterns = re.compile(
+              r"##\\[error\\]|FAILURE:|What went wrong:|Caused by:|"
+              r"Execution failed for task|Process completed with exit code|"
+              r"npm ERR!|(?i:\\berror:|\\bexception\\b|\\bkey mismatch\\b|"
+              r"\\bpermission denied\\b|\\bnot found\\b|\\bcould not\\b)"
+          )
+          for job in failed_jobs:
+              job_id = job.get("id")
+              if not job_id:
+                  continue
               try:
-                  with zipfile.ZipFile(archive_path) as archive:
-                      for name in archive.namelist():
-                          if not name.lower().endswith(".txt"):
-                              continue
-                          lines = archive.read(name).decode("utf-8", "replace").splitlines()
-                          hits = [i for i, line in enumerate(lines) if error_patterns.search(line)]
-                          if not hits:
-                              continue
-                          selected = []
-                          seen = set()
-                          for index in hits[-8:]:
-                              for pos in range(max(0, index - 1), min(len(lines), index + 3)):
-                                  if pos not in seen:
-                                      selected.append((pos, lines[pos][:500]))
-                                      seen.add(pos)
-                          excerpt = "\n".join(line for _, line in sorted(selected))
-                          log_sections.append((name, excerpt))
+                  downloaded = subprocess.run(
+                      [
+                          "curl", "--location", "--fail", "--silent", "--show-error",
+                          "--retry", "2", "--retry-delay", "2",
+                          "--header", f"Authorization: Bearer {token}",
+                          "--header", "Accept: application/vnd.github+json",
+                          f"{api}/repos/{repo}/actions/jobs/{job_id}/logs",
+                      ],
+                      check=True,
+                      capture_output=True,
+                      timeout=90,
+                  )
+                  raw_logs = downloaded.stdout
+                  job_logs = []
+                  try:
+                      with zipfile.ZipFile(io.BytesIO(raw_logs)) as archive:
+                          for name in archive.namelist():
+                              if name.lower().endswith(".txt"):
+                                  job_logs.append((name, archive.read(name).decode("utf-8", "replace").splitlines()))
+                  except zipfile.BadZipFile:
+                      job_logs.append((f"job-{job_id}.log", raw_logs.decode("utf-8", "replace").splitlines()))
+                  for name, lines in job_logs:
+                      hits = [i for i, line in enumerate(lines) if error_patterns.search(line)]
+                      selected = []
+                      seen = set()
+                      for index in hits[-8:]:
+                          for pos in range(max(0, index - 1), min(len(lines), index + 3)):
+                              if pos not in seen:
+                                  selected.append((pos, lines[pos][:500]))
+                                  seen.add(pos)
+                      excerpt = "\\n".join(line for _, line in sorted(selected))
+                      if excerpt:
+                          log_sections.append((f"{job.get('name', 'job')} / {name}", excerpt))
               except Exception as exc:
-                  log_sections.append(("log archive", f"Could not parse workflow logs: {type(exc).__name__}"))
+                  log_sections.append((
+                      f"{job.get('name', 'job')} logs",
+                      f"Could not retrieve job logs: {type(exc).__name__}: {str(exc)[:180]}",
+                  ))
 
           failed_lines = []
           for job in failed_jobs:
@@ -325,11 +341,11 @@ jobs:
 
           detail_parts = []
           if failed_lines:
-              detail_parts.append("FAILED JOBS / STEPS:\n" + "\n".join(failed_lines))
+              detail_parts.append("FAILED JOBS / STEPS:\\n" + "\\n".join(failed_lines))
           for name, excerpt in log_sections[:4]:
-              detail_parts.append(f"LOG: {name}\n{excerpt}")
-          details = "\n\n".join(detail_parts) or (
-              "GitHub Actions reported a failure, but its log archive was unavailable. "
+              detail_parts.append(f"LOG: {name}\\n{excerpt}")
+          details = "\\n\\n".join(detail_parts) or (
+              "GitHub Actions reported a failure, but failed job logs were unavailable. "
               "Open the workflow run link for the complete diagnostic output."
           )
           details = details[:2450]
