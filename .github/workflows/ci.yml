@@ -164,6 +164,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Set globally monotonic Android version code
+        shell: bash
+        run: echo "BUILD_RUN_NUMBER=$(( $(date -u +%s) / 60 * 10 + GITHUB_RUN_ID % 10 ))" >> "$GITHUB_ENV"
+
       - name: Build Android debug/release APKs and run JVM unit tests
         working-directory: android
         run: bash ./gradlew --no-daemon assembleDebug assembleRelease testDebugUnitTest
