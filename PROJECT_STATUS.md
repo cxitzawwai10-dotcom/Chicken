@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-06T16:34:12.261Z
-- **Current main commit:** [b800db7b9f5b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b800db7b9f5b879c6426fd58c758b93795e8d118)
+- **Last updated (UTC):** 2026-12-06T16:35:04.117Z
+- **Current main commit:** [91799da90839](https://github.com/cxitzawwai10-dotcom/Chicken/commit/91799da908394cf43655f2b616623c96a286501f)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#62](https://github.com/cxitzawwai10-dotcom/Chicken/pull/62) | fix: prioritize canonical updater signing secret | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47673813362) |
+| [#62](https://github.com/cxitzawwai10-dotcom/Chicken/pull/62) | fix: prioritize canonical updater signing secret | success | failure | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47673813362) |
 
 ## Latest successful main Android build
 
