@@ -58,6 +58,13 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ github.event.workflow_run.id }}
 
+      - name: Checkout main for GitHub release operations
+        if: steps.changes.outputs.app_changed == 'true' && steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
       - name: Create immutable build release and signed manifest
         if: steps.changes.outputs.app_changed == 'true' && steps.secrets.outputs.ready == 'true'
         env:
