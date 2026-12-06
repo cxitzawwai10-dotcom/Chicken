@@ -107,7 +107,7 @@ jobs:
 
       - name: Set globally monotonic Android version code
         shell: bash
-        run: echo "BUILD_RUN_NUMBER=$(( $(date -u +%s) / 60 * 10 + GITHUB_RUN_ID % 10 ))" >> "$GITHUB_ENV"
+        run: echo "BUILD_RUN_NUMBER=$(date -u +%s)" >> "$GITHUB_ENV"
 
       - name: Build signed release APK and JVM tests
         working-directory: android
@@ -124,7 +124,7 @@ jobs:
           APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           APK_SIZE="$(stat -c '%s' "$APK")"
           export APK_SHA256 APK_SIZE
-          VERSION_CODE="$GITHUB_RUN_NUMBER"
+          VERSION_CODE="$BUILD_RUN_NUMBER"
           VERSION_NAME="1.0.$GITHUB_RUN_NUMBER"
           python3 - "$RUNNER_TEMP/chicken-updater/payload.json" <<'PY'
           import json, os, sys
