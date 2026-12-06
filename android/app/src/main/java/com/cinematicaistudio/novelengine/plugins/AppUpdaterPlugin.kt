@@ -50,7 +50,7 @@ class AppUpdaterPlugin : Plugin() {
   override fun handleOnDestroy() { UpdateDownloadForegroundService.cancelRequested = true; scope.cancel(); super.handleOnDestroy() }
 
   private fun trustedUrl(raw: String, allowObjects: Boolean = true): Boolean = try {
-    val url = URL(raw); url.protocol == "https" && (url.port == -1 || url.port == 443) && (url.host.equals("github.com", true) || (allowObjects && url.host.equals("objects.githubusercontent.com", true)))
+    val url = URL(raw); url.protocol == "https" && (url.port == -1 || url.port == 443) && (url.host.equals("github.com", true) || (allowObjects && (url.host.equals("objects.githubusercontent.com", true) || url.host.equals("release-assets.githubusercontent.com", true))))
   } catch (_: Exception) { false }
 
   private fun executeTrusted(rawUrl: String): Response {
