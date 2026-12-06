@@ -8,7 +8,7 @@ interface UpdateBannerProps {
   error: string | null;
   isInstalling: boolean;
   onInstall: () => void;
-  onDismiss: () => void;
+  onLater: () => void;
 }
 
 export function UpdateBanner({
@@ -17,7 +17,7 @@ export function UpdateBanner({
   error,
   isInstalling,
   onInstall,
-  onDismiss,
+  onLater,
 }: UpdateBannerProps) {
   return (
     <section
@@ -45,8 +45,8 @@ export function UpdateBanner({
           </button>
           <button
             type="button"
-            onClick={onDismiss}
-            aria-label="Update notification ပိတ်ရန်"
+            onClick={onLater}
+            aria-label="နောက်မှ Update လုပ်ရန်" title="Later"
             className="rounded-lg p-2 text-emerald-100/70 hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
