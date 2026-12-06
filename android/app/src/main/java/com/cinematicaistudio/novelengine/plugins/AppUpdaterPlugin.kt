@@ -1,8 +1,10 @@
 package com.cinematicaistudio.novelengine.plugins
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.StatFs
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.cinematicaistudio.novelengine.BuildConfig
@@ -14,6 +16,11 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.net.URL
+import java.security.KeyFactory
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,169 +29,159 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 
-/**
- * Optional GitHub-release updater. It is deliberately isolated from LocalSessionContext,
- * SQLCipher, and the Native Direct AI transport; network or API failures never affect startup.
- */
+/** Optional signed updater, isolated from LocalSessionContext, SQLCipher and NativeAiHttp. */
 @CapacitorPlugin(name = "AppUpdater")
 class AppUpdaterPlugin : Plugin() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private val client = OkHttpClient.Builder()
-    .connectTimeout(10, TimeUnit.SECONDS)
-    .readTimeout(30, TimeUnit.SECONDS)
-    .followRedirects(true)
-    .build()
+  private val client = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
 
-  override fun handleOnDestroy() {
-    scope.cancel()
-    super.handleOnDestroy()
+  private data class VerifiedManifest(val payload: JSONObject, val apkUrl: String, val sha256: String, val sizeBytes: Long, val buildRun: Long, val versionName: String, val packageName: String, val signingCertSha256: String)
+
+  override fun load() { super.load(); cleanupAfterSuccessfulUpgrade() }
+  override fun handleOnResume() {
+    super.handleOnResume(); cleanupAfterSuccessfulUpgrade()
+    val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+    notifyListeners("installPermissionChanged", JSObject().put("granted", granted).put("requiresConfirmation", true))
   }
+  override fun handleOnDestroy() { UpdateDownloadForegroundService.cancelRequested = true; scope.cancel(); super.handleOnDestroy() }
 
-  private data class ReleaseInfo(
-    val buildRun: Long,
-    val commitSha: String,
-    val assetUrl: String,
-  )
+  private fun trustedUrl(raw: String, allowObjects: Boolean = true): Boolean = try {
+    val url = URL(raw); url.protocol == "https" && (url.host.equals("github.com", true) || (allowObjects && url.host.equals("objects.githubusercontent.com", true)))
+  } catch (_: Exception) { false }
 
-  private fun fetchRelease(): ReleaseInfo {
-    val request = Request.Builder()
-      .url(RELEASE_API)
-      .header("Accept", "application/vnd.github+json")
-      .header("X-GitHub-Api-Version", "2022-11-28")
-      .header("User-Agent", "Chicken-Android-Updater")
-      .get()
-      .build()
-
-    client.newCall(request).execute().use { response ->
-      if (!response.isSuccessful) throw IOException("GitHub release check unavailable (${response.code}).")
-      val release = JSONObject(response.body?.string() ?: throw IOException("Empty GitHub release response."))
-      if (release.optString("tag_name") != RELEASE_TAG) throw IOException("Unexpected updater release tag.")
-      val metadata = release.optString("body") + "\n" + release.optString("name")
-      val runMatch = BUILD_RUN_REGEX.find(metadata)
-        ?: throw IOException("Release build metadata is missing.")
-      val shaMatch = COMMIT_SHA_REGEX.find(metadata)
-        ?: throw IOException("Release commit metadata is missing.")
-      val assets = release.optJSONArray("assets") ?: throw IOException("Release APK is missing.")
-      val apk = (0 until assets.length())
-        .mapNotNull { assets.optJSONObject(it) }
-        .firstOrNull { it.optString("name") == APK_NAME }
-        ?: throw IOException("Release APK is missing.")
-      val assetUrl = apk.optString("browser_download_url")
-      if (!assetUrl.startsWith("https://github.com/") && !assetUrl.startsWith("https://release-assets.githubusercontent.com/")) {
-        throw IOException("Release APK URL is not trusted.")
-      }
-      return ReleaseInfo(runMatch.groupValues[1].toLong(), shaMatch.groupValues[1], assetUrl)
+  private fun executeTrusted(rawUrl: String): Response {
+    var current = rawUrl
+    repeat(MAX_REDIRECTS + 1) { hop ->
+      if (!trustedUrl(current)) throw IOException("Updater URL host is not trusted.")
+      val request = Request.Builder().url(current).header("User-Agent", "Chicken-Android-Updater").header("Accept", "application/octet-stream").get().build()
+      val response = client.newCall(request).execute()
+      if (response.code in 300..399) {
+        val location = response.header("Location") ?: run { response.close(); throw IOException("Missing redirect location.") }
+        val next = URL(URL(current), location).toString(); response.close()
+        if (hop >= MAX_REDIRECTS || !trustedUrl(next)) throw IOException("Updater redirect host is not trusted.")
+        current = next
+      } else { if (!response.isSuccessful) { val code = response.code; response.close(); throw IOException("Update request failed ($code).") }; return response }
     }
+    throw IOException("Too many updater redirects.")
   }
 
-  @PluginMethod
-  fun checkForUpdate(call: PluginCall) {
-    scope.launch {
-      try {
-        val release = fetchRelease()
-        val currentRun = BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L
-        val currentSha = BuildConfig.BUILD_COMMIT_SHA
-        call.resolve(
-          JSObject()
-            .put("available", release.buildRun > currentRun)
-            .put("currentBuildRun", currentRun)
-            .put("currentCommitSha", currentSha)
-            .put("latestBuildRun", release.buildRun)
-            .put("latestCommitSha", release.commitSha)
-        )
-      } catch (error: Exception) {
-        call.reject(error.message ?: "Update check unavailable.", "UPDATE_CHECK_FAILED")
+  private fun verifyManifest(): VerifiedManifest {
+    if (BuildConfig.UPDATER_ED25519_PUBLIC_KEY.isBlank()) throw IOException("Signed updater is not enabled in this build.")
+    val envelope = executeTrusted(MANIFEST_URL).use { JSONObject(it.body?.string() ?: throw IOException("Empty update manifest.")) }
+    val payloadText = envelope.optString("payload"); val keyId = envelope.optString("keyId"); val signatureText = envelope.optString("signature")
+    if (keyId != TRUSTED_KEY_ID || payloadText.isBlank() || signatureText.isBlank()) throw IOException("Update manifest key registry validation failed.")
+    val publicKeyBytes = android.util.Base64.decode(BuildConfig.UPDATER_ED25519_PUBLIC_KEY, android.util.Base64.DEFAULT)
+    val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(publicKeyBytes))
+    val verifier = Signature.getInstance("Ed25519"); verifier.initVerify(publicKey); verifier.update(payloadText.toByteArray(Charsets.UTF_8))
+    if (!verifier.verify(android.util.Base64.decode(signatureText, android.util.Base64.DEFAULT))) throw IOException("Update manifest signature is invalid.")
+    val payload = JSONObject(payloadText); val run = payload.optLong("buildRun", -1L); val url = payload.optString("apkUrl)
+    val digest = payload.optString("sha256").lowercase(); val size = payload.optLong("sizeBytes", -1L)
+    val packageName = payload.optString("packageName"); val cert = payload.optString("signingCertSha256").lowercase()
+    if (run <= 0L || !url.startsWith(APK_URL_PREFIX) || !trustedUrl(url, false) || !digest.matches(Regex("[0-9a-f]{64}")) || size <= 0L || packageName != BuildConfig.APPLICATION_ID || cert.isBlank()) throw IOException("Update manifest identity or asset validation failed.")
+    val currentRun = BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L; val prefs = context.getSharedPreferences(PREFS, 0)
+    val highestSeen = prefs.getLong(HIGHEST_RUN, currentRun)
+    if (run <= currentRun || run < highestSeen) throw IOException("Update rejected by monotonic anti-replay guard.")
+    val installedCert = installedSigningCertificateSha256()
+    if (cert != installedCert || (BuildConfig.SIGNING_CERT_SHA256.isNotBlank() && cert != BuildConfig.SIGNING_CERT_SHA256.lowercase())) throw IOException("Update signing certificate does not match this installation.")
+    prefs.edit().putLong(HIGHEST_RUN, maxOf(highestSeen, run)).apply()
+    return VerifiedManifest(payload, url, digest, size, run, payload.optString("versionName"), packageName, cert)
+  }
+
+  private fun installedSigningCertificateSha256(): String {
+    val info = if (Build.VERSION.SDK_INT >= P) context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES) else { @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES) }
+    val signatures = if (Build.VERSION.SDK_INT >= P) info.signingInfo?.apkContentsSigners else { @Suppress("DEPRECATION") info.signatures }
+    val cert = signatures?.firstOrNull()?.toByteArray() ?: throw IOException("Installed app certificate unavailable.")
+    return sha256(cert)
+  }
+  private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+  private fun verifiedDirectory(): File = File(context.cacheDir, "updater/verified").apply { mkdirs() }
+  private fun requireStorage(size: Long) {
+    val free = StatFs(context.cacheDir.absolutePath).availableBytes; val required = maxOf(MIN_FREE_BYTES, size * 2L)
+    if (free < required) throw IOException("Update download အတွက် အနည်းဆုံး ${required / (1024 * 1024)} MB နေရာလွတ် လိုအပ်ပါသည်။")
+  }
+
+  @PluginMethod fun checkForUpdate(call: PluginCall) { scope.launch {
+    try {
+      val force = call.getBoolean("force", false) ?: false; val prefs = context.getSharedPreferences(PREFS, 0); val now = System.currentTimeMillis()
+      val cached = prefs.getString(CHECK_RESULT, null)
+      if (!force && cached != null && now - prefs.getLong(CHECK_AT, 0L) < CACHE_MILLIS) { call.resolve(JSObject(cached)); return@launch }
+      val update = verifyManifest()
+      val result = JSObject().put("available", true).put("currentBuildRun", BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", BuildConfig.VERSION_NAME).put("latestBuildRun", update.buildRun).put("latestCommitSha", update.payload.optString("commitSha")).put("latestVersionName", update.versionName).put("sizeBytes", update.sizeBytes).put("downloaded", File(verifiedDirectory(), APK_FILE).exists())
+      prefs.edit().putLong(CHECK_AT, now).putString(CHECK_RESULT, result.toString()).apply(); call.resolve(result)
+    } catch (error: Exception) { call.reject(error.message ?: "Update check unavailable.", "UPDATE_CHECK_FAILED") }
+  } }
+
+  @PluginMethod fun downloadUpdate(call: PluginCall) { scope.launch {
+    val temp = File(verifiedDirectory(), "$APK_FILE.part")
+    try {
+      val update = verifyManifest(); requireStorage(update.sizeBytes); UpdateDownloadForegroundService.cancelRequested = false
+      val service = Intent(context, UpdateDownloadForegroundService::class.java)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service) else context.startService(service)
+      executeTrusted(update.apkUrl).use { response ->
+        val body = response.body ?: throw IOException("APK download body is empty.")
+        if (body.contentLength() > 0L && body.contentLength() != update.sizeBytes) throw IOException("APK size does not match the signed manifest.")
+        var received = 0L
+        body.byteStream().use { input -> FileOutputStream(temp).use { output ->
+          val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+          while (true) {
+            if (UpdateDownloadForegroundService.cancelRequested) throw IOException("DOWNLOAD_CANCELED")
+            val count = input.read(buffer); if (count < 0) break
+            output.write(buffer, 0, count); received += count
+            val progress = ((received * 100L) / update.sizeBytes).toInt().coerceIn(0, 100)
+            UpdateDownloadForegroundService.update(context, progress)
+            notifyListeners("downloadProgress", JSObject().put("receivedBytes", received).put("totalBytes", update.sizeBytes).put("progress", progress))
+          }; output.fd.sync()
+        } }
       }
+      if (temp.length() != update.sizeBytes || sha256(temp.readBytes()) != update.sha256) throw IOException("APK SHA-256 verification failed.")
+      val apkInfo = if (Build.VERSION.SDK_INT >= P) context.packageManager.getPackageArchiveInfo(temp.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES) else { @Suppress("DEPRECATION") context.packageManager.getPackageArchiveInfo(temp.absolutePath, PackageManager.GET_SIGNATURES) } ?: throw IOException("Downloaded file is not a valid Android APK.")
+      apkInfo.applicationInfo?.sourceDir = temp.absolutePath; apkInfo.applicationInfo?.publicSourceDir = temp.absolutePath
+      if (apkInfo.packageName != update.packageName) throw IOException("APK package ID mismatch.")
+      val apkSignatures = if (Build.VERSION.SDK_INT >= P) apkInfo.signingInfo?.apkContentsSigners else { @Suppress("DEPRECATION") apkInfo.signatures }
+      val apkCert = apkSignatures?.firstOrNull()?.toByteArray() ?: throw IOException("APK signing certificate unavailable.")
+      if (sha256(apkCert) != update.signingCertSha256) throw IOException("APK signing certificate verification failed.")
+      val verified = File(verifiedDirectory(), APK_FILE); if (verified.exists()) verified.delete()
+      if (!temp.renameTo(verified)) throw IOException("Could not finalize verified APK cache.")
+      context.getSharedPreferences(PREFS, 0).edit().putLong(PENDING_RUN, update.buildRun).putString(PENDING_CERT, update.signingCertSha256).apply()
+      UpdateDownloadForegroundService.stop(context); notifyListeners("downloadComplete", JSObject().put("ready", true).put("buildRun", update.buildRun))
+      call.resolve(JSObject().put("downloaded", true).put("buildRun", update.buildRun))
+    } catch (error: Exception) {
+      temp.delete(); UpdateDownloadForegroundService.stop(context)
+      if (error.message == "DOWNLOAD_CANCELED") { notifyListeners("downloadCanceled", JSObject().put("canceled", true)); call.resolve(JSObject().put("canceled", true)) }
+      else call.reject(error.message ?: "Update download failed.", "UPDATE_DOWNLOAD_FAILED")
     }
-  }
+  } }
 
-  @PluginMethod
-  fun installUpdate(call: PluginCall) {
-    scope.launch {
-      var temporaryFile: File? = null
-      try {
-        val release = fetchRelease()
-        val currentRun = BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L
-        if (release.buildRun <= currentRun) throw IOException("လက်ရှိအသုံးပြုနေသော Version သည် နောက်ဆုံးဖြစ်သည်။")
+  @PluginMethod fun cancelDownload(call: PluginCall) { UpdateDownloadForegroundService.cancelRequested = true; call.resolve(JSObject().put("canceled", true)) }
 
-        val updateDirectory = File(context.cacheDir, "updater").apply { mkdirs() }
-        val apkFile = File(updateDirectory, APK_NAME)
-        val downloadFile = File(updateDirectory, "$APK_NAME.download")
-        temporaryFile = downloadFile
-        val request = Request.Builder()
-          .url(release.assetUrl)
-          .header("Accept", "application/octet-stream")
-          .header("User-Agent", "Chicken-Android-Updater")
-          .get()
-          .build()
-
-        client.newCall(request).execute().use { response ->
-          if (!response.isSuccessful) throw IOException("APK download failed (${response.code}).")
-          val body = response.body ?: throw IOException("APK download was empty.")
-          val total = body.contentLength()
-          var received = 0L
-          body.byteStream().use { input ->
-            FileOutputStream(downloadFile).use { output ->
-              val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-              while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                output.write(buffer, 0, count)
-                received += count
-                val percent = if (total > 0L) ((received * 100L) / total).toInt() else -1
-                notifyListeners(
-                  "downloadProgress",
-                  JSObject()
-                    .put("receivedBytes", received)
-                    .put("totalBytes", total)
-                    .put("progress", percent)
-                )
-              }
-              output.flush()
-            }
-          }
-        }
-
-        if (!downloadFile.renameTo(apkFile)) {
-          downloadFile.copyTo(apkFile, overwrite = true)
-          downloadFile.delete()
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-          val settingsIntent = Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${context.packageName}")
-          ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          activity.runOnUiThread { activity.startActivity(settingsIntent) }
-          throw IOException("APK တင်ရန် Android Settings တွင် Allow from this source ကို ဖွင့်ပြီး Update ကို ထပ်နှိပ်ပါ။")
-        }
-
-        val apkUri = FileProvider.getUriForFile(
-          context,
-          "${context.packageName}.fileprovider",
-          apkFile
-        )
-        val installerIntent = Intent(Intent.ACTION_VIEW).apply {
-          setDataAndType(apkUri, APK_MIME_TYPE)
-          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        activity.runOnUiThread { activity.startActivity(installerIntent) }
-        call.resolve(JSObject().put("started", true))
-      } catch (error: Exception) {
-        temporaryFile?.delete()
-        call.reject(error.message ?: "Update installation failed.", "UPDATE_INSTALL_FAILED")
-      }
+  @PluginMethod fun installUpdate(call: PluginCall) { try {
+    val apk = File(verifiedDirectory(), APK_FILE); if (!apk.exists()) throw IOException("အတည်ပြုပြီးသော Update မရှိသေးပါ။ Download ကို အရင်လုပ်ပါ။")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+      val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      activity.startActivity(settings); call.resolve(JSObject().put("started", false).put("permissionRequired", true)); return
     }
-  }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+    val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, APK_MIME_TYPE); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK) }
+    activity.startActivity(intent); call.resolve(JSObject().put("started", true))
+  } catch (error: Exception) { call.reject(error.message ?: "Update installation failed.", "UPDATE_INSTALL_FAILED") } }
+
+  private fun cleanupAfterSuccessfulUpgrade() { try {
+    val prefs = context.getSharedPreferences(PREFS, 0); val pendingRun = prefs.getLong(PENDING_RUN, -1L); val pendingCert = prefs.getString(PENDING_CERT, null)
+    val currentRun = BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L
+    if (pendingRun > 0 && currentRun >= pendingRun && pendingCert == installedSigningCertificateSha256()) { File(verifiedDirectory(), APK_FILE).delete(); prefs.edit().remove(PENDING_RUN).remove(PENDING_CERT).apply() }
+  } catch (_: Exception) { /* Best-effort cleanup must not affect app startup. */ } }
 
   companion object {
-    private const val RELEASE_API = "https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/releases/tags/latest-debug"
-    private const val RELEASE_TAG = "latest-debug"
-    private const val APK_NAME = "app-debug.apk"
-    private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
-    private val BUILD_RUN_REGEX = Regex("Build(?:\\s+run)?(?:\\s+number)?\\s*#?\\s*:?\\s*(\\d+)", RegexOption.IGNORE_CASE)
-    private val COMMIT_SHA_REGEX = Regex("Commit(?:\\s+SHA)?\\s*:?\\s*([0-9a-f]{7,40})", RegexOption.IGNORE_CASE)
+    private const val P = Build.VERSION_CODES.P
+    private const val TRUSTED_KEY_ID = "chicken-ed25519-v1"
+    private const val MANIFEST_URL = "https://github.com/cxitzawwai10-dotcom/Chicken/releases/download/latest-debug/manifest.json"
+    private const val APK_URL_PREFIX = "https://github.com/cxitzawwai10-dotcom/Chicken/releases/download/build-"
+    private const val APK_FILE = "app-update.apk"; private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+    private const val PREFS = "chicken_signed_updater"; private const val CHECK_AT = "check_at"; private const val CHECK_RESULT = "check_result"
+    private const val HIGHEST_RUN = "highest_seen_run"; private const val PENDING_RUN = "pending_install_run"; private const val PENDING_CERT = "pending_install_cert"
+    private const val CACHE_MILLIS = 24L * 60L * 60L * 1000L; private const val MIN_FREE_BYTES = 200L * 1024L * 1024L; private const val MAX_REDIRECTS = 5
   }
 }
