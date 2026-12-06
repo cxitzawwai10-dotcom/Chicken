@@ -35,12 +35,19 @@ android {
             keyAlias "androiddebugkey"
             keyPassword "android"
         }
+        release {
+            storeFile file(System.getenv("ANDROID_RELEASE_KEYSTORE_PATH") ?: "${System.properties['user.home']}/.android/debug.keystore")
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
+            keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: "android"
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.updaterDebug
         }
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
