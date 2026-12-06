@@ -110,3 +110,73 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
+
+  notify-main-success:
+    name: Notify Telegram after successful main CI
+    needs: [verify, android-build]
+    if: success() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Prepare green Telegram UI card
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          APK_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import html
+          import json
+          import os
+          import subprocess
+
+          summary = subprocess.check_output(
+              ["git", "show", "-s", "--format=%s", os.environ["COMMIT_SHA"]],
+              text=True,
+          ).strip() or "Main branch CI build completed."
+          sha = os.environ["COMMIT_SHA"]
+          text = (
+              "🟢 <b>CHICKEN • MAIN BUILD SUCCESS</b>\n"
+              "<b>Status:</b> <code>SUCCESS</code>\n"
+              f"<b>Build #:</b> <code>{html.escape(os.environ['BUILD_NUMBER'])}</code>\n"
+              f"<b>Commit:</b> <a href=\"{html.escape(os.environ['COMMIT_URL'], quote=True)}\"><code>{html.escape(sha[:7])}</code></a>\n"
+              f"<blockquote>{html.escape(summary)}</blockquote>\n"
+              "<b>Gemini API quota:</b> 0%"
+          )
+          payload = {
+              "chat_id": os.environ["TELEGRAM_CHAT_ID"],
+              "text": text,
+              "parse_mode": "HTML",
+              "disable_web_page_preview": True,
+              "reply_markup": {
+                  "inline_keyboard": [
+                      [{"text": "⬇️ Download Latest Debug APK", "url": os.environ["APK_URL"]}],
+                      [{"text": "Open Main CI Run", "url": os.environ["RUN_URL"]}],
+                  ]
+              },
+          }
+          with open("/tmp/chicken-telegram-success.json", "w", encoding="utf-8") as output:
+              json.dump(payload, output, ensure_ascii=False)
+          PY
+
+      - name: Send Telegram success card
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::error::TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets must be configured."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 2 --retry-all-errors \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --data-binary @/tmp/chicken-telegram-success.json \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
