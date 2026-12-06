@@ -50,7 +50,7 @@ class AppUpdaterPlugin : Plugin() {
   override fun handleOnDestroy() { UpdateDownloadForegroundService.cancelRequested = true; scope.cancel(); super.handleOnDestroy() }
 
   private fun trustedUrl(raw: String, allowObjects: Boolean = true): Boolean = try {
-    val url = URL(raw); url.protocol == "https" && (url.host.equals("github.com", true) || (allowObjects && url.host.equals("objects.githubusercontent.com", true)))
+    val url = URL(raw); url.protocol == "https" && (url.port == -1 || url.port == 443) && (url.host.equals("github.com", true) || (allowObjects && url.host.equals("objects.githubusercontent.com", true)))
   } catch (_: Exception) { false }
 
   private fun executeTrusted(rawUrl: String): Response {
@@ -84,7 +84,7 @@ class AppUpdaterPlugin : Plugin() {
     val payload = JSONObject(payloadText); val run = payload.optLong("buildRun", -1L); val url = payload.optString("apkUrl")
     val digest = payload.optString("sha256").lowercase(); val size = payload.optLong("sizeBytes", -1L)
     val packageName = payload.optString("packageName"); val cert = payload.optString("signingCertSha256").lowercase()
-    if (run <= 0L || !url.startsWith(APK_URL_PREFIX) || !trustedUrl(url, false) || !digest.matches(Regex("[0-9a-f]{64}")) || size <= 0L || packageName != BuildConfig.APPLICATION_ID || cert.isBlank()) throw IOException("Update manifest identity or asset validation failed.")
+    if (run <= 0L || url != "$APK_URL_PREFIX$run/$APK_ASSET_NAME" || !trustedUrl(url, false) || !digest.matches(Regex("[0-9a-f]{64}")) || size <= 0L || packageName != BuildConfig.APPLICATION_ID || cert.isBlank()) throw IOException("Update manifest identity or asset validation failed.")
     val currentRun = BuildConfig.BUILD_RUN_NUMBER.toLongOrNull() ?: 0L; val prefs = context.getSharedPreferences(PREFS, 0)
     val highestSeen = prefs.getLong(HIGHEST_RUN, currentRun)
     if (run < currentRun || run < highestSeen) throw IOException("Update rejected by monotonic anti-replay guard.")
@@ -191,6 +191,7 @@ class AppUpdaterPlugin : Plugin() {
     private const val TRUSTED_KEY_ID = "chicken-ed25519-v1"
     private const val MANIFEST_URL = "https://github.com/cxitzawwai10-dotcom/Chicken/releases/download/latest-debug/manifest.json"
     private const val APK_URL_PREFIX = "https://github.com/cxitzawwai10-dotcom/Chicken/releases/download/build-"
+    private const val APK_ASSET_NAME = "app-debug.apk"
     private const val APK_FILE = "app-update.apk"; private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
     private const val PREFS = "chicken_signed_updater"; private const val CHECK_AT = "check_at"; private const val CHECK_RESULT = "check_result"
     private const val HIGHEST_RUN = "highest_seen_run"; private const val PENDING_RUN = "pending_install_run"; private const val PENDING_CERT = "pending_install_cert"
