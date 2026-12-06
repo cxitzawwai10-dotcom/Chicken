@@ -11,6 +11,7 @@ export interface AppUpdaterCheckResult {
   latestVersionName: string;
   sizeBytes: number;
   downloaded: boolean;
+  updaterConfigured?: boolean;
 }
 
 export interface AppUpdaterDownloadProgress {
