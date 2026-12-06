@@ -105,6 +105,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Set globally monotonic Android version code
+        shell: bash
+        run: echo "BUILD_RUN_NUMBER=$(( $(date -u +%s) / 60 * 10 + GITHUB_RUN_ID % 10 ))" >> "$GITHUB_ENV"
+
       - name: Build signed release APK and JVM tests
         working-directory: android
         run: bash ./gradlew --no-daemon assembleRelease testDebugUnitTest
@@ -125,8 +129,8 @@ jobs:
           python3 - "$RUNNER_TEMP/chicken-updater/payload.json" <<'PY'
           import json, os, sys
           payload = {
-              "versionCode": int(os.environ["GITHUB_RUN_NUMBER"]),
-              "buildRun": int(os.environ["GITHUB_RUN_NUMBER"]),
+              "versionCode": int(os.environ["BUILD_RUN_NUMBER"]),
+              "buildRun": int(os.environ["BUILD_RUN_NUMBER"]),
               "versionName": f"1.0.{os.environ['GITHUB_RUN_NUMBER']}",
               "apkUrl": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/latest/app-release.apk",
               "sha256": os.environ["APK_SHA256"],
@@ -148,7 +152,7 @@ jobs:
               json.dump({"keyId": "chicken-ed25519-v1", "payload": payload, "signature": sys.argv[2]}, f, ensure_ascii=False, separators=(",", ":"))
           PY
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_code=$BUILD_RUN_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Publish latest GitHub Release
         env:
