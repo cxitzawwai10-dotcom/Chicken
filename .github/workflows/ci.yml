@@ -171,7 +171,7 @@ jobs:
           echo "ANDROID_SIGNING_CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
           EXPECTED_UPDATER_PUBLIC_KEY="MCowBQYDK2VwAyEAszWlxVCnRDCgIoUeqak8DlCftFYdQ8a2so3fV7sURL8="
           if [[ -n "$ED25519_PRIVATE_KEY" ]]; then
-            printf '%s\\n' "$ED25519_PRIVATE_KEY" > "$RUNNER_TEMP/updater-ed25519-private.pem"
+            printf '%s\n' "$ED25519_PRIVATE_KEY" > "$RUNNER_TEMP/updater-ed25519-private.pem"
             if openssl pkey -in "$RUNNER_TEMP/updater-ed25519-private.pem" -pubout -outform DER -out "$RUNNER_TEMP/updater-ed25519-public.der" 2>/dev/null; then
               ACTUAL_UPDATER_PUBLIC_KEY="$(base64 -w0 "$RUNNER_TEMP/updater-ed25519-public.der")"
               if [[ "$ACTUAL_UPDATER_PUBLIC_KEY" == "$EXPECTED_UPDATER_PUBLIC_KEY" ]]; then
