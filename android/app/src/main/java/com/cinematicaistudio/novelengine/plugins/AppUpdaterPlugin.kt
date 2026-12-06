@@ -131,11 +131,11 @@ class AppUpdaterPlugin : Plugin() {
       requireStorage(update.sizeBytes); UpdateDownloadForegroundService.cancelRequested = false
       val service = Intent(context, UpdateDownloadForegroundService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service) else context.startService(service)
+      val digest = MessageDigest.getInstance("SHA-256")
       executeTrusted(update.apkUrl).use { response ->
         val body = response.body ?: throw IOException("APK download body is empty.")
         if (body.contentLength() > 0L && body.contentLength() != update.sizeBytes) throw IOException("APK size does not match the signed manifest.")
         var received = 0L
-        val digest = MessageDigest.getInstance("SHA-256")
         body.byteStream().use { input -> FileOutputStream(temp).use { output ->
           val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
           while (true) {
