@@ -22,7 +22,6 @@ concurrency:
 
 jobs:
   detect-dispatch-scope:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       status_only: ${{ steps.scope.outputs.status_only }}
@@ -34,7 +33,13 @@ jobs:
       - name: Detect status-only commit
         id: scope
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "status_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           changed_files="$(git diff-tree --no-commit-id --name-only -r HEAD^ HEAD)"
           status_only=true
           if [ -z "$changed_files" ]; then
