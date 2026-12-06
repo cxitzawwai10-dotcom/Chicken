@@ -8,6 +8,8 @@ on:
       - '.github/workflows/chatgpt-report.yml'
       - '.github/workflows/ci.yml'
       - '.github/workflows/auto-merge.yml'
+      - '.github/workflows/auto-status.yml'
+      - 'PROJECT_STATUS.md'
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, closed]
