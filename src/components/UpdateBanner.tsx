@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Download, RefreshCw, X } from 'lucide-react';
+import { CheckCircle2, Download, X } from 'lucide-react';
 import type { AppUpdaterCheckResult } from '../core/updater/AppUpdaterPlugin';
 
 interface UpdateBannerProps {
