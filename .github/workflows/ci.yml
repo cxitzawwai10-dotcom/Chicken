@@ -129,31 +129,53 @@ jobs:
           path: ~/.android/debug.keystore
           key: chicken-android-debug-keystore-v1
 
-      - name: Prepare stable debug signer and updater public key
+      - name: Prepare stable Android signer and updater public key
         shell: bash
         env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
-          UPDATER_ED25519_PRIVATE_KEY: ${{ secrets.UPDATER_ED25519_PRIVATE_KEY }}
+          ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY || secrets.UPDATER_ED25519_PRIVATE_KEY }}
         run: |
-          mkdir -p "$HOME/.android"
-          KEYSTORE="$HOME/.android/debug.keystore"
-          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
-            printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          elif [ ! -s "$KEYSTORE" ]; then
-            keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          set -euo pipefail
+          mkdir -p "$HOME/.android" "$RUNNER_TEMP"
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            KEYSTORE="$RUNNER_TEMP/chicken-release.keystore"
+            STORE_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_ALIAS_VALUE="$ANDROID_KEY_ALIAS"
+            KEY_PASS_VALUE="$ANDROID_KEY_PASSWORD"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            echo "Signing mode: configured release keystore"
+          else
+            KEYSTORE="$HOME/.android/debug.keystore"
+            STORE_PASS="android"
+            KEY_ALIAS_VALUE="androiddebugkey"
+            KEY_PASS_VALUE="android"
+            if [[ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]]; then
+              printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            elif [[ ! -s "$KEYSTORE" ]]; then
+              keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+            echo "Signing mode: stable fallback debug keystore"
           fi
           chmod 600 "$KEYSTORE"
           echo "ANDROID_DEBUG_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
-          CERT_SHA256="$(keytool -exportcert -keystore "$KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
+          echo "ANDROID_RELEASE_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS_VALUE" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASS_VALUE" >> "$GITHUB_ENV"
+          CERT_SHA256="$(keytool -exportcert -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS_VALUE" | sha256sum | awk '{print $1}')"
           echo "ANDROID_SIGNING_CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
-          if [ -n "$UPDATER_ED25519_PRIVATE_KEY" ]; then
-            printf '%s\n' "$UPDATER_ED25519_PRIVATE_KEY" > "$RUNNER_TEMP/updater-ed25519-private.pem"
+          if [[ -n "$ED25519_PRIVATE_KEY" ]]; then
+            printf '%s\n' "$ED25519_PRIVATE_KEY" > "$RUNNER_TEMP/updater-ed25519-private.pem"
             openssl pkey -in "$RUNNER_TEMP/updater-ed25519-private.pem" -pubout -outform DER -out "$RUNNER_TEMP/updater-ed25519-public.der"
             echo "UPDATER_ED25519_PUBLIC_KEY=$(base64 -w0 "$RUNNER_TEMP/updater-ed25519-public.der")" >> "$GITHUB_ENV"
           else
             echo "UPDATER_ED25519_PUBLIC_KEY=" >> "$GITHUB_ENV"
-            echo "::notice::UPDATER_ED25519_PRIVATE_KEY is not configured; signed updater is safely disabled for this build."
+            echo "::notice::ED25519_PRIVATE_KEY is not configured; signed updater is safely disabled for this build."
           fi
 
       - name: Accept Android SDK licenses and install API 36
@@ -163,6 +185,10 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set globally monotonic Android version code
+        shell: bash
+        run: echo "BUILD_RUN_NUMBER=$(date -u +%s)" >> "$GITHUB_ENV"
 
       - name: Build Android debug/release APKs and run JVM unit tests
         working-directory: android
@@ -182,11 +208,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload Android release APK (unsigned)
+      - name: Upload Android signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: chicken-release-unsigned-apk
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          name: chicken-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
 
