@@ -1,0 +1,6 @@
+{
+  "status": "INSTANT_STATUS_TRIGGER_READY",
+  "summary": "The instant Telegram status file trigger has been added. Latest PR and main CI details are queried live; PROJECT_STATUS.md is included in this card.",
+  "next_action": "Review the latest PR and main CI results from the Telegram card.",
+  "reference_url": "https://github.com/cxitzawwai10-dotcom/Chicken/blob/main/PROJECT_STATUS.md"
+}
