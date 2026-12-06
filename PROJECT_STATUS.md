@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-06T00:03:23.554Z
-- **Current main commit:** [6d80a89b84aa](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6d80a89b84aa62ad435490e763cb8b6cecd6b99c)
+- **Last updated (UTC):** 2026-12-06T00:06:55.433Z
+- **Current main commit:** [a8feffdd09db](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a8feffdd09db1e326852e87dd2c086ca5e7c6365)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#47](https://github.com/cxitzawwai10-dotcom/Chicken/pull/47) | ci: auto-send Telegram report on main merges |
 | [#46](https://github.com/cxitzawwai10-dotcom/Chicken/pull/46) | feat: add in-app Android auto-updater |
 | [#45](https://github.com/cxitzawwai10-dotcom/Chicken/pull/45) | fix: resolve PR #44 TypeScript syntax and preserve Local-First cleanup |
 | [#41](https://github.com/cxitzawwai10-dotcom/Chicken/pull/41) | Add ChatGPT to Telegram HTML report workflow |
 | [#40](https://github.com/cxitzawwai10-dotcom/Chicken/pull/40) | Fix auto-merge workflow jobs response handling |
-| [#39](https://github.com/cxitzawwai10-dotcom/Chicken/pull/39) | chore(ci): add Telegram HTML notification cards |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#47](https://github.com/cxitzawwai10-dotcom/Chicken/pull/47) | ci: auto-send Telegram report on main merges | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47585245934) |
+| [#48](https://github.com/cxitzawwai10-dotcom/Chicken/pull/48) | ci: fix Telegram notification on PR merge | QUEUED | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47585991936) |
 
 ## Latest successful main Android build
 
