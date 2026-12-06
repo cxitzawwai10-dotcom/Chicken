@@ -2,11 +2,7 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
-      - fix/generate-single-story-idea
-      - feat/local-mode-device-identity
-  pull_request:
+    branches: [main]  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
@@ -117,7 +113,7 @@ jobs:
   notify-main-success:
     name: Notify Telegram after successful main CI
     needs: [verify, android-build]
-    if: success() && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true))
+    if: success() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
