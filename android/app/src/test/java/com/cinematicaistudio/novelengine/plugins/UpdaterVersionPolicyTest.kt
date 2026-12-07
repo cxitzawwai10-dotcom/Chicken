@@ -65,5 +65,6 @@ class UpdaterVersionPolicyTest {
   fun legacyVersionCodeFallbackUsesCanonicalRunCoordinate() {
     assertEquals(12L, canonicalBuildRunFromVersionCode(10012L))
     assertEquals(0L, installedBaselineRun(1796659981L))
+    assertEquals(0L, canonicalBuildRunFromVersionCode(1796659981L))
   }
 }
