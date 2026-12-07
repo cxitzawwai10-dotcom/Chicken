@@ -514,10 +514,10 @@ export class NativeSqliteRepository implements StorageRepository {
     };
   }
 
-  async restorePortableBackupPayload(
+  validatePortableBackupPayload(
     ownerUid: string,
     payload: PortableChickenBackupPayload
-  ): Promise<{ active_project_id: string | null; projects_count: number }> {
+  ): PortableChickenBackupPayload {
     const uid = requireOwnerUid(ownerUid);
     if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.projects) ||
       !Array.isArray(payload.checkpoints) || !Array.isArray(payload.revisionSnapshots)) {
@@ -539,16 +539,28 @@ export class NativeSqliteRepository implements StorageRepository {
       projectIds.add(projectId);
       return { ...(stripSecrets(project) as NovelProject), owner_uid: uid };
     });
-    for (const record of [...payload.checkpoints, ...payload.revisionSnapshots]) {
-      if (!record || !projectIds.has(record.project_id)) {
-        throw new Error('Portable backup contains a checkpoint or revision snapshot outside the restored project graph.');
+    const checkpointIds = new Set<string>();
+    for (const record of payload.checkpoints) {
+      if (!record?.checkpoint_id?.trim() || checkpointIds.has(record.checkpoint_id) ||
+        !projectIds.has(record.project_id)) {
+        throw new Error('Portable backup contains an invalid or duplicate checkpoint or a checkpoint outside the restored project graph.');
       }
+      checkpointIds.add(record.checkpoint_id);
+    }
+    const revisionIds = new Set<string>();
+    for (const record of payload.revisionSnapshots) {
+      if (!record?.snapshot_id?.trim() || revisionIds.has(record.snapshot_id) ||
+        !projectIds.has(record.project_id)) {
+        throw new Error('Portable backup contains an invalid or duplicate revision snapshot or a snapshot outside the restored project graph.');
+      }
+      revisionIds.add(record.snapshot_id);
     }
     const workspaceState = payload.workspaceState ? {
       ...structuredClone(payload.workspaceState),
       active_key_id: null,
+      ui_preferences: stripSecrets(payload.workspaceState.ui_preferences ?? {}) as Record<string, unknown>,
     } : null;
-    const safePayload: PortableChickenBackupPayload = {
+    return {
       schemaVersion: 1,
       createdAt: payload.createdAt,
       workspaceState,
@@ -557,6 +569,14 @@ export class NativeSqliteRepository implements StorageRepository {
       revisionSnapshots: payload.revisionSnapshots.map((record) => stripSecrets(record) as PortableChickenBackupPayload['revisionSnapshots'][number]),
       animationReferences: payload.animationReferences ? stripSecrets(payload.animationReferences) as AnimationReferenceLibraryState : null,
     };
+  }
+
+  async restorePortableBackupPayload(
+    ownerUid: string,
+    payload: PortableChickenBackupPayload
+  ): Promise<{ active_project_id: string | null; projects_count: number }> {
+    const uid = requireOwnerUid(ownerUid);
+    const safePayload = this.validatePortableBackupPayload(uid, payload);
     return this.plugin.restorePortableBackupAtomic({ ownerUid: uid, payload: safePayload });
   }
 
