@@ -10,6 +10,7 @@ on:
       - PR Safety Guards
       - Sensitive-Area PR Alert
       - Zero-Quota Auto Status
+      - Zero-Quota Telegram Notifications
     types: [completed]
 
 permissions:
@@ -252,6 +253,11 @@ jobs:
             core.setOutput('conclusion', conclusion);
             core.setOutput('run_url', runUrl);
             core.setOutput('failure_details', failureText);
+            const telegramFailureText = failureEntries.map(entry =>
+              '- ' + entry.job + ' [' + entry.conclusion + '] | Steps: ' +
+              entry.steps.join(', ') + ' | ' + entry.summary.slice(0, 180)
+            ).join('\\n').slice(0, 2200);
+            core.setOutput('telegram_failure_details', telegramFailureText);
 
             try {
               const comments = await github.paginate(github.rest.issues.listComments, {
@@ -301,7 +307,7 @@ jobs:
           WORKFLOW_NAME: ${{ steps.collect.outputs.workflow_name }}
           CONCLUSION: ${{ steps.collect.outputs.conclusion }}
           RUN_URL: ${{ steps.collect.outputs.run_url }}
-          FAILURE_DETAILS: ${{ steps.collect.outputs.failure_details }}
+          FAILURE_DETAILS: ${{ steps.collect.outputs.telegram_failure_details }}
         shell: bash
         run: |
           set -euo pipefail
