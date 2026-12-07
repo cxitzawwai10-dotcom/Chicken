@@ -49,3 +49,6 @@ jobs:
             echo
             echo "Measured with git archive --format=zip; runtime assets remain tracked in Git and available to normal checkouts/builds."
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "Before ZIP: $before_bytes bytes ($before_human)"
+          echo "After ZIP: $after_bytes bytes ($after_human)"
+          echo "Saved: $saved_bytes bytes ($saved_human)"
