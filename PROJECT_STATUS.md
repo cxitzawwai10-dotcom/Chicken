@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-07T20:08:05.200Z
-- **Current main commit:** [8c7304cccfcd](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8c7304cccfcd74d1a615d7da15f5a21b57bd5933)
+- **Last updated (UTC):** 2026-12-07T20:08:18.602Z
+- **Current main commit:** [cbe554eb4688](https://github.com/cxitzawwai10-dotcom/Chicken/commit/cbe554eb4688f035f654a8b2dbe18aa7a4aa351f)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#86](https://github.com/cxitzawwai10-dotcom/Chicken/pull/86) | docs(telegram): inventory main alerts and bots |
 | [#85](https://github.com/cxitzawwai10-dotcom/Chicken/pull/85) | ci: add PR failure comment and Telegram alert workflow |
 | [#81](https://github.com/cxitzawwai10-dotcom/Chicken/pull/81) | ci: add PR safety guards and sensitive-area alerts |
 | [#80](https://github.com/cxitzawwai10-dotcom/Chicken/pull/80) | feat: fix updater anti-replay and add encrypted .chicken backups |
 | [#79](https://github.com/cxitzawwai10-dotcom/Chicken/pull/79) | chore: shrink GitHub Code Download ZIP |
-| [#78](https://github.com/cxitzawwai10-dotcom/Chicken/pull/78) | fix(p0a): canonical CI versioning and installed OTA version display |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#86](https://github.com/cxitzawwai10-dotcom/Chicken/pull/86) | docs(telegram): inventory main alerts and bots | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47907058916) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
