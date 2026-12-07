@@ -11,9 +11,10 @@ test('Android version code uses the reserved baseline offset and one canonical r
   assert.match(gradle, /System\.getenv\("CANONICAL_RUN_NUMBER"\).*System\.getenv\("BUILD_RUN_NUMBER"\).*System\.getenv\("GITHUB_RUN_NUMBER"\)/);
   assert.match(gradle, /versionCode baselineOffset \+ runNum/);
   assert.match(gradle, /runNum > 0 \? "1\.0\.\$\{runNum\}" : "1\.0\.0"/);
-  for (const runNum of [0, 1, 42, 99999]) {
-    assert.equal(10000 + runNum, runNum === 0 ? 10000 : 10000 + runNum);
-    assert.equal(runNum > 0 ? `1.0.${runNum}` : '1.0.0', runNum > 0 ? `1.0.${runNum}` : '1.0.0');
+  const cases = [[0, 10000, '1.0.0'], [1, 10001, '1.0.1'], [42, 10042, '1.0.42'], [99999, 109999, '1.0.99999']] as const;
+  for (const [runNum, expectedCode, expectedName] of cases) {
+    assert.equal(10000 + runNum, expectedCode);
+    assert.equal(runNum > 0 ? `1.0.${runNum}` : '1.0.0', expectedName);
   }
 });
 
