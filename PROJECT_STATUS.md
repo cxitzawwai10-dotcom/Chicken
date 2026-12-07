@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-07T17:55:01.803Z
-- **Current main commit:** [17fdfaff5fb4](https://github.com/cxitzawwai10-dotcom/Chicken/commit/17fdfaff5fb4a908014c67bd92b1dca0768b457b)
+- **Last updated (UTC):** 2026-12-07T17:55:22.989Z
+- **Current main commit:** [596c8d0c30bf](https://github.com/cxitzawwai10-dotcom/Chicken/commit/596c8d0c30bfa9ecd12c5c29d72f62607237e6a3)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#79](https://github.com/cxitzawwai10-dotcom/Chicken/pull/79) | chore: shrink GitHub Code Download ZIP |
 | [#78](https://github.com/cxitzawwai10-dotcom/Chicken/pull/78) | fix(p0a): canonical CI versioning and installed OTA version display |
 | [#77](https://github.com/cxitzawwai10-dotcom/Chicken/pull/77) | chore: remove large tracked build artifacts |
 | [#76](https://github.com/cxitzawwai10-dotcom/Chicken/pull/76) | fix(android): read installed package version for updater |
 | [#75](https://github.com/cxitzawwai10-dotcom/Chicken/pull/75) | fix(android): compare updater versions numerically |
-| [#74](https://github.com/cxitzawwai10-dotcom/Chicken/pull/74) | chore: skip unnecessary Vercel PR previews |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#79](https://github.com/cxitzawwai10-dotcom/Chicken/pull/79) | chore: shrink GitHub Code Download ZIP | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47883746144) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
