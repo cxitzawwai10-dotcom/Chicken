@@ -11,6 +11,7 @@ on:
       - Sensitive-Area PR Alert
       - Zero-Quota Auto Status
       - Zero-Quota Telegram Notifications
+      - PR Failure Comment and Telegram Alert
     types: [completed]
 
 permissions:
