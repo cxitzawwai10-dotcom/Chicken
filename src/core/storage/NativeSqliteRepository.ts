@@ -31,6 +31,7 @@ import type {
   StorageRepository,
   StorageStatsSummary,
   WorkspaceStateRecord,
+  PortableChickenBackupPayload,
 } from './StorageRepository';
 
 function requireOwnerUid(ownerUid: string): string {
@@ -468,6 +469,118 @@ export class NativeSqliteRepository implements StorageRepository {
       active_project_id: restored.active_project_id ?? nextActiveId,
       projects_count: restored.projects_count ?? normalizedProjects.length,
     };
+  }
+
+
+  async exportPortableBackupPayload(ownerUid: string): Promise<PortableChickenBackupPayload> {
+    const uid = requireOwnerUid(ownerUid);
+    const [workspace, projects, animationReferences] = await Promise.all([
+      this.getWorkspaceState(uid),
+      this.listProjects(uid),
+      this.getAnimationReferenceLibrary(uid),
+    ]);
+    const checkpoints: PortableChickenBackupPayload['checkpoints'] = [];
+    const revisionSnapshots: PortableChickenBackupPayload['revisionSnapshots'] = [];
+    for (const project of projects) {
+      const projectId = project.project.project_id;
+      const [projectCheckpoints, projectSnapshots] = await Promise.all([
+        this.listCheckpoints(uid, projectId),
+        this.listRevisionSnapshots(uid, projectId),
+      ]);
+      checkpoints.push(...projectCheckpoints.map(({ owner_uid: _owner, ...record }) => record));
+      revisionSnapshots.push(...projectSnapshots.map(({ owner_uid: _owner, ...record }) => record));
+    }
+    const stripSecrets = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(stripSecrets);
+      if (!value || typeof value !== 'object') return value;
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+        .filter(([key]) => !/^(api_keys?|apiKeys?|rawSecret|secretValue)$/i.test(key))
+        .map(([key, child]) => [key, stripSecrets(child)]));
+    };
+    return {
+      schemaVersion: 1,
+      createdAt: nowIso(),
+      workspaceState: workspace ? {
+        active_project_id: workspace.active_project_id,
+        active_key_id: null,
+        active_model_id: workspace.active_model_id,
+        ui_preferences: structuredClone(workspace.ui_preferences ?? {}),
+        updated_at: workspace.updated_at,
+      } : null,
+      projects: stripSecrets(projects) as NovelProject[],
+      checkpoints: stripSecrets(checkpoints) as PortableChickenBackupPayload['checkpoints'],
+      revisionSnapshots: stripSecrets(revisionSnapshots) as PortableChickenBackupPayload['revisionSnapshots'],
+      animationReferences: animationReferences ? stripSecrets(animationReferences) as AnimationReferenceLibraryState : null,
+    };
+  }
+
+  validatePortableBackupPayload(
+    ownerUid: string,
+    payload: PortableChickenBackupPayload
+  ): PortableChickenBackupPayload {
+    const uid = requireOwnerUid(ownerUid);
+    if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.projects) ||
+      !Array.isArray(payload.checkpoints) || !Array.isArray(payload.revisionSnapshots)) {
+      throw new Error('Portable Chicken backup payload has an unsupported schema or missing project data.');
+    }
+    const projectIds = new Set<string>();
+    const stripSecrets = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(stripSecrets);
+      if (!value || typeof value !== 'object') return value;
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+        .filter(([key]) => !/^(api_keys?|apiKeys?|rawSecret|secretValue)$/i.test(key))
+        .map(([key, child]) => [key, stripSecrets(child)]));
+    };
+    const projects = payload.projects.map((project, index) => {
+      const projectId = project?.project?.project_id?.trim();
+      if (!projectId || projectIds.has(projectId)) {
+        throw new Error(`Portable backup has a missing or duplicate project ID at index ${index}.`);
+      }
+      projectIds.add(projectId);
+      return { ...(stripSecrets(project) as NovelProject), owner_uid: uid };
+    });
+    const checkpointIds = new Set<string>();
+    for (const record of payload.checkpoints) {
+      if (!record?.checkpoint_id?.trim() || checkpointIds.has(record.checkpoint_id) ||
+        !projectIds.has(record.project_id)) {
+        throw new Error('Portable backup contains an invalid or duplicate checkpoint or a checkpoint outside the restored project graph.');
+      }
+      checkpointIds.add(record.checkpoint_id);
+    }
+    const revisionIds = new Set<string>();
+    for (const record of payload.revisionSnapshots) {
+      if (!record?.snapshot_id?.trim() || revisionIds.has(record.snapshot_id) ||
+        !projectIds.has(record.project_id)) {
+        throw new Error('Portable backup contains an invalid or duplicate revision snapshot or a snapshot outside the restored project graph.');
+      }
+      revisionIds.add(record.snapshot_id);
+    }
+    const workspaceState = payload.workspaceState ? {
+      ...structuredClone(payload.workspaceState),
+      active_key_id: null,
+      ui_preferences: stripSecrets(payload.workspaceState.ui_preferences ?? {}) as Record<string, unknown>,
+    } : null;
+    return {
+      schemaVersion: 1,
+      createdAt: payload.createdAt,
+      workspaceState,
+      projects,
+      checkpoints: payload.checkpoints.map((record) => stripSecrets(record) as PortableChickenBackupPayload['checkpoints'][number]),
+      revisionSnapshots: payload.revisionSnapshots.map((record) => stripSecrets(record) as PortableChickenBackupPayload['revisionSnapshots'][number]),
+      animationReferences: payload.animationReferences ? stripSecrets(payload.animationReferences) as AnimationReferenceLibraryState : null,
+    };
+  }
+
+  async restorePortableBackupPayload(
+    ownerUid: string,
+    payload: PortableChickenBackupPayload
+  ): Promise<{ active_project_id: string | null; projects_count: number }> {
+    const uid = requireOwnerUid(ownerUid);
+    const safePayload = this.validatePortableBackupPayload(uid, payload);
+    if (!this.plugin.restorePortableBackupAtomic) {
+      throw new Error('The installed NativeStorage plugin does not support portable backup restore.');
+    }
+    return this.plugin.restorePortableBackupAtomic({ ownerUid: uid, payload: safePayload });
   }
 
   async appendTelemetryEvent(event: LocalTelemetryEvent): Promise<void> {

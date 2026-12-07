@@ -104,7 +104,7 @@ class AppUpdaterPlugin : Plugin() {
       envelope.optString("apkUrl") != payload.optString("apkUrl") ||
       envelope.optString("sha256") != payload.optString("sha256") ||
       envelope.optString("releaseNotes") != payload.optString("releaseNotes")) throw IOException("Signed manifest fields do not match the signed payload.")
-    val versionCode = payload.optLong("versionCode", -1L); val run = payload.optLong("buildRun", versionCode); val url = payload.optString("apkUrl")
+    val versionCode = payload.optLong("versionCode", -1L); val run = payload.optLong("buildRun", canonicalBuildRunFromVersionCode(versionCode)); val url = payload.optString("apkUrl")
     val digest = payload.optString("sha256").lowercase(); val size = payload.optLong("sizeBytes", -1L)
     val packageName = payload.optString("packageName"); val cert = payload.optString("signingCertSha256").lowercase()
     if (run <= 0L || versionCode <= 0L || url != "$APK_URL_PREFIX$APK_ASSET_NAME" || !trustedUrl(url, false) || !digest.matches(Regex("[0-9a-f]{64}")) || size <= 0L || packageName != BuildConfig.APPLICATION_ID || cert.isBlank()) throw IOException("Update manifest identity or asset validation failed.")
@@ -126,6 +126,14 @@ class AppUpdaterPlugin : Plugin() {
     if (free < required) throw IOException("Update download အတွက် အနည်းဆုံး ${required / (1024 * 1024)} MB နေရာလွတ် လိုအပ်ပါသည်။")
   }
 
+  private fun readHighestSeenRun(prefs: android.content.SharedPreferences, installedVersionCode: Long): Long {
+    val baseline = installedBaselineRun(installedVersionCode)
+    val stored = prefs.getLong(HIGHEST_RUN, baseline)
+    val normalized = normalizeHighestSeenRun(stored, installedVersionCode)
+    if (stored != normalized) prefs.edit().putLong(HIGHEST_RUN, normalized).apply()
+    return normalized
+  }
+
   @PluginMethod fun checkForUpdate(call: PluginCall) { scope.launch {
     try {
       val force = call.getBoolean("force", false) ?: false; val prefs = context.getSharedPreferences(PREFS, 0); val now = System.currentTimeMillis()
@@ -133,21 +141,21 @@ class AppUpdaterPlugin : Plugin() {
       val cached = prefs.getString(CHECK_RESULT, null)
       if (!force && cached != null && now - prefs.getLong(CHECK_AT, 0L) < CACHE_MILLIS) {
         val cachedResult = JSObject(cached)
-        if (cachedResult.optString("currentVersionName") == installed.versionName && cachedResult.optLong("currentVersionCode", -1L) == installed.versionCode) {
+        if (cachedResult.optString("currentVersionName") == installed.versionName && cachedResult.optLong("currentVersionCode", -1L) == installed.versionCode && cachedResult.optLong("currentBuildRun", -1L) == installedBaselineRun(installed.versionCode)) {
           call.resolve(cachedResult); return@launch
         }
       }
       if (BuildConfig.UPDATER_ED25519_PUBLIC_KEY.isBlank()) {
-        val currentRun = installed.versionCode
+        val currentRun = installedBaselineRun(installed.versionCode)
         val disabled = JSObject().put("available", false).put("updaterConfigured", false).put("currentBuildRun", currentRun).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", installed.versionName).put("currentVersionCode", installed.versionCode).put("latestBuildRun", currentRun).put("latestCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("latestVersionName", installed.versionName).put("latestVersionCode", installed.versionCode).put("sizeBytes", 0L).put("downloaded", false)
         prefs.edit().putLong(CHECK_AT, now).putString(CHECK_RESULT, disabled.toString()).apply(); call.resolve(disabled); return@launch
       }
       val update = verifyManifest()
       val available = shouldOfferUpdate(update.versionName, update.versionCode, installed.versionName, installed.versionCode)
-      val highestSeen = prefs.getLong(HIGHEST_RUN, installed.versionCode)
-      if (available && update.buildRun < highestSeen) throw IOException("Update rejected by monotonic anti-replay guard.")
+      val highestSeen = readHighestSeenRun(prefs, installed.versionCode)
+      if (available && !isBuildRunAllowed(update.buildRun, highestSeen)) throw IOException("Update rejected by monotonic anti-replay guard.")
       if (available) prefs.edit().putLong(HIGHEST_RUN, maxOf(highestSeen, update.buildRun)).apply()
-      val result = JSObject().put("available", available).put("updaterConfigured", true).put("currentBuildRun", installed.versionCode).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", installed.versionName).put("currentVersionCode", installed.versionCode).put("latestBuildRun", update.buildRun).put("latestCommitSha", update.payload.optString("commitSha")).put("latestVersionName", update.versionName).put("latestVersionCode", update.versionCode).put("sizeBytes", update.sizeBytes).put("downloaded", File(verifiedDirectory(), APK_FILE).exists())
+      val result = JSObject().put("available", available).put("updaterConfigured", true).put("currentBuildRun", installedBaselineRun(installed.versionCode)).put("currentCommitSha", BuildConfig.BUILD_COMMIT_SHA).put("currentVersionName", installed.versionName).put("currentVersionCode", installed.versionCode).put("latestBuildRun", update.buildRun).put("latestCommitSha", update.payload.optString("commitSha")).put("latestVersionName", update.versionName).put("latestVersionCode", update.versionCode).put("sizeBytes", update.sizeBytes).put("downloaded", File(verifiedDirectory(), APK_FILE).exists())
       prefs.edit().putLong(CHECK_AT, now).putString(CHECK_RESULT, result.toString()).apply(); call.resolve(result)
     } catch (error: Exception) { call.reject(error.message ?: "Update check unavailable.", "UPDATE_CHECK_FAILED") }
   } }
@@ -159,8 +167,8 @@ class AppUpdaterPlugin : Plugin() {
       val installed = installedAppVersion()
       if (!shouldOfferUpdate(update.versionName, update.versionCode, installed.versionName, installed.versionCode)) throw IOException("လက်ရှိအသုံးပြုနေသော Version သည် နောက်ဆုံးဖြစ်သည်။")
       val prefs = context.getSharedPreferences(PREFS, 0)
-      val highestSeen = prefs.getLong(HIGHEST_RUN, installed.versionCode)
-      if (update.buildRun < highestSeen) throw IOException("Update rejected by monotonic anti-replay guard.")
+      val highestSeen = readHighestSeenRun(prefs, installed.versionCode)
+      if (!isBuildRunAllowed(update.buildRun, highestSeen)) throw IOException("Update rejected by monotonic anti-replay guard.")
       prefs.edit().putLong(HIGHEST_RUN, maxOf(highestSeen, update.buildRun)).apply()
       requireStorage(update.sizeBytes); UpdateDownloadForegroundService.cancelRequested = false
       val service = Intent(context, UpdateDownloadForegroundService::class.java)

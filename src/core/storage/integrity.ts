@@ -167,3 +167,146 @@ export async function verifyBackupEnvelope<T>(
   }
   return { valid: true, reason: null };
 }
+
+
+export const CHICKEN_BACKUP_MAGIC = 'CHICKEN_BACKUP_V1' as const;
+export const CHICKEN_BACKUP_SCHEMA_VERSION = 1 as const;
+export const CHICKEN_BACKUP_PBKDF2_ITERATIONS = 150_000;
+export const CHICKEN_BACKUP_MIN_PASSPHRASE_LENGTH = 8;
+
+export interface PortableChickenEnvelope {
+  magic: typeof CHICKEN_BACKUP_MAGIC;
+  schemaVersion: typeof CHICKEN_BACKUP_SCHEMA_VERSION;
+  createdAt: string;
+  saltB64: string;
+  ivB64: string;
+  ciphertextB64: string;
+  sha256: string;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value: string): Uint8Array {
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error('Portable backup contains invalid base64 data.');
+  }
+  const binary = atob(value);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function toPortableArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
+function portableBackupAad(envelope: Pick<PortableChickenEnvelope, 'magic' | 'schemaVersion' | 'createdAt' | 'saltB64'>): Uint8Array {
+  return textEncoder.encode(canonicalJsonStringify({
+    magic: envelope.magic,
+    schemaVersion: envelope.schemaVersion,
+    createdAt: envelope.createdAt,
+    saltB64: envelope.saltB64,
+  }));
+}
+
+async function derivePortableBackupKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+  const subtle = getWebCryptoSubtle();
+  const material = await subtle.importKey(
+    'raw',
+    textEncoder.encode(passphrase),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return subtle.deriveKey(
+    { name: 'PBKDF2', salt: toPortableArrayBuffer(salt), iterations: CHICKEN_BACKUP_PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+function requirePortablePassphrase(passphrase: string): void {
+  if (typeof passphrase !== 'string' || passphrase.trim().length < CHICKEN_BACKUP_MIN_PASSPHRASE_LENGTH) {
+    throw new Error(`Backup passphrase must contain at least ${CHICKEN_BACKUP_MIN_PASSPHRASE_LENGTH} characters.`);
+  }
+}
+
+export async function encryptPortableChickenBackup<T>(
+  payload: T,
+  passphrase: string,
+  createdAt = new Date().toISOString()
+): Promise<PortableChickenEnvelope> {
+  requirePortablePassphrase(passphrase);
+  const cryptoApi = globalThis.crypto;
+  const subtle = getWebCryptoSubtle();
+  const salt = cryptoApi.getRandomValues(new Uint8Array(16));
+  const iv = cryptoApi.getRandomValues(new Uint8Array(12));
+  const metadata: Pick<PortableChickenEnvelope, 'magic' | 'schemaVersion' | 'createdAt' | 'saltB64'> = {
+    magic: CHICKEN_BACKUP_MAGIC,
+    schemaVersion: CHICKEN_BACKUP_SCHEMA_VERSION,
+    createdAt,
+    saltB64: bytesToBase64(salt),
+  };
+  const key = await derivePortableBackupKey(passphrase, salt);
+  const plaintext = textEncoder.encode(canonicalJsonStringify(payload));
+  const ciphertext = new Uint8Array(await subtle.encrypt(
+    { name: 'AES-GCM', iv: toPortableArrayBuffer(iv), additionalData: toPortableArrayBuffer(portableBackupAad(metadata)), tagLength: 128 },
+    key,
+    toPortableArrayBuffer(plaintext)
+  ));
+  return {
+    ...metadata,
+    ivB64: bytesToBase64(iv),
+    ciphertextB64: bytesToBase64(ciphertext),
+    sha256: await computeSha256Hex(ciphertext),
+  };
+}
+
+export async function decryptPortableChickenBackup<T = unknown>(
+  envelope: PortableChickenEnvelope,
+  passphrase: string
+): Promise<T> {
+  requirePortablePassphrase(passphrase);
+  if (!envelope || envelope.magic !== CHICKEN_BACKUP_MAGIC) {
+    throw new Error('This file is not a supported Chicken portable backup.');
+  }
+  if (envelope.schemaVersion !== CHICKEN_BACKUP_SCHEMA_VERSION) {
+    throw new Error('Unsupported Chicken backup schema version.');
+  }
+  if (!Number.isFinite(Date.parse(envelope.createdAt))) {
+    throw new Error('Portable backup creation timestamp is invalid.');
+  }
+  const salt = base64ToBytes(envelope.saltB64);
+  const iv = base64ToBytes(envelope.ivB64);
+  const ciphertext = base64ToBytes(envelope.ciphertextB64);
+  if (salt.byteLength !== 16 || iv.byteLength !== 12 || ciphertext.byteLength < 16) {
+    throw new Error('Portable backup cryptographic metadata is invalid.');
+  }
+  if (!/^[a-f0-9]{64}$/i.test(envelope.sha256) || !(await verifySha256Hex(ciphertext, envelope.sha256))) {
+    throw new Error('Portable backup SHA-256 integrity verification failed.');
+  }
+  const key = await derivePortableBackupKey(passphrase, salt);
+  let plaintext: ArrayBuffer;
+  try {
+    plaintext = await getWebCryptoSubtle().decrypt(
+      { name: 'AES-GCM', iv: toPortableArrayBuffer(iv), additionalData: toPortableArrayBuffer(portableBackupAad(envelope)), tagLength: 128 },
+      key,
+      toPortableArrayBuffer(ciphertext)
+    );
+  } catch {
+    throw new Error('Backup passphrase is incorrect or the authenticated data was modified.');
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(plaintext)) as T;
+  } catch {
+    throw new Error('Decrypted Chicken backup payload is not valid JSON.');
+  }
+}
