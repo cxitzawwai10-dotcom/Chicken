@@ -577,6 +577,9 @@ export class NativeSqliteRepository implements StorageRepository {
   ): Promise<{ active_project_id: string | null; projects_count: number }> {
     const uid = requireOwnerUid(ownerUid);
     const safePayload = this.validatePortableBackupPayload(uid, payload);
+    if (!this.plugin.restorePortableBackupAtomic) {
+      throw new Error('The installed NativeStorage plugin does not support portable backup restore.');
+    }
     return this.plugin.restorePortableBackupAtomic({ ownerUid: uid, payload: safePayload });
   }
 

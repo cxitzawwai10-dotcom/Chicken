@@ -105,7 +105,7 @@ export interface NativeStoragePlugin {
     ownerUid: string;
     backupId: string;
   }): Promise<{ row: StoredNativeBackupRow | null }>;
-  restorePortableBackupAtomic(options: {
+  restorePortableBackupAtomic?(options: {
     ownerUid: string;
     payload: PortableChickenBackupPayload;
   }): Promise<{ active_project_id: string | null; projects_count: number }>;

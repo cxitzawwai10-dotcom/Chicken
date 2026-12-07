@@ -200,6 +200,12 @@ function base64ToBytes(value: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
+function toPortableArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 function portableBackupAad(envelope: Pick<PortableChickenEnvelope, 'magic' | 'schemaVersion' | 'createdAt' | 'saltB64'>): Uint8Array {
   return textEncoder.encode(canonicalJsonStringify({
     magic: envelope.magic,
@@ -219,7 +225,7 @@ async function derivePortableBackupKey(passphrase: string, salt: Uint8Array): Pr
     ['deriveKey']
   );
   return subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: CHICKEN_BACKUP_PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: toPortableArrayBuffer(salt), iterations: CHICKEN_BACKUP_PBKDF2_ITERATIONS, hash: 'SHA-256' },
     material,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -252,9 +258,9 @@ export async function encryptPortableChickenBackup<T>(
   const key = await derivePortableBackupKey(passphrase, salt);
   const plaintext = textEncoder.encode(canonicalJsonStringify(payload));
   const ciphertext = new Uint8Array(await subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: portableBackupAad(metadata), tagLength: 128 },
+    { name: 'AES-GCM', iv: toPortableArrayBuffer(iv), additionalData: toPortableArrayBuffer(portableBackupAad(metadata)), tagLength: 128 },
     key,
-    plaintext
+    toPortableArrayBuffer(plaintext)
   ));
   return {
     ...metadata,
@@ -291,9 +297,9 @@ export async function decryptPortableChickenBackup<T = unknown>(
   let plaintext: ArrayBuffer;
   try {
     plaintext = await getWebCryptoSubtle().decrypt(
-      { name: 'AES-GCM', iv, additionalData: portableBackupAad(envelope), tagLength: 128 },
+      { name: 'AES-GCM', iv: toPortableArrayBuffer(iv), additionalData: toPortableArrayBuffer(portableBackupAad(envelope)), tagLength: 128 },
       key,
-      ciphertext
+      toPortableArrayBuffer(ciphertext)
     );
   } catch {
     throw new Error('Backup passphrase is incorrect or the authenticated data was modified.');
