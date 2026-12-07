@@ -1,0 +1,50 @@
+name: Source Archive Size
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.gitattributes'
+      - 'public/assets/**'
+      - 'public/visual-reference-library/**'
+      - 'src/assets/images/**'
+      - 'ui-review/**'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pull request history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Measure git archive ZIP before and after export-ignore
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git archive --format=zip --output="$RUNNER_TEMP/before.zip" "$BASE_SHA"
+          git archive --format=zip --output="$RUNNER_TEMP/after.zip" "$HEAD_SHA"
+          before_bytes="$(stat -c '%s' "$RUNNER_TEMP/before.zip")"
+          after_bytes="$(stat -c '%s' "$RUNNER_TEMP/after.zip")"
+          before_human="$(numfmt --to=iec-i --suffix=B "$before_bytes")"
+          after_human="$(numfmt --to=iec-i --suffix=B "$after_bytes")"
+          saved_bytes="$((before_bytes - after_bytes))"
+          saved_human="$(numfmt --to=iec-i --suffix=B "$saved_bytes")"
+          {
+            echo "## Git archive ZIP size"
+            echo
+            echo "| Revision | ZIP size |"
+            echo "|---|---:|"
+            echo "| Before (base `$BASE_SHA`) | $before_human (`$before_bytes` bytes) |"
+            echo "| After (PR `$HEAD_SHA`) | $after_human (`$after_bytes` bytes) |"
+            echo "| Saved | $saved_human (`$saved_bytes` bytes) |"
+            echo
+            echo "Measured with `git archive --format=zip`; runtime assets remain tracked in Git and available to normal checkouts/builds."
+          } >> "$GITHUB_STEP_SUMMARY"
