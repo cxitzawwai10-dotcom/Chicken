@@ -263,6 +263,7 @@ import {
   isAppUpdaterAvailable,
   type AppUpdaterCheckResult,
   type AppUpdaterDownloadProgress,
+  type InstalledAndroidVersion,
 } from './core/updater/AppUpdaterPlugin';
 import type { PluginListenerHandle } from '@capacitor/core';
 
@@ -376,6 +377,7 @@ export default function App() {
   } = useLocalSession();
   const useNativeStorage = isDualModeNativeEnvironment() || isNativeStorageAvailable();
   const [availableUpdate, setAvailableUpdate] = useState<AppUpdaterCheckResult | null>(null);
+  const [installedAndroidVersion, setInstalledAndroidVersion] = useState<InstalledAndroidVersion | null>(null);
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
@@ -508,6 +510,11 @@ export default function App() {
     if (!isAppUpdaterAvailable()) return;
     let active = true;
     const handles: PluginListenerHandle[] = [];
+    void AppUpdater.getInstalledVersion()
+      .then((version) => { if (active) setInstalledAndroidVersion(version); })
+      .catch(() => {
+        // Browser/web fallback and older native builds may not expose installed version metadata.
+      });
     const listen = async () => {
       try {
         handles.push(await AppUpdater.addListener('downloadProgress', (event: AppUpdaterDownloadProgress) => {
@@ -5794,6 +5801,7 @@ const executeNativePipeline = async (
               onBeforeRestoreBackup={abortAllInFlightAi}
               onRestoreBackupDatabase={handleRestoreBackupDatabase}
               appUpdate={availableUpdate}
+              installedAndroidVersion={installedAndroidVersion}
               updateProgress={updateProgress}
               updateError={updateError}
               isDownloadingUpdate={isDownloadingUpdate}
