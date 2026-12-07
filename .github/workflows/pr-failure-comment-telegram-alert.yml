@@ -1,3 +1,4 @@
+# PR check retrigger marker; behavior intentionally unchanged.
 name: PR Failure Comment and Telegram Alert
 
 on:
