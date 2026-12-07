@@ -66,7 +66,7 @@ import {
   nativeSaveLocalControls,
 } from '../core/storage/nativeStudioService';
 import type { NovelProject } from '../core/types';
-import type { AppUpdaterCheckResult } from '../core/updater/AppUpdaterPlugin';
+import type { AppUpdaterCheckResult, InstalledAndroidVersion } from '../core/updater/AppUpdaterPlugin';
 import { apiFetch } from '../lib/apiClient';
 import type { StudioSection } from './DashboardPanel';
 import { StudioCollapsible, StudioSelect } from './ui/StudioPrimitives';
@@ -105,6 +105,7 @@ interface ProjectSettingsPanelProps {
   }) => void;
   onStatusNotice?: (message: string) => void;
   appUpdate: AppUpdaterCheckResult | null;
+  installedAndroidVersion: InstalledAndroidVersion | null;
   updateProgress: number | null;
   updateError: string | null;
   isDownloadingUpdate: boolean;
@@ -222,6 +223,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   onRestoreBackupDatabase,
   onStatusNotice,
   appUpdate,
+  installedAndroidVersion,
   updateProgress,
   updateError,
   isDownloadingUpdate,
@@ -993,7 +995,11 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-emerald-50">App Update &amp; Version</h2>
                 <p className="mt-1 text-xs text-emerald-100/65">
-                  {appUpdate ? `Version ${appUpdate.currentVersionName} · Build #${appUpdate.currentBuildRun}` : 'လက်ရှိ App Version ကို စစ်ဆေးပါ။'}
+                  {installedAndroidVersion
+                    ? `Version ${installedAndroidVersion.versionName} · Build #${installedAndroidVersion.versionCode}`
+                    : appUpdate
+                      ? `Version ${appUpdate.currentVersionName} · Build #${appUpdate.currentVersionCode}`
+                      : 'Installed App Version ကို Android App တွင်သာ ဖတ်ရှုနိုင်ပါသည်။'}
                 </p>
                 {appUpdate?.available && <p className="mt-1 text-xs text-emerald-200/80">New version: {appUpdate.latestVersionName} · Build #{appUpdate.latestBuildRun}</p>}
               </div>
