@@ -42,9 +42,9 @@ jobs:
             echo
             echo "| Revision | ZIP size |"
             echo "|---|---:|"
-            echo "| Before (base `$BASE_SHA`) | $before_human (`$before_bytes` bytes) |"
-            echo "| After (PR `$HEAD_SHA`) | $after_human (`$after_bytes` bytes) |"
-            echo "| Saved | $saved_human (`$saved_bytes` bytes) |"
+            echo "| Before (base $BASE_SHA) | $before_human ($before_bytes bytes) |"
+            echo "| After (PR $HEAD_SHA) | $after_human ($after_bytes bytes) |"
+            echo "| Saved | $saved_human ($saved_bytes bytes) |"
             echo
-            echo "Measured with `git archive --format=zip`; runtime assets remain tracked in Git and available to normal checkouts/builds."
+            echo "Measured with git archive --format=zip; runtime assets remain tracked in Git and available to normal checkouts/builds."
           } >> "$GITHUB_STEP_SUMMARY"
