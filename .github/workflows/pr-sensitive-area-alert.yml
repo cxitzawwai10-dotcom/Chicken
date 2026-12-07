@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
   issues: write
-  pull-requests: read
+  pull-requests: write
 
 jobs:
   sensitive-pr-alert:
@@ -47,6 +47,7 @@ jobs:
         env:
           SENSITIVE_FILES: ${{ steps.detect.outputs.files }}
         with:
+          github-token: ${{ secrets.GH_PAT || github.token }}
           script: |
             const marker = '<!-- chicken-sensitive-area-warning -->';
             const files = (process.env.SENSITIVE_FILES || '').split('\n').filter(Boolean);
