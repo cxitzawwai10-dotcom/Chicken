@@ -1,0 +1,125 @@
+name: Sensitive-Area PR Alert
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  sensitive-pr-alert:
+    name: Alert on sensitive-area changes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect sensitive changed files
+        id: detect
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const sensitiveExact = new Set([
+              'android/app/src/main/java/com/cinematicaistudio/novelengine/storage/StudioSqlCipherOpenHelper.kt',
+              'android/app/src/main/java/com/cinematicaistudio/novelengine/security/KeystoreMasterKeyManager.kt',
+              'android/app/src/main/java/com/cinematicaistudio/novelengine/plugins/AppUpdaterPlugin.kt',
+              'android/app/src/main/java/com/cinematicaistudio/novelengine/plugins/UpdaterVersionPolicy.kt',
+              'android/app/build.gradle'
+            ]);
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...context.repo,
+              pull_number: context.issue.number,
+              per_page: 100
+            });
+            const changed = files
+              .map(file => file.filename)
+              .filter(path => sensitiveExact.has(path) || path.startsWith('.github/workflows/'));
+            core.setOutput('sensitive', changed.length ? 'true' : 'false');
+            core.setOutput('files', changed.join('\n'));
+            core.info(changed.length
+              ? 'Sensitive paths changed:\n' + changed.join('\n')
+              : 'No sensitive paths changed.');
+
+      - name: Create or update the bilingual PR warning
+        if: steps.detect.outputs.sensitive == 'true'
+        uses: actions/github-script@v7
+        env:
+          SENSITIVE_FILES: ${{ steps.detect.outputs.files }}
+        with:
+          github-token: ${{ secrets.GH_PAT || github.token }}
+          script: |
+            const marker = '<!-- chicken-sensitive-area-warning -->';
+            const files = (process.env.SENSITIVE_FILES || '').split('\n').filter(Boolean);
+            const body = [
+              marker,
+              '## ⚠️ Sensitive-area change — review required',
+              '',
+              'မြန်မာ: Database / Security / Updater / Workflow ဆိုင်ရာ အရေးကြီးဖိုင်များ ပြောင်းလဲထားပါသည်။ Merge မလုပ်မီ သက်ဆိုင်ရာ unit tests အားလုံးကို ပြန်စစ်ပြီး legacy state / timestamp / watermark migration များ မှန်ကန်ကြောင်း အတည်ပြုပါ။',
+              '',
+              'English: This PR changes sensitive database, security, updater, or workflow code. Before merging, verify the relevant unit tests and confirm legacy state / timestamp / watermark migrations are safe.',
+              '',
+              'Sensitive files changed:',
+              ...files.map(path => '- ' + path),
+              '',
+              'Gemini API quota: 0 — this guard does not call Gemini.'
+            ].join('\n');
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo,
+              issue_number: context.issue.number,
+              per_page: 100
+            });
+            const existing = comments.find(comment =>
+              comment.user?.type === 'Bot' && comment.body?.includes(marker)
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({
+                ...context.repo,
+                comment_id: existing.id,
+                body
+              });
+              core.info('Updated existing sensitive-area warning comment.');
+            } else {
+              await github.rest.issues.createComment({
+                ...context.repo,
+                issue_number: context.issue.number,
+                body
+              });
+              core.info('Created sensitive-area warning comment.');
+            }
+
+      - name: Send Telegram sensitive-area alert
+        if: steps.detect.outputs.sensitive == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          SENSITIVE_FILES: ${{ steps.detect.outputs.files }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${TELEGRAM_BOT_TOKEN}" || -z "${TELEGRAM_CHAT_ID}" ]]; then
+            echo "::notice::Telegram secrets are absent; sensitive-area notification skipped."
+            exit 0
+          fi
+          message="$(printf '%s\n' \
+            '⚠️ CHICKEN — SENSITIVE PR ALERT' \
+            "PR #${PR_NUMBER}: ${PR_TITLE}" \
+            "${PR_URL}" \
+            '' \
+            'မြန်မာ: Database / Security / Updater / Workflow ပြောင်းလဲမှုများကို merge မလုပ်မီ unit tests နှင့် legacy state migrations ကို စစ်ဆေးပါ။' \
+            'English: Verify relevant unit tests and legacy state migrations before merging.' \
+            '' \
+            'Files:' \
+            "${SENSITIVE_FILES}" \
+            '' \
+            'Gemini API quota: 0 (no Gemini API call).')"
+          curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-delay 2 \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${message}" \
+            --data-urlencode "disable_web_page_preview=true"
