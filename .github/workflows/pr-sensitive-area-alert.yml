@@ -103,17 +103,18 @@ jobs:
             echo "::notice::Telegram secrets are absent; sensitive-area notification skipped."
             exit 0
           fi
-          message="⚠️ CHICKEN — SENSITIVE PR ALERT
-PR #${PR_NUMBER}: ${PR_TITLE}
-${PR_URL}
-
-မြန်မာ: Database / Security / Updater / Workflow ပြောင်းလဲမှုများကို merge မလုပ်မီ unit tests နှင့် legacy state migrations ကို စစ်ဆေးပါ။
-English: Verify relevant unit tests and legacy state migrations before merging.
-
-Files:
-${SENSITIVE_FILES}
-
-Gemini API quota: 0 (no Gemini API call)."
+          message="$(printf '%s\\n' \
+            '⚠️ CHICKEN — SENSITIVE PR ALERT' \
+            "PR #${PR_NUMBER}: ${PR_TITLE}" \
+            "${PR_URL}" \
+            '' \
+            'မြန်မာ: Database / Security / Updater / Workflow ပြောင်းလဲမှုများကို merge မလုပ်မီ unit tests နှင့် legacy state migrations ကို စစ်ဆေးပါ။' \
+            'English: Verify relevant unit tests and legacy state migrations before merging.' \
+            '' \
+            'Files:' \
+            "${SENSITIVE_FILES}" \
+            '' \
+            'Gemini API quota: 0 (no Gemini API call).')"
           curl --fail-with-body --silent --show-error \
             --retry 2 --retry-delay 2 \
             --request POST \
