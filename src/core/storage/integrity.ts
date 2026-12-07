@@ -239,9 +239,10 @@ export async function encryptPortableChickenBackup<T>(
   createdAt = new Date().toISOString()
 ): Promise<PortableChickenEnvelope> {
   requirePortablePassphrase(passphrase);
+  const cryptoApi = globalThis.crypto;
   const subtle = getWebCryptoSubtle();
-  const salt = subtle.getRandomValues(new Uint8Array(16));
-  const iv = subtle.getRandomValues(new Uint8Array(12));
+  const salt = cryptoApi.getRandomValues(new Uint8Array(16));
+  const iv = cryptoApi.getRandomValues(new Uint8Array(12));
   const metadata: Pick<PortableChickenEnvelope, 'magic' | 'schemaVersion' | 'createdAt' | 'saltB64'> = {
     magic: CHICKEN_BACKUP_MAGIC,
     schemaVersion: CHICKEN_BACKUP_SCHEMA_VERSION,
