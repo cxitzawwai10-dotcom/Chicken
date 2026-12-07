@@ -11,12 +11,27 @@ android {
         applicationId "com.cinematicaistudio.novelengine"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        def buildRunNumber = System.getenv("BUILD_RUN_NUMBER") ?: System.getenv("GITHUB_RUN_NUMBER") ?: project.findProperty("BUILD_RUN_NUMBER") ?: "0"
-        def buildDisplayNumber = System.getenv("GITHUB_RUN_NUMBER") ?: buildRunNumber
+        def baselineOffset = 10000
+        def canonicalRunNumber = (System.getenv("CANONICAL_RUN_NUMBER") ?: System.getenv("BUILD_RUN_NUMBER") ?: System.getenv("GITHUB_RUN_NUMBER") ?: project.findProperty("BUILD_RUN_NUMBER") ?: "0").toString().trim()
+        def runNum = 0
+        if (canonicalRunNumber ==~ /[0-9]+/) {
+            try {
+                runNum = Integer.parseInt(canonicalRunNumber)
+            } catch (NumberFormatException ignored) {
+                throw new GradleException("CANONICAL_RUN_NUMBER must be a non-negative integer within Android versionCode limits.")
+            }
+        } else if (canonicalRunNumber != "0") {
+            throw new GradleException("CANONICAL_RUN_NUMBER must be a non-negative integer.")
+        }
+        if (runNum > 2147473647) {
+            throw new GradleException("CANONICAL_RUN_NUMBER exceeds the supported Android versionCode range.")
+        }
+        def buildRunNumber = runNum.toString()
+        def buildDisplayNumber = runNum
         def buildCommitSha = System.getenv("GITHUB_SHA") ?: project.findProperty("BUILD_COMMIT_SHA") ?: "local"
-        versionCode Math.max(1, buildRunNumber.toInteger())
-        versionName "1.0.${buildDisplayNumber}"
-        buildConfigField "String", "BUILD_RUN_NUMBER", "\"${buildRunNumber}\""
+        versionCode baselineOffset + runNum
+        versionName (runNum > 0 ? "1.0.${runNum}" : "1.0.0")
+        buildConfigField "String", "BUILD_RUN_NUMBER", "\"\${buildRunNumber}\""
         buildConfigField "String", "BUILD_COMMIT_SHA", "\"${buildCommitSha}\""
         def updaterPublicKey = (System.getenv("UPDATER_ED25519_PUBLIC_KEY") ?: "MCowBQYDK2VwAyEAszWlxVCnRDCgIoUeqak8DlCftFYdQ8a2so3fV7sURL8=").replace("\\", "\\\\").replace("\"", "\\\"")
         def signingCertSha256 = (System.getenv("ANDROID_SIGNING_CERT_SHA256") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
