@@ -127,7 +127,13 @@ jobs:
           set -euo pipefail
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          apksigner verify --verbose "$APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" || ! -x "$APKSIGNER" ]]; then
+            echo "::error::Unable to locate an executable apksigner under $SDK_ROOT/build-tools; refusing to publish an unverified APK."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose "$APK"
           APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           APK_SIZE="$(stat -c '%s' "$APK")"
           export APK_SHA256 APK_SIZE
