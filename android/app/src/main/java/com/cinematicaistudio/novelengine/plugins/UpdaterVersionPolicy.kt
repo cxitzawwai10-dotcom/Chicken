@@ -22,3 +22,12 @@ internal fun isRemoteVersionNewer(remoteVersion: String, currentVersion: String)
   }
   return false
 }
+
+/** Both signed manifest fields must advance beyond the installed Android package. */
+internal fun shouldOfferUpdate(
+  remoteVersion: String,
+  remoteVersionCode: Long,
+  installedVersion: String,
+  installedVersionCode: Long
+): Boolean = isRemoteVersionNewer(remoteVersion, installedVersion) &&
+  remoteVersionCode > installedVersionCode
