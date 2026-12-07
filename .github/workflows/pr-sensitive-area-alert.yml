@@ -1,3 +1,4 @@
+# Trigger verification: keep this workflow eligible for PR synchronize events on CI branches.
 name: Sensitive-Area PR Alert
 
 on:
