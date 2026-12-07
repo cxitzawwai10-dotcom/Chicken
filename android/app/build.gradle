@@ -31,7 +31,7 @@ android {
         def buildCommitSha = System.getenv("GITHUB_SHA") ?: project.findProperty("BUILD_COMMIT_SHA") ?: "local"
         versionCode baselineOffset + runNum
         versionName (runNum > 0 ? "1.0.${runNum}" : "1.0.0")
-        buildConfigField "String", "BUILD_RUN_NUMBER", "\"\${buildRunNumber}\""
+        buildConfigField "String", "BUILD_RUN_NUMBER", "\"${buildRunNumber}\""
         buildConfigField "String", "BUILD_COMMIT_SHA", "\"${buildCommitSha}\""
         def updaterPublicKey = (System.getenv("UPDATER_ED25519_PUBLIC_KEY") ?: "MCowBQYDK2VwAyEAszWlxVCnRDCgIoUeqak8DlCftFYdQ8a2so3fV7sURL8=").replace("\\", "\\\\").replace("\"", "\\\"")
         def signingCertSha256 = (System.getenv("ANDROID_SIGNING_CERT_SHA256") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
