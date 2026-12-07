@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-07T18:44:51.830Z
-- **Current main commit:** [972fc37c3335](https://github.com/cxitzawwai10-dotcom/Chicken/commit/972fc37c3335fc9588cfc340b893905fdad28f77)
+- **Last updated (UTC):** 2026-12-07T18:53:33.400Z
+- **Current main commit:** [450758ae99ea](https://github.com/cxitzawwai10-dotcom/Chicken/commit/450758ae99ea9631f10b04b1a0b128b19cfa3478)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#81](https://github.com/cxitzawwai10-dotcom/Chicken/pull/81) | ci: add PR safety guards and sensitive-area alerts | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47895921528) |
 
 ## Latest successful main Android build
 
