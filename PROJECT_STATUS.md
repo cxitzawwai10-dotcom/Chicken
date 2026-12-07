@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-07T15:55:21.447Z
-- **Current main commit:** [6923e93cce43](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6923e93cce43383849df8af3e01e566a6db4a78f)
+- **Last updated (UTC):** 2026-12-07T15:55:43.980Z
+- **Current main commit:** [cd7aa30fa446](https://github.com/cxitzawwai10-dotcom/Chicken/commit/cd7aa30fa4463fa584b1df2e197bc1bff48c0d54)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#75](https://github.com/cxitzawwai10-dotcom/Chicken/pull/75) | fix(android): compare updater versions numerically |
 | [#74](https://github.com/cxitzawwai10-dotcom/Chicken/pull/74) | chore: skip unnecessary Vercel PR previews |
 | [#73](https://github.com/cxitzawwai10-dotcom/Chicken/pull/73) | fix: locate apksigner from Android SDK build-tools |
 | [#72](https://github.com/cxitzawwai10-dotcom/Chicken/pull/72) | chore: remove unused legacy novel wizard files |
 | [#71](https://github.com/cxitzawwai10-dotcom/Chicken/pull/71) | ci: send detailed Telegram alerts for CI and release failures |
-| [#66](https://github.com/cxitzawwai10-dotcom/Chicken/pull/66) | fix: provide pinned updater key to Android CI signer |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#75](https://github.com/cxitzawwai10-dotcom/Chicken/pull/75) | fix(android): compare updater versions numerically | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47859316382) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
