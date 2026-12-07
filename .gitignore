@@ -1,6 +1,18 @@
+# Generated build outputs
+/dist/
+/build/
+/android/app/build/
+/android/.gradle/
+*.apk
+*.aab
+*.zip
+
+# Capacitor copies web assets into Android during cap sync
+/android/app/src/main/assets/public/
+/android/app/src/main/assets/capacitor.config.json
+/android/app/src/main/assets/capacitor.plugins.json
+
 node_modules/
-build/
-dist/
 coverage/
 .DS_Store
 *.log
