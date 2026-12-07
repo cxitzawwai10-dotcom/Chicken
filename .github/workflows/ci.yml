@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
     paths-ignore:
       - '.github/status-ping.json'
       - '.github/workflows/chatgpt-report.yml'
