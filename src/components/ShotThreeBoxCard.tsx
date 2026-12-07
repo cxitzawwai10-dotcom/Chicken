@@ -67,7 +67,6 @@ export const ShotThreeBoxCard: React.FC<ShotThreeBoxCardProps> = ({
             </span>
             <StageStatusBadge
               status={shot.approval_status || 'pending_user_approval'}
-              showDemoTag={false}
             />
             {scene && (
               <span className="text-xs text-[#A1A1AA] font-mono truncate">
