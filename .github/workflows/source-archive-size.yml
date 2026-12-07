@@ -18,10 +18,19 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify workflow YAML syntax
+      - name: Set up Go for actionlint
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Lint workflow definitions
         shell: bash
         run: |
           set -euo pipefail
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          "$(go env GOPATH)/bin/actionlint" \
+            .github/workflows/pr-sensitive-area-alert.yml \
+            .github/workflows/source-archive-size.yml
           ruby -e 'require "yaml"; ARGV.each { |file| YAML.parse_file(file); puts "YAML syntax OK: #{file}" }' \
             .github/workflows/pr-sensitive-area-alert.yml \
             .github/workflows/source-archive-size.yml
@@ -56,7 +65,7 @@ jobs:
             echo
             echo "- ZIP size: **$archive_human ($archive_bytes bytes)**"
             echo "- Hard limit: **5 MiB ($limit_bytes bytes)**"
-            echo "- Measured using `git archive --format=zip HEAD`, honoring .gitattributes export-ignore."
+            echo "- Measured with git archive --format=zip HEAD; honors .gitattributes export-ignore."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "git archive ZIP: $archive_bytes bytes ($archive_human)"
           if (( archive_bytes > limit_bytes )); then
