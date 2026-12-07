@@ -4,7 +4,7 @@ import { createEmptyProject, normalizeProject } from './studioEngine';
 
 test('new workflow projects start as production local workspaces', () => {
   const project = createEmptyProject('LOCAL_001', 'Local Workspace');
-  assert.equal(project.demo_mode, false);
+  assert.equal('demo_mode' in project, false);
   assert.equal(project.project_mode, 'production');
   assert.equal(project.story_concept.source_tag, 'USER INPUT');
 });
@@ -16,5 +16,5 @@ test('legacy persisted project settings remain production-only', () => {
     demo_mode: true,
   });
   assert.equal(project.project_mode, 'production');
-  assert.equal(project.demo_mode, false);
+  assert.equal('demo_mode' in project, false);
 });
