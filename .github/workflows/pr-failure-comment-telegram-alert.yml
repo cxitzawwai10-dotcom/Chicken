@@ -11,7 +11,6 @@ on:
       - Sensitive-Area PR Alert
       - Zero-Quota Auto Status
       - Zero-Quota Telegram Notifications
-      - PR Failure Comment and Telegram Alert
     types: [completed]
 
 permissions:
@@ -50,7 +49,6 @@ jobs:
     name: Comment and alert on failed or cancelled PR workflow
     if: >-
       github.event_name == 'workflow_run' &&
-      github.event.workflow_run.event == 'pull_request' &&
       contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     steps:
@@ -70,8 +68,8 @@ jobs:
               core.notice(reason);
             };
 
-            if (!['failure', 'cancelled'].includes(conclusion) || run.event !== 'pull_request') {
-              setNoPr('This workflow run is not a failed/cancelled pull_request run; no PR notification is needed.');
+            if (!['failure', 'cancelled'].includes(conclusion)) {
+              setNoPr('This workflow run is not failed or cancelled; no PR notification is needed.');
               return;
             }
 
