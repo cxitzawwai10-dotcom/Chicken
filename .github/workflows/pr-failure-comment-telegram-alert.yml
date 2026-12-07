@@ -1,0 +1,345 @@
+# PR check retrigger marker; behavior intentionally unchanged.
+name: PR Failure Comment and Telegram Alert
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows:
+      - CI
+      - PR Safety Guards
+      - Sensitive-Area PR Alert
+      - Zero-Quota Auto Status
+      - Zero-Quota Telegram Notifications
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: pr-failure-alert-${{ github.event.workflow_run.id || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  validate-workflow:
+    name: Validate failure-alert workflow YAML
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Set up Go for actionlint
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - name: Lint workflow and validate YAML syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          "$(go env GOPATH)/bin/actionlint" .github/workflows/pr-failure-comment-telegram-alert.yml
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/pr-failure-comment-telegram-alert.yml"); puts "YAML syntax OK"'
+
+  report-pr-failure:
+    name: Comment and alert on failed or cancelled PR workflow
+    if: >-
+      github.event_name == 'workflow_run' &&
+      contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect PR, job, step, and failure details
+        id: collect
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GH_PAT || github.token }}
+          script: |
+            const run = context.payload.workflow_run || {};
+            const conclusion = run.conclusion || 'unknown';
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const setNoPr = reason => {
+              core.setOutput('has_pr', 'false');
+              core.notice(reason);
+            };
+
+            if (!['failure', 'cancelled'].includes(conclusion)) {
+              setNoPr('This workflow run is not failed or cancelled; no PR notification is needed.');
+              return;
+            }
+
+            let associated = (run.pull_requests || []).find(item => item && item.number);
+            if (!associated && run.head_branch && run.head_sha) {
+              const { data: candidates } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'all',
+                head: owner + ':' + run.head_branch,
+                per_page: 100
+              });
+              associated = candidates.find(item => item.head?.sha === run.head_sha);
+            }
+
+            if (!associated?.number) {
+              setNoPr('No associated PR number was provided or could be resolved. Skipping comment and Telegram without failing.');
+              return;
+            }
+
+            let pr;
+            try {
+              const response = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: associated.number
+              });
+              pr = response.data;
+            } catch (error) {
+              core.warning('Could not load associated PR #' + associated.number + ': ' + error.message);
+              setNoPr('Associated PR details are unavailable; skipping notifications gracefully.');
+              return;
+            }
+
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner,
+              repo,
+              run_id: run.id,
+              per_page: 100
+            });
+            const failedJobs = jobs.filter(job =>
+              ['failure', 'cancelled'].includes(job.conclusion)
+            );
+
+            const diagnosticPattern = /(##\\[error\\]|\\bError:|npm ERR!|FAILURE:|\\bFAILED\\b|Exception|Could not|not found|permission denied|timed out|timeout|Execution failed|BUILD FAILED|Task .* failed)/i;
+            const cleanLine = line => String(line)
+              .replace(/\x1b\[[0-9;]*m/g, '')
+              .replace(/[\r\t]/g, ' ')
+              .slice(0, 320);
+
+            const failureEntries = [];
+            for (const job of failedJobs) {
+              const failedSteps = (job.steps || []).filter(step =>
+                ['failure', 'cancelled'].includes(step.conclusion)
+              );
+              const stepNames = failedSteps.length
+                ? failedSteps.map(step => step.name + ' (' + step.conclusion + ')')
+                : ['No individual failed step was reported; job conclusion: ' + job.conclusion];
+
+              let summary = 'Job concluded: ' + job.conclusion + '.';
+              try {
+                const response = await github.rest.actions.downloadJobLogsForWorkflowRun({
+                  owner,
+                  repo,
+                  job_id: job.id
+                });
+                const raw = typeof response.data === 'string'
+                  ? response.data
+                  : Buffer.isBuffer(response.data)
+                    ? response.data.toString('utf8')
+                    : String(response.data || '');
+                const diagnosticLines = raw.split('\n')
+                  .filter(line => diagnosticPattern.test(line))
+                  .slice(-5)
+                  .map(cleanLine);
+                if (diagnosticLines.length) {
+                  summary = diagnosticLines.join(' | ').slice(0, 1200);
+                } else if (job.conclusion === 'cancelled') {
+                  summary = 'The job was cancelled before all steps completed; inspect the run/job logs for the cancellation source.';
+                } else {
+                  summary = 'The job failed. No concise diagnostic line was available from the downloaded job log.';
+                }
+              } catch (error) {
+                core.warning('Could not download logs for job ' + job.id + ': ' + error.message);
+                if (job.conclusion === 'cancelled') {
+                  summary = 'The job was cancelled. Job logs could not be downloaded by this workflow run.';
+                } else {
+                  summary = 'The job failed. Job logs could not be downloaded by this workflow run.';
+                }
+              }
+
+              failureEntries.push({
+                job: job.name || ('job-' + job.id),
+                conclusion: job.conclusion,
+                steps: stepNames,
+                summary,
+                url: job.html_url || run.html_url
+              });
+            }
+
+            if (!failureEntries.length) {
+              failureEntries.push({
+                job: run.name || 'Workflow',
+                conclusion,
+                steps: ['No failed job details were returned by the Actions API'],
+                summary: 'Workflow conclusion: ' + conclusion + '. Inspect the run summary and logs.',
+                url: run.html_url
+              });
+            }
+
+            const branch = pr.head?.ref || run.head_branch || 'unknown';
+            const sha = run.head_sha || pr.head?.sha || 'unknown';
+            const runUrl = run.html_url || 'https://github.com/' + owner + '/' + repo + '/actions';
+            const workflowName = run.name || 'GitHub Actions workflow';
+            const failureText = failureEntries.map(entry =>
+              '- Job: ' + entry.job + ' [' + entry.conclusion + ']' +
+              '\n  Step(s): ' + entry.steps.join('; ') +
+              '\n  Summary: ' + entry.summary +
+              '\n  Job logs: ' + entry.url
+            ).join('\n\n');
+
+            const prompt = [
+              'You are assisting in the ChatGPT project "Planning for Chicken".',
+              'Inspect and fix the GitHub Actions failure for cxitzawwai10-dotcom/Chicken.',
+              'PR: #' + pr.number + ' — ' + pr.title,
+              'PR URL: ' + pr.html_url,
+              'Branch: ' + branch,
+              'Commit SHA: ' + sha,
+              'Failed workflow: ' + workflowName + ' (' + conclusion + ')',
+              'Failed job/step details:',
+              failureText,
+              'Workflow run logs: ' + runUrl,
+              '',
+              'Tasks:',
+              '1. Inspect the linked workflow run and job logs; identify the root cause from evidence.',
+              '2. Propose and apply the smallest safe fix directly on branch "' + branch + '" for PR #' + pr.number + '.',
+              '3. Preserve existing features and the 100% Local-First architecture. Do not add Firebase, cloud backend dependencies, or Gemini API usage.',
+              '4. Do not commit to main or merge the PR.',
+              '5. Run the relevant tests and workflow/YAML validation, commit the fix to the PR branch, and re-run checks.',
+              '6. Report changed files, commit SHA, test results, and any remaining blockers.'
+            ].join('\n');
+
+            const marker = '<!-- chicken-pr-failure-alert -->';
+            const body = [
+              marker,
+              '## 🔴 PR workflow ' + (conclusion === 'cancelled' ? 'cancelled' : 'failed') + ' — action required',
+              '',
+              '**မြန်မာ:** PR #' + pr.number + ' အတွက် GitHub Actions workflow **' + workflowName + '** သည် **' + conclusion.toUpperCase() + '** ဖြစ်သွားပါသည်။ အောက်တွင် ဖော်ပြထားသော job/step နှင့် log များကို စစ်ဆေးပါ။ အောက်ပါ ChatGPT prompt block ကို ကူးယူပြီး ChatGPT ရှိ **Planning for Chicken** project ထဲသို့ paste လုပ်ပါ။ PR branch ပေါ်တွင်သာ ပြင်ဆင်ပြီး checks များ ပြန် run လုပ်ရန် တောင်းဆိုထားပါသည်။',
+              '',
+              '**English:** Workflow **' + workflowName + '** for this PR has concluded with **' + conclusion.toUpperCase() + '**. Review the exact failed jobs, steps, and log links below. Copy the ready-to-paste prompt into ChatGPT **Planning for Chicken** to inspect the logs, apply a safe fix on this PR branch, and rerun checks.',
+              '',
+              '### PR and run details',
+              '- **PR:** [#' + pr.number + ' — ' + pr.title + '](' + pr.html_url + ')',
+              '- **Branch:** `' + branch + '`',
+              '- **Commit:** `' + sha + '`',
+              '- **Workflow:** ' + workflowName,
+              '- **Conclusion:** **' + conclusion.toUpperCase() + '**',
+              '- **Workflow run logs:** [Open failed run](' + runUrl + ')',
+              '',
+              '### Failed jobs, steps, and summaries',
+              failureText,
+              '',
+              '### ChatGPT — copy and paste into Planning for Chicken',
+              'Copy the entire prompt block below and paste it into the ChatGPT project **Planning for Chicken**.',
+              '',
+              '```text',
+              prompt,
+              '```',
+              '',
+              '> Gemini API quota used: **0**. This workflow does not call Gemini.'
+            ].join('\n');
+
+            core.setOutput('has_pr', 'true');
+            core.setOutput('pr_number', String(pr.number));
+            core.setOutput('pr_title', pr.title || '');
+            core.setOutput('pr_url', pr.html_url || '');
+            core.setOutput('branch', branch);
+            core.setOutput('sha', sha);
+            core.setOutput('workflow_name', workflowName);
+            core.setOutput('conclusion', conclusion);
+            core.setOutput('run_url', runUrl);
+            core.setOutput('failure_details', failureText);
+            const telegramFailureText = failureEntries.map(entry =>
+              '- ' + entry.job + ' [' + entry.conclusion + '] | Steps: ' +
+              entry.steps.join(', ') + ' | ' + entry.summary.slice(0, 180)
+            ).join('\\n').slice(0, 2200);
+            core.setOutput('telegram_failure_details', telegramFailureText);
+
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: pr.number,
+                per_page: 100
+              });
+              const existing = comments.find(comment =>
+                comment.body?.includes(marker)
+              );
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body
+                });
+                core.info('Updated the existing sticky PR failure comment #' + existing.id + '.');
+              } else {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: pr.number,
+                  body
+                });
+                core.info('Created the sticky PR failure comment.');
+              }
+            } catch (error) {
+              if ([401, 403, 404].includes(error.status)) {
+                core.warning('Could not post/update the PR comment because the token lacks permission or the PR is unavailable. Telegram notification may still proceed. ' + error.message);
+              } else {
+                core.warning('PR comment operation failed; continuing to the optional Telegram alert. ' + error.message);
+              }
+            }
+
+      - name: Send optional Telegram failure alert
+        if: steps.collect.outputs.has_pr == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PR_NUMBER: ${{ steps.collect.outputs.pr_number }}
+          PR_TITLE: ${{ steps.collect.outputs.pr_title }}
+          PR_URL: ${{ steps.collect.outputs.pr_url }}
+          BRANCH: ${{ steps.collect.outputs.branch }}
+          COMMIT_SHA: ${{ steps.collect.outputs.sha }}
+          WORKFLOW_NAME: ${{ steps.collect.outputs.workflow_name }}
+          CONCLUSION: ${{ steps.collect.outputs.conclusion }}
+          RUN_URL: ${{ steps.collect.outputs.run_url }}
+          FAILURE_DETAILS: ${{ steps.collect.outputs.telegram_failure_details }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${TELEGRAM_BOT_TOKEN:-}" || -z "${TELEGRAM_CHAT_ID:-}" ]]; then
+            echo "::notice::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is absent; Telegram failure alert skipped."
+            exit 0
+          fi
+
+          message="$(printf '%s\n' \
+            '🔴 CHICKEN — PR WORKFLOW FAILURE' \
+            "PR #${PR_NUMBER}: ${PR_TITLE}" \
+            "${PR_URL}" \
+            "Branch: ${BRANCH}" \
+            "Commit: ${COMMIT_SHA}" \
+            "Workflow: ${WORKFLOW_NAME}" \
+            "Conclusion: ${CONCLUSION}" \
+            '' \
+            'Failed jobs / steps and summaries:' \
+            "${FAILURE_DETAILS}" \
+            '' \
+            "Workflow logs: ${RUN_URL}" \
+            '' \
+            'မြန်မာ: PR comment ထဲရှိ ChatGPT prompt block ကို ကူးယူပြီး Planning for Chicken project ထဲ paste လုပ်ပါ။ PR branch ပေါ်တွင် failure ကို စစ်ဆေးပြင်ဆင်ပြီး checks ပြန် run လုပ်ပါ။' \
+            'English: Copy the ChatGPT prompt block from the PR comment (or paste the failure details above) into ChatGPT Planning for Chicken to inspect and fix this PR branch, then rerun checks.' \
+            '' \
+            'Gemini API quota used: 0.')"
+
+          curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-delay 2 \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${message}" \
+            --data-urlencode "disable_web_page_preview=true" \
+            || echo "::warning::Telegram delivery failed; PR failure reporting remains non-blocking."
