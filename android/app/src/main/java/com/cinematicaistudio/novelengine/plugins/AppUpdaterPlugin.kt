@@ -141,7 +141,7 @@ class AppUpdaterPlugin : Plugin() {
       val cached = prefs.getString(CHECK_RESULT, null)
       if (!force && cached != null && now - prefs.getLong(CHECK_AT, 0L) < CACHE_MILLIS) {
         val cachedResult = JSObject(cached)
-        if (cachedResult.optString("currentVersionName") == installed.versionName && cachedResult.optLong("currentVersionCode", -1L) == installed.versionCode) {
+        if (cachedResult.optString("currentVersionName") == installed.versionName && cachedResult.optLong("currentVersionCode", -1L) == installed.versionCode && cachedResult.optLong("currentBuildRun", -1L) == installedBaselineRun(installed.versionCode)) {
           call.resolve(cachedResult); return@launch
         }
       }
