@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-07T15:00:43.868Z
-- **Current main commit:** [97fec7c8344e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/97fec7c8344e6d7f43d8255be6de27d2e2038dba)
+- **Last updated (UTC):** 2026-12-07T15:26:47.024Z
+- **Current main commit:** [08947e086882](https://github.com/cxitzawwai10-dotcom/Chicken/commit/08947e086882423cc9da2d6f176ea88611330794)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#73](https://github.com/cxitzawwai10-dotcom/Chicken/pull/73) | fix: locate apksigner from Android SDK build-tools | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47854103203) |
 
 ## Latest successful main Android build
 
