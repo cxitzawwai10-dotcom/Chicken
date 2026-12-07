@@ -6,9 +6,11 @@ export interface AppUpdaterCheckResult {
   currentBuildRun: number;
   currentCommitSha: string;
   currentVersionName: string;
+  currentVersionCode: number;
   latestBuildRun: number;
   latestCommitSha: string;
   latestVersionName: string;
+  latestVersionCode: number;
   sizeBytes: number;
   downloaded: boolean;
   updaterConfigured?: boolean;
@@ -20,7 +22,13 @@ export interface AppUpdaterDownloadProgress {
   progress: number;
 }
 
+export interface InstalledAndroidVersion {
+  versionName: string;
+  versionCode: number;
+}
+
 export interface AppUpdaterPlugin {
+  getInstalledVersion(): Promise<InstalledAndroidVersion>;
   checkForUpdate(options?: { force?: boolean }): Promise<AppUpdaterCheckResult>;
   downloadUpdate(): Promise<{ downloaded?: boolean; canceled?: boolean; buildRun?: number }>;
   cancelDownload(): Promise<{ canceled: boolean }>;
