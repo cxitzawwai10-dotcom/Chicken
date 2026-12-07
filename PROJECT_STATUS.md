@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-07T18:40:57.086Z
-- **Current main commit:** [db8b8f579667](https://github.com/cxitzawwai10-dotcom/Chicken/commit/db8b8f57966792dff440b7ca75acc23802ffdd6f)
+- **Last updated (UTC):** 2026-12-07T18:41:22.926Z
+- **Current main commit:** [928ea6acfc5f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/928ea6acfc5f25fa6a1fbb2cb8c017cd14b8affa)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#80](https://github.com/cxitzawwai10-dotcom/Chicken/pull/80) | feat: fix updater anti-replay and add encrypted .chicken backups |
 | [#79](https://github.com/cxitzawwai10-dotcom/Chicken/pull/79) | chore: shrink GitHub Code Download ZIP |
 | [#78](https://github.com/cxitzawwai10-dotcom/Chicken/pull/78) | fix(p0a): canonical CI versioning and installed OTA version display |
 | [#77](https://github.com/cxitzawwai10-dotcom/Chicken/pull/77) | chore: remove large tracked build artifacts |
 | [#76](https://github.com/cxitzawwai10-dotcom/Chicken/pull/76) | fix(android): read installed package version for updater |
-| [#75](https://github.com/cxitzawwai10-dotcom/Chicken/pull/75) | fix(android): compare updater versions numerically |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#80](https://github.com/cxitzawwai10-dotcom/Chicken/pull/80) | feat: fix updater anti-replay and add encrypted .chicken backups | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47892798392) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
