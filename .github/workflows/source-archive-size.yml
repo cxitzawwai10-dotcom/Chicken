@@ -1,54 +1,67 @@
-name: Source Archive Size
+name: PR Safety Guards
 
 on:
   pull_request:
     branches: [main]
-    paths:
-      - '.github/workflows/source-archive-size.yml'
-      - '.gitattributes'
-      - 'public/assets/**'
-      - 'public/visual-reference-library/**'
-      - 'src/assets/images/**'
-      - 'ui-review/**'
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
 
 jobs:
-  measure:
+  updater-coordinate-and-archive:
+    name: Updater coordinate and source archive guard
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout pull request history
+      - name: Checkout pull request commit and history
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Measure git archive ZIP before and after export-ignore
+      - name: Verify workflow YAML syntax
         shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          git archive --format=zip --output="$RUNNER_TEMP/before.zip" "$BASE_SHA"
-          git archive --format=zip --output="$RUNNER_TEMP/after.zip" "$HEAD_SHA"
-          before_bytes="$(stat -c '%s' "$RUNNER_TEMP/before.zip")"
-          after_bytes="$(stat -c '%s' "$RUNNER_TEMP/after.zip")"
-          before_human="$(numfmt --to=iec-i --suffix=B "$before_bytes")"
-          after_human="$(numfmt --to=iec-i --suffix=B "$after_bytes")"
-          saved_bytes="$((before_bytes - after_bytes))"
-          saved_human="$(numfmt --to=iec-i --suffix=B "$saved_bytes")"
+          ruby -e 'require "yaml"; ARGV.each { |file| YAML.parse_file(file); puts "YAML syntax OK: #{file}" }' \
+            .github/workflows/pr-sensitive-area-alert.yml \
+            .github/workflows/source-archive-size.yml
+
+      - name: Block raw updater buildRun comparisons
+        shell: bash
+        run: |
+          set -euo pipefail
+          updater="android/app/src/main/java/com/cinematicaistudio/novelengine/plugins/AppUpdaterPlugin.kt"
+          if [[ ! -f "$updater" ]]; then
+            echo "::error::Updater source file is missing: $updater"
+            exit 1
+          fi
+          if grep -nE 'buildRun[[:space:]]*(>=|>|<=|<|==|!=)[[:space:]]*installed\.versionCode|installed\.versionCode[[:space:]]*(>=|>|<=|<|==|!=)[[:space:]]*buildRun' "$updater"; then
+            echo "::error::Unsafe updater comparison: buildRun must be compared only after run-coordinate normalization, never directly with installed.versionCode."
+            exit 1
+          fi
+          echo "Updater coordinate guard passed: no raw buildRun / installed.versionCode comparison found."
+
+      - name: Enforce source archive ZIP size and export-ignore rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/chicken-source-archive.zip"
+          git archive --format=zip --output="$archive" HEAD
+          archive_bytes="$(stat -c '%s' "$archive")"
+          limit_bytes=$((5 * 1024 * 1024))
+          warning_bytes=$((limit_bytes * 9 / 10))
+          archive_human="$(numfmt --to=iec-i --suffix=B "$archive_bytes")"
           {
-            echo "## Git archive ZIP size"
+            echo "## Source archive size guard"
             echo
-            echo "| Revision | ZIP size |"
-            echo "|---|---:|"
-            echo "| Before (base $BASE_SHA) | $before_human ($before_bytes bytes) |"
-            echo "| After (PR $HEAD_SHA) | $after_human ($after_bytes bytes) |"
-            echo "| Saved | $saved_human ($saved_bytes bytes) |"
-            echo
-            echo "Measured with git archive --format=zip; runtime assets remain tracked in Git and available to normal checkouts/builds."
+            echo "- ZIP size: **$archive_human ($archive_bytes bytes)**"
+            echo "- Hard limit: **5 MiB ($limit_bytes bytes)**"
+            echo "- Measured using `git archive --format=zip HEAD`, honoring .gitattributes export-ignore."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Before ZIP: $before_bytes bytes ($before_human)"
-          echo "After ZIP: $after_bytes bytes ($after_human)"
-          echo "Saved: $saved_bytes bytes ($saved_human)"
+          echo "git archive ZIP: $archive_bytes bytes ($archive_human)"
+          if (( archive_bytes > limit_bytes )); then
+            echo "::error::Source archive is larger than 5 MiB ($archive_bytes bytes). Review .gitattributes export-ignore rules."
+            exit 1
+          elif (( archive_bytes > warning_bytes )); then
+            echo "::warning::Source archive is approaching the 5 MiB limit ($archive_bytes bytes). Review .gitattributes export-ignore rules."
+          fi
