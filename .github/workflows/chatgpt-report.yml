@@ -1,0 +1,196 @@
+name: ChatGPT Telegram Report
+
+on:
+  workflow_dispatch:
+    inputs:
+      status:
+        description: "Report status (for example: PASS, FAIL, IN_PROGRESS)"
+        required: true
+        type: string
+      summary:
+        description: "လုပ်ဆောင်ပြီးစီးမှု အကျဉ်းချုပ်"
+        required: true
+        type: string
+      next_action:
+        description: "ဆက်လုပ်ရမည့် အဆင့်"
+        required: true
+        type: string
+      reference_url:
+        description: "Optional reference URL"
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - ".github/status-ping.json"
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  send-chatgpt-report:
+    name: Send instant ChatGPT status report to Telegram
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Prepare Telegram status card
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_STATUS: ${{ inputs.status }}
+          INPUT_SUMMARY: ${{ inputs.summary }}
+          INPUT_NEXT_ACTION: ${{ inputs.next_action }}
+          INPUT_REFERENCE_URL: ${{ inputs.reference_url }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import html
+          import json
+          import os
+          import re
+          import urllib.request
+
+          repo = os.environ["REPOSITORY"]
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "Chicken-Instant-Status-Reporter",
+          }
+
+          def api_get(path):
+              request = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/{path}",
+                  headers=headers,
+              )
+              with urllib.request.urlopen(request, timeout=8) as response:
+                  return json.loads(response.read().decode("utf-8"))
+
+          if os.environ["EVENT_NAME"] == "push":
+              with open(".github/status-ping.json", encoding="utf-8") as source:
+                  ping = json.load(source)
+              status = ping.get("status", "STATUS_UPDATED")
+              summary = ping.get("summary", "Chicken project status was updated.")
+              next_action = ping.get("next_action", "Review the latest PR and CI results.")
+              reference = ping.get("reference_url", "")
+          else:
+              status = os.environ.get("INPUT_STATUS", "").strip() or "STATUS_UPDATED"
+              summary = os.environ.get("INPUT_SUMMARY", "").strip() or "Chicken project status report."
+              next_action = os.environ.get("INPUT_NEXT_ACTION", "").strip() or "Review the latest CI run."
+              reference = os.environ.get("INPUT_REFERENCE_URL", "").strip()
+
+          project_status = ""
+          try:
+              with open("PROJECT_STATUS.md", encoding="utf-8") as source:
+                  project_status = source.read().strip()
+          except OSError:
+              project_status = "PROJECT_STATUS.md is unavailable in this run."
+
+          latest_pr = None
+          open_prs = []
+          latest_ci = None
+          verify_state = "unknown"
+          android_state = "unknown"
+          ci_url = ""
+          apk_url = ""
+
+          try:
+              open_prs = api_get("pulls?state=open&per_page=100")
+              recent_prs = api_get("pulls?state=all&sort=updated&direction=desc&per_page=1")
+              latest_pr = recent_prs[0] if recent_prs else None
+          except Exception as error:
+              latest_pr = {"title": f"GitHub PR lookup unavailable: {error}"}
+
+          try:
+              runs = api_get("actions/workflows/ci.yml/runs?branch=main&per_page=10").get("workflow_runs", [])
+              latest_ci = runs[0] if runs else None
+              if latest_ci:
+                  ci_url = latest_ci.get("html_url", "")
+                  jobs = api_get(f"actions/runs/{latest_ci['id']}/jobs?per_page=100").get("jobs", [])
+                  for job in jobs:
+                      if job.get("name") == "verify":
+                          verify_state = job.get("conclusion") or job.get("status", "unknown")
+                      elif job.get("name") == "android-build":
+                          android_state = job.get("conclusion") or job.get("status", "unknown")
+          except Exception as error:
+              latest_ci = {"conclusion": f"lookup unavailable: {error}"}
+
+          match = re.search(
+              r"\[Download chicken-debug-apk\]\((https?://[^)]+)\)",
+              project_status,
+          )
+          if match:
+              apk_url = match.group(1)
+
+          esc = lambda value: html.escape(str(value or "").strip(), quote=True)
+          pr_line = "No PR data"
+          if latest_pr:
+              pr_state = "merged" if latest_pr.get("merged_at") else latest_pr.get("state", "unknown")
+              pr_line = f"#{latest_pr.get('number', '?')} • {latest_pr.get('title', 'Untitled')} • {pr_state}"
+          ci_line = "No main CI run found"
+          if latest_ci:
+              ci_line = (
+                  f"Run #{latest_ci.get('run_number', '?')} • "
+                  f"{latest_ci.get('status', 'unknown')} / "
+                  f"{latest_ci.get('conclusion') or 'pending'}"
+              )
+
+          project_excerpt = project_status[:1100]
+          card = (
+              "<b>CHICKEN • INSTANT STATUS</b>\n"
+              f"<b>Status:</b> <code>{esc(status)}</code>\n"
+              f"<blockquote>{esc(summary)}\n\n"
+              f"<b>PROJECT_STATUS.md</b>\n{esc(project_excerpt)}</blockquote>\n"
+              f"<b>Latest PR:</b> {esc(pr_line)}\n"
+              f"<b>Open PR count:</b> <code>{len(open_prs)}</code>\n"
+              f"<b>Main CI:</b> {esc(ci_line)}\n"
+              f"<b>verify:</b> <code>{esc(verify_state)}</code>  "
+              f"<b>android-build:</b> <code>{esc(android_state)}</code>\n"
+              f"<b>Next:</b> {esc(next_action)}\n"
+              "<b>Gemini API quota:</b> 0%"
+          )
+
+          keyboard = []
+          if apk_url:
+              keyboard.append([{"text": "Download Latest Debug APK", "url": apk_url}])
+          if ci_url:
+              keyboard.append([{"text": "Open Main CI Run", "url": ci_url}])
+          if reference:
+              keyboard.append([{"text": "Open Reference", "url": reference}])
+
+          payload = {
+              "chat_id": os.environ["TELEGRAM_CHAT_ID"],
+              "text": card,
+              "parse_mode": "HTML",
+              "disable_web_page_preview": True,
+          }
+          if keyboard:
+              payload["reply_markup"] = {"inline_keyboard": keyboard}
+          with open("/tmp/telegram-report.json", "w", encoding="utf-8") as output:
+              json.dump(payload, output, ensure_ascii=False)
+          PY
+
+      - name: Send Telegram HTML UI card
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::error::TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets must be configured."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 1 --retry-all-errors \
+            --connect-timeout 5 --max-time 12 \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --data-binary @/tmp/telegram-report.json \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"

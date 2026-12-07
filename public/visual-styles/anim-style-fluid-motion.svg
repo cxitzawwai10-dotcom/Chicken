@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180">
+  <rect width="320" height="180" fill="#0B0E16"/>
+  <line x1="24" y1="132" x2="296" y2="132" stroke="#272A36" stroke-width="1.5" stroke-dasharray="4 4"/>
+  
+      <path d="M38 112 C110 42, 200 147, 276 62" fill="none" stroke="#F5D061" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="52" cy="106" r="10" fill="#F5D061" opacity="0.28"/>
+      <circle cx="116" cy="74" r="11" fill="#F5D061" opacity="0.48"/>
+      <circle cx="196" cy="92" r="12" fill="#F5D061" opacity="0.72"/>
+      <circle cx="276" cy="62" r="15" fill="#F5D061"/>
+    
+  <rect x="8" y="8" width="304" height="164" rx="10" fill="none" stroke="#F5D061" stroke-opacity="0.4" stroke-width="1.2"/>
+  <rect x="14" y="146" width="122" height="22" rx="6" fill="#090B11" fill-opacity="0.86" stroke="#F5D061" stroke-opacity="0.5" stroke-width="0.8"/>
+  <text x="24" y="161" fill="#F5D061" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="700">Fluid Motion</text>
+</svg>

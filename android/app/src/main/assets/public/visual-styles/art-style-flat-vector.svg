@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180">
+  
+      <rect width="320" height="180" fill="#0F172A"/>
+      <polygon points="0,180 120,24 235,180" fill="hsl(261, 68%, 56%)"/>
+      <polygon points="120,24 195,90 160,180 235,180" fill="#090D16" opacity="0.55"/>
+      <circle cx="242" cy="52" r="26" fill="hsl(309, 75%, 72%)" stroke="#000" stroke-width="0"/>
+      <rect x="34" y="34" width="66" height="32" rx="6" fill="#FFFFFF" stroke="#000" stroke-width="2.5"/>
+    
+  <rect x="8" y="8" width="304" height="164" rx="10" fill="none" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1.2"/>
+  <rect x="14" y="146" width="114" height="22" rx="6" fill="#090B11" fill-opacity="0.84" stroke="#D4AF37" stroke-opacity="0.55" stroke-width="0.8"/>
+  <text x="24" y="161" fill="#F5D061" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="700">Flat Vector</text>
+</svg>
