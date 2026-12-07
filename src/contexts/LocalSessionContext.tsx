@@ -34,11 +34,6 @@ interface LocalSessionContextValue {
   clearError: () => void;
   clearNotice: () => void;
   retryNativeSessionSync: () => Promise<void>;
-  signInWithGoogle: () => Promise<boolean>;
-  signInWithEmail: (email: string, password: string) => Promise<boolean>;
-  signUpWithEmail: (displayName: string, email: string, password: string) => Promise<boolean>;
-  resetPasswordWithEmail: (email: string) => Promise<boolean>;
-  sendVerificationEmail: () => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -191,12 +186,6 @@ export const LocalSessionProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, []);
   const clearNotice = useCallback(() => setNotice(null), []);
 
-  // Account authentication is intentionally unavailable. Users enter through the
-  // device-local session and no Firebase/Google/email credential is requested.
-  const unavailableSignIn = useCallback(async () => {
-    setError('ဤ App တွင် Account Login မလိုအပ်ပါ။ Device Local Mode ဖြင့် တိုက်ရိုက်အသုံးပြုပါ။');
-    return false;
-  }, []);
 
   const signOut = useCallback(async () => {
     // There is no account to sign out of. Keep the device-local workspace active.
@@ -221,11 +210,6 @@ export const LocalSessionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     clearError,
     clearNotice,
     retryNativeSessionSync,
-    signInWithGoogle: unavailableSignIn,
-    signInWithEmail: unavailableSignIn,
-    signUpWithEmail: unavailableSignIn,
-    resetPasswordWithEmail: unavailableSignIn,
-    sendVerificationEmail: unavailableSignIn,
     signOut,
   };
 
