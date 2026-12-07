@@ -1071,6 +1071,9 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
     payload: JSONObject
   ): Pair<String?, Int> = inWriteTx { db ->
     val uid = requireOwner(ownerUid)
+    if (payload.optInt("schemaVersion", -1) != 1) {
+      throw IllegalArgumentException("Unsupported portable Chicken backup schema version.")
+    }
     val projectsArr = payload.optJSONArray("projects")
       ?: throw IllegalArgumentException("Portable backup projects array is required.")
     val checkpointsArr = payload.optJSONArray("checkpoints")
