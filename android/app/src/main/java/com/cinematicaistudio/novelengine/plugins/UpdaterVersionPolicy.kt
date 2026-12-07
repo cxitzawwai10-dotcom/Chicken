@@ -31,3 +31,21 @@ internal fun shouldOfferUpdate(
   installedVersionCode: Long
 ): Boolean = isRemoteVersionNewer(remoteVersion, installedVersion) &&
   remoteVersionCode > installedVersionCode
+
+
+/** Convert Android package versionCode (10000 + canonical run) to CI run coordinates. */
+internal fun installedBaselineRun(versionCode: Long): Long =
+  if (versionCode >= 10_000L && versionCode < 1_000_000_000L) versionCode - 10_000L else 0L
+
+/** Legacy Unix timestamp watermarks are not canonical CI run numbers. */
+internal fun normalizeHighestSeenRun(storedRun: Long, installedVersionCode: Long): Long {
+  val baseline = installedBaselineRun(installedVersionCode)
+  return if (storedRun >= 1_000_000_000L) baseline else maxOf(storedRun.coerceAtLeast(0L), baseline)
+}
+
+/** Old manifests without buildRun use the canonical run encoded by versionCode when possible. */
+internal fun canonicalBuildRunFromVersionCode(versionCode: Long): Long =
+  if (versionCode >= 10_000L && versionCode < 1_000_000_000L) versionCode - 10_000L else versionCode
+
+internal fun isBuildRunAllowed(buildRun: Long, highestSeenRun: Long): Boolean =
+  buildRun > 0L && buildRun >= highestSeenRun
