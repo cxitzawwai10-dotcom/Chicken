@@ -16,6 +16,7 @@ import type {
   RevisionSnapshotRecord,
   StorageStatsSummary,
   WorkspaceStateRecord,
+  PortableChickenBackupPayload,
 } from './StorageRepository';
 
 export interface NativeOwnerNamespaceInventory {
@@ -104,6 +105,10 @@ export interface NativeStoragePlugin {
     ownerUid: string;
     backupId: string;
   }): Promise<{ row: StoredNativeBackupRow | null }>;
+  restorePortableBackupAtomic(options: {
+    ownerUid: string;
+    payload: PortableChickenBackupPayload;
+  }): Promise<{ active_project_id: string | null; projects_count: number }>;
   restoreProjectsAtomic(options: {
     ownerUid: string;
     projects: NovelProject[];

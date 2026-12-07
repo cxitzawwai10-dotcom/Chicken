@@ -56,6 +56,12 @@ import {
 import { useLocalSession } from '../contexts/LocalSessionContext';
 import { getAuthSessionEpoch, isAuthSessionActive } from '../core/authNativeLifecycle';
 import { getSharedStorageRepository, isDualModeNativeEnvironment } from '../core/storage';
+import { NativeSqliteRepository } from '../core/storage/NativeSqliteRepository';
+import { decryptPortableChickenBackup, encryptPortableChickenBackup } from '../core/storage/integrity';
+import type { PortableChickenBackupPayload } from '../core/storage/StorageRepository';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import { Capacitor } from '@capacitor/core';
 import { isNativeStorageAvailable } from '../core/storage/NativeStoragePlugin';
 import {
   nativeCreateBackup,
@@ -283,6 +289,12 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   const [showBackupHistory, setShowBackupHistory] = useState(false);
   const [pendingRestoreBackup, setPendingRestoreBackup] =
     useState<BackupCheckpointItem | null>(null);
+  const [portableDialog, setPortableDialog] = useState<'export' | 'import' | null>(null);
+  const [portablePassphrase, setPortablePassphrase] = useState('');
+  const [portablePassphraseConfirm, setPortablePassphraseConfirm] = useState('');
+  const [portableImportFile, setPortableImportFile] = useState<File | null>(null);
+  const [portableRestoreConfirmed, setPortableRestoreConfirmed] = useState(false);
+  const portableImportInputRef = useRef<HTMLInputElement | null>(null);
 
   // Section 8: Internal Stage Workspaces state
   const [expandedWorkspaceId, setExpandedWorkspaceId] =
@@ -756,6 +768,106 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
     }
   };
 
+
+  const closePortableDialog = () => {
+    setPortableDialog(null);
+    setPortablePassphrase('');
+    setPortablePassphraseConfirm('');
+    setPortableImportFile(null);
+    setPortableRestoreConfirmed(false);
+  };
+
+  const handleExportPortableBackup = async () => {
+    const reqUid = activeUid;
+    const reqEpoch = getAuthSessionEpoch();
+    if (!reqUid) return;
+    if (portablePassphrase.trim().length < 8 || portablePassphrase !== portablePassphraseConfirm) {
+      setErrorBanner('Passphrase must be at least 8 characters and both entries must match.');
+      return;
+    }
+    setBackupBusy(true);
+    setErrorBanner(null);
+    try {
+      const repo = getSharedStorageRepository();
+      if (!(repo instanceof NativeSqliteRepository)) throw new Error('Portable .chicken export requires the native SQLCipher repository.');
+      const payload = await repo.exportPortableBackupPayload(reqUid);
+      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
+      const envelope = await encryptPortableChickenBackup(payload, portablePassphrase);
+      const serialized = JSON.stringify(envelope, null, 2);
+      const filename = `chicken-backup-${new Date().toISOString().slice(0, 10)}.chicken`;
+      if (Capacitor.isNativePlatform()) {
+        const bytes = new TextEncoder().encode(serialized);
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        }
+        const saved = await Filesystem.writeFile({
+          path: filename,
+          data: btoa(binary),
+          directory: Directory.Cache,
+          recursive: true,
+        });
+        await Share.share({ title: 'Chicken encrypted backup', dialogTitle: 'Export .chicken backup', url: saved.uri });
+      } else {
+        const blob = new Blob([serialized], { type: 'application/vnd.chicken.backup+json' });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      }
+      closePortableDialog();
+      flashStatus('Encrypted .chicken backup exported. Keep the passphrase separately.');
+    } catch (error) {
+      if (isAuthSessionActive(reqUid, reqEpoch)) setErrorBanner(error instanceof Error ? error.message : 'Portable backup export failed.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportPortableBackup = async () => {
+    const reqUid = activeUid;
+    const reqEpoch = getAuthSessionEpoch();
+    if (!reqUid || !portableImportFile) return;
+    if (!portableRestoreConfirmed) {
+      setErrorBanner('Confirm the restore warning before replacing local project data.');
+      return;
+    }
+    setBackupBusy(true);
+    setErrorBanner(null);
+    try {
+      const raw = JSON.parse(await portableImportFile.text());
+      const payload = await decryptPortableChickenBackup<PortableChickenBackupPayload>(raw, portablePassphrase);
+      if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.projects)) {
+        throw new Error('Unsupported or malformed .chicken backup payload.');
+      }
+      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
+      const repo = getSharedStorageRepository();
+      if (!(repo instanceof NativeSqliteRepository)) throw new Error('Portable .chicken import requires the native SQLCipher repository.');
+      onBeforeRestoreBackup?.();
+      await repo.createBackup(reqUid, 'pre_portable_restore');
+      const restored = await repo.restorePortableBackupPayload(reqUid, payload);
+      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
+      const projects = await repo.listProjects(reqUid);
+      onRestoreBackupDatabase({
+        active_project_id: restored.active_project_id ?? projects[0]?.project.project_id ?? '',
+        projects,
+      });
+      await loadBackups();
+      await loadFoundationStatus();
+      if (!isAuthSessionActive(reqUid, reqEpoch)) return;
+      closePortableDialog();
+      flashStatus(`Encrypted .chicken backup restored (${restored.projects_count} projects). Local API keys were not imported.`);
+    } catch (error) {
+      if (isAuthSessionActive(reqUid, reqEpoch)) setErrorBanner(error instanceof Error ? error.message : 'Portable backup import failed.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
   // Section 8 Workspaces
   const internalWorkspaces = useMemo(
     () => buildInternalStageWorkspaces(project),
@@ -943,6 +1055,40 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
                 <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
                 <span>{backupBusy ? 'ပြန်လည်ရယူနေသည်...' : 'အတည်ပြု၍ ပြန်ယူမည်'}</span>
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+
+      {portableDialog && (
+        <div role="dialog" aria-modal="true" aria-labelledby="portable-backup-dialog-title" data-testid="portable-chicken-backup-dialog" className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/75">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#1C120D] p-5 space-y-4 shadow-[0_24px_70px_rgba(0,0,0,0.92)]">
+            <div className="space-y-1">
+              <h2 id="portable-backup-dialog-title" className="text-base font-semibold text-[#F4F4F5]">{portableDialog === 'export' ? 'Export encrypted .chicken backup' : 'Import encrypted .chicken backup'}</h2>
+              {portableDialog === 'import' && <p className="text-xs text-[#A1A1AA] break-all">{portableImportFile?.name}</p>}
+            </div>
+            <label className="block space-y-1.5 text-xs text-[#E4E4E7]">
+              <span>Backup passphrase (minimum 8 characters)</span>
+              <input type="password" autoComplete="new-password" value={portablePassphrase} onChange={(event) => setPortablePassphrase(event.target.value)} className="w-full rounded-lg bg-[#130C08] border border-white/[0.14] p-3 text-sm text-white" />
+            </label>
+            {portableDialog === 'export' ? (
+              <label className="block space-y-1.5 text-xs text-[#E4E4E7]">
+                <span>Confirm passphrase</span>
+                <input type="password" autoComplete="new-password" value={portablePassphraseConfirm} onChange={(event) => setPortablePassphraseConfirm(event.target.value)} className="w-full rounded-lg bg-[#130C08] border border-white/[0.14] p-3 text-sm text-white" />
+              </label>
+            ) : (
+              <div className="rounded-lg border border-[#F59E0B]/40 bg-[#2A1B0F] p-3 space-y-2 text-xs text-[#FDE7C2]">
+                <p>Restore replaces current local projects, chapters, parts, scenes, shots, checkpoints, revisions, workspace preferences, and animation references. A pre-restore checkpoint is created first. Existing local API keys are not imported or overwritten.</p>
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" checked={portableRestoreConfirmed} onChange={(event) => setPortableRestoreConfirmed(event.target.checked)} className="mt-0.5" />
+                  <span>I understand that local project data will be replaced.</span>
+                </label>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={closePortableDialog} disabled={backupBusy} className="min-h-[44px] px-4 rounded-lg border border-white/[0.12] text-xs text-[#D4D4D8]">Cancel</button>
+              <button type="button" onClick={() => void (portableDialog === 'export' ? handleExportPortableBackup() : handleImportPortableBackup())} disabled={backupBusy || (portableDialog === 'import' && (!portableImportFile || !portableRestoreConfirmed))} className="min-h-[44px] px-4 rounded-lg bg-[#C9A24D] text-xs font-semibold text-[#130C08] disabled:opacity-50">{backupBusy ? 'Working...' : portableDialog === 'export' ? 'Encrypt and export' : 'Decrypt and restore'}</button>
             </div>
           </div>
         </div>
@@ -1595,6 +1741,19 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
               <HardDrive className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>{backupBusy ? 'သိမ်းဆည်းနေသည်...' : 'Rollback Point အသစ်သိမ်းမည်'}</span>
             </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" data-testid="export-chicken-backup-btn" onClick={() => setPortableDialog('export')} disabled={backupBusy || !useNativeLocal} className="min-h-[44px] px-3.5 py-2 text-xs font-semibold bg-[#291A12] hover:bg-[#362319] text-[#E6C775] border border-[#C9A24D]/40 rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50">
+                <Download className="w-3.5 h-3.5" /> Export .chicken
+              </button>
+              <button type="button" data-testid="import-chicken-backup-btn" onClick={() => portableImportInputRef.current?.click()} disabled={backupBusy || !useNativeLocal} className="min-h-[44px] px-3.5 py-2 text-xs font-semibold bg-[#291A12] hover:bg-[#362319] text-[#E6C775] border border-[#C9A24D]/40 rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50">
+                <RefreshCw className="w-3.5 h-3.5" /> Import .chicken
+              </button>
+              <input ref={portableImportInputRef} type="file" accept=".chicken,application/json" className="hidden" data-testid="chicken-backup-file-input" onChange={(event) => {
+                const file = event.target.files?.[0] ?? null;
+                if (file) { setPortableImportFile(file); setPortableDialog('import'); setPortableRestoreConfirmed(false); }
+                event.currentTarget.value = '';
+              }} />
+            </div>
           </div>
 
           {latestBackup ? (

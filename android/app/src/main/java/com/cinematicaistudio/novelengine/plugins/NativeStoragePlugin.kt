@@ -310,6 +310,23 @@ class NativeStoragePlugin : Plugin() {
     }
   }
 
+
+  @PluginMethod
+  fun restorePortableBackupAtomic(call: PluginCall) {
+    runAsync(call) { helper ->
+      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
+      val payload = call.getObject("payload")
+        ?: throw IllegalArgumentException("Portable Chicken backup payload is required.")
+      val (activeProjectId, count) = helper.restorePortableBackupAtomic(session.ownerUid, payload)
+      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      call.resolve(
+        JSObject()
+          .put("active_project_id", activeProjectId ?: JSONObject.NULL)
+          .put("projects_count", count)
+      )
+    }
+  }
+
   @PluginMethod
   fun restoreProjectsAtomic(call: PluginCall) {
     runAsync(call) { helper ->

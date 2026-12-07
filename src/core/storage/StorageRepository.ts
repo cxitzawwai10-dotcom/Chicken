@@ -64,6 +64,16 @@ export interface BackupManifestRecord {
   created_at: string;
 }
 
+export interface PortableChickenBackupPayload {
+  schemaVersion: 1;
+  createdAt: string;
+  workspaceState: (Omit<WorkspaceStateRecord, 'owner_uid' | 'active_key_id'> & { active_key_id: null }) | null;
+  projects: NovelProject[];
+  checkpoints: Array<Omit<ProcessCheckpointRecord, 'owner_uid'>>;
+  revisionSnapshots: Array<Omit<RevisionSnapshotRecord, 'owner_uid'>>;
+  animationReferences: AnimationReferenceLibraryState | null;
+}
+
 export interface LocalBackupPayload {
   active_project_id: string | null;
   projects: NovelProject[];

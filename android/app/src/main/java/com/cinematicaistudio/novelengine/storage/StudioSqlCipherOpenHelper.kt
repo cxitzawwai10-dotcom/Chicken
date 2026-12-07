@@ -1065,6 +1065,108 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
     return@inWriteTx Pair(resolvedActive, restoredIds.size)
   }
 
+
+  fun restorePortableBackupAtomic(
+    ownerUid: String,
+    payload: JSONObject
+  ): Pair<String?, Int> = inWriteTx { db ->
+    val uid = requireOwner(ownerUid)
+    val projectsArr = payload.optJSONArray("projects")
+      ?: throw IllegalArgumentException("Portable backup projects array is required.")
+    val checkpointsArr = payload.optJSONArray("checkpoints")
+      ?: throw IllegalArgumentException("Portable backup checkpoints array is required.")
+    val revisionsArr = payload.optJSONArray("revisionSnapshots")
+      ?: throw IllegalArgumentException("Portable backup revisionSnapshots array is required.")
+    val validatedProjects = mutableListOf<Pair<String, JSONObject>>()
+    val restoredIds = mutableSetOf<String>()
+    for (i in 0 until projectsArr.length()) {
+      val source = projectsArr.optJSONObject(i)
+        ?: throw IllegalArgumentException("Portable backup project at index $i is invalid.")
+      val meta = source.optJSONObject("project")
+        ?: throw IllegalArgumentException("Portable backup project at index $i is missing metadata.")
+      val pid = requireNonEmpty(meta.optString("project_id", ""), "project_id")
+      if (!restoredIds.add(pid)) throw IllegalArgumentException("Portable backup contains duplicate project ID: $pid")
+      validatedProjects.add(Pair(pid, JSONObject(source.toString()).put("owner_uid", uid)))
+    }
+    val validatedCheckpoints = mutableListOf<JSONObject>()
+    for (i in 0 until checkpointsArr.length()) {
+      val record = checkpointsArr.optJSONObject(i)
+        ?: throw IllegalArgumentException("Portable backup checkpoint at index $i is invalid.")
+      val checkpointId = requireNonEmpty(record.optString("checkpoint_id", ""), "checkpoint_id")
+      val projectId = requireNonEmpty(record.optString("project_id", ""), "project_id")
+      if (!restoredIds.contains(projectId)) throw IllegalArgumentException("Checkpoint $checkpointId references a project outside this backup.")
+      validatedCheckpoints.add(JSONObject(record.toString()).put("owner_uid", uid))
+    }
+    val validatedRevisions = mutableListOf<JSONObject>()
+    for (i in 0 until revisionsArr.length()) {
+      val record = revisionsArr.optJSONObject(i)
+        ?: throw IllegalArgumentException("Portable backup revision snapshot at index $i is invalid.")
+      val snapshotId = requireNonEmpty(record.optString("snapshot_id", ""), "snapshot_id")
+      val projectId = requireNonEmpty(record.optString("project_id", ""), "project_id")
+      if (!restoredIds.contains(projectId)) throw IllegalArgumentException("Revision snapshot $snapshotId references a project outside this backup.")
+      validatedRevisions.add(JSONObject(record.toString()).put("owner_uid", uid))
+    }
+    val workspace = payload.optJSONObject("workspaceState")
+    val requestedActive = workspace?.optString("active_project_id", "")?.takeIf { it.isNotBlank() }
+    val resolvedActive = requestedActive?.takeIf { restoredIds.contains(it) } ?: restoredIds.firstOrNull()
+    val animation = payload.optJSONObject("animationReferences")
+
+    val ownerArgs = arrayOf(uid)
+    db.delete("projects", "owner_uid = ?", ownerArgs)
+    db.delete("chapters", "owner_uid = ?", ownerArgs)
+    db.delete("chapter_parts", "owner_uid = ?", ownerArgs)
+    db.delete("cinematic_scenes", "owner_uid = ?", ownerArgs)
+    db.delete("cinematic_shots", "owner_uid = ?", ownerArgs)
+    db.delete("revision_snapshots", "owner_uid = ?", ownerArgs)
+    db.delete("process_checkpoints", "owner_uid = ?", ownerArgs)
+    db.delete("animation_references", "owner_uid = ?", ownerArgs)
+    for ((_, project) in validatedProjects) saveProjectInOpenTx(db, uid, project)
+
+    for (record in validatedCheckpoints) {
+      val values = ContentValues().apply {
+        put("owner_uid", uid)
+        put("checkpoint_id", record.optString("checkpoint_id"))
+        put("project_id", record.optString("project_id"))
+        put("process_kind", record.optString("process_kind", "process_01"))
+        put("status", record.optString("status", "IDLE"))
+        put("updated_at", record.optString("updated_at", Instant.now().toString()))
+        put("payload_json", record.toString())
+      }
+      db.insert("process_checkpoints", SQLiteDatabase.CONFLICT_REPLACE, values)
+    }
+    for (record in validatedRevisions) {
+      val values = ContentValues().apply {
+        put("owner_uid", uid)
+        put("snapshot_id", record.optString("snapshot_id"))
+        put("project_id", record.optString("project_id"))
+        put("kind", record.optString("kind", "revision"))
+        put("sha256_digest", record.optString("sha256_digest", ""))
+        put("payload_json", record.toString())
+        put("created_at", record.optString("created_at", Instant.now().toString()))
+      }
+      db.insert("revision_snapshots", SQLiteDatabase.CONFLICT_REPLACE, values)
+    }
+    if (animation != null) {
+      val values = ContentValues().apply {
+        put("owner_uid", uid)
+        put("payload_json", animation.toString())
+        put("updated_at", Instant.now().toString())
+      }
+      db.insert("animation_references", SQLiteDatabase.CONFLICT_REPLACE, values)
+    }
+    val wsValues = ContentValues().apply {
+      put("owner_uid", uid)
+      if (resolvedActive != null) put("active_project_id", resolvedActive) else putNull("active_project_id")
+      putNull("active_key_id")
+      val activeModel = workspace?.optString("active_model_id", "")?.takeIf { it.isNotBlank() }
+      if (activeModel != null) put("active_model_id", activeModel) else putNull("active_model_id")
+      put("ui_preferences_json", workspace?.optJSONObject("ui_preferences")?.toString() ?: "{}")
+      put("updated_at", workspace?.optString("updated_at", "")?.ifBlank { Instant.now().toString() } ?: Instant.now().toString())
+    }
+    db.insert("workspace_state", SQLiteDatabase.CONFLICT_REPLACE, wsValues)
+    Pair(resolvedActive, restoredIds.size)
+  }
+
   fun appendTelemetryEvent(eventObj: JSONObject) = inWriteTx { db ->
     val uid = requireOwner(eventObj.optString("owner_uid", ""))
     val eventId = requireNonEmpty(eventObj.optString("event_id", ""), "event_id")
