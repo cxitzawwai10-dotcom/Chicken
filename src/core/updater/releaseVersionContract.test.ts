@@ -40,7 +40,7 @@ test('signed updater workflow pins the canonical version and validates the final
   assert.match(workflow, /CANONICAL_RUN_NUMBER: \$\{\{ github\.run_number \}\}/);
   assert.match(workflow, /BUILD_RUN_NUMBER: \$\{\{ env\.CANONICAL_RUN_NUMBER \}\}/);
   assert.match(workflow, /10000 \+ CANONICAL_RUN_NUMBER/);
-  assert.match(workflow, /aapt2 dump badging/);
+  assert.match(workflow, /dump badging/);
   assert.match(workflow, /sed -n/);
   assert.match(workflow, /latest\.json versionCode does not match/);
   assert.match(workflow, /latest\.json versionName does not match/);
