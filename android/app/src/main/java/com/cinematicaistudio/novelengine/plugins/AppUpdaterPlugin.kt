@@ -167,7 +167,7 @@ class AppUpdaterPlugin : Plugin() {
       val installed = installedAppVersion()
       if (!shouldOfferUpdate(update.versionName, update.versionCode, installed.versionName, installed.versionCode)) throw IOException("လက်ရှိအသုံးပြုနေသော Version သည် နောက်ဆုံးဖြစ်သည်။")
       val prefs = context.getSharedPreferences(PREFS, 0)
-      val highestSeen = prefs.getLong(HIGHEST_RUN, installed.versionCode)
+      val highestSeen = readHighestSeenRun(prefs, installed.versionCode)
       if (!isBuildRunAllowed(update.buildRun, highestSeen)) throw IOException("Update rejected by monotonic anti-replay guard.")
       prefs.edit().putLong(HIGHEST_RUN, maxOf(highestSeen, update.buildRun)).apply()
       requireStorage(update.sizeBytes); UpdateDownloadForegroundService.cancelRequested = false
