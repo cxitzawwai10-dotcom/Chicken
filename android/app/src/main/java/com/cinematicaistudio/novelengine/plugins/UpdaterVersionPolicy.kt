@@ -45,7 +45,7 @@ internal fun normalizeHighestSeenRun(storedRun: Long, installedVersionCode: Long
 
 /** Old manifests without buildRun use the canonical run encoded by versionCode when possible. */
 internal fun canonicalBuildRunFromVersionCode(versionCode: Long): Long =
-  if (versionCode >= 10_000L && versionCode < 1_000_000_000L) versionCode - 10_000L else versionCode
+  if (versionCode >= 10_000L && versionCode < 1_000_000_000L) versionCode - 10_000L else 0L
 
 internal fun isBuildRunAllowed(buildRun: Long, highestSeenRun: Long): Boolean =
   buildRun > 0L && buildRun >= highestSeenRun
