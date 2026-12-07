@@ -847,9 +847,10 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
       if (!isAuthSessionActive(reqUid, reqEpoch)) return;
       const repo = getSharedStorageRepository();
       if (!(repo instanceof NativeSqliteRepository)) throw new Error('Portable .chicken import requires the native SQLCipher repository.');
+      const validatedPayload = repo.validatePortableBackupPayload(reqUid, payload);
       onBeforeRestoreBackup?.();
       await repo.createBackup(reqUid, 'pre_portable_restore');
-      const restored = await repo.restorePortableBackupPayload(reqUid, payload);
+      const restored = await repo.restorePortableBackupPayload(reqUid, validatedPayload);
       if (!isAuthSessionActive(reqUid, reqEpoch)) return;
       const projects = await repo.listProjects(reqUid);
       onRestoreBackupDatabase({
