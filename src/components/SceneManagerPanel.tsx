@@ -220,8 +220,7 @@ export const SceneManagerPanel: React.FC<SceneManagerPanelProps> = ({
                       </span>
                       <StageStatusBadge
                         status={sc.approval_status}
-                        showDemoTag={false}
-                      />
+                                />
                       <span className="text-xs text-[#8E8E98] tabular-nums">
                         Source: {sc.source_chapter_id} · {shotsCount} shot(s)
                       </span>
