@@ -162,7 +162,6 @@ export function createEmptyProject(projectId = 'PROJECT_001', title = 'Untitled 
       auto_continue: false,
       default_output_language: 'myanmar',
     },
-    demo_mode: false,
     story_creation_mode: undefined,
     production_mode: 'novel',
     chatgpt_assistant_animation_type: null,
@@ -254,6 +253,8 @@ export function createEmptyProject(projectId = 'PROJECT_001', title = 'Untitled 
 }
 
 export function normalizeProject(raw: Partial<NovelProject>): NovelProject {
+  const persistedRaw = { ...raw };
+  delete (persistedRaw as Partial<NovelProject> & { demo_mode?: boolean }).demo_mode;
   const base = createEmptyProject(
     raw.project?.project_id || 'PROJECT_001',
     raw.project?.title || 'Untitled Story'
@@ -288,9 +289,8 @@ export function normalizeProject(raw: Partial<NovelProject>): NovelProject {
 
   const normalized: NovelProject = {
     ...base,
-    ...raw,
+    ...persistedRaw,
     project_mode: 'production',
-    demo_mode: false,
     story_creation_mode: raw.story_creation_mode,
     production_mode: raw.production_mode === 'direct_video' ? 'direct_video' : 'novel',
     chatgpt_assistant_animation_type: isChatGptAnimationTypeId(raw.chatgpt_assistant_animation_type)
