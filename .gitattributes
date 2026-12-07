@@ -1,0 +1,4 @@
+# Keep runtime assets in Git and normal checkouts, but omit heavy binaries from source archives.
+public/assets/** export-ignore
+public/visual-reference-library/** export-ignore
+src/assets/images/** export-ignore
