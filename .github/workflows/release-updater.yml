@@ -145,7 +145,7 @@ jobs:
           fi
           "$APKSIGNER" verify --verbose "$APK"
           APK_BADGING="$("$AAPT2" dump badging "$APK")"
-          APK_VERSION_FIELDS="$(printf '%s\\n' "$APK_BADGING" | sed -n "s/^package: name='[^']*' versionCode='\\([0-9][0-9]*\\)' versionName='\\([^']*\\)'.*$/\\1 \\2/p" | head -n 1)"
+          APK_VERSION_FIELDS="$(printf '%s\n' "$APK_BADGING" | sed -n "s/^package: name='[^']*' versionCode='\([0-9][0-9]*\)' versionName='\([^']*\)'.*$/\1 \2/p" | head -n 1)"
           if [[ -z "$APK_VERSION_FIELDS" ]]; then
             echo "::error::Could not extract versionCode/versionName from the signed APK."
             exit 1
