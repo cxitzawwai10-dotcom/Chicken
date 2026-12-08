@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T03:35:17.138Z
-- **Current main commit:** [85cd30954614](https://github.com/cxitzawwai10-dotcom/Chicken/commit/85cd3095461468346e0bce9c10eeb895e89437e3)
+- **Last updated (UTC):** 2026-12-08T03:38:35.025Z
+- **Current main commit:** [0f4f58035362](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0f4f58035362c95129f6144be9f57c30f5b76e80)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#92](https://github.com/cxitzawwai10-dotcom/Chicken/pull/92) | fix(android): repair CAS adaptive launcher icon |
 | [#91](https://github.com/cxitzawwai10-dotcom/Chicken/pull/91) | fix(android): install supplied CAS launcher artwork |
 | [#90](https://github.com/cxitzawwai10-dotcom/Chicken/pull/90) | feat(android): install CAS cinematic launcher icon |
 | [#89](https://github.com/cxitzawwai10-dotcom/Chicken/pull/89) | fix(telegram): include ChatGPT prompt in PR failure alerts |
 | [#87](https://github.com/cxitzawwai10-dotcom/Chicken/pull/87) | refactor(local-first): remove legacy auth and demo-mode remnants |
-| [#88](https://github.com/cxitzawwai10-dotcom/Chicken/pull/88) | feat(automation): auto-handle GitHub bot comments and Telegram cards |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#92](https://github.com/cxitzawwai10-dotcom/Chicken/pull/92) | fix(android): repair CAS adaptive launcher icon | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47979962864) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
