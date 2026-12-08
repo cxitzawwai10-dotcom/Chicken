@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T00:52:27.530Z
-- **Current main commit:** [188a9406ebb5](https://github.com/cxitzawwai10-dotcom/Chicken/commit/188a9406ebb56e8c1ba0bbc375cb0e5472ab8162)
+- **Last updated (UTC):** 2026-12-08T02:43:46.871Z
+- **Current main commit:** [e6a106bfcf50](https://github.com/cxitzawwai10-dotcom/Chicken/commit/e6a106bfcf50674f36af389b8af4e05e2b388117)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#90](https://github.com/cxitzawwai10-dotcom/Chicken/pull/90) | feat(android): install CAS cinematic launcher icon | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47973136732) |
 
 ## Latest successful main Android build
 
