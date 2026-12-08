@@ -72,6 +72,39 @@ jobs:
             }
 
             const pr = candidates[0];
+
+            // Universal APK QA is an independent workflow so it does not add emulator
+            // load to ci.yml. Wait for its result before allowing this PR to merge.
+            const qaDeadline = Date.now() + 30 * 60 * 1000;
+            let qaRun = null;
+            while (Date.now() < qaDeadline) {
+              const { data: qaRuns } = await github.rest.actions.listWorkflowRuns({
+                owner,
+                repo,
+                workflow_id: "universal-apk-qa.yml",
+                branch: pr.head.ref,
+                event: "pull_request",
+                per_page: 30
+              });
+              const matchingRuns = (qaRuns.workflow_runs || [])
+                .filter(item => item.head_sha === pr.head.sha)
+                .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+              qaRun = matchingRuns[0] || null;
+
+              if (qaRun?.status === "completed") break;
+              await new Promise(resolve => setTimeout(resolve, 30000));
+            }
+
+            if (!qaRun || qaRun.status !== "completed" || qaRun.conclusion !== "success") {
+              core.notice(
+                `Skipping auto-merge; Universal APK QA did not pass for PR #${pr.number}. ` +
+                `QA status: ${qaRun?.status ?? "not-started"}, conclusion: ${qaRun?.conclusion ?? "missing"}.`
+              );
+              return;
+            }
+
+            core.notice(`Universal APK QA passed for PR #${pr.number} (run #${qaRun.run_number}). Proceeding with squash merge.`);
+
             await github.rest.pulls.merge({
               owner,
               repo,
@@ -80,7 +113,7 @@ jobs:
               sha: pr.head.sha
             });
 
-            core.notice(`Squash-merged PR #${pr.number} after verify and android-build passed.`);
+            core.notice(`Squash-merged PR #${pr.number} after verify, android-build, and Universal APK QA passed.`);
 
             // Dispatch a main app build only when the PR contains app changes.
             // Status/report workflow-only PRs already pass both PR verification jobs;
