@@ -6,10 +6,11 @@ import { nativeCreateProject, nativeLoadWorkspaceProjects, nativeSaveProjectPatc
 import type { StorageRepository, WorkspaceStateRecord } from './storage/StorageRepository';
 import type { NovelProject, StoryInputForm, StoryInputProfile } from './types';
 
-function createJsonResponse(body: unknown): Response {
-  return new Response(JSON.stringify(body), {
+function createSseResponse(events: unknown[]): Response {
+  const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
+  return new Response(body, {
     status: 200,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'text/event-stream' },
   });
 }
 
@@ -85,13 +86,18 @@ test('User Input -> Direct AI interpretation -> Local project persistence -> Out
     ephemeralApiKey: 'test-only-provider-key',
     fetchImpl: async (_input, init) => {
       capturedRequestBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-      return createJsonResponse({
-        choices: [{
-          message: { content: JSON.stringify(aiProfile) },
-          finish_reason: 'stop',
-        }],
-        usage: { prompt_tokens: 120, completion_tokens: 80, total_tokens: 200 },
-      });
+      return createSseResponse([
+        {
+          choices: [{
+            delta: { content: JSON.stringify(aiProfile) },
+            finish_reason: null,
+          }],
+        },
+        {
+          choices: [{ delta: {}, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 120, completion_tokens: 80, total_tokens: 200 },
+        },
+      ]);
     },
   };
 
