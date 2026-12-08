@@ -1824,6 +1824,8 @@ export async function refineShotPrompts(
   const prompt = `Refine the AI image and video motion prompts for this cinematic shot based on the director's instruction.
 DIRECTOR INSTRUCTION: ${instruction}
 
+IDENTITY CONSTRAINT: Preserve shot.character_identity_lock exactly in all three returned prompt fields. Never alter canonical appearance or voice; only change mutable state when the instruction explicitly supports it.
+
 CURRENT SHOT:
 ${JSON.stringify(shot, null, 2)}
 
@@ -1864,9 +1866,21 @@ ${refInstruction ? `\n${refInstruction}` : ''}`;
       ]
     : prompt;
 
-  return generateStructuredJsonWithContents(CORE_SYSTEM_IDENTITY, contents, schema, {
+  const refined = await generateStructuredJsonWithContents<
+    Pick<ShotRecord, 'first_frame_prompt' | 'last_frame_prompt' | 'motion_prompt' | 'negative_prompt'>
+  >(CORE_SYSTEM_IDENTITY, contents, schema, {
     gatewayContext,
   });
+  const lock = shot.character_identity_lock;
+  if (!lock) return refined;
+  const appendLock = (value: string) =>
+    value.includes('[CANONICAL CHARACTER IDENTITY LOCK') ? value : `${value.trim()}\n\n${lock}`;
+  return {
+    ...refined,
+    first_frame_prompt: appendLock(refined.first_frame_prompt),
+    motion_prompt: appendLock(refined.motion_prompt),
+    last_frame_prompt: appendLock(refined.last_frame_prompt),
+  };
 }
 
 // ============================================================================
