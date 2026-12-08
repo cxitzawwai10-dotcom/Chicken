@@ -1155,13 +1155,22 @@ export async function convertChapterToScenesDirect(
     (p) => p.approval_status === 'approved' || p.novel_text.trim().length > 0
   );
 
-  const prompt = `Convert this APPROVED Burmese novel chapter into distinct film Screenplay Scenes.
-Create a new scene whenever location, time of day, or dramatic character grouping changes.
-Keep action, dialogue, and scene titles in rich Burmese (with concise English cinematic descriptors in scene_description).
-Preserve all Story Bible and Visual Continuity rules.
-
-CHAPTER ${ctx.chapter_number}: ${ctx.chapter_title}
-APPROVED PARTS:
+  const sourceBrief = ctx.direct_video_context
+    ? `APPROVED BLUEPRINT CONTEXT (authoritative; do not invent missing story events):
+${JSON.stringify(
+  {
+    ...ctx.direct_video_context,
+    approved_part_metadata: approvedParts.map((p) => ({
+      part_id: p.part_id,
+      title: p.title,
+      narrative_objective: p.narrative_objective,
+      part_summary: p.part_summary,
+    })),
+  },
+  null,
+  2
+)}`
+    : `APPROVED NOVEL PARTS:
 ${JSON.stringify(
   approvedParts.map((p) => ({
     part_id: p.part_id,
@@ -1170,7 +1179,16 @@ ${JSON.stringify(
   })),
   null,
   2
-)}
+)}`;
+
+  const prompt = `Convert this ${ctx.direct_video_context ? 'APPROVED STORY BLUEPRINT' : 'APPROVED Burmese novel chapter'} into distinct film Screenplay Scenes.
+Create a new scene whenever location, time of day, dramatic character grouping, or a major action beat changes.
+Keep action, dialogue, and scene titles in rich Burmese (with concise English cinematic descriptors in scene_description).
+Preserve all approved Story Bible, character, world, and visual continuity rules.
+${ctx.direct_video_context ? 'Direct Video mode: novel prose is intentionally absent. Use chapter objective, summary, key events, important scenes, emotional arc, characters, locations, conflict, and ending hook from the approved Blueprint as the complete source. Do not fabricate dialogue or events not supported by that source.' : 'Novel mode: preserve the approved prose faithfully.'}
+
+CHAPTER ${ctx.chapter_number}: ${ctx.chapter_title}
+${sourceBrief}
 
 CHARACTERS & LOCATIONS BIBLE:
 ${JSON.stringify(
