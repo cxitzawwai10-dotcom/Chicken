@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T06:47:31.864Z
-- **Current main commit:** [bd4486b40dd2](https://github.com/cxitzawwai10-dotcom/Chicken/commit/bd4486b40dd276023cf3936e6138daff8e548149)
+- **Last updated (UTC):** 2026-12-08T07:29:25.746Z
+- **Current main commit:** [38bfc9e58c91](https://github.com/cxitzawwai10-dotcom/Chicken/commit/38bfc9e58c91bb280f0e32f01f141313c4c0a849)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#96](https://github.com/cxitzawwai10-dotcom/Chicken/pull/96) | Fix P0.1: Enforce canonical character identity across video prompts | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48011035063) |
 
 ## Latest successful main Android build
 
