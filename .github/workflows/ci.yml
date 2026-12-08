@@ -18,6 +18,8 @@ on:
 permissions:
   actions: read
   contents: read
+  issues: write
+  pull-requests: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -114,21 +116,74 @@ jobs:
       - name: Generate Capacitor Android project files
         run: npx cap sync android
 
-      - name: Validate Android launcher image assets
+      - name: Validate Android launcher PNG integrity, dimensions, and adaptive resources
         run: |
           python3 - <<'PY'
+          import struct
+          import zlib
           from pathlib import Path
 
-          assets = (
-              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_source.webp"),
-              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round_source.webp"),
-              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground_source.webp"),
-          )
-          for asset in assets:
-              data = asset.read_bytes()
-              if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
-                  raise SystemExit(f"Invalid or corrupt Android launcher WebP: {asset}")
-          print("All CAS launcher WebP assets have valid RIFF/WEBP headers.")
+          PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+          DENSITIES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+
+          def validate_png(path: Path, expected_size: int, expected_color_type: int) -> None:
+              data = path.read_bytes()
+              if not data.startswith(PNG_SIGNATURE):
+                  raise SystemExit(f"Invalid PNG signature: {path}")
+              offset = 8
+              idat = bytearray()
+              ihdr = None
+              saw_iend = False
+              while offset + 12 <= len(data):
+                  length = struct.unpack(">I", data[offset:offset + 4])[0]
+                  chunk_end = offset + 12 + length
+                  if chunk_end > len(data):
+                      raise SystemExit(f"Truncated PNG chunk in {path}")
+                  chunk_type = data[offset + 4:offset + 8]
+                  chunk_data = data[offset + 8:offset + 8 + length]
+                  stored_crc = struct.unpack(">I", data[offset + 8 + length:chunk_end])[0]
+                  actual_crc = zlib.crc32(chunk_type + chunk_data) & 0xffffffff
+                  if stored_crc != actual_crc:
+                      raise SystemExit(f"PNG CRC mismatch ({chunk_type.decode('ascii', 'replace')}) in {path}")
+                  if chunk_type == b"IHDR":
+                      if ihdr is not None or length != 13:
+                          raise SystemExit(f"Invalid PNG IHDR: {path}")
+                      ihdr = struct.unpack(">IIBBBBB", chunk_data)
+                  elif chunk_type == b"IDAT":
+                      idat.extend(chunk_data)
+                  elif chunk_type == b"IEND":
+                      saw_iend = True
+                      offset = chunk_end
+                      break
+                  offset = chunk_end
+              if not saw_iend or offset != len(data) or ihdr is None or not idat:
+                  raise SystemExit(f"Incomplete PNG file: {path}")
+              width, height, bit_depth, color_type, compression, filtering, interlace = ihdr
+              if (width, height) != (expected_size, expected_size):
+                  raise SystemExit(f"Wrong dimensions for {path}: {width}x{height}")
+              if bit_depth not in ((1, 2, 4, 8) if expected_color_type == 3 else (8,)) or color_type != expected_color_type or compression != 0 or filtering != 0 or interlace != 0:
+                  raise SystemExit(f"Unsupported PNG encoding in {path}: depth={bit_depth}, color={color_type}")
+              if color_type == 3:
+                  row_bytes = (width * bit_depth + 7) // 8
+              else:
+                  row_bytes = width * 4
+              expected_raw_size = height * (1 + row_bytes)
+              try:
+                  raw = zlib.decompress(bytes(idat))
+              except zlib.error as error:
+                  raise SystemExit(f"Invalid PNG image data in {path}: {error}")
+              if len(raw) != expected_raw_size or any(raw[row * (1 + row_bytes)] > 4 for row in range(height)):
+                  raise SystemExit(f"Invalid decoded PNG scanlines in {path}")
+
+          for density, size in DENSITIES.items():
+              validate_png(Path(f"android/app/src/main/res/mipmap-{density}/ic_launcher.png"), size, 3)
+          validate_png(Path("android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png"), 128, 6)
+
+          for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              xml = Path(f"android/app/src/main/res/mipmap-anydpi-v26/{name}").read_text()
+              if '@drawable/ic_launcher_foreground' not in xml or '@color/ic_launcher_background' not in xml:
+                  raise SystemExit(f"Adaptive icon XML has missing resource references: {name}")
+          print("All launcher PNGs pass CRC, full IDAT decompression, encoding, density, and adaptive XML checks.")
           PY
 
       - name: Set up Java 21
@@ -330,11 +385,80 @@ jobs:
             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
 
   notify-failure:
-    name: Send detailed Telegram failure report
+    name: Send detailed PR and Telegram failure report
     needs: [detect-dispatch-scope, verify, android-build, notify-main-success]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: write
     steps:
+      - name: Post detailed failure comment on the pull request
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GH_PAT || github.token }}
+          script: |
+            const pr = context.payload.pull_request;
+            if (!pr?.number) {
+              core.notice('No pull request is associated with this run; skipping PR comment.');
+              return;
+            }
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const runId = context.runId;
+            const runUrl = context.serverUrl + '/' + owner + '/' + repo + '/actions/runs/' + runId;
+            const { data } = await github.rest.actions.listJobsForWorkflowRun({
+              owner, repo, run_id: runId, per_page: 100
+            });
+            const failed = (data.jobs || []).filter(job =>
+              ['failure', 'cancelled'].includes(job.conclusion)
+            );
+            const details = failed.map(job => {
+              const steps = (job.steps || [])
+                .filter(step => ['failure', 'cancelled'].includes(step.conclusion))
+                .map(step => '- ' + step.name + ' — ' + step.conclusion);
+              return '### ' + job.name + ' — ' + job.conclusion + '\n' +
+                (steps.length ? steps.join('\n') : '- See job log for failure details') +
+                '\n[Open job logs](' + job.html_url + ')';
+            });
+            const marker = '<!-- chicken-ci-failure-report -->';
+            const body = [
+              marker,
+              '## Android / CI workflow failure details',
+              '',
+              'CI run for this pull request failed. The report is generated directly by the same CI run, so it does not depend on a separate workflow_run trigger.',
+              '',
+              '- **PR:** [#' + pr.number + ' — ' + pr.title + '](' + pr.html_url + ')',
+              '- **Branch:** ' + pr.head.ref,
+              '- **Commit:** ' + context.sha,
+              '- **Workflow run:** [Open complete logs](' + runUrl + ')',
+              '',
+              details.length ? details.join('\n\n') : 'GitHub reported a failed workflow, but did not return failed job details.',
+              '',
+              '### Next action',
+              'Inspect the failed step and job logs, apply the smallest safe fix on this PR branch, and rerun verify and android-build.',
+              '',
+              'Architecture guardrails: keep Local-First storage, SQLCipher, Keystore, package ID, signing, and updater unchanged. Gemini API quota must remain zero.'
+            ].join('\n');
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pr.number, per_page: 100
+            });
+            const existing = comments.find(comment => comment.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner, repo, comment_id: existing.id, body
+              });
+              core.info('Updated sticky CI failure comment #' + existing.id + '.');
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: pr.number, body
+              });
+              core.info('Posted CI failure details to PR #' + pr.number + '.');
+            }
+
       - name: Send failed job, step, and error details to Telegram
         env:
           GH_TOKEN: ${{ github.token }}
