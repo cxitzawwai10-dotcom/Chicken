@@ -791,15 +791,15 @@ function resolvePreviousShotChronologically(
   project: NovelProject,
   targetScene: SceneRecord
 ): { shot: ShotRecord; scene: SceneRecord } | null {
-  const chapterOrder = new Map(
+  const chapterOrder = new Map<string, number>(
     [...project.chapters]
       .sort((a, b) => a.chapter_number - b.chapter_number)
-      .map((chapter, index) => [chapter.chapter_id, index])
+      .map((chapter, index): [string, number] => [chapter.chapter_id, index])
   );
   const scenesById = new Map(project.scenes.map((item) => [item.scene_id, item]));
   scenesById.set(targetScene.scene_id, targetScene);
 
-  return project.shots
+  const ordered = project.shots
     .map((shot) => ({ shot, scene: scenesById.get(shot.scene_id) }))
     .filter(
       (entry): entry is { shot: ShotRecord; scene: SceneRecord } =>
@@ -809,8 +809,8 @@ function resolvePreviousShotChronologically(
     .sort((a, b) => {
       const sceneOrder = compareSceneChronology(a.scene, b.scene, chapterOrder);
       return sceneOrder !== 0 ? sceneOrder : a.shot.shot_number - b.shot.shot_number;
-    })
-    .at(-1) ?? null;
+    });
+  return ordered[ordered.length - 1] ?? null;
 }
 
 function buildPreviousShotEndStateHandoff(
