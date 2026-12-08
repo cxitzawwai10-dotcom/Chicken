@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T02:46:30.804Z
-- **Current main commit:** [6228b77ff539](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6228b77ff5398c62afa4e84000cf37346f66fb57)
+- **Last updated (UTC):** 2026-12-08T02:46:56.683Z
+- **Current main commit:** [20e0503766ce](https://github.com/cxitzawwai10-dotcom/Chicken/commit/20e0503766ced542b084e20a9b1d9fd098a40a91)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#90](https://github.com/cxitzawwai10-dotcom/Chicken/pull/90) | feat(android): install CAS cinematic launcher icon |
 | [#89](https://github.com/cxitzawwai10-dotcom/Chicken/pull/89) | fix(telegram): include ChatGPT prompt in PR failure alerts |
 | [#87](https://github.com/cxitzawwai10-dotcom/Chicken/pull/87) | refactor(local-first): remove legacy auth and demo-mode remnants |
 | [#88](https://github.com/cxitzawwai10-dotcom/Chicken/pull/88) | feat(automation): auto-handle GitHub bot comments and Telegram cards |
 | [#86](https://github.com/cxitzawwai10-dotcom/Chicken/pull/86) | docs(telegram): inventory main alerts and bots |
-| [#85](https://github.com/cxitzawwai10-dotcom/Chicken/pull/85) | ci: add PR failure comment and Telegram alert workflow |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#90](https://github.com/cxitzawwai10-dotcom/Chicken/pull/90) | feat(android): install CAS cinematic launcher icon | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47973136732) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
