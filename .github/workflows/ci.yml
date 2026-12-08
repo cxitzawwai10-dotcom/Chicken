@@ -114,6 +114,23 @@ jobs:
       - name: Generate Capacitor Android project files
         run: npx cap sync android
 
+      - name: Validate Android launcher image assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          assets = (
+              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_source.webp"),
+              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round_source.webp"),
+              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground_source.webp"),
+          )
+          for asset in assets:
+              data = asset.read_bytes()
+              if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+                  raise SystemExit(f"Invalid or corrupt Android launcher WebP: {asset}")
+          print("All CAS launcher WebP assets have valid RIFF/WEBP headers.")
+          PY
+
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
