@@ -645,9 +645,17 @@ function resolveSceneCharacterIdentity(
   }
 
   const dialogueIds = (scene.dialogue ?? []).map((line) => {
-    const id = line.character_id
-      ? line.character_id
-      : resolveCanonicalCharacterId(line.character, candidates, `dialogue in scene ${scene.scene_id}`);
+    const resolvedLabelId = resolveCanonicalCharacterId(
+      line.character,
+      candidates,
+      `dialogue in scene ${scene.scene_id}`
+    );
+    const id = line.character_id || resolvedLabelId;
+    if (line.character_id && line.character_id !== resolvedLabelId) {
+      throw new Error(
+        `Dialogue speaker "${line.character}" conflicts with canonical character_id "${line.character_id}" in scene ${scene.scene_id}.`
+      );
+    }
     if (!candidateById.has(id)) {
       throw new Error(`Scene ${scene.scene_id} dialogue references unknown character_id "${id}".`);
     }
