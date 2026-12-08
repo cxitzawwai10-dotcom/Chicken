@@ -34,7 +34,9 @@ import {
   resolveScreenplaySceneContext,
   resolveShotProductionContext,
   stampSceneCanonProvenance,
+  stampSceneCanonicalCharacterIds,
   stampShotCanonProvenance,
+  stampShotCharacterIdentityLock,
   tryResolveApprovedCanonContext,
 } from '../src/core/canonContext';
 import type { NovelOutlineDraft } from '../src/core/novelOutlineEngine';
@@ -1471,6 +1473,9 @@ CHARACTERS & VISUAL CONTINUITY MEMORY:
 ${JSON.stringify(
   {
     characters: ctx.characters,
+    character_ids: ctx.character_ids,
+    dialogue_character_ids: ctx.dialogue_character_ids,
+    canonical_character_identity_lock: ctx.character_identity_lock,
     locations: ctx.locations,
     visual_continuity: ctx.visual_continuity,
   },
@@ -1617,7 +1622,7 @@ ${ctx.visual_style_direction}`;
     const intExt = rs.interior_or_exterior.toUpperCase();
     const tod = rs.day_or_night.toUpperCase();
     return stampSceneCanonProvenance(
-      {
+      stampSceneCanonicalCharacterIds(project, {
         scene_id: allocateId(project, 'SCENE'),
         scene_number: baseNumber + idx + 1,
         source_chapter_id: chapterId,
@@ -1636,7 +1641,7 @@ ${ctx.visual_style_direction}`;
         approval_status: 'draft',
         created_at: ts,
         updated_at: ts,
-      },
+      }),
       ctx.provenance
     );
   });
@@ -1719,9 +1724,11 @@ CRITICAL RULES:
 - motion_prompt MUST use chronological timestamped micro-movements (e.g., "0.0s-1.5s: ... 1.5s-3.5s: ...").
 - Keep dialogue in original Burmese from the scene, and specify voice_direction, sound_effects, ambient_sound, and background_music.
 - Maintain strict visual continuity with character bibles and the previous shot.
+- Use only canonical character_ids supplied below; never identify characters by substring, order, or guesswork.
+- Repeat the exact same immutable appearance and voice identity lock in first_frame_prompt, motion_prompt, and last_frame_prompt. Clothing, pose, expression, and location may change only when explicitly supported by the scene action.
 ${refInstruction ? `\n${refInstruction}\n` : ''}
 SCENE TO BREAK DOWN:
-${JSON.stringify(scene, null, 2)}
+${JSON.stringify(ctx.scene, null, 2)}
 
 CHARACTERS & VISUAL CONTINUITY:
 ${JSON.stringify(
@@ -1767,16 +1774,19 @@ ${JSON.stringify(
 
   return rawShots.map((rs, idx) =>
     stampShotCanonProvenance(
-      applyVisualStyleToShotRecord(
-        {
-          ...rs,
-          shot_id: allocateId(project, 'SHOT'),
+      stampShotCharacterIdentityLock(
+        applyVisualStyleToShotRecord(
+          {
+            ...rs,
+            shot_id: allocateId(project, 'SHOT'),
           scene_id: scene.scene_id,
           shot_number: existingForScene + idx + 1,
           updated_at: ts,
         },
-        project,
-        scene
+          project,
+          ctx.scene
+        ),
+        ctx
       ),
       ctx.provenance
     )
