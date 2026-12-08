@@ -439,8 +439,7 @@ export const ScreenplayPanel: React.FC<ScreenplayPanelProps> = ({
                           </p>
                           <StageStatusBadge
                             status={sc.approval_status}
-                            showDemoTag={false}
-                          />
+                                        />
                         </div>
                         <p className="text-xs text-[#A1A1AA]">
                           {sc.scene_title} · Tone: {sc.emotional_tone}

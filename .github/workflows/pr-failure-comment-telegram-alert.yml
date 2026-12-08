@@ -119,7 +119,7 @@ jobs:
               ['failure', 'cancelled'].includes(job.conclusion)
             );
 
-            const diagnosticPattern = /(##\\[error\\]|\\bError:|npm ERR!|FAILURE:|\\bFAILED\\b|Exception|Could not|not found|permission denied|timed out|timeout|Execution failed|BUILD FAILED|Task .* failed)/i;
+            const diagnosticPattern = /(##\[error\]|\berror\s+TS\d+|\bError:|npm ERR!|FAILURE:|\bFAILED\b|Exception|Could not|not found|permission denied|timed out|timeout|Execution failed|BUILD FAILED|Task .* failed)/i;
             const cleanLine = line => String(line)
               .replace(/\x1b\[[0-9;]*m/g, '')
               .replace(/[\r\t]/g, ' ')

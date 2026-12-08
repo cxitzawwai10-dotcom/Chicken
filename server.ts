@@ -344,25 +344,9 @@ async function startServer() {
     res.json({
       mode: geminiConfigured ? 'GEMINI_API_CONNECTED' : 'LOCAL_MODE_API_KEY_REQUIRED',
       gemini_configured: geminiConfigured,
-      mock_engine: false,
       model: geminiConfigured ? 'gemini-4-hydrogen' : 'No AI provider configured',
     });
   });
-
-  // Sample fixtures are unavailable in local-first production mode.
-  app.post('/api/projects/:id/load-sample', requireLocalMode, (_req, res) =>
-    sendMissingApiKeyError(res)
-  );
-
-  // Sample fixtures are unavailable in local-first production mode.
-  app.post('/api/projects/:id/load-full-sample', requireLocalMode, (_req, res) =>
-    sendMissingApiKeyError(res)
-  );
-
-  // Demo fixtures are unavailable in local-first production mode.
-  app.post('/api/projects/:id/load-demo-400', requireLocalMode, (_req, res) =>
-    sendMissingApiKeyError(res)
-  );
 
   // Import project JSON scoped to authenticated owner
   app.post('/api/projects/import', requireLocalMode, (req, res) => {

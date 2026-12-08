@@ -55,7 +55,7 @@ export interface StoryIdeaItem {
   planned_ending: string;
   is_favorite: boolean;
   approval_status: ApprovalStatus;
-  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT';
+  source_tag: 'USER INPUT';
   created_at: string;
   updated_at: string;
 }
@@ -67,7 +67,7 @@ export interface StoryConceptState {
   visual_direction: string;
   approval_status: ApprovalStatus;
   rejection_reason: string | null;
-  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
+  source_tag: 'USER INPUT' | 'AI GENERATED';
   updated_at: string | null;
 }
 
@@ -736,7 +736,7 @@ export interface StoryBlueprintRecord {
   approved_at: string | null;
   rejection_reason: string | null;
   updated_at: string | null;
-  source_tag: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
+  source_tag: 'USER INPUT' | 'AI GENERATED';
   main_story_info: BlueprintMainStoryInfo;
   story_structure: BlueprintStoryStructure;
   character_architecture: BlueprintCharacterArchitectureEntry[];
@@ -1206,7 +1206,7 @@ export interface SceneRecord {
   emotional_tone: string;
   scene_description: string;
   approval_status: 'draft' | 'generated' | 'pending_user_approval' | 'needs_revision' | 'rejected' | 'approved';
-  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
+  source_tag?: 'USER INPUT' | 'AI GENERATED';
   source_blueprint_version?: number | null;
   source_blueprint_version_id?: string | null;
   source_blueprint_hash?: string | null;
@@ -1272,7 +1272,7 @@ export interface ShotRecord {
   end_frame_state_id?: string | null;
   action_sequence_ids?: string[];
   approval_status?: ApprovalStatus;
-  source_tag?: 'DEMO / MOCK DATA' | 'USER INPUT' | 'AI GENERATED';
+  source_tag?: 'USER INPUT' | 'AI GENERATED';
   /** Canonical character IDs actually visible/audible in this shot. */
   character_ids?: string[];
   /** Canonical speaker IDs for the dialogue spoken in this shot, in dialogue order. */
@@ -1860,7 +1860,6 @@ export interface NovelProject {
   schema_version: '1.0';
   project: ProjectMeta;
   configuration: ProjectConfiguration;
-  demo_mode: boolean;
   story_creation_mode?: StoryCreationMode;
   /** Selects novel prose production or direct Blueprint-to-video production. */
   production_mode?: ProductionMode;
