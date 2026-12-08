@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T08:00:42.647Z
-- **Current main commit:** [fd92a7646d17](https://github.com/cxitzawwai10-dotcom/Chicken/commit/fd92a7646d17af8c6f9b90223af9cc53be943887)
+- **Last updated (UTC):** 2026-12-08T08:01:52.489Z
+- **Current main commit:** [797258f1653c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/797258f1653cddddc08215f99a3a608a0a6c3fcf)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#98](https://github.com/cxitzawwai10-dotcom/Chicken/pull/98) | Fix Vercel ignoreCommand schema length | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48015741415) |
 
 ## Latest successful main Android build
 
