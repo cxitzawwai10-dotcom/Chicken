@@ -115,8 +115,21 @@ export interface ChapterWriterContext {
   writing_preferences: WritingPreferences;
 }
 
+export interface DirectVideoSceneBlueprintContext {
+  source_mode: 'direct_video';
+  provenance: CanonProvenance;
+  chapter_outline: ChapterOutlineItem;
+  main_story_info: BlueprintMainStoryInfo;
+  story_structure: BlueprintStoryStructure;
+  characters: BlueprintCharacterArchitectureEntry[];
+  world_building: BlueprintWorldBuilding;
+  plot_architecture: BlueprintPlotArchitecture;
+  ending_architecture: BlueprintEndingArchitecture;
+}
+
 export interface ScreenplaySceneContext {
   provenance: CanonProvenance | null;
+  direct_video_context?: DirectVideoSceneBlueprintContext;
   chapter_id: string;
   chapter_number: number;
   chapter_title: string;
@@ -455,6 +468,33 @@ export function resolveScreenplaySceneContext(
     .sort((a, b) => a.part_number - b.part_number);
 
   const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
+  const directVideoContext =
+    project.production_mode === 'direct_video'
+      ? (() => {
+          if (!canon) {
+            throw new Error('Direct Video Scene Breakdown requires an explicitly approved Story Blueprint.');
+          }
+          const chapterOutline = canon.chapter_outlines.find(
+            (item) => item.chapter_id === chapterId
+          );
+          if (!chapterOutline) {
+            throw new Error(
+              `Chapter "${chapterId}" was not found in the approved Story Blueprint.`
+            );
+          }
+          return {
+            source_mode: 'direct_video' as const,
+            provenance: canon.provenance,
+            chapter_outline: structuredClone(chapterOutline),
+            main_story_info: structuredClone(canon.main_story_info),
+            story_structure: structuredClone(canon.story_structure),
+            characters: structuredClone(canon.character_architecture),
+            world_building: structuredClone(canon.world_building),
+            plot_architecture: structuredClone(canon.plot_architecture),
+            ending_architecture: structuredClone(canon.ending_architecture),
+          };
+        })()
+      : undefined;
   const dynamicCharMap = new Map(
     (project.story_memory.character_states ?? []).map((c) => [c.character_id, c])
   );
@@ -482,6 +522,7 @@ export function resolveScreenplaySceneContext(
 
   return {
     provenance: canon?.provenance ?? null,
+    direct_video_context: directVideoContext,
     chapter_id: chapter.chapter_id,
     chapter_number: chapter.chapter_number,
     chapter_title: chapter.title,
