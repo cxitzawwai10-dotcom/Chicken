@@ -158,6 +158,9 @@ export interface ShotProductionContext {
     clothing: string;
     visual_identity_notes: string;
   }>;
+  character_ids: string[];
+  dialogue_character_ids: string[];
+  character_identity_lock: string;
   locations: LocationRecord[];
   important_objects: ImportantObject[];
   visual_continuity: VisualContinuityEntry[];
@@ -545,41 +548,237 @@ export function resolveScreenplaySceneContext(
 /**
  * Resolves Shot Production & Prompt context strictly from Verified Approved Canon + Visual Continuity.
  */
+function normalizeCharacterIdentityKey(value: string): string {
+  return value.trim().toLocaleLowerCase();
+}
+
+interface CanonicalSceneCharacter {
+  character_id: string;
+  name: string;
+  appearance: string;
+  clothing: string;
+  speech_pattern: string;
+  voice_profile?: CharacterRecord['identity']['voice_profile'];
+  visual_identity_notes: string;
+}
+
+function getCanonicalSceneCharacters(
+  project: NovelProject,
+  canon: ApprovedCanonContext | null
+): CanonicalSceneCharacter[] {
+  if (canon) {
+    const dynamicById = new Map(
+      canon.dynamic_memory.character_states.map((entry) => [entry.character_id, entry])
+    );
+    return canon.character_architecture.map((entry) => {
+      const dynamic = dynamicById.get(entry.character_id);
+      return {
+        character_id: entry.character_id,
+        name: entry.name,
+        appearance: entry.appearance || dynamic?.identity.appearance || '',
+        clothing: dynamic?.current_state.clothing || entry.clothing || '',
+        speech_pattern: entry.speech_pattern || dynamic?.identity.speech_pattern || '',
+        voice_profile: dynamic?.identity.voice_profile,
+        visual_identity_notes: entry.visual_identity_notes || '',
+      };
+    });
+  }
+  return project.characters.map((entry) => ({
+    character_id: entry.character_id,
+    name: entry.character_name,
+    appearance: entry.identity.appearance || '',
+    clothing: entry.current_state.clothing || '',
+    speech_pattern: entry.identity.speech_pattern || '',
+    voice_profile: entry.identity.voice_profile,
+    visual_identity_notes: entry.identity.appearance || '',
+  }));
+}
+
+function resolveCanonicalCharacterId(
+  label: string,
+  candidates: CanonicalSceneCharacter[],
+  context: string
+): string {
+  const key = normalizeCharacterIdentityKey(label);
+  if (!key) throw new Error(`Character identity is missing in ${context}.`);
+  const matches = candidates.filter(
+    (entry) =>
+      normalizeCharacterIdentityKey(entry.character_id) === key ||
+      normalizeCharacterIdentityKey(entry.name) === key
+  );
+  const ids = [...new Set(matches.map((entry) => entry.character_id))];
+  if (ids.length !== 1) {
+    throw new Error(
+      ids.length === 0
+        ? `Unknown character "${label}" in ${context}; match an approved canonical character ID/name.`
+        : `Ambiguous character "${label}" in ${context}; use its canonical character_id.`
+    );
+  }
+  return ids[0];
+}
+
+function resolveSceneCharacterIdentity(
+  scene: SceneRecord,
+  candidates: CanonicalSceneCharacter[]
+): { character_ids: string[]; dialogue_character_ids: string[]; characters: CanonicalSceneCharacter[] } {
+  const candidateById = new Map(candidates.map((entry) => [entry.character_id, entry]));
+  const sceneIds = scene.character_ids?.length
+    ? [...scene.character_ids]
+    : scene.characters.map((name) =>
+        resolveCanonicalCharacterId(name, candidates, `scene ${scene.scene_id}`)
+      );
+  if (new Set(sceneIds).size !== sceneIds.length) {
+    throw new Error(`Scene ${scene.scene_id} contains duplicate canonical character IDs.`);
+  }
+  for (const id of sceneIds) {
+    if (!candidateById.has(id)) {
+      throw new Error(`Scene ${scene.scene_id} references unknown canonical character_id "${id}".`);
+    }
+  }
+  for (const name of scene.characters) {
+    const resolvedId = resolveCanonicalCharacterId(name, candidates, `scene ${scene.scene_id}`);
+    if (!sceneIds.includes(resolvedId)) {
+      throw new Error(
+        `Scene ${scene.scene_id} character "${name}" does not match its canonical character_ids.`
+      );
+    }
+  }
+
+  const dialogueIds = (scene.dialogue ?? []).map((line) => {
+    const id = line.character_id
+      ? line.character_id
+      : resolveCanonicalCharacterId(line.character, candidates, `dialogue in scene ${scene.scene_id}`);
+    if (!candidateById.has(id)) {
+      throw new Error(`Scene ${scene.scene_id} dialogue references unknown character_id "${id}".`);
+    }
+    if (!sceneIds.includes(id)) {
+      throw new Error(
+        `Dialogue speaker "${line.character}" is missing from scene ${scene.scene_id} canonical character_ids.`
+      );
+    }
+    return id;
+  });
+  return {
+    character_ids: sceneIds,
+    dialogue_character_ids: [...new Set(dialogueIds)],
+    characters: sceneIds.map((id) => candidateById.get(id)!),
+  };
+}
+
+/** Resolve scene cast and dialogue speakers by exact canonical ID/name only; never guess by substring or list position. */
+export function stampSceneCanonicalCharacterIds(
+  project: NovelProject,
+  scene: SceneRecord
+): SceneRecord {
+  const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
+  const candidates = getCanonicalSceneCharacters(project, canon);
+  const resolved = resolveSceneCharacterIdentity(scene, candidates);
+  const characterById = new Map(candidates.map((entry) => [entry.character_id, entry]));
+  return {
+    ...scene,
+    character_ids: resolved.character_ids,
+    dialogue: (scene.dialogue ?? []).map((line) => ({
+      ...line,
+      character_id: line.character_id || resolveCanonicalCharacterId(
+        line.character,
+        candidates,
+        `dialogue in scene ${scene.scene_id}`
+      ),
+      character: characterById.get(
+        line.character_id || resolveCanonicalCharacterId(
+          line.character,
+          candidates,
+          `dialogue in scene ${scene.scene_id}`
+        )
+      )?.name || line.character,
+    })),
+  };
+}
+
+function buildCanonicalCharacterIdentityLock(
+  characters: CanonicalSceneCharacter[]
+): string {
+  if (characters.length === 0) return '';
+  const entries = characters.map((character) => {
+    const voice = character.voice_profile
+      ? [
+          `pitch=${character.voice_profile.pitch}`,
+          `timbre=${character.voice_profile.timbre}`,
+          `resonance=${character.voice_profile.resonance}`,
+          `pace=${character.voice_profile.speaking_pace}`,
+          `accent=${character.voice_profile.accent_and_dialect}`,
+          `articulation=${character.voice_profile.articulation}`,
+          `signature=${character.voice_profile.vocal_signature}`,
+          ...character.voice_profile.consistency_constraints,
+        ].filter(Boolean).join('; ')
+      : character.speech_pattern;
+    return [
+      `character_id=${character.character_id}; name=${character.name}`,
+      `IMMUTABLE APPEARANCE: ${character.appearance || 'Not specified in approved canon; do not invent or alter'}`,
+      `VISUAL IDENTITY NOTES: ${character.visual_identity_notes || 'No additional notes'}`,
+      `VOICE IDENTITY: ${voice || 'Not specified in approved canon; preserve established voice'}`,
+      `CURRENT WARDROBE STATE (mutable only with explicit scene action): ${character.clothing || 'Not specified'}`,
+    ].join(' | ');
+  });
+  return `[CANONICAL CHARACTER IDENTITY LOCK — KEEP IDENTICAL IN START FRAME, MOTION & AUDIO, AND END FRAME]\n${entries.map((entry) => `- ${entry}`).join('\n')}\nDo not alter face shape, age, skin tone, hairstyle, body proportions, identifying marks, or voice signature. Change clothing, pose, expression, and location only when the approved scene/action explicitly requires it.`;
+}
+
+export function stampShotCharacterIdentityLock(
+  shot: ShotRecord,
+  context: ShotProductionContext
+): ShotRecord {
+  const lock = context.character_identity_lock;
+  const appendLock = (prompt: string) =>
+    !lock || prompt.includes('[CANONICAL CHARACTER IDENTITY LOCK')
+      ? prompt
+      : `${prompt.trim()}\n\n${lock}`;
+  return {
+    ...shot,
+    character_ids: [...context.character_ids],
+    dialogue_character_ids: [...context.dialogue_character_ids],
+    character_identity_lock: lock,
+    first_frame_prompt: appendLock(shot.first_frame_prompt),
+    motion_prompt: appendLock(shot.motion_prompt),
+    last_frame_prompt: appendLock(shot.last_frame_prompt),
+  };
+}
+
 export function resolveShotProductionContext(
   project: NovelProject,
   scene: SceneRecord
 ): ShotProductionContext {
   const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
-  const dynamicCharMap = new Map(
-    (project.story_memory.character_states ?? []).map((c) => [c.character_id, c])
-  );
-  const previousShot = project.shots[project.shots.length - 1] ?? null;
-
-  const characters = canon
-    ? canon.character_architecture.map((c) => {
-        const dyn = dynamicCharMap.get(c.character_id);
-        return {
-          character_id: c.character_id,
-          name: c.name,
-          appearance: c.appearance || dyn?.identity.appearance || '',
-          clothing: dyn?.current_state.clothing || c.clothing || '',
-          visual_identity_notes: c.visual_identity_notes || '',
-        };
-      })
-    : project.characters.map((c) => ({
-        character_id: c.character_id,
-        name: c.character_name,
-        appearance: c.identity.appearance || '',
-        clothing: c.current_state.clothing || '',
-        visual_identity_notes: [c.identity.appearance, c.current_state.clothing]
-          .filter(Boolean)
-          .join(' · '),
-      }));
+  const canonicalCharacters = getCanonicalSceneCharacters(project, canon);
+  const resolved = resolveSceneCharacterIdentity(scene, canonicalCharacters);
+  const previousShot = project.shots
+    .filter((shot) => shot.scene_id === scene.scene_id && shot.shot_number < Number.MAX_SAFE_INTEGER)
+    .sort((a, b) => b.shot_number - a.shot_number)[0] ?? null;
+  const characters = resolved.characters.map((character) => ({
+    character_id: character.character_id,
+    name: character.name,
+    appearance: character.appearance,
+    clothing: character.clothing,
+    visual_identity_notes: character.visual_identity_notes,
+  }));
 
   return {
     provenance: canon?.provenance ?? null,
-    scene,
+    scene: {
+      ...scene,
+      character_ids: resolved.character_ids,
+      dialogue: (scene.dialogue ?? []).map((line) => ({
+        ...line,
+        character_id: line.character_id || resolveCanonicalCharacterId(
+          line.character,
+          canonicalCharacters,
+          `dialogue in scene ${scene.scene_id}`
+        ),
+      })),
+    },
     characters,
+    character_ids: resolved.character_ids,
+    dialogue_character_ids: resolved.dialogue_character_ids,
+    character_identity_lock: buildCanonicalCharacterIdentityLock(resolved.characters),
     locations: canon
       ? structuredClone(canon.world_building.locations ?? [])
       : structuredClone(project.world.locations ?? []),
