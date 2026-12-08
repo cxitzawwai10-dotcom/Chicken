@@ -572,13 +572,19 @@ function getCanonicalSceneCharacters(
     );
     return canon.character_architecture.map((entry) => {
       const dynamic = dynamicById.get(entry.character_id);
+      const legacy = project.characters.find((character) => character.character_id === entry.character_id);
       return {
         character_id: entry.character_id,
         name: entry.name,
-        appearance: entry.appearance || dynamic?.identity.appearance || '',
-        clothing: dynamic?.current_state.clothing || entry.clothing || '',
-        speech_pattern: entry.speech_pattern || dynamic?.identity.speech_pattern || '',
-        voice_profile: dynamic?.identity.voice_profile,
+        appearance: entry.appearance || dynamic?.identity.appearance || legacy?.identity.appearance || '',
+        clothing:
+          dynamic?.current_state.clothing ||
+          legacy?.current_state.clothing ||
+          entry.clothing ||
+          '',
+        speech_pattern:
+          entry.speech_pattern || dynamic?.identity.speech_pattern || legacy?.identity.speech_pattern || '',
+        voice_profile: dynamic?.identity.voice_profile || legacy?.identity.voice_profile,
         visual_identity_notes: entry.visual_identity_notes || '',
       };
     });
@@ -624,9 +630,16 @@ function resolveSceneCharacterIdentity(
   const candidateById = new Map(candidates.map((entry) => [entry.character_id, entry]));
   const sceneIds = scene.character_ids?.length
     ? [...scene.character_ids]
-    : scene.characters.map((name) =>
-        resolveCanonicalCharacterId(name, candidates, `scene ${scene.scene_id}`)
-      );
+    : [
+        ...new Set([
+          ...scene.characters.map((name) =>
+            resolveCanonicalCharacterId(name, candidates, `scene ${scene.scene_id}`)
+          ),
+          ...(scene.dialogue ?? []).map((line) =>
+            resolveCanonicalCharacterId(line.character, candidates, `dialogue in scene ${scene.scene_id}`)
+          ),
+        ]),
+      ];
   if (new Set(sceneIds).size !== sceneIds.length) {
     throw new Error(`Scene ${scene.scene_id} contains duplicate canonical character IDs.`);
   }
