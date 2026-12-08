@@ -1734,6 +1734,9 @@ CHARACTERS & VISUAL CONTINUITY:
 ${JSON.stringify(
   {
     characters: ctx.characters,
+    character_ids: ctx.character_ids,
+    dialogue_character_ids: ctx.dialogue_character_ids,
+    canonical_character_identity_lock: ctx.character_identity_lock,
     locations: ctx.locations,
     important_objects: ctx.important_objects,
     visual_continuity: ctx.visual_continuity,
