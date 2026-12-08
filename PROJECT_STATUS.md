@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T16:31:30.032Z
-- **Current main commit:** [beb2369dfdd4](https://github.com/cxitzawwai10-dotcom/Chicken/commit/beb2369dfdd4d5c7b62f0fd008ed6da98c438bec)
+- **Last updated (UTC):** 2026-12-08T16:31:50.594Z
+- **Current main commit:** [d49a44df5aef](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d49a44df5aefc229a9272c1b66baee138fbe7255)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#101](https://github.com/cxitzawwai10-dotcom/Chicken/pull/101) | fix(android): fail closed on incomplete SQLCipher key records |
 | [#100](https://github.com/cxitzawwai10-dotcom/Chicken/pull/100) | fix(ai): prevent unsafe retries after request dispatch |
 | [#99](https://github.com/cxitzawwai10-dotcom/Chicken/pull/99) | test: add User Input → AI → Local Output E2E coverage |
 | [#98](https://github.com/cxitzawwai10-dotcom/Chicken/pull/98) | Fix Vercel ignoreCommand schema length |
 | [#97](https://github.com/cxitzawwai10-dotcom/Chicken/pull/97) | Fix P0.2: Resolve chronological shot continuity handoff |
-| [#96](https://github.com/cxitzawwai10-dotcom/Chicken/pull/96) | Fix P0.1: Enforce canonical character identity across video prompts |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#101](https://github.com/cxitzawwai10-dotcom/Chicken/pull/101) | fix(android): fail closed on incomplete SQLCipher key records | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48106428958) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
