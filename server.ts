@@ -12,6 +12,7 @@ import {
   approvePartTransaction,
   approveStoryArchitecture,
   buildNovelExport,
+  canApproveShot,
   canConvertChapterToScreenplay,
   canGeneratePart,
   normalizeProject,
@@ -2454,6 +2455,8 @@ async function startServer() {
 
     try {
       if (action === 'APPROVE') {
+        const gate = canApproveShot(project, target.shot_id);
+        if (!gate.allowed) return res.status(409).json({ error: gate.reason || 'Shot continuity approval gate failed.' });
         project.shots[shotIdx] = { ...target, approval_status: 'approved', updated_at: ts };
       } else if (action === 'REJECT') {
         project.shots[shotIdx] = { ...target, approval_status: 'needs_revision', updated_at: ts };
