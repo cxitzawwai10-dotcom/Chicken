@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T04:37:35.924Z
-- **Current main commit:** [6cee2841b583](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6cee2841b58341d970587893d7a5d97319dd147b)
+- **Last updated (UTC):** 2026-12-08T06:41:23.924Z
+- **Current main commit:** [d5057c08a983](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d5057c08a983f87d9b25786c6079c31be93882d5)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#95](https://github.com/cxitzawwai10-dotcom/Chicken/pull/95) | Fix P0.3: Use approved Blueprint context for Direct Video scenes | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48004268230) |
 
 ## Latest successful main Android build
 
