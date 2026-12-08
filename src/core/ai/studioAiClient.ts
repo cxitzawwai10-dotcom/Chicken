@@ -1373,9 +1373,9 @@ ${JSON.stringify(
           {
             ...rs,
             shot_id: allocateId(project, 'SHOT'),
-          scene_id: scene.scene_id,
-          shot_number: existingForScene + idx + 1,
-          updated_at: ts,
+            scene_id: scene.scene_id,
+            shot_number: existingForScene + idx + 1,
+            updated_at: ts,
         },
           project,
           ctx.scene
