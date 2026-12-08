@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-07T20:24:34.103Z
-- **Current main commit:** [010f8e674c8e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/010f8e674c8e8cb0bf4a23dff16c88c0725a936b)
+- **Last updated (UTC):** 2026-12-08T00:28:47.600Z
+- **Current main commit:** [d55905520e5a](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d55905520e5a711cc15359a4f300b866c5f02a80)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#88](https://github.com/cxitzawwai10-dotcom/Chicken/pull/88) | feat(automation): auto-handle GitHub bot comments and Telegram cards | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47954056167) |
 | [#87](https://github.com/cxitzawwai10-dotcom/Chicken/pull/87) | refactor(local-first): remove legacy auth and demo-mode remnants | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47910437842) |
 
 ## Latest successful main Android build
