@@ -114,21 +114,34 @@ jobs:
       - name: Generate Capacitor Android project files
         run: npx cap sync android
 
-      - name: Validate Android launcher image assets
+      - name: Validate Android launcher PNG assets and density sizes
         run: |
           python3 - <<'PY'
+          import struct
           from pathlib import Path
 
-          assets = (
-              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_source.webp"),
-              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round_source.webp"),
-              Path("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground_source.webp"),
-          )
-          for asset in assets:
-              data = asset.read_bytes()
-              if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
-                  raise SystemExit(f"Invalid or corrupt Android launcher WebP: {asset}")
-          print("All CAS launcher WebP assets have valid RIFF/WEBP headers.")
+          densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for density, expected in densities.items():
+              path = Path(f"android/app/src/main/res/mipmap-{density}/ic_launcher.png")
+              data = path.read_bytes()
+              if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+                  raise SystemExit(f"Invalid launcher PNG: {path}")
+              width, height = struct.unpack(">II", data[16:24])
+              if (width, height) != (expected, expected):
+                  raise SystemExit(f"Wrong launcher size for {density}: {width}x{height}")
+
+          foreground = Path("android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png")
+          data = foreground.read_bytes()
+          if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+              raise SystemExit(f"Invalid adaptive foreground PNG: {foreground}")
+          if struct.unpack(">II", data[16:24]) != (128, 128):
+              raise SystemExit("Adaptive foreground must be a 128x128 transparent PNG")
+
+          for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              xml = Path(f"android/app/src/main/res/mipmap-anydpi-v26/{name}").read_text()
+              if "@drawable/ic_launcher_foreground" not in xml:
+                  raise SystemExit(f"{name} does not use the CAS adaptive foreground")
+          print("CAS launcher PNGs and Android density dimensions are valid.")
           PY
 
       - name: Set up Java 21
