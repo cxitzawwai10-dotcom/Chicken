@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T00:45:17.989Z
-- **Current main commit:** [67b46695db7c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/67b46695db7ce0820ec08698ded43f826b7a5199)
+- **Last updated (UTC):** 2026-12-08T00:46:40.084Z
+- **Current main commit:** [08a2abd68679](https://github.com/cxitzawwai10-dotcom/Chicken/commit/08a2abd686792fb0e1b78644ff07c7f7fe10d703)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#89](https://github.com/cxitzawwai10-dotcom/Chicken/pull/89) | fix(telegram): include ChatGPT prompt in PR failure alerts | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47956761203) |
 
 ## Latest successful main Android build
 
