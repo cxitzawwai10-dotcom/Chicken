@@ -469,6 +469,56 @@ test('Step 6 Storage E2E [Mocked Native SQLCipher Integration]: CRUD, novels/cha
   const chaptersAfterPart = await repo.getProjectChapters(ownerA, proj1.project.project_id);
   assert.equal(chaptersAfterPart[0].parts.length, 2);
 
+  const beforeShotGate = (await repo.getProject(ownerA, proj1.project.project_id))!;
+  beforeShotGate.shots[0].stale_against_blueprint = true;
+  beforeShotGate.shots[0].stale_reason = 'Approved Blueprint changed; shot needs revalidation.';
+  await repo.saveProjectAtomic(ownerA, beforeShotGate);
+  await assert.rejects(
+    () => nativeApplyShotNonAiAction(ownerA, proj1.project.project_id, 'SH_001', 'APPROVE', repo),
+    /Approved Blueprint changed/
+  );
+
+  const afterStaleGate = (await repo.getProject(ownerA, proj1.project.project_id))!;
+  afterStaleGate.shots[0].stale_against_blueprint = false;
+  afterStaleGate.shots[0].stale_reason = null;
+  afterStaleGate.cinematic_intelligence = {
+    schema_version: '1.0',
+    generated_at: '2026-12-09T00:00:00.000Z',
+    updated_at: '2026-12-09T00:00:00.000Z',
+    environments: [],
+    initial_character_states: [],
+    props: [],
+    prop_changes: [],
+    action_sequences: [],
+    action_beats: [],
+    frame_states: [],
+    continuity_findings: [{
+      finding_id: 'FIND_SHOT_APPROVAL_GATE',
+      rule_code: 'CHARACTER_TELEPORTATION',
+      severity: 'CRITICAL',
+      category: 'Position',
+      message: 'Unresolved shot transition jump.',
+      affected_scene_id: 'SC_001',
+      affected_shot_id: 'SH_001',
+      affected_character_id: null,
+      affected_prop_id: null,
+      requires_user_review: true,
+      resolved: false,
+      suggested_fix: 'Align the next start frame with the prior end frame.',
+    }],
+    unresolved_ambiguities_count: 1,
+    last_validated_at: '2026-12-09T00:00:00.000Z',
+  };
+  await repo.saveProjectAtomic(ownerA, afterStaleGate);
+  await assert.rejects(
+    () => nativeApplyShotNonAiAction(ownerA, proj1.project.project_id, 'SH_001', 'APPROVE', repo),
+    /unresolved critical continuity issue/
+  );
+
+  const afterCriticalGate = (await repo.getProject(ownerA, proj1.project.project_id))!;
+  afterCriticalGate.cinematic_intelligence!.continuity_findings[0].resolved = true;
+  afterCriticalGate.cinematic_intelligence!.unresolved_ambiguities_count = 0;
+  await repo.saveProjectAtomic(ownerA, afterCriticalGate);
   await nativeApplyShotNonAiAction(ownerA, proj1.project.project_id, 'SH_001', 'APPROVE', repo);
   const scenesShots = await repo.getProjectScenesAndShots(ownerA, proj1.project.project_id);
   assert.equal(scenesShots.shots[0].approval_status, 'approved');
