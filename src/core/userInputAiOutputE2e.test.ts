@@ -3,7 +3,7 @@ import test from 'node:test';
 import { interpretStoryInputDirect } from './ai/studioAiClient';
 import type { DirectAiClientRuntimeOptions } from './ai/DirectAiClient';
 import { nativeCreateProject, nativeLoadWorkspaceProjects, nativeSaveProjectPatch } from './storage/nativeStudioService';
-import type { StorageRepository } from './storage/StorageRepository';
+import type { StorageRepository, WorkspaceStateRecord } from './storage/StorageRepository';
 import type { NovelProject, StoryInputForm, StoryInputProfile } from './types';
 
 function createJsonResponse(body: unknown): Response {
@@ -15,26 +15,26 @@ function createJsonResponse(body: unknown): Response {
 
 function createLocalRepository(): StorageRepository {
   const projectsByOwner = new Map<string, Map<string, NovelProject>>();
-  const workspaceByOwner = new Map<string, Awaited<ReturnType<StorageRepository['getWorkspaceState']>>>();
+  const workspaceByOwner = new Map<string, WorkspaceStateRecord>();
 
   return {
     backend: 'sqlite_cipher',
-    async listProjects(ownerUid) {
+    async listProjects(ownerUid: string) {
       return Array.from(projectsByOwner.get(ownerUid)?.values() ?? []);
     },
-    async getProject(ownerUid, projectId) {
+    async getProject(ownerUid: string, projectId: string) {
       return projectsByOwner.get(ownerUid)?.get(projectId) ?? null;
     },
-    async saveProjectAtomic(ownerUid, project) {
+    async saveProjectAtomic(ownerUid: string, project: NovelProject) {
       if (!projectsByOwner.has(ownerUid)) projectsByOwner.set(ownerUid, new Map());
       const saved = structuredClone({ ...project, owner_uid: ownerUid });
       projectsByOwner.get(ownerUid)!.set(saved.project.project_id, saved);
       return structuredClone(saved);
     },
-    async getWorkspaceState(ownerUid) {
+    async getWorkspaceState(ownerUid: string) {
       return structuredClone(workspaceByOwner.get(ownerUid) ?? null);
     },
-    async saveWorkspaceState(state) {
+    async saveWorkspaceState(state: WorkspaceStateRecord) {
       workspaceByOwner.set(state.owner_uid, structuredClone(state));
       return structuredClone(state);
     },
