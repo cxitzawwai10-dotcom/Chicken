@@ -403,56 +403,65 @@ test('HTTP 429 with unknown quota reset skips key for current generation and ret
   assert.equal(res2.text, 'Key 1');
 });
 
-test('HTTP 500/502/503 and Network errors perform max 2 retries per key with 1s and 2s delays before rotating', async () => {
+test('HTTP 5xx and network failures never retry or rotate without proof the request was not dispatched', async () => {
   const recordedDelays: number[] = [];
-  const attemptLog: Array<{ key: string; retryIndex: number; code: string }> = [];
-
+  const attemptedKeys: string[] = [];
   const pool = new ApiKeyPoolManager({
     provider: 'OpenAI',
     initialKeys: [
       makeKey('oa_1', 'OpenAI', '2026-01-01T00:00:00Z'),
       makeKey('oa_2', 'OpenAI', '2026-01-02T00:00:00Z'),
     ],
-    sleep: async (ms) => {
-      recordedDelays.push(ms);
-    },
+    sleep: async (ms) => { recordedDelays.push(ms); },
   });
 
-  let oa1Count = 0;
-  let oa2Count = 0;
-  const res = await pool.executeRequest(async ({ key }) => {
-    if (key.keyId === 'oa_1') {
-      const idx = oa1Count++;
-      const status = idx === 0 ? 500 : idx === 1 ? 502 : 503;
-      attemptLog.push({ key: key.keyName, retryIndex: idx, code: `HTTP_${status}` });
+  await assert.rejects(
+    pool.executeRequest(async ({ key }) => {
+      attemptedKeys.push(key.keyName);
       throw new AiClientError({
         code: 'PROVIDER_UNAVAILABLE',
-        statusCode: status,
-        httpStatus: status,
+        statusCode: 503,
+        httpStatus: 503,
         provider: 'OpenAI',
         retryable: true,
-        message: `Upstream ${status}`,
+        message: 'Upstream 503; request outcome is ambiguous',
       });
-    }
-    const idx = oa2Count++;
-    attemptLog.push({ key: key.keyName, retryIndex: idx, code: idx === 0 ? 'NETWORK_ERROR' : 'OK' });
-    if (idx === 0) {
-      throw new AiClientError({
+    }),
+    (err: unknown) => err instanceof AiClientError && err.statusCode === 503
+  );
+
+  assert.deepEqual(attemptedKeys, ['Key 1']);
+  assert.deepEqual(recordedDelays, []);
+});
+
+test('ApiKeyPoolManager retries an explicitly proven pre-dispatch failure within the bounded retry budget', async () => {
+  const delays: number[] = [];
+  let calls = 0;
+  const pool = new ApiKeyPoolManager({
+    provider: 'OpenAI',
+    initialKeys: [makeKey('oa_preflight', 'OpenAI')],
+    sleep: async (ms) => { delays.push(ms); },
+  });
+
+  const result = await pool.executeRequest(async () => {
+    calls += 1;
+    if (calls === 1) {
+      const err = new AiClientError({
         code: 'NETWORK_ERROR',
         statusCode: 503,
         provider: 'OpenAI',
         retryable: true,
-        message: 'Socket reset',
+        message: 'Connection rejected before request dispatch',
       });
+      Object.assign(err, { requestDispatched: false });
+      throw err;
     }
-    return { text: 'recovered-after-network-retry' };
+    return { text: 'safe-retry-success' };
   });
 
-  assert.equal(oa1Count, 3); // initial attempt + 2 retries
-  assert.equal(oa2Count, 2); // initial network failure + 1s delay retry succeeds
-  assert.deepEqual(recordedDelays, [1000, 2000, 1000]);
-  assert.equal(res.text, 'recovered-after-network-retry');
-  assert.equal(res.keyName, 'Key 2');
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [1000]);
+  assert.equal(result.text, 'safe-retry-success');
 });
 
 test('Pass aborts active attempt, skips active key circularly, and rejects late chunks/results from passed attempt', async () => {
@@ -497,7 +506,7 @@ test('Pass aborts active attempt, skips active key circularly, and rejects late 
   assert.equal(pool.isKeySkippedForSession('gem_1'), true);
 });
 
-test('Response start timeout switches key and rejects late response from previous timed-out attempt', async () => {
+test('Response-start timeout is terminal and never dispatches a second key request', async () => {
   const pool = new ApiKeyPoolManager({
     provider: 'OpenAI',
     initialKeys: [
@@ -508,9 +517,10 @@ test('Response start timeout switches key and rejects late response from previou
     overallTimeoutMs: 100,
   });
 
-  let firstAborted = false;
-  const res = await pool.executeRequest(async ({ key, signal }) => {
-    if (key.keyId === 'oa_1') {
+  const attemptedKeys: string[] = [];
+  await assert.rejects(
+    pool.executeRequest(async ({ key }) => {
+      attemptedKeys.push(key.keyName);
       throw new AiClientError({
         code: 'REQUEST_TIMEOUT',
         statusCode: 504,
@@ -518,17 +528,12 @@ test('Response start timeout switches key and rejects late response from previou
         provider: 'OpenAI',
         retryable: true,
         timedOutPhase: 'response_start',
-        message: 'Did not start within 10s',
+        message: 'Request was dispatched but no response started',
       });
-    }
-    firstAborted = true;
-    void signal;
-    return { text: 'ok-after-timeout' };
-  });
-
-  assert.equal(firstAborted, true);
-  assert.equal(res.text, 'ok-after-timeout');
-  assert.equal(res.keyName, 'Key 2');
+    }),
+    (err: unknown) => err instanceof AiClientError && err.code === 'REQUEST_TIMEOUT'
+  );
+  assert.deepEqual(attemptedKeys, ['Key 1']);
 
   // Verify attempt-level signal abort fence prevents accepting late result even without thrown error
   const passPool = new ApiKeyPoolManager({

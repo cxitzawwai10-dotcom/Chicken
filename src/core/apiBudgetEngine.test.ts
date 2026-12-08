@@ -75,6 +75,31 @@ test('classifyApiFailureForRecovery respects HTTP 429 Retry-After, retry policy 
   assert.equal(abortDecision.shouldRetry, false);
 });
 
+test('ambiguous post-send failures and malformed responses never auto-retry; explicit pre-dispatch failures may retry', async () => {
+  const ambiguousErrors = [
+    new AiClientError({ code: 'REQUEST_TIMEOUT', statusCode: 504, retryable: true, message: 'post-send timeout' }),
+    new AiClientError({ code: 'PROVIDER_UNAVAILABLE', statusCode: 503, httpStatus: 503, retryable: true, message: 'ambiguous 503' }),
+    new AiClientError({ code: 'NETWORK_ERROR', statusCode: 503, retryable: true, message: 'socket reset' }),
+    new AiClientError({ code: 'INVALID_PROVIDER_RESPONSE', statusCode: 502, retryable: true, message: 'malformed output' }),
+  ];
+
+  for (const err of ambiguousErrors) {
+    const decision = classifyApiFailureForRecovery(err, 0, 'standard');
+    assert.equal(decision.shouldRetry, false, err.code);
+  }
+
+  const safePreDispatch = new AiClientError({
+    code: 'NETWORK_ERROR',
+    statusCode: 503,
+    retryable: true,
+    message: 'connection rejected before dispatch',
+  });
+  Object.assign(safePreDispatch, { requestDispatched: false });
+  const safeDecision = classifyApiFailureForRecovery(safePreDispatch, 0, 'standard');
+  assert.equal(safeDecision.kind, 'transient_retryable');
+  assert.equal(safeDecision.shouldRetry, true);
+});
+
 test('executeWithRetryPolicy retries bounded transient errors and succeeds without exceeding retry policy', async () => {
   let calls = 0;
   let retryWaits = 0;

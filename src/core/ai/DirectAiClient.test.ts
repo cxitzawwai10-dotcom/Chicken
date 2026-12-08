@@ -392,6 +392,51 @@ test('Native bridge fails closed on missing or mismatched ownerUid and enforces 
   );
 });
 
+test('generateStructuredJson never replays malformed responses, ambiguous 5xx, or post-send timeouts', async () => {
+  const context = { keyId: 'key_retry_guard', provider: 'OpenAI' as const, modelId: 'gpt-6.2-sol' };
+
+  for (const scenario of ['malformed', 'server_error', 'timeout'] as const) {
+    let fetchCalls = 0;
+    const client = new DirectAiClient();
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      fetchCalls += 1;
+      if (scenario === 'timeout') {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('request timed out after dispatch');
+            err.name = 'AbortError';
+            reject(err);
+          }, { once: true });
+        });
+      }
+      if (scenario === 'server_error') {
+        return makeJsonResponse({ error: { message: 'upstream unavailable' } }, 503);
+      }
+      return makeJsonResponse({
+        choices: [{ message: { content: '{not-valid-json' }, finish_reason: 'stop' }],
+      });
+    };
+
+    await assert.rejects(
+      client.generateStructuredJson(
+        {
+          userPrompt: 'Return strict JSON',
+          maxJsonRetries: 2,
+          responseStartTimeoutMs: 20,
+          overallTimeoutMs: 100,
+        },
+        context,
+        {
+          transportMode: 'direct_fetch',
+          ephemeralApiKey: 'sk-test-retry-guard',
+          fetchImpl,
+        }
+      )
+    );
+    assert.equal(fetchCalls, 1, scenario + ' must not be automatically replayed');
+  }
+});
+
 test('DirectAiClient error classification & secret scrubbing prevents leaking API keys', async () => {
   const client = new DirectAiClient();
   const secretKey = 'sk-super-secret-value-abcdef123456';
