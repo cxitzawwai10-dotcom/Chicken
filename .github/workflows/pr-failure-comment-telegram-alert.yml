@@ -13,6 +13,10 @@ on:
       - Zero-Quota Auto Status
       - Zero-Quota Telegram Notifications
     types: [completed]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
 
 permissions:
   actions: read
@@ -256,7 +260,7 @@ jobs:
             const telegramFailureText = failureEntries.map(entry =>
               '- ' + entry.job + ' [' + entry.conclusion + '] | Steps: ' +
               entry.steps.join(', ') + ' | ' + entry.summary.slice(0, 180)
-            ).join('\\n').slice(0, 2200);
+            ).join('\n').slice(0, 2200);
             core.setOutput('telegram_failure_details', telegramFailureText);
 
             try {
@@ -343,3 +347,95 @@ jobs:
             --data-urlencode "text=${message}" \
             --data-urlencode "disable_web_page_preview=true" \
             || echo "::warning::Telegram delivery failed; PR failure reporting remains non-blocking."
+
+  notify-github-bot-comment:
+    name: Forward GitHub bot PR comments to Telegram
+    if: >-
+      (github.event_name == 'issue_comment' &&
+       github.event.action == 'created' &&
+       github.event.issue.pull_request != null &&
+       github.event.comment.user.type == 'Bot' &&
+       !contains(github.event.comment.body, '<!-- chicken-pr-failure-alert -->')) ||
+      (github.event_name == 'pull_request_review_comment' &&
+       github.event.action == 'created' &&
+       github.event.comment.user.type == 'Bot')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Prepare GitHub bot comment Telegram card
+        id: card
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const isReview = context.eventName === 'pull_request_review_comment';
+            const comment = context.payload.comment || {};
+            const prNumber = isReview
+              ? context.payload.pull_request?.number
+              : context.payload.issue?.number;
+            if (!prNumber || !comment.user || comment.user.type !== 'Bot') {
+              core.setOutput('ready', 'false');
+              core.notice('Event is not a GitHub bot comment on a pull request.');
+              return;
+            }
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber
+            });
+            const escapeHtml = value => String(value ?? '')
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;')
+              .replace(/"/g, '&quot;');
+            const rawBody = String(comment.body || '(empty bot comment)');
+            const maxBodyLength = 2600;
+            const body = rawBody.length > maxBodyLength
+              ? rawBody.slice(0, maxBodyLength) + '\n\n[Comment truncated; open GitHub link for the full text.]'
+              : rawBody;
+            const commentUrl = comment.html_url || pr.html_url;
+            const kind = isReview ? 'Review comment' : 'PR conversation comment';
+            const message = [
+              '<b>CHICKEN • GITHUB BOT COMMENT</b>',
+              '<blockquote><b>PR:</b> <a href="' + escapeHtml(pr.html_url) + '">#' + pr.number + ' — ' + escapeHtml(pr.title) + '</a>',
+              '<b>Branch:</b> <code>' + escapeHtml(pr.head?.ref || 'unknown') + '</code>',
+              '<b>Bot:</b> ' + escapeHtml(comment.user.login || 'GitHub App bot'),
+              '<b>Type:</b> ' + kind + '</blockquote>',
+              '<b>Bot comment:</b>',
+              '<pre>' + escapeHtml(body) + '</pre>',
+              '<b>ChatGPT action rule:</b> Open this PR/comment, inspect the exact bot finding and raw logs, then immediately apply the smallest safe fix on the affected PR branch when actionable. Preserve Local-First rules; do not invoke Gemini unless the owner explicitly comments <code>/gemini-fix</code>.',
+              '<i>Telegram is an outbound alert channel; paste/forward this card into the Planning for Chicken ChatGPT project to start the fix.</i>'
+            ].join('\n');
+            core.setOutput('ready', 'true');
+            core.setOutput('message', message);
+            core.setOutput('comment_url', commentUrl);
+            core.setOutput('pr_url', pr.html_url);
+            core.setOutput('pr_number', String(pr.number));
+      - name: Send GitHub bot comment Telegram card
+        if: steps.card.outputs.ready == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MESSAGE: ${{ steps.card.outputs.message }}
+          COMMENT_URL: ${{ steps.card.outputs.comment_url }}
+          PR_URL: ${{ steps.card.outputs.pr_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${TELEGRAM_BOT_TOKEN:-}" || -z "${TELEGRAM_CHAT_ID:-}" ]]; then
+            echo "::warning::Telegram secrets are absent; GitHub bot comment card skipped."
+            exit 0
+          fi
+          reply_markup="$(python3 -c 'import json,os; print(json.dumps({"inline_keyboard":[[{"text":"Open Bot Comment","url":os.environ["COMMENT_URL"]},{"text":"Open PR","url":os.environ["PR_URL"]}]]}))')"
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 1 --retry-all-errors \
+            --request POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            --data-urlencode "parse_mode=HTML" \
+            --data-urlencode "disable_web_page_preview=true" \
+            --data-urlencode "reply_markup=${reply_markup}"
