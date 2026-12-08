@@ -31,6 +31,22 @@ data class SealedSecret(
 )
 
 /**
+ * Distinguishes an absent database-key record from a damaged partial record.
+ * A partial record must never be treated as first-install state: doing so could
+ * replace the key needed to decrypt an existing SQLCipher database.
+ */
+internal fun hasCompleteSealedDatabaseKey(ciphertextB64: String?, ivB64: String?): Boolean {
+  val hasCiphertext = !ciphertextB64.isNullOrBlank()
+  val hasIv = !ivB64.isNullOrBlank()
+  if (hasCiphertext != hasIv) {
+    throw IllegalStateException(
+      "SQLCipher database key record is incomplete in DataStore. Existing local data was preserved."
+    )
+  }
+  return hasCiphertext && hasIv
+}
+
+/**
  * Manages the Android Keystore AES-GCM-256 master key and Jetpack DataStore
  * persistence for the randomly generated 32-byte SQLCipher database key and
  * per-record BYOK API key encryption.
@@ -116,7 +132,7 @@ object KeystoreMasterKeyManager {
     val existingCiphertext = prefs[PREF_DB_KEY_SEALED]
     val existingIv = prefs[PREF_DB_KEY_IV]
 
-    if (!existingCiphertext.isNullOrBlank() && !existingIv.isNullOrBlank()) {
+    if (hasCompleteSealedDatabaseKey(existingCiphertext, existingIv)) {
       val unsealed = try {
         decryptWithAad(SealedSecret(existingCiphertext, existingIv), aad)
       } catch (err: Exception) {
