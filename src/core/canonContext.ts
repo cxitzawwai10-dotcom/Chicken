@@ -803,7 +803,7 @@ function resolvePreviousShotChronologically(
     .map((shot) => ({ shot, scene: scenesById.get(shot.scene_id) }))
     .filter(
       (entry): entry is { shot: ShotRecord; scene: SceneRecord } =>
-        Boolean(entry.scene) &&
+        entry.scene !== undefined &&
         compareSceneChronology(entry.scene, targetScene, chapterOrder) <= 0
     )
     .sort((a, b) => {
