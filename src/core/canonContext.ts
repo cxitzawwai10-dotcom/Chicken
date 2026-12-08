@@ -141,6 +141,9 @@ export interface ScreenplaySceneContext {
     clothing: string;
     visual_identity_notes: string;
   }>;
+  character_ids: string[];
+  dialogue_character_ids: string[];
+  character_identity_lock: string;
   locations: LocationRecord[];
   important_objects: ImportantObject[];
   world_rules: WorldRule[];
@@ -531,6 +534,11 @@ export function resolveScreenplaySceneContext(
     chapter_title: chapter.title,
     approved_parts: approvedParts,
     characters,
+    character_ids: characters.map((character) => character.character_id),
+    dialogue_character_ids: [],
+    character_identity_lock: buildCanonicalCharacterIdentityLock(
+      getCanonicalSceneCharacters(project, canon)
+    ),
     locations: canon
       ? structuredClone(canon.world_building.locations ?? [])
       : structuredClone(project.world.locations ?? []),
