@@ -134,7 +134,7 @@ object KeystoreMasterKeyManager {
 
     if (hasCompleteSealedDatabaseKey(existingCiphertext, existingIv)) {
       val unsealed = try {
-        decryptWithAad(SealedSecret(existingCiphertext, existingIv), aad)
+        decryptWithAad(SealedSecret(requireNotNull(existingCiphertext), requireNotNull(existingIv)), aad)
       } catch (err: Exception) {
         throw IllegalStateException(
           "Unable to unseal the SQLCipher database key from Android Keystore.",
