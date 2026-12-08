@@ -390,6 +390,47 @@ test('detectStaleArtifactsAgainstCanon performs visual-only, entity-scoped, and 
   assert.equal(draftEdit.chapters[1].stale_against_blueprint, false);
 });
 
+test('approved visual canon changes mark matching downstream scenes and shots stale end-to-end', () => {
+  const project = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Canon v1');
+  const canonV1 = resolveApprovedBlueprintVersion(project.story_blueprint)!;
+  const scene = {
+    ...createBlankScene(project, 'CH_001'),
+    scene_id: 'SCENE_CANON_E2E',
+    characters: ['ကိုသက်နိုင်'],
+    source_blueprint_version: canonV1.version_number,
+    source_blueprint_version_id: canonV1.version_id,
+    source_blueprint_hash: canonV1.content_hash,
+  };
+  const shot = {
+    ...createBlankShot(project, scene.scene_id),
+    shot_id: 'SHOT_CANON_E2E',
+    first_frame_prompt: 'ကိုသက်နိုင် wears the original brown raincoat.',
+    source_blueprint_version: canonV1.version_number,
+    source_blueprint_version_id: canonV1.version_id,
+    source_blueprint_hash: canonV1.content_hash,
+  };
+  project.scenes = [scene];
+  project.shots = [shot];
+
+  const changedCharacters = project.story_blueprint!.character_architecture.map((character) =>
+    character.character_id === 'CHAR_001'
+      ? { ...character, clothing: 'အနက်ရောင် ကုတ်အင်္ကျီရှည်' }
+      : character
+  );
+  const draft = updateBlueprintSectionTransaction(
+    project,
+    'character_architecture',
+    changedCharacters
+  );
+  const approvedV2 = approveStoryBlueprintTransaction(draft, 'Approve visual canon change');
+
+  assert.equal(approvedV2.story_blueprint?.approved_version_number, 2);
+  assert.equal(approvedV2.scenes[0].stale_against_blueprint, true);
+  assert.equal(approvedV2.shots[0].stale_against_blueprint, true);
+  assert.match(approvedV2.shots[0].stale_reason || '', /visual appearance\/clothing updated/);
+  assert.equal(approvedV2.shots[0].approval_status, shot.approval_status);
+});
+
 test('initializeContinuityMemoryFromBlueprint merges additively without erasing runtime chapter deltas', () => {
   const proj = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Canon v1');
   // Simulate runtime progress in Chapter 1
