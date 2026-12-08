@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T07:47:49.258Z
-- **Current main commit:** [25bef17e2cf4](https://github.com/cxitzawwai10-dotcom/Chicken/commit/25bef17e2cf4b7c5d1abc3b48ad087e326a60734)
+- **Last updated (UTC):** 2026-12-08T07:55:46.263Z
+- **Current main commit:** [88bb43d0ae5b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/88bb43d0ae5b6044325d58b4e3f7d89ef0032d27)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#97](https://github.com/cxitzawwai10-dotcom/Chicken/pull/97) | Fix P0.2: Resolve chronological shot continuity handoff | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48014849817) |
 
 ## Latest successful main Android build
 
