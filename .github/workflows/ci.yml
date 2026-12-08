@@ -123,7 +123,7 @@ jobs:
           import zlib
           from pathlib import Path
 
-          PNG_SIGNATURE = b"\\x89PNG\\r\\n\\x1a\\n"
+          PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
           DENSITIES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 
           def validate_png(path: Path, expected_size: int, expected_color_type: int) -> None:
@@ -161,15 +161,18 @@ jobs:
               width, height, bit_depth, color_type, compression, filtering, interlace = ihdr
               if (width, height) != (expected_size, expected_size):
                   raise SystemExit(f"Wrong dimensions for {path}: {width}x{height}")
-              if bit_depth != 8 or color_type != expected_color_type or compression != 0 or filtering != 0 or interlace != 0:
+              if bit_depth not in ((4, 8) if expected_color_type == 3 else (8,)) or color_type != expected_color_type or compression != 0 or filtering != 0 or interlace != 0:
                   raise SystemExit(f"Unsupported PNG encoding in {path}: depth={bit_depth}, color={color_type}")
-              channels = 3 if color_type == 2 else 4
-              expected_raw_size = height * (1 + width * channels)
+              if color_type == 3:
+                  row_bytes = (width * bit_depth + 7) // 8
+              else:
+                  row_bytes = width * 4
+              expected_raw_size = height * (1 + row_bytes)
               try:
                   raw = zlib.decompress(bytes(idat))
               except zlib.error as error:
                   raise SystemExit(f"Invalid PNG image data in {path}: {error}")
-              if len(raw) != expected_raw_size or any(raw[row * (1 + width * channels)] > 4 for row in range(height)):
+              if len(raw) != expected_raw_size or any(raw[row * (1 + row_bytes)] > 4 for row in range(height)):
                   raise SystemExit(f"Invalid decoded PNG scanlines in {path}")
 
           for density, size in DENSITIES.items():
