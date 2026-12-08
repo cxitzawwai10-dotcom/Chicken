@@ -750,9 +750,7 @@ export function resolveShotProductionContext(
   const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
   const canonicalCharacters = getCanonicalSceneCharacters(project, canon);
   const resolved = resolveSceneCharacterIdentity(scene, canonicalCharacters);
-  const previousShot = project.shots
-    .filter((shot) => shot.scene_id === scene.scene_id && shot.shot_number < Number.MAX_SAFE_INTEGER)
-    .sort((a, b) => b.shot_number - a.shot_number)[0] ?? null;
+  const previousShot = project.shots[project.shots.length - 1] ?? null;
   const characters = resolved.characters.map((character) => ({
     character_id: character.character_id,
     name: character.name,
