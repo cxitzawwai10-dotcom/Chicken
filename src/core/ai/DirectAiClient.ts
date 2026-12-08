@@ -583,8 +583,14 @@ export class DirectAiClient {
           if (err.code === 'REQUEST_ABORTED') {
             throw err;
           }
-          const isJsonParseFailure = err.code === 'INVALID_PROVIDER_RESPONSE';
-          if (attempt < maxRetries && (isJsonParseFailure || (retryTransient && err.retryable))) {
+          const retryMetadata = err as AiClientError & {
+            requestDispatched?: unknown;
+            safeToRetryBeforeSend?: unknown;
+          };
+          const definitelyNotSent =
+            retryMetadata.requestDispatched === false ||
+            (retryMetadata.requestDispatched !== true && retryMetadata.safeToRetryBeforeSend === true);
+          if (attempt < maxRetries && retryTransient && err.retryable && definitelyNotSent) {
             continue;
           }
         }

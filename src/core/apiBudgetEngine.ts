@@ -472,7 +472,13 @@ export function classifyApiFailureForRecovery(
   const lower = msg.toLowerCase();
   const errObj =
     err && typeof err === 'object'
-      ? (err as { code?: unknown; retryable?: unknown; retryAfterMs?: unknown })
+      ? (err as {
+          code?: unknown;
+          retryable?: unknown;
+          retryAfterMs?: unknown;
+          requestDispatched?: unknown;
+          safeToRetryBeforeSend?: unknown;
+        })
       : null;
   const errCode = typeof errObj?.code === 'string' ? errObj.code : '';
   const errRetryable =
@@ -483,6 +489,9 @@ export function classifyApiFailureForRecovery(
       : typeof errObj?.retryAfterMs === 'number'
       ? errObj.retryAfterMs
       : undefined;
+  const requestDefinitelyNotSent =
+    errObj?.requestDispatched === false ||
+    (errObj?.requestDispatched !== true && errObj?.safeToRetryBeforeSend === true);
 
   if (
     errCode === 'REQUEST_ABORTED' ||
@@ -548,25 +557,29 @@ export function classifyApiFailureForRecovery(
     };
   }
 
-  if (
-    errCode === 'INVALID_PROVIDER_RESPONSE' ||
-    errCode === 'REQUEST_TIMEOUT'
-  ) {
-    const delayMs = 800 * (attempt + 1) + Math.round(Math.random() * 250);
+  if (errCode === 'INVALID_PROVIDER_RESPONSE') {
     return {
-      kind:
-        errCode === 'INVALID_PROVIDER_RESPONSE'
-          ? 'malformed_or_truncated'
-          : 'transient_retryable',
-      shouldRetry: canRetryMore,
-      retryAfterMs: delayMs,
+      kind: 'malformed_or_truncated',
+      shouldRetry: false,
+      retryAfterMs: 0,
       userMessage: msg,
       preserveLocalState: true,
       allowsOfflineReadsAndProcess02: true,
     };
   }
 
-  if (errRetryable) {
+  if (errCode === 'REQUEST_TIMEOUT' && !requestDefinitelyNotSent) {
+    return {
+      kind: 'terminal_error',
+      shouldRetry: false,
+      retryAfterMs: 0,
+      userMessage: msg,
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (errRetryable && requestDefinitelyNotSent) {
     const delayMs =
       WORKFLOW_TRANSIENT_RETRY_DELAYS_MS[attempt] ??
       WORKFLOW_TRANSIENT_RETRY_DELAYS_MS[WORKFLOW_TRANSIENT_RETRY_DELAYS_MS.length - 1];

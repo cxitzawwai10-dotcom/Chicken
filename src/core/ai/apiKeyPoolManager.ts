@@ -281,16 +281,21 @@ function isHttp429Error(err: AiClientError): boolean {
   return err.httpStatus === 429 || err.statusCode === 429 || err.code === 'PROVIDER_RATE_LIMITED';
 }
 
-function isTransientRetryableError(err: AiClientError): boolean {
-  const status = err.httpStatus ?? err.statusCode;
-  if (err.code === 'NETWORK_ERROR') return true;
-  if (status === 500 || status === 502 || status === 503) return true;
-  if (err.code === 'PROVIDER_UNAVAILABLE') return true;
-  return false;
+function isDefinitelyNotSentError(err: AiClientError): boolean {
+  const metadata = err as AiClientError & {
+    requestDispatched?: unknown;
+    safeToRetryBeforeSend?: unknown;
+  };
+  return (
+    metadata.requestDispatched === false ||
+    (metadata.requestDispatched !== true && metadata.safeToRetryBeforeSend === true)
+  );
 }
 
-function isResponseStartTimeoutError(err: AiClientError): boolean {
-  return err.code === 'REQUEST_TIMEOUT';
+function isTransientRetryableError(err: AiClientError): boolean {
+  // Network errors and HTTP 5xx can occur after provider acceptance. Retry only
+  // when the transport explicitly proves that this request was not dispatched.
+  return err.retryable && isDefinitelyNotSentError(err);
 }
 
 export class ApiKeyPoolManager {
@@ -670,7 +675,7 @@ export class ApiKeyPoolManager {
         const currentKey = this.pool[nextIdx];
         this.activeKey = currentKey;
 
-        // Up to 2 retries (3 total attempts) on same key for 500/502/503 or Network error
+        // Bounded retries are reserved for failures explicitly proven to occur before dispatch.
         let transientRetryCount = 0;
         let rotateReason: string | null = null;
 
@@ -882,7 +887,7 @@ export class ApiKeyPoolManager {
               break;
             }
 
-            // 5. HTTP 500/502/503 or Network error: Retry up to 2 times per key (1000ms, 2000ms)
+            // 5. Retry only when the transport explicitly confirms the request was not dispatched.
             if (isTransientRetryableError(err) && transientRetryCount < 2) {
               const delayMs =
                 this.transientRetryDelaysMs[transientRetryCount] ??
@@ -898,20 +903,17 @@ export class ApiKeyPoolManager {
               });
               this.publishState({
                 canPass: false,
-                statusMessage: `${currentKey.keyName} error — retrying (${transientRetryCount}/2) in ${Math.round(delayMs / 1000)}s...`,
+                statusMessage: currentKey.keyName + ' pre-send error — retrying (' + transientRetryCount + '/2) in ' + Math.round(delayMs / 1000) + 's...',
               });
               await this.sleepFn(delayMs, options.signal);
               continue;
             }
 
-            // 6. 10s response start timeout OR exhausted 2 retries on current key -> rotate to next eligible key
-            if (isResponseStartTimeoutError(err) || isTransientRetryableError(err)) {
+            // 6. Rotate only after a retryable pre-send failure. Post-send timeouts and
+            // ambiguous 5xx/network failures must propagate without another request.
+            if (isTransientRetryableError(err)) {
               keysFailedTransientInCycle.add(currentKey.keyId);
-              rotateReason = isResponseStartTimeoutError(err)
-                ? err.timedOutPhase === 'response_start'
-                  ? '10s response start timeout'
-                  : 'Request timeout'
-                : 'Exhausted transient retries';
+              rotateReason = 'Exhausted safe pre-send retries';
 
               // Check if every remaining non-skipped, non-cooling key already failed in this cycle
               const remainingOtherEligible = this.pool.some(
