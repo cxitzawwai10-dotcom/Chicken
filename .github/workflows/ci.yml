@@ -161,7 +161,7 @@ jobs:
               width, height, bit_depth, color_type, compression, filtering, interlace = ihdr
               if (width, height) != (expected_size, expected_size):
                   raise SystemExit(f"Wrong dimensions for {path}: {width}x{height}")
-              if bit_depth not in ((4, 8) if expected_color_type == 3 else (8,)) or color_type != expected_color_type or compression != 0 or filtering != 0 or interlace != 0:
+              if bit_depth not in ((1, 2, 4, 8) if expected_color_type == 3 else (8,)) or color_type != expected_color_type or compression != 0 or filtering != 0 or interlace != 0:
                   raise SystemExit(f"Unsupported PNG encoding in {path}: depth={bit_depth}, color={color_type}")
               if color_type == 3:
                   row_bytes = (width * bit_depth + 7) // 8
