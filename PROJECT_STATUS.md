@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T02:46:56.683Z
-- **Current main commit:** [20e0503766ce](https://github.com/cxitzawwai10-dotcom/Chicken/commit/20e0503766ced542b084e20a9b1d9fd098a40a91)
+- **Last updated (UTC):** 2026-12-08T03:15:27.323Z
+- **Current main commit:** [ad3e49f41e79](https://github.com/cxitzawwai10-dotcom/Chicken/commit/ad3e49f41e796e5d7f1a2f0ec335c95bbe01248c)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#91](https://github.com/cxitzawwai10-dotcom/Chicken/pull/91) | fix(android): install supplied CAS launcher artwork | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/47977348764) |
 
 ## Latest successful main Android build
 
