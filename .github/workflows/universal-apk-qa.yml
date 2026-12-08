@@ -157,7 +157,7 @@ jobs:
             adb exec-out screencap -p > qa-report/screenshot-online.png
             test -s qa-report/screenshot-online.png
 
-            # Simulate an offline device without changing runner/network settings.
+            # Simulate an offline device without changing runner/network settings; isolate only the emulator.
             adb shell svc wifi disable
             adb shell svc data disable
             adb shell settings put global airplane_mode_on 1
