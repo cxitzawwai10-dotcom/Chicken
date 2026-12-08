@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T18:22:49.130Z
-- **Current main commit:** [868b858ebf70](https://github.com/cxitzawwai10-dotcom/Chicken/commit/868b858ebf70cbd7e40d2f1178ff7b40f260c7aa)
+- **Last updated (UTC):** 2026-12-08T23:51:04.260Z
+- **Current main commit:** [08fca6d86864](https://github.com/cxitzawwai10-dotcom/Chicken/commit/08fca6d86864e93d61594c36228ecd593de72a18)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#103](https://github.com/cxitzawwai10-dotcom/Chicken/pull/103) | fix(continuity): validate Story-to-Shot stale state and approval gates | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48190565702) |
 
 ## Latest successful main Android build
 
