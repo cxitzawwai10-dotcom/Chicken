@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T07:44:17.354Z
-- **Current main commit:** [060ae1d45040](https://github.com/cxitzawwai10-dotcom/Chicken/commit/060ae1d4504002a0459cd058143a94dc46efccc5)
+- **Last updated (UTC):** 2026-12-08T07:44:31.877Z
+- **Current main commit:** [055c6c655a94](https://github.com/cxitzawwai10-dotcom/Chicken/commit/055c6c655a9405f99a481714794d5f2124e4251c)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#96](https://github.com/cxitzawwai10-dotcom/Chicken/pull/96) | Fix P0.1: Enforce canonical character identity across video prompts |
 | [#95](https://github.com/cxitzawwai10-dotcom/Chicken/pull/95) | Fix P0.3: Use approved Blueprint context for Direct Video scenes |
 | [#94](https://github.com/cxitzawwai10-dotcom/Chicken/pull/94) | fix(android): repair CAS launcher PNGs and PR failure comments |
 | [#92](https://github.com/cxitzawwai10-dotcom/Chicken/pull/92) | fix(android): repair CAS adaptive launcher icon |
 | [#91](https://github.com/cxitzawwai10-dotcom/Chicken/pull/91) | fix(android): install supplied CAS launcher artwork |
-| [#90](https://github.com/cxitzawwai10-dotcom/Chicken/pull/90) | feat(android): install CAS cinematic launcher icon |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#96](https://github.com/cxitzawwai10-dotcom/Chicken/pull/96) | Fix P0.1: Enforce canonical character identity across video prompts | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48012759027) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
