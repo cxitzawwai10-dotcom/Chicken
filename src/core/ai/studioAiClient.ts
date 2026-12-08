@@ -29,7 +29,9 @@ import {
   resolveScreenplaySceneContext,
   resolveShotProductionContext,
   stampSceneCanonProvenance,
+  stampSceneCanonicalCharacterIds,
   stampShotCanonProvenance,
+  stampShotCharacterIdentityLock,
   tryResolveApprovedCanonContext,
 } from '../canonContext';
 import type {
@@ -1120,6 +1122,9 @@ CHARACTERS & VISUAL CONTINUITY MEMORY:
 ${JSON.stringify(
   {
     characters: ctx.characters,
+    character_ids: ctx.character_ids,
+    dialogue_character_ids: ctx.dialogue_character_ids,
+    canonical_character_identity_lock: ctx.character_identity_lock,
     locations: ctx.locations,
     visual_continuity: ctx.visual_continuity,
   },
@@ -1247,7 +1252,7 @@ ${ctx.visual_style_direction}`;
     const intExt = rs.interior_or_exterior.toUpperCase();
     const tod = rs.day_or_night.toUpperCase();
     return stampSceneCanonProvenance(
-      {
+      stampSceneCanonicalCharacterIds(project, {
         scene_id: allocateId(project, 'SCENE'),
         scene_number: baseNumber + idx + 1,
         source_chapter_id: chapterId,
@@ -1266,7 +1271,7 @@ ${ctx.visual_style_direction}`;
         approval_status: 'draft',
         created_at: ts,
         updated_at: ts,
-      },
+      }),
       ctx.provenance
     );
   });
@@ -1295,14 +1300,19 @@ CRITICAL RULES:
 - motion_prompt MUST use chronological timestamped micro-movements (e.g., "0.0s-1.5s: ... 1.5s-3.5s: ...").
 - Keep dialogue in original Burmese from the scene, and specify voice_direction, sound_effects, ambient_sound, and background_music.
 - Maintain strict visual continuity with character bibles and the previous shot.
+- Use only canonical character_ids supplied below; never identify characters by substring, order, or guesswork.
+- Repeat the exact same immutable appearance and voice identity lock in first_frame_prompt, motion_prompt, and last_frame_prompt. Clothing, pose, expression, and location may change only when explicitly supported by the scene action.
 ${refInstruction ? `\n${refInstruction}\n` : ''}
 SCENE TO BREAK DOWN:
-${JSON.stringify(scene, null, 2)}
+${JSON.stringify(ctx.scene, null, 2)}
 
 CHARACTERS & VISUAL CONTINUITY:
 ${JSON.stringify(
   {
     characters: ctx.characters,
+    character_ids: ctx.character_ids,
+    dialogue_character_ids: ctx.dialogue_character_ids,
+    canonical_character_identity_lock: ctx.character_identity_lock,
     locations: ctx.locations,
     important_objects: ctx.important_objects,
     visual_continuity: ctx.visual_continuity,
@@ -1358,16 +1368,19 @@ ${JSON.stringify(
 
   return rawShots.map((rs, idx) =>
     stampShotCanonProvenance(
-      applyVisualStyleToShotRecord(
-        {
-          ...rs,
-          shot_id: allocateId(project, 'SHOT'),
-          scene_id: scene.scene_id,
-          shot_number: existingForScene + idx + 1,
-          updated_at: ts,
+      stampShotCharacterIdentityLock(
+        applyVisualStyleToShotRecord(
+          {
+            ...rs,
+            shot_id: allocateId(project, 'SHOT'),
+            scene_id: scene.scene_id,
+            shot_number: existingForScene + idx + 1,
+            updated_at: ts,
         },
-        project,
-        scene
+          project,
+          ctx.scene
+        ),
+        ctx
       ),
       ctx.provenance
     )
@@ -1392,6 +1405,8 @@ export async function refineShotPromptsDirect(
 
   const prompt = `Refine the AI image and video motion prompts for this cinematic shot based on the director's instruction.
 DIRECTOR INSTRUCTION: ${instruction}
+
+IDENTITY CONSTRAINT: Preserve shot.character_identity_lock exactly in all three returned prompt fields. Never alter canonical appearance or voice; only change mutable state when the instruction explicitly supports it.
 
 CURRENT SHOT:
 ${JSON.stringify(shot, null, 2)}
@@ -1432,7 +1447,9 @@ ${refInstruction ? `\n${refInstruction}` : ''}`;
       ]
     : undefined;
 
-  return executeStudioStructuredJson(
+  const refined = await executeStudioStructuredJson<
+    Pick<ShotRecord, 'first_frame_prompt' | 'last_frame_prompt' | 'motion_prompt' | 'negative_prompt'>
+  >(
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
       userPrompt: prompt,
@@ -1446,6 +1463,16 @@ ${refInstruction ? `\n${refInstruction}` : ''}`;
     client,
     runtimeOverrides
   );
+  const lock = shot.character_identity_lock;
+  if (!lock) return refined;
+  const appendLock = (value: string) =>
+    value.includes('[CANONICAL CHARACTER IDENTITY LOCK') ? value : `${value.trim()}\n\n${lock}`;
+  return {
+    ...refined,
+    first_frame_prompt: appendLock(refined.first_frame_prompt),
+    motion_prompt: appendLock(refined.motion_prompt),
+    last_frame_prompt: appendLock(refined.last_frame_prompt),
+  };
 }
 
 export async function analyzeAnimationReferenceImagesDirect(

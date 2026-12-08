@@ -752,7 +752,7 @@ export function applyCinematicIntelligenceToScenesAndShots(
   let prevSceneId: string | null = null;
 
   const formatCharAnchor = (c: CharacterVisualState, includeExpr: boolean) =>
-    `${c.character_name} (${c.appearance}; ${c.clothing}; ${c.pose} at ${c.position}${
+    `character_id=${c.character_id}; ${c.character_name} (${c.appearance}; ${c.clothing}; ${c.pose} at ${c.position}${
       includeExpr ? `; expression: ${c.facial_expression}` : ''
     }${
       c.held_prop_ids.length > 0

@@ -126,24 +126,19 @@ export function sortShotsChronologically(
 }
 
 function getCharacterAnchors(project: NovelProject, scene?: SceneRecord): string {
-  const matchedChars = scene
-    ? project.characters.filter((c) =>
-        scene.characters.some(
-          (name) => name.includes(c.character_name) || c.character_name.includes(name)
-        )
-      )
-    : project.characters;
-  const active = matchedChars.length > 0 ? matchedChars : project.characters.slice(0, 2);
-  if (active.length === 0) {
-    return 'consistent Burmese lead identity, unchanged hairstyle, accessories, and period wardrobe';
+  if (!scene?.character_ids?.length) {
+    return 'No canonical character IDs are attached to this scene; do not invent or infer a character identity.';
   }
-  return active
-    .map(
-      (c) =>
-        `${c.character_name} (${c.identity.appearance || 'consistent facial features'}; wearing ${
-          c.current_state.clothing || 'consistent attire'
-        })`
-    )
+  const byId = new Map(project.characters.map((character) => [character.character_id, character]));
+  const missingIds = scene.character_ids.filter((id) => !byId.has(id));
+  if (missingIds.length > 0) {
+    return `Canonical character identity unavailable for IDs: ${missingIds.join(', ')}. Do not substitute another character.`;
+  }
+  return scene.character_ids
+    .map((id) => {
+      const character = byId.get(id)!;
+      return `character_id=${id}; ${character.character_name} (immutable appearance: ${character.identity.appearance || 'not specified'}; current wardrobe: ${character.current_state.clothing || 'not specified'})`;
+    })
     .join('; ');
 }
 

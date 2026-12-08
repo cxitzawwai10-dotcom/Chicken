@@ -6,7 +6,9 @@ import {
   resolveScreenplaySceneContext,
   resolveShotProductionContext,
   stampSceneCanonProvenance,
+  stampSceneCanonicalCharacterIds,
   stampShotCanonProvenance,
+  stampShotCharacterIdentityLock,
   tryResolveApprovedCanonContext,
 } from './canonContext';
 import {
@@ -174,4 +176,104 @@ test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveSho
     approved.story_blueprint?.approved_version_id
   );
   assert.equal(stampedShot.stale_against_blueprint, false);
+});
+
+
+test('canonical scene character IDs are exact, fail closed, and lock identity across all three prompt boxes', () => {
+  const project = createApprovedBlueprintProject();
+  const canonical = resolveApprovedCanonContext(project).character_architecture[0];
+  const scene: SceneRecord = {
+    scene_id: 'SCN_IDENTITY_001',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Identity Lock Test',
+    location: 'Yangon',
+    interior_or_exterior: 'EXT',
+    day_or_night: 'NIGHT',
+    characters: [canonical.name],
+    action: 'The character turns toward the lantern.',
+    dialogue: [{ character: canonical.name, line: 'မင်္ဂလာပါ။' }],
+    emotional_tone: 'Tense',
+    scene_description: 'Rainy street under amber light.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  const stampedScene = stampSceneCanonicalCharacterIds(project, scene);
+  assert.deepEqual(stampedScene.character_ids, [canonical.character_id]);
+  assert.equal(stampedScene.dialogue[0].character_id, canonical.character_id);
+
+  const context = resolveShotProductionContext(project, stampedScene);
+  assert.deepEqual(context.character_ids, [canonical.character_id]);
+  assert.deepEqual(context.dialogue_character_ids, [canonical.character_id]);
+  assert.match(context.character_identity_lock, new RegExp(canonical.character_id));
+  assert.match(context.character_identity_lock, /IMMUTABLE APPEARANCE/);
+
+  const shot = {
+    first_frame_prompt: 'First frame',
+    motion_prompt: 'Motion',
+    last_frame_prompt: 'Last frame',
+  } as ShotRecord;
+  const locked = stampShotCharacterIdentityLock(shot, context);
+  assert.deepEqual(locked.character_ids, [canonical.character_id]);
+  assert.deepEqual(locked.dialogue_character_ids, [canonical.character_id]);
+  assert.equal(locked.character_identity_lock, context.character_identity_lock);
+  for (const prompt of [locked.first_frame_prompt, locked.motion_prompt, locked.last_frame_prompt]) {
+    assert.ok(prompt.includes('[CANONICAL CHARACTER IDENTITY LOCK'));
+    assert.ok(prompt.includes(canonical.character_id));
+  }
+
+  const unknown = { ...scene, characters: ['Unknown Character'], dialogue: [] };
+  assert.throws(() => stampSceneCanonicalCharacterIds(project, unknown), /Unknown character/);
+});
+
+test('canonical character resolution rejects ambiguous names instead of selecting a positional fallback', () => {
+  const project = createEmptyProject('PROJECT_AMBIGUOUS', 'Ambiguous');
+  const makeCharacter = (character_id: string) => ({
+    character_id,
+    character_name: 'Same Name',
+    identity: {
+      age: null,
+      role: 'supporting',
+      appearance: 'Distinct appearance',
+      personality: 'Calm',
+      backstory: '',
+      speech_pattern: 'Measured',
+      arc_goal: '',
+    },
+    current_state: {
+      location_id: null,
+      location_name: '',
+      physical_condition: 'Healthy',
+      emotional_condition: 'Calm',
+      knowledge: [],
+      relationships: [],
+      possessions: [],
+      clothing: 'Plain shirt',
+    },
+    state_history: [],
+  });
+  project.characters = [makeCharacter('CHAR_A'), makeCharacter('CHAR_B')];
+
+  const scene: SceneRecord = {
+    scene_id: 'SCN_AMBIGUOUS',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Ambiguous Cast',
+    location: 'Room',
+    interior_or_exterior: 'INT',
+    day_or_night: 'DAY',
+    characters: ['Same Name'],
+    action: 'Standing',
+    dialogue: [],
+    emotional_tone: 'Neutral',
+    scene_description: 'A room.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  assert.throws(() => stampSceneCanonicalCharacterIds(project, scene), /Ambiguous character/);
 });
