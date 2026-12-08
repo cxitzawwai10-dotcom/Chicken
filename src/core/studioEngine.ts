@@ -932,6 +932,43 @@ export function areAllChaptersApproved(project: NovelProject): boolean {
   );
 }
 
+export function canApproveShot(project: NovelProject, shotId: string): GateCheckResult {
+  const shot = project.shots.find((candidate) => candidate.shot_id === shotId);
+  if (!shot) return { allowed: false, reason: `Shot ${shotId} was not found.` };
+
+  if (shot.stale_against_blueprint) {
+    return {
+      allowed: false,
+      reason: shot.stale_reason || `Shot ${shotId} is stale against the approved Story Blueprint. Revalidate it before approval.`,
+    };
+  }
+
+  const scene = project.scenes.find((candidate) => candidate.scene_id === shot.scene_id);
+  if (scene?.stale_against_blueprint) {
+    return {
+      allowed: false,
+      reason: scene.stale_reason || `Scene ${scene.scene_id} is stale against the approved Story Blueprint. Revalidate its shots before approval.`,
+    };
+  }
+
+  const criticalFinding = project.cinematic_intelligence?.continuity_findings.find(
+    (finding) =>
+      finding.severity === 'CRITICAL' &&
+      !finding.resolved &&
+      ((!finding.affected_shot_id && !finding.affected_scene_id) ||
+        finding.affected_shot_id === shotId ||
+        finding.affected_scene_id === shot.scene_id)
+  );
+  if (criticalFinding) {
+    return {
+      allowed: false,
+      reason: `Shot ${shotId} has an unresolved critical continuity issue: ${criticalFinding.message}`,
+    };
+  }
+
+  return { allowed: true };
+}
+
 export function canApproveCompleteNovel(project: NovelProject): GateCheckResult {
   if (project.chapters.length === 0) {
     return { allowed: false, reason: 'No chapters exist yet.' };
@@ -967,6 +1004,15 @@ export function canApproveCompleteNovel(project: NovelProject): GateCheckResult 
         };
       }
     }
+  }
+  const unresolvedCinematicCritical = project.cinematic_intelligence?.continuity_findings.find(
+    (finding) => finding.severity === 'CRITICAL' && !finding.resolved
+  );
+  if (unresolvedCinematicCritical) {
+    return {
+      allowed: false,
+      reason: `Cinematic continuity has an unresolved critical issue: ${unresolvedCinematicCritical.message}`,
+    };
   }
   const assembly = buildCompleteNovelAssemblyReport(project);
   if (!assembly.canAssemble) {
