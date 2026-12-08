@@ -179,6 +179,82 @@ test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveSho
 });
 
 
+test('shot production context resolves the true Chapter → Scene → Shot predecessor and carries its end-state forward', () => {
+  const project = createApprovedBlueprintProject();
+  const canonical = resolveApprovedCanonContext(project).character_architecture[0];
+  const makeScene = (scene_id: string, source_chapter_id: string, scene_number: number): SceneRecord => ({
+    scene_id,
+    scene_number,
+    source_chapter_id,
+    source_part_id: null,
+    scene_title: scene_id,
+    location: 'Yangon',
+    interior_or_exterior: 'EXT',
+    day_or_night: 'NIGHT',
+    characters: [canonical.name],
+    character_ids: [canonical.character_id],
+    action: 'Continue the established action.',
+    dialogue: [],
+    emotional_tone: 'Tense',
+    scene_description: 'Rainy Yangon street.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  });
+  const earlierScene = makeScene('SCN_CH1_02', 'CH_001', 2);
+  const targetScene = makeScene('SCN_CH2_01', 'CH_002', 1);
+  const laterScene = makeScene('SCN_CH2_02', 'CH_002', 2);
+  project.scenes = [earlierScene, targetScene, laterScene];
+
+  const makeShot = (
+    shot_id: string,
+    scene_id: string,
+    shot_number: number,
+    last_frame_prompt: string
+  ): ShotRecord => ({
+    shot_id,
+    scene_id,
+    shot_number,
+    shot_duration: '5s',
+    shot_type: 'Medium Shot',
+    camera_angle: 'Eye Level',
+    camera_movement: 'Static',
+    lens: '35mm',
+    composition: 'Rule of thirds',
+    character_position: 'Center frame, facing the doorway',
+    character_action: 'Keeps one hand on the film canister',
+    facial_expression: 'Focused',
+    environment: 'Rainy Yangon archive',
+    lighting: 'Warm lantern light from screen-left',
+    color_palette: 'Deep navy and amber',
+    first_frame_prompt: 'Opening frame in the archive.',
+    last_frame_prompt,
+    motion_prompt: 'The character slowly turns.',
+    dialogue: '',
+    voice_direction: 'Quiet',
+    sound_effects: 'Rain',
+    ambient_sound: 'Distant thunder',
+    background_music: 'Low cello',
+    negative_prompt: 'No modern objects',
+    continuity_notes: `Handoff note for ${shot_id}`,
+    character_ids: [canonical.character_id],
+    updated_at: '2026-01-01T00:00:00Z',
+  });
+
+  const chapterOneShotOne = makeShot('SHOT_CH1_02_01', earlierScene.scene_id, 1, 'Earlier scene first ending.');
+  const truePrevious = makeShot('SHOT_CH1_02_02', earlierScene.scene_id, 2, 'The character ends with the canister held in the left hand.');
+  const futureShot = makeShot('SHOT_CH2_02_01', laterScene.scene_id, 1, 'A later chapter/scene end frame.');
+
+  // Deliberately shuffled: the final array element is not the chronological predecessor.
+  project.shots = [truePrevious, futureShot, chapterOneShotOne];
+
+  const context = resolveShotProductionContext(project, targetScene);
+  assert.match(context.previous_shot_continuity, /SHOT_CH1_02_02/);
+  assert.match(context.previous_shot_continuity, /The character ends with the canister held in the left hand/);
+  assert.match(context.previous_shot_continuity, /NEXT START-FRAME REQUIREMENT/);
+  assert.doesNotMatch(context.previous_shot_continuity, /SHOT_CH2_02_01/);
+});
+
 test('canonical scene character IDs are exact, fail closed, and lock identity across all three prompt boxes', () => {
   const project = createApprovedBlueprintProject();
   const canonical = resolveApprovedCanonContext(project).character_architecture[0];
