@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T10:45:31.856Z
-- **Current main commit:** [bbcba1edaa4f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/bbcba1edaa4fae729a28b18b34f659a420def2b9)
+- **Last updated (UTC):** 2026-12-08T16:21:50.144Z
+- **Current main commit:** [edcb11715d85](https://github.com/cxitzawwai10-dotcom/Chicken/commit/edcb11715d852adaea5f05b5173df4e86ee5c6de)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#101](https://github.com/cxitzawwai10-dotcom/Chicken/pull/101) | fix(android): fail closed on incomplete SQLCipher key records | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48104940364) |
 
 ## Latest successful main Android build
 
