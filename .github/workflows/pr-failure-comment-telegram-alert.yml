@@ -217,6 +217,20 @@ jobs:
               '6. Report changed files, commit SHA, test results, and any remaining blockers.'
             ].join('\n');
 
+            const telegramPrompt = [
+              'You are ChatGPT in the Planning for Chicken project. Fix this failing PR directly on its existing branch.',
+              'Repository: ' + owner + '/' + repo,
+              'PR: #' + pr.number + ' — ' + pr.title,
+              'PR URL: ' + pr.html_url,
+              'Branch: ' + branch,
+              'Commit SHA: ' + sha,
+              'Failed check: ' + workflowName + ' (' + conclusion + ')',
+              'Failure excerpt:',
+              failureText.slice(0, 1050),
+              'Full logs: ' + runUrl,
+              'Inspect the raw GitHub Actions logs, identify the root cause, and apply the smallest safe fix on this PR branch. Preserve all existing features and 100% Local-First architecture. Do not add Firebase/cloud backends or use Gemini. Do not commit to main or merge. Run relevant tests, verify and android-build, then report changed files, commit SHA, and results.'
+            ].join('\n');
+
             const marker = '<!-- chicken-pr-failure-alert -->';
             const body = [
               marker,
@@ -262,6 +276,7 @@ jobs:
               entry.steps.join(', ') + ' | ' + entry.summary.slice(0, 180)
             ).join('\n').slice(0, 2200);
             core.setOutput('telegram_failure_details', telegramFailureText);
+            core.setOutput('telegram_prompt', telegramPrompt);
 
             try {
               const comments = await github.paginate(github.rest.issues.listComments, {
@@ -312,6 +327,7 @@ jobs:
           CONCLUSION: ${{ steps.collect.outputs.conclusion }}
           RUN_URL: ${{ steps.collect.outputs.run_url }}
           FAILURE_DETAILS: ${{ steps.collect.outputs.telegram_failure_details }}
+          CHATGPT_PROMPT: ${{ steps.collect.outputs.telegram_prompt }}
         shell: bash
         run: |
           set -euo pipefail
@@ -335,7 +351,11 @@ jobs:
             "Workflow logs: ${RUN_URL}" \
             '' \
             'မြန်မာ: PR comment ထဲရှိ ChatGPT prompt block ကို ကူးယူပြီး Planning for Chicken project ထဲ paste လုပ်ပါ။ PR branch ပေါ်တွင် failure ကို စစ်ဆေးပြင်ဆင်ပြီး checks ပြန် run လုပ်ပါ။' \
-            'English: Copy the ChatGPT prompt block from the PR comment (or paste the failure details above) into ChatGPT Planning for Chicken to inspect and fix this PR branch, then rerun checks.' \
+            'English: Copy the ready-to-paste prompt block below into ChatGPT Planning for Chicken to fix this PR branch, then rerun checks.' \
+            '' \
+            '===== READY-TO-PASTE CHATGPT PROMPT =====' \
+            "${CHATGPT_PROMPT}" \
+            '===== END CHATGPT PROMPT =====' \
             '' \
             'Gemini API quota used: 0.')"
 
