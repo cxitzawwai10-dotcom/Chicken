@@ -29,6 +29,7 @@ import {
   approveCompleteNovelTransaction,
   approvePartTransaction,
   approveStoryArchitecture,
+  canApproveShot,
   buildNovelExport,
   createEmptyProject,
   normalizeProject,
@@ -844,6 +845,10 @@ export async function nativeApplyShotNonAiAction(
   if (!project) throw new Error('Project not found.');
   const idx = project.shots.findIndex((s) => s.shot_id === shotId);
   if (idx < 0) throw new Error('Shot not found.');
+  if (action === 'APPROVE') {
+    const gate = canApproveShot(project, shotId);
+    if (!gate.allowed) throw new Error(gate.reason || 'Shot continuity approval gate failed.');
+  }
   const next = structuredClone(project);
   const ts = nowIso();
   next.shots[idx] = {
