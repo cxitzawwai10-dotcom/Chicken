@@ -1445,7 +1445,9 @@ ${refInstruction ? `\n${refInstruction}` : ''}`;
       ]
     : undefined;
 
-  return executeStudioStructuredJson(
+  const refined = await executeStudioStructuredJson<
+    Pick<ShotRecord, 'first_frame_prompt' | 'last_frame_prompt' | 'motion_prompt' | 'negative_prompt'>
+  >(
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
       userPrompt: prompt,
@@ -1459,6 +1461,16 @@ ${refInstruction ? `\n${refInstruction}` : ''}`;
     client,
     runtimeOverrides
   );
+  const lock = shot.character_identity_lock;
+  if (!lock) return refined;
+  const appendLock = (value: string) =>
+    value.includes('[CANONICAL CHARACTER IDENTITY LOCK') ? value : `${value.trim()}\n\n${lock}`;
+  return {
+    ...refined,
+    first_frame_prompt: appendLock(refined.first_frame_prompt),
+    motion_prompt: appendLock(refined.motion_prompt),
+    last_frame_prompt: appendLock(refined.last_frame_prompt),
+  };
 }
 
 export async function analyzeAnimationReferenceImagesDirect(
