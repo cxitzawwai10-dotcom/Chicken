@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-08T18:16:29.740Z
-- **Current main commit:** [0fc1c81a17d6](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0fc1c81a17d6727e419c820dc80a1d9d90b623c4)
+- **Last updated (UTC):** 2026-12-08T18:19:35.903Z
+- **Current main commit:** [3fc55705d61c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/3fc55705d61c9857695b2779b375850cf8d3c3d5)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#102](https://github.com/cxitzawwai10-dotcom/Chicken/pull/102) | ci(android): add zero-quota universal APK emulator QA |
 | [#101](https://github.com/cxitzawwai10-dotcom/Chicken/pull/101) | fix(android): fail closed on incomplete SQLCipher key records |
 | [#100](https://github.com/cxitzawwai10-dotcom/Chicken/pull/100) | fix(ai): prevent unsafe retries after request dispatch |
 | [#99](https://github.com/cxitzawwai10-dotcom/Chicken/pull/99) | test: add User Input → AI → Local Output E2E coverage |
 | [#98](https://github.com/cxitzawwai10-dotcom/Chicken/pull/98) | Fix Vercel ignoreCommand schema length |
-| [#97](https://github.com/cxitzawwai10-dotcom/Chicken/pull/97) | Fix P0.2: Resolve chronological shot continuity handoff |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#102](https://github.com/cxitzawwai10-dotcom/Chicken/pull/102) | ci(android): add zero-quota universal APK emulator QA | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48128105085) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
