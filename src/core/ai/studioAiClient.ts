@@ -1406,6 +1406,8 @@ export async function refineShotPromptsDirect(
   const prompt = `Refine the AI image and video motion prompts for this cinematic shot based on the director's instruction.
 DIRECTOR INSTRUCTION: ${instruction}
 
+IDENTITY CONSTRAINT: Preserve shot.character_identity_lock exactly in all three returned prompt fields. Never alter canonical appearance or voice; only change mutable state when the instruction explicitly supports it.
+
 CURRENT SHOT:
 ${JSON.stringify(shot, null, 2)}
 
