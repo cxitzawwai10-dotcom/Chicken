@@ -286,7 +286,10 @@ function isDefinitelyNotSentError(err: AiClientError): boolean {
     requestDispatched?: unknown;
     safeToRetryBeforeSend?: unknown;
   };
-  return metadata.requestDispatched === false || metadata.safeToRetryBeforeSend === true;
+  return (
+    metadata.requestDispatched === false ||
+    (metadata.requestDispatched !== true && metadata.safeToRetryBeforeSend === true)
+  );
 }
 
 function isTransientRetryableError(err: AiClientError): boolean {

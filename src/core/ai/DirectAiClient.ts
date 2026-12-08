@@ -589,7 +589,7 @@ export class DirectAiClient {
           };
           const definitelyNotSent =
             retryMetadata.requestDispatched === false ||
-            retryMetadata.safeToRetryBeforeSend === true;
+            (retryMetadata.requestDispatched !== true && retryMetadata.safeToRetryBeforeSend === true);
           if (attempt < maxRetries && retryTransient && err.retryable && definitelyNotSent) {
             continue;
           }

@@ -404,34 +404,43 @@ test('HTTP 429 with unknown quota reset skips key for current generation and ret
 });
 
 test('HTTP 5xx and network failures never retry or rotate without proof the request was not dispatched', async () => {
-  const recordedDelays: number[] = [];
-  const attemptedKeys: string[] = [];
-  const pool = new ApiKeyPoolManager({
-    provider: 'OpenAI',
-    initialKeys: [
-      makeKey('oa_1', 'OpenAI', '2026-01-01T00:00:00Z'),
-      makeKey('oa_2', 'OpenAI', '2026-01-02T00:00:00Z'),
-    ],
-    sleep: async (ms) => { recordedDelays.push(ms); },
-  });
+  const ambiguousFailures = [
+    { code: 'PROVIDER_UNAVAILABLE' as const, status: 500, message: 'ambiguous HTTP 500' },
+    { code: 'PROVIDER_UNAVAILABLE' as const, status: 502, message: 'ambiguous HTTP 502' },
+    { code: 'PROVIDER_UNAVAILABLE' as const, status: 503, message: 'ambiguous HTTP 503' },
+    { code: 'NETWORK_ERROR' as const, status: 503, message: 'socket reset after dispatch' },
+  ];
 
-  await assert.rejects(
-    pool.executeRequest(async ({ key }) => {
-      attemptedKeys.push(key.keyName);
-      throw new AiClientError({
-        code: 'PROVIDER_UNAVAILABLE',
-        statusCode: 503,
-        httpStatus: 503,
-        provider: 'OpenAI',
-        retryable: true,
-        message: 'Upstream 503; request outcome is ambiguous',
-      });
-    }),
-    (err: unknown) => err instanceof AiClientError && err.statusCode === 503
-  );
+  for (const failure of ambiguousFailures) {
+    const recordedDelays: number[] = [];
+    const attemptedKeys: string[] = [];
+    const pool = new ApiKeyPoolManager({
+      provider: 'OpenAI',
+      initialKeys: [
+        makeKey('oa_1', 'OpenAI', '2026-01-01T00:00:00Z'),
+        makeKey('oa_2', 'OpenAI', '2026-01-02T00:00:00Z'),
+      ],
+      sleep: async (ms) => { recordedDelays.push(ms); },
+    });
 
-  assert.deepEqual(attemptedKeys, ['Key 1']);
-  assert.deepEqual(recordedDelays, []);
+    await assert.rejects(
+      pool.executeRequest(async ({ key }) => {
+        attemptedKeys.push(key.keyName);
+        throw new AiClientError({
+          code: failure.code,
+          statusCode: failure.status,
+          httpStatus: failure.status,
+          provider: 'OpenAI',
+          retryable: true,
+          message: failure.message,
+        });
+      }),
+      (err: unknown) => err instanceof AiClientError && err.statusCode === failure.status
+    );
+
+    assert.deepEqual(attemptedKeys, ['Key 1'], failure.message);
+    assert.deepEqual(recordedDelays, [], failure.message);
+  }
 });
 
 test('ApiKeyPoolManager retries an explicitly proven pre-dispatch failure within the bounded retry budget', async () => {

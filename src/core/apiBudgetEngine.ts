@@ -490,7 +490,8 @@ export function classifyApiFailureForRecovery(
       ? errObj.retryAfterMs
       : undefined;
   const requestDefinitelyNotSent =
-    errObj?.requestDispatched === false || errObj?.safeToRetryBeforeSend === true;
+    errObj?.requestDispatched === false ||
+    (errObj?.requestDispatched !== true && errObj?.safeToRetryBeforeSend === true);
 
   if (
     errCode === 'REQUEST_ABORTED' ||
