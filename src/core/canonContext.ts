@@ -772,6 +772,73 @@ export function stampShotCharacterIdentityLock(
   };
 }
 
+function compareSceneChronology(
+  a: SceneRecord,
+  b: SceneRecord,
+  chapterOrder: Map<string, number>
+): number {
+  const chapterA = chapterOrder.get(a.source_chapter_id) ?? Number.MAX_SAFE_INTEGER;
+  const chapterB = chapterOrder.get(b.source_chapter_id) ?? Number.MAX_SAFE_INTEGER;
+  if (chapterA !== chapterB) return chapterA - chapterB;
+  if (a.scene_number !== b.scene_number) return a.scene_number - b.scene_number;
+  const createdA = a.created_at || '';
+  const createdB = b.created_at || '';
+  if (createdA !== createdB) return createdA.localeCompare(createdB);
+  return a.scene_id.localeCompare(b.scene_id);
+}
+
+function resolvePreviousShotChronologically(
+  project: NovelProject,
+  targetScene: SceneRecord
+): { shot: ShotRecord; scene: SceneRecord } | null {
+  const chapterOrder = new Map<string, number>(
+    [...project.chapters]
+      .sort((a, b) => a.chapter_number - b.chapter_number)
+      .map((chapter, index): [string, number] => [chapter.chapter_id, index])
+  );
+  const scenesById = new Map(project.scenes.map((item) => [item.scene_id, item]));
+  scenesById.set(targetScene.scene_id, targetScene);
+
+  const ordered = project.shots
+    .map((shot) => ({ shot, scene: scenesById.get(shot.scene_id) }))
+    .filter(
+      (entry): entry is { shot: ShotRecord; scene: SceneRecord } =>
+        entry.scene !== undefined &&
+        compareSceneChronology(entry.scene, targetScene, chapterOrder) <= 0
+    )
+    .sort((a, b) => {
+      const sceneOrder = compareSceneChronology(a.scene, b.scene, chapterOrder);
+      return sceneOrder !== 0 ? sceneOrder : a.shot.shot_number - b.shot.shot_number;
+    });
+  return ordered[ordered.length - 1] ?? null;
+}
+
+function buildPreviousShotEndStateHandoff(
+  previous: { shot: ShotRecord; scene: SceneRecord } | null,
+  project: NovelProject
+): string {
+  if (!previous) return 'Scene opening — no chronologically earlier shot exists.';
+  const { shot, scene } = previous;
+  const chapterNumber =
+    project.chapters.find((chapter) => chapter.chapter_id === scene.source_chapter_id)
+      ?.chapter_number ?? 'unknown';
+  const endState = [
+    shot.last_frame_prompt ? `LAST FRAME: ${shot.last_frame_prompt}` : '',
+    shot.character_action ? `FINAL ACTION: ${shot.character_action}` : '',
+    shot.character_position ? `FINAL SCREEN POSITION: ${shot.character_position}` : '',
+    shot.environment ? `ENVIRONMENT: ${shot.environment}` : '',
+    shot.lighting ? `LIGHTING: ${shot.lighting}` : '',
+    shot.continuity_notes ? `CONTINUITY NOTES: ${shot.continuity_notes}` : '',
+    shot.end_frame_state_id ? `END FRAME STATE ID: ${shot.end_frame_state_id}` : '',
+    shot.character_ids?.length ? `CANONICAL CHARACTER IDS: ${shot.character_ids.join(', ')}` : '',
+  ].filter(Boolean);
+  return [
+    `[CHRONOLOGICAL PREVIOUS-SHOT END-STATE — Chapter ${chapterNumber}, Scene ${scene.scene_number}, Shot ${shot.shot_number} / ${shot.shot_id}]`,
+    ...endState,
+    'NEXT START-FRAME REQUIREMENT: Begin from the exact physical, character, prop, environment, and lighting state established by this Last Frame. Do not reset or contradict it unless the approved scene action explicitly explains the change.',
+  ].join('\\n');
+}
+
 export function resolveShotProductionContext(
   project: NovelProject,
   scene: SceneRecord
@@ -779,7 +846,7 @@ export function resolveShotProductionContext(
   const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
   const canonicalCharacters = getCanonicalSceneCharacters(project, canon);
   const resolved = resolveSceneCharacterIdentity(scene, canonicalCharacters);
-  const previousShot = project.shots[project.shots.length - 1] ?? null;
+  const previousShot = resolvePreviousShotChronologically(project, scene);
   const characters = resolved.characters.map((character) => ({
     character_id: character.character_id,
     name: character.name,
@@ -813,7 +880,7 @@ export function resolveShotProductionContext(
       ? structuredClone(canon.world_building.important_objects ?? [])
       : structuredClone(project.world.important_objects ?? []),
     visual_continuity: structuredClone(project.story_memory.visual_continuity ?? []).slice(-10),
-    previous_shot_continuity: previousShot ? previousShot.continuity_notes : 'Scene opening',
+    previous_shot_continuity: buildPreviousShotEndStateHandoff(previousShot, project),
     visual_style_direction: buildGlobalVisualDirectionPrompt(project.visualStyleConfig),
   };
 }
