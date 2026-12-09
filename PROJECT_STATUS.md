@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T08:41:57.357Z
-- **Current main commit:** [c59b27a318a8](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c59b27a318a849b3d324139b91c1549cbad42ea1)
+- **Last updated (UTC):** 2026-12-09T09:12:00.780Z
+- **Current main commit:** [a9ddf121694f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a9ddf121694f6f56bcd8ffdaa465c44873d63a2e)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#110](https://github.com/cxitzawwai10-dotcom/Chicken/pull/110) | fix(ci): run emulator Gradle tests from repository root | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48262851705) |
+| [#111](https://github.com/cxitzawwai10-dotcom/Chicken/pull/111) | fix(android-test): call SQLCipher Kotlin companion APIs | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48268243220) |
 
 ## Latest successful main Android build
 
