@@ -653,7 +653,7 @@ test('Step 6 Storage E2E [Mocked Native SQLCipher Integration]: CRUD, novels/cha
     envelopeJson: JSON.stringify(foreignEnv),
     maxBackupsPerOwner: 12,
   });
-  await assert.rejects(restartedRepo.restoreBackup(ownerA, foreignBackupId), /owned by another account/i);
+  await assert.rejects(restartedRepo.restoreBackup(ownerA, foreignBackupId), /Backup owner_uid does not match the active user account/i);
 
   // 7. Owner Isolation (Account B cannot read, overwrite, or delete Account A's projects or refs)
   assert.equal(await restartedRepo.getProject(ownerB, proj1.project.project_id), null);
