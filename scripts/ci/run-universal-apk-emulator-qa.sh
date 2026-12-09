@@ -7,7 +7,7 @@ SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 AVD_NAME="chicken-api33"
 EMULATOR_PORT=5554
 BOOT_TIMEOUT_SECONDS=300
-BOOT_ATTEMPTS=2
+BOOT_ATTEMPTS=1
 ACCELERATION="on"
 SERIAL="emulator-${EMULATOR_PORT}"
 
@@ -37,8 +37,7 @@ else
   echo "::warning::/dev/kvm is unavailable on this runner node; enabling Android Emulator TCG fallback."
   export ANDROID_I_WANT_MY_TCG=yes
   ACCELERATION="off"
-  BOOT_TIMEOUT_SECONDS=900
-  BOOT_ATTEMPTS=1
+  BOOT_TIMEOUT_SECONDS=300
 fi
 
 AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
@@ -74,12 +73,13 @@ for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
     -avd "$AVD_NAME" \
     -port "$EMULATOR_PORT" \
     -no-window \
+    -no-snapshot \
     -no-audio \
     -no-boot-anim \
     -gpu swiftshader_indirect \
     -accel "$ACCELERATION" \
-    -memory 3072 \
-    -cores 4 \
+    -memory 1536 \
+    -cores 2 \
     >"$REPORT_DIR/emulator-attempt-$attempt.log" 2>&1 &
   EMULATOR_PID=$!
 
@@ -133,7 +133,25 @@ trap cleanup_emulator EXIT
 (
   cd android
   bash ./gradlew --no-daemon connectedDebugAndroidTest
+  # Release the Gradle daemon and its memory before launching the APK smoke test.
+  bash ./gradlew --stop
 )
+
+# Instrumentation can leave ADB disconnected under memory pressure. Reconnect
+# and verify Android has completed booting before any UI smoke-test operation.
+"$ADB" -s "$SERIAL" wait-for-device
+boot_deadline=$((SECONDS + 180))
+while (( SECONDS < boot_deadline )); do
+  boot_completed="$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  if [[ "$boot_completed" == "1" ]]; then
+    break
+  fi
+  sleep 2
+done
+if [[ "$boot_completed" != "1" ]]; then
+  echo "::error::Android did not report sys.boot_completed=1 before UI smoke testing."
+  exit 1
+fi
 
 "$ADB" -s "$SERIAL" install -r android/app/build/outputs/apk/debug/app-debug.apk
 "$ADB" -s "$SERIAL" shell am force-stop com.cinematicaistudio.novelengine
