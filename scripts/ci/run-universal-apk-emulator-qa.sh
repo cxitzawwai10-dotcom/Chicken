@@ -137,8 +137,53 @@ trap cleanup_emulator EXIT
   bash ./gradlew --stop
 )
 
-# Instrumentation can leave ADB disconnected under memory pressure. Reconnect
-# and verify Android has completed booting before any UI smoke-test operation.
+# Connected instrumentation can leave the emulator's ADB transport unstable.
+# Restart the emulator between instrumentation and UI smoke tests so the latter
+# always run against a clean, fully booted device.
+echo "Restarting Android emulator after instrumentation to reset ADB transport..."
+cleanup_emulator
+"$ADB" start-server
+"$EMULATOR" \
+  -avd "$AVD_NAME" \
+  -port "$EMULATOR_PORT" \
+  -no-window \
+  -no-snapshot \
+  -no-audio \
+  -no-boot-anim \
+  -gpu swiftshader_indirect \
+  -accel "$ACCELERATION" \
+  -memory 2048 \
+  -cores 2 \
+  >"$REPORT_DIR/emulator-ui-restart.log" 2>&1 &
+EMULATOR_PID=$!
+
+ui_boot_deadline=$((SECONDS + BOOT_TIMEOUT_SECONDS))
+ui_booted=false
+while (( SECONDS < ui_boot_deadline )); do
+  if ! kill -0 "$EMULATOR_PID" >/dev/null 2>&1; then
+    echo "::error::Emulator process exited during post-instrumentation restart."
+    tail -n 160 "$REPORT_DIR/emulator-ui-restart.log" || true
+    exit 1
+  fi
+  device_state="$("$ADB" -s "$SERIAL" get-state 2>/dev/null || true)"
+  if [[ "$device_state" == "device" ]]; then
+    boot_completed="$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+    boot_anim="$("$ADB" -s "$SERIAL" shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r' || true)"
+    if [[ "$boot_completed" == "1" && "$boot_anim" == "stopped" ]]; then
+      ui_booted=true
+      break
+    fi
+  fi
+  sleep 2
+done
+if [[ "$ui_booted" != "true" ]]; then
+  echo "::error::Emulator did not complete boot after instrumentation restart."
+  tail -n 160 "$REPORT_DIR/emulator-ui-restart.log" || true
+  exit 1
+fi
+echo "Android emulator rebooted and ready for UI smoke tests."
+
+# Reinstall and relaunch the app on the clean emulator instance.
 "$ADB" -s "$SERIAL" wait-for-device
 boot_deadline=$((SECONDS + 180))
 while (( SECONDS < boot_deadline )); do
