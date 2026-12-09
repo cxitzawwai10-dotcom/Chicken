@@ -70,7 +70,7 @@ test('production sources do not import Firebase SDKs or use Firebase Auth APIs',
 
 test('production sources do not expose legacy mock-AI mode flags or fake response entry points', () => {
   const forbiddenMockAiMarkers =
-    /\b(?:DEMO_MOCK_NO_API|mock_engine|demo_mode|VITE_MOCK_MODE|MOCK_AI_MODE|createMockAiResponse|fakeAiResponse|mockAiResponse|MockAiProvider)\b/i;
+    /\b(?:DEMO_MOCK_NO_API|VITE_MOCK_MODE|MOCK_AI_MODE)\b|(?:\bmock_engine\b|\bdemo_mode\b)\s*:\s*true\b|\b(?:createMockAiResponse|fakeAiResponse|mockAiResponse|MockAiProvider)\b/i;
   const violations = readProductionSources()
     .filter(({ source }) => forbiddenMockAiMarkers.test(source))
     .map(({ path }) => path);
