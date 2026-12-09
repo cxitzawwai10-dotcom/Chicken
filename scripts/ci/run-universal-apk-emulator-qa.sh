@@ -6,7 +6,7 @@ REPORT_DIR="$ROOT_DIR/qa-report"
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 AVD_NAME="chicken-api33"
 EMULATOR_PORT=5554
-BOOT_TIMEOUT_SECONDS=900
+BOOT_TIMEOUT_SECONDS=180
 BOOT_ATTEMPTS=2
 SERIAL="emulator-${EMULATOR_PORT}"
 
@@ -24,16 +24,9 @@ test -x "$AVDMANAGER"
 test -x "$EMULATOR"
 test -x "$ADB"
 
-echo "Checking KVM availability before emulator launch..."
-if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
-  ACCELERATION="on"
-  echo "KVM is present and accessible; hardware acceleration enabled."
-else
-  ACCELERATION="off"
-  # Recent Android Emulator builds require an explicit opt-in for TCG when KVM is unavailable.
-  export ANDROID_I_WANT_MY_TCG=yes
-  echo "::warning::/dev/kvm is unavailable or not accessible; enabling TCG software acceleration (ANDROID_I_WANT_MY_TCG=yes)."
-fi
+echo "Verifying native Apple Silicon Android emulator host..."
+test "$(uname -m)" = "arm64"
+echo "Apple Silicon ARM64 host detected; Android Emulator will use native Hypervisor Framework acceleration."
 
 AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
 mkdir -p "$AVD_HOME"
@@ -43,7 +36,7 @@ export ANDROID_AVD_HOME="$AVD_HOME"
 echo "no" | "$AVDMANAGER" create avd \
   --force \
   --name "$AVD_NAME" \
-  --package "system-images;android-33;google_apis;x86_64" \
+  --package "system-images;android-33;google_apis;arm64-v8a" \
   --device "pixel_2" \
   --path "$AVD_HOME/$AVD_NAME.avd"
 
@@ -70,14 +63,9 @@ for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
     -no-window \
     -no-audio \
     -no-boot-anim \
-    -gpu swiftshader_indirect \
-    -no-snapshot \
-    -no-snapshot-load \
-    -no-snapshot-save \
-    -accel "$ACCELERATION" \
-    -memory 2048 \
-    -cores 2 \
-    -wipe-data \
+    -gpu host \
+    -memory 3072 \
+    -cores 3 \
     >"$REPORT_DIR/emulator-attempt-$attempt.log" 2>&1 &
   EMULATOR_PID=$!
 
@@ -97,7 +85,7 @@ for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
         break
       fi
     fi
-    sleep 5
+    sleep 2
   done
 
   if [[ "$booted" == "true" ]]; then
@@ -180,9 +168,9 @@ fi
 cat > "$REPORT_DIR/summary.md" <<'REPORT'
 # Universal APK QA
 
-- Emulator: Android API 33 / x86_64 / Google APIs (headless)
-- Emulator startup: KVM pre-check, 300-second boot timeout, up to 3 startup attempts
-- Emulator flags: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+- Emulator: Android API 33 / arm64-v8a / Google APIs (headless, Apple Silicon)
+- Emulator startup: native Hypervisor Framework acceleration, 180-second boot timeout, up to 2 startup attempts
+- Emulator flags: -no-window -no-audio -no-boot-anim -gpu host
 - APK: assembled from the tested revision and installed on the emulator
 - Instrumentation: connectedDebugAndroidTest (includes SQLCipher open/reopen and encrypted-file header assertion)
 - Offline: Wi-Fi/mobile data disabled and airplane mode verified
