@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T09:14:34.208Z
-- **Current main commit:** [18a874561182](https://github.com/cxitzawwai10-dotcom/Chicken/commit/18a8745611823a069bb959fc4581423fae1fe699)
+- **Last updated (UTC):** 2026-12-09T09:45:17.815Z
+- **Current main commit:** [c29579b23299](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c29579b23299ecafb0a0763f0ac00299c13883c1)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#112](https://github.com/cxitzawwai10-dotcom/Chicken/pull/112) | fix(ci): enable software TCG for universal APK emulator QA | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48273969758) |
 | [#111](https://github.com/cxitzawwai10-dotcom/Chicken/pull/111) | fix(android-test): call SQLCipher Kotlin companion APIs | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48268243220) |
 
 ## Latest successful main Android build
