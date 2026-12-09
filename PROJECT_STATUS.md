@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T15:06:47.476Z
-- **Current main commit:** [a27c5f82d8cd](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a27c5f82d8cdd994a522aa03dbc0419baf8e9a3c)
+- **Last updated (UTC):** 2026-12-09T15:07:17.728Z
+- **Current main commit:** [bd56a43992d0](https://github.com/cxitzawwai10-dotcom/Chicken/commit/bd56a43992d0a39ca40bfe75730a1b75e23a717b)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#117](https://github.com/cxitzawwai10-dotcom/Chicken/pull/117) | PR-004: Harden Backup and Restore Integrity |
 | [#116](https://github.com/cxitzawwai10-dotcom/Chicken/pull/116) | PR-003: Harden IndexedDB and Legacy Storage Migration |
 | [#115](https://github.com/cxitzawwai10-dotcom/Chicken/pull/115) | PR-002: Harden Android SQLCipher Native Storage |
 | [#114](https://github.com/cxitzawwai10-dotcom/Chicken/pull/114) | PR-001: Make dependency installation reproducible with Bun |
 | [#112](https://github.com/cxitzawwai10-dotcom/Chicken/pull/112) | fix(ci): enable software TCG for universal APK emulator QA |
-| [#111](https://github.com/cxitzawwai10-dotcom/Chicken/pull/111) | fix(android-test): call SQLCipher Kotlin companion APIs |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#117](https://github.com/cxitzawwai10-dotcom/Chicken/pull/117) | PR-004: Harden Backup and Restore Integrity | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48331679564) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
