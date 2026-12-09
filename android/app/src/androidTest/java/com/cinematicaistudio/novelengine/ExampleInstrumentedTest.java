@@ -31,11 +31,11 @@ public class ExampleInstrumentedTest {
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
         File databaseFile = appContext.getDatabasePath("cinematic_ai_studio_cipher.db");
 
-        StudioSqlCipherOpenHelper.closeShared();
+        StudioSqlCipherOpenHelper.Companion.closeShared();
         try {
             // Construction opens the SQLCipher database and verifies sqlite_master
             // through the production helper using the Android Keystore-sealed key.
-            StudioSqlCipherOpenHelper.getInstance(appContext);
+            StudioSqlCipherOpenHelper.Companion.getInstance(appContext);
             assertTrue("SQLCipher database file was not created.", databaseFile.isFile());
             assertTrue("SQLCipher database file is empty.", databaseFile.length() > 0);
 
@@ -50,12 +50,12 @@ public class ExampleInstrumentedTest {
             );
 
             // Close and reopen using the persisted Keystore/DataStore key record.
-            StudioSqlCipherOpenHelper.closeShared();
-            StudioSqlCipherOpenHelper.getInstance(appContext);
+            StudioSqlCipherOpenHelper.Companion.closeShared();
+            StudioSqlCipherOpenHelper.Companion.getInstance(appContext);
             assertTrue("Reopened SQLCipher database is missing.", databaseFile.isFile());
             assertTrue("Reopened SQLCipher database is empty.", databaseFile.length() > 0);
         } finally {
-            StudioSqlCipherOpenHelper.closeShared();
+            StudioSqlCipherOpenHelper.Companion.closeShared();
         }
     }
 }
