@@ -455,6 +455,7 @@ export async function migrateLegacyStorageSafely(params: {
   });
 
   const existingById = new Map(existingProjects.map((p) => [p.project.project_id, p]));
+  const expectedFinalById = new Map(existingById);
   const migratedIds = new Set<string>();
 
   try {
@@ -467,11 +468,13 @@ export async function migrateLegacyStorageSafely(params: {
         existingTarget.project.updated_at >= srcProject.project.updated_at &&
         existingTarget.chapters.length >= srcProject.chapters.length
       ) {
+        expectedFinalById.set(pid, existingTarget);
         migratedIds.add(pid);
         continue;
       }
 
       await repo.saveProjectAtomic(uid, srcProject);
+      expectedFinalById.set(pid, srcProject);
       const cpRecords = buildCheckpointRecordsForProject(
         uid,
         pid,
@@ -499,19 +502,28 @@ export async function migrateLegacyStorageSafely(params: {
         .catch(() => undefined);
     }
 
-    // Step 2: Verify target repository contains all migrated project IDs
+    // Step 2: Verify target IDs, count, and structural fingerprint before completion.
     const afterProjects = await repo.listProjects(uid);
-    const afterById = new Set(afterProjects.map((p) => p.project.project_id));
-    for (const srcProject of sourceProjects) {
-      if (!afterById.has(srcProject.project.project_id)) {
-        throw new Error(
-          `Verification failed: project "${srcProject.project.project_id}" missing after migration.`
-        );
-      }
+    const afterById = new Map(afterProjects.map((project) => [project.project.project_id, project]));
+    const migratedIdList = Array.from(migratedIds);
+    const expectedFinalProjects = sourceProjects.map((project) =>
+      expectedFinalById.get(project.project.project_id)
+    );
+    if (expectedFinalProjects.some((project) => !project)) {
+      throw new Error('Verification failed: expected migration project set is incomplete.');
+    }
+    const expectedFinal = expectedFinalProjects as NovelProject[];
+    const actualFinal = sourceProjects.map((project) => afterById.get(project.project.project_id));
+    if (actualFinal.some((project) => !project) || actualFinal.length !== expectedFinal.length) {
+      throw new Error('Verification failed: migrated project count does not match the expected count.');
+    }
+    const expectedFingerprint = summarizeProjectsFingerprint(expectedFinal);
+    const actualFingerprint = summarizeProjectsFingerprint(actualFinal as NovelProject[]);
+    if (actualFingerprint !== expectedFingerprint) {
+      throw new Error('Verification failed: migrated project structural fingerprint mismatch.');
     }
 
-    const migratedIdList = Array.from(migratedIds);
-    const verifiedSha = await computeSha256Hex(summarizeProjectsFingerprint(afterProjects));
+    const verifiedSha = await computeSha256Hex(actualFingerprint);
     const completedMarker: StorageMigrationMarker = {
       schema_version: '1.0',
       status: 'completed',
