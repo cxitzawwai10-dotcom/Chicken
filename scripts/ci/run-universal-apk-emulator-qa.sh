@@ -37,7 +37,7 @@ else
   echo "::warning::/dev/kvm is unavailable on this runner node; enabling Android Emulator TCG fallback."
   export ANDROID_I_WANT_MY_TCG=yes
   ACCELERATION="off"
-  BOOT_TIMEOUT_SECONDS=300
+  BOOT_TIMEOUT_SECONDS=900
 fi
 
 AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
