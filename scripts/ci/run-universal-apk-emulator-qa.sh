@@ -97,7 +97,8 @@ for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
 
   echo "::warning::Emulator did not finish booting within ${BOOT_TIMEOUT_SECONDS}s on attempt $attempt."
   if grep -Eiq 'HV_UNSUPPORTED|failed to initialize HVF' "$REPORT_DIR/emulator-attempt-$attempt.log"; then
-    echo "::warning::GitHub-hosted macOS does not expose HVF to this job; retrying with native ARM64 software CPU emulation while retaining host GPU rendering."
+    echo "::warning::GitHub-hosted macOS does not expose HVF to this job; enabling the emulator's explicit TCG opt-in for the ARM64 retry while retaining host GPU rendering."
+    export ANDROID_I_WANT_MY_TCG=yes
     ACCELERATION="off"
   fi
   cleanup_emulator
