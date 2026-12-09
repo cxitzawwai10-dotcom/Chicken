@@ -40,7 +40,7 @@ concurrency:
 jobs:
   universal-apk-qa:
     name: universal-apk-qa
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       CI: 'true'
@@ -94,7 +94,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test "$(uname -m)" = "arm64"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
@@ -108,7 +109,7 @@ jobs:
           for attempt in 1 2 3; do
             if "$SDKMANAGER" --install \
               "emulator" \
-              "system-images;android-33;google_apis;x86_64"; then
+              "system-images;android-33;google_apis;arm64-v8a"; then
               emulator_ready=true
               break
             fi
@@ -122,7 +123,7 @@ jobs:
         working-directory: android
         run: bash ./gradlew --no-daemon assembleDebug testDebugUnitTest
 
-      - name: Run API 33 x86_64 headless emulator QA
+      - name: Run API 33 ARM64 Apple Silicon emulator QA
         id: emulator_qa
         timeout-minutes: 40
         shell: bash
@@ -149,7 +150,7 @@ jobs:
             echo "## Universal APK QA"
             echo
             echo "- Revision: \`${GITHUB_SHA}\`"
-            echo "- Emulator target: Android API 33 / x86_64"
+            echo "- Emulator target: Android API 33 / arm64-v8a on Apple Silicon"
             echo "- Gemini API quota usage: 0% (no Gemini request or API key configured)"
             echo "- Full screenshots, UI hierarchy, logcat, APK and test reports: workflow artifact \`universal-apk-qa-${GITHUB_RUN_NUMBER}\`"
             echo
