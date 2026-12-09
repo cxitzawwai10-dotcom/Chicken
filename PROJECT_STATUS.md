@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T14:33:42.881Z
-- **Current main commit:** [c122537227ca](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c122537227cafb492e2702bdf3d7c5063ffe1f37)
+- **Last updated (UTC):** 2026-12-09T14:44:17.047Z
+- **Current main commit:** [979b4ed38823](https://github.com/cxitzawwai10-dotcom/Chicken/commit/979b4ed388236095c7c244e77f0f3a5778f0f8c1)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#116](https://github.com/cxitzawwai10-dotcom/Chicken/pull/116) | PR-003: Harden IndexedDB and Legacy Storage Migration | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48327482386) |
 
 ## Latest successful main Android build
 
