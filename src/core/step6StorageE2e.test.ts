@@ -629,7 +629,7 @@ test('Step 6 Storage E2E [Mocked Native SQLCipher Integration]: CRUD, novels/cha
   const foreignBackupId = 'BKP_FOREIGN_1';
   const foreignEnv = await sealBackupEnvelope({
     backup_id: foreignBackupId,
-    owner_uid: ownerA,
+    owner_uid: ownerB,
     label: 'bad_owner',
     created_at: '2026-11-27T11:00:00.000Z',
     projects: [{ ...normalizeProject(createEmptyProject('P_FOR', 'Foreign')), owner_uid: ownerB }],
