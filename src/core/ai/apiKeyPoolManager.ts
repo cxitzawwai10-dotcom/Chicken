@@ -715,6 +715,21 @@ export class ApiKeyPoolManager {
           }
         }
 
+        // The rate-limit recovery path selects a key separately; acquire its lease
+        // synchronously before dispatch so another pool cannot claim it in between.
+        if (nextIdx !== null && !activeLease) {
+          const resumedCandidate = this.pool[nextIdx];
+          activeLease = sharedApiKeyLeaseRegistry.tryAcquire(
+            resumedCandidate.userId,
+            resumedCandidate.provider,
+            resumedCandidate.keyId
+          );
+          if (!activeLease) {
+            leasedKeyIds.add(resumedCandidate.keyId);
+            continue;
+          }
+        }
+
         this.activeCursor = nextIdx;
         const currentKey = this.pool[nextIdx];
         this.activeKey = currentKey;
