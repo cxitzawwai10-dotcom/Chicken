@@ -33,11 +33,20 @@ else
   echo "::warning::/dev/kvm is unavailable or not accessible; using emulator software acceleration fallback."
 fi
 
+AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$AVD_HOME"
+export ANDROID_AVD_HOME="$AVD_HOME"
+
+# Keep avdmanager creation and emulator lookup pinned to the same explicit path.
 echo "no" | "$AVDMANAGER" create avd \
   --force \
   --name "$AVD_NAME" \
   --package "system-images;android-33;google_apis;x86_64" \
-  --device "pixel_2"
+  --device "pixel_2" \
+  --path "$AVD_HOME/$AVD_NAME.avd"
+
+test -s "$AVD_HOME/$AVD_NAME.ini"
+test -d "$AVD_HOME/$AVD_NAME.avd"
 
 cleanup_emulator() {
   "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
