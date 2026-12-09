@@ -44,6 +44,8 @@ jobs:
       CI: 'true'
       GEMINI_API_KEY: ''
       GOOGLE_API_KEY: ''
+      # GitHub-hosted Linux runners do not expose KVM; allow the emulator's TCG software CPU.
+      ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
       - name: Checkout tested revision
         uses: actions/checkout@v4
