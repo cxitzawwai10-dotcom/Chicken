@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T07:59:10.289Z
-- **Current main commit:** [688dd25ba2e2](https://github.com/cxitzawwai10-dotcom/Chicken/commit/688dd25ba2e20ee318761198d27fd25042bc2064)
+- **Last updated (UTC):** 2026-12-09T07:59:36.522Z
+- **Current main commit:** [b876c642d50c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b876c642d50c04102c3690ee0f9469b7b831ebd9)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#107](https://github.com/cxitzawwai10-dotcom/Chicken/pull/107) | fix(ci): harden Universal APK emulator QA against ADB disconnects | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48256704581) |
 
 ## Latest successful main Android build
 
