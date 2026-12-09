@@ -776,3 +776,85 @@ test('createStudioPoolManager binds keys from same provider and passActiveWorkfl
   assert.equal(getActiveAiSelection('u1'), null);
   void requireStudioByokContext;
 });
+
+
+test('failed or ownerless key metadata is excluded from the eligible pool', async () => {
+  const pool = new ApiKeyPoolManager({
+    provider: 'OpenAI',
+    initialKeys: [
+      { ...makeKey('oa_failed'), connectionStatus: 'failed' },
+      makeKey('oa_valid'),
+    ],
+  });
+
+  const result = await pool.executeRequest(async ({ key }) => ({ text: key.keyId }));
+  assert.equal(result.keyId, 'oa_valid');
+
+  const noEligibleKeys = new ApiKeyPoolManager({
+    provider: 'OpenAI',
+    initialKeys: [{ ...makeKey('oa_invalid'), connectionStatus: 'failed' }],
+  });
+  await assert.rejects(
+    noEligibleKeys.executeRequest(async () => ({ text: 'must-not-run' })),
+    (err: unknown) => err instanceof AiClientError && err.code === 'MISSING_API_KEY'
+  );
+});
+
+test('separate pool managers cannot concurrently dispatch with the same owner key lease', async () => {
+  const sharedKey = makeKey('oa_shared');
+  const firstPool = new ApiKeyPoolManager({ provider: 'OpenAI', initialKeys: [sharedKey] });
+  const secondPool = new ApiKeyPoolManager({ provider: 'OpenAI', initialKeys: [sharedKey] });
+
+  let releaseFirst!: () => void;
+  let markFirstStarted!: () => void;
+  const firstStarted = new Promise<void>((resolve) => { markFirstStarted = resolve; });
+  const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let secondStarted = false;
+
+  const firstRequest = firstPool.executeRequest(async () => {
+    markFirstStarted();
+    await firstGate;
+    return { text: 'first-complete' };
+  });
+  await firstStarted;
+
+  const secondRequest = secondPool.executeRequest(async () => {
+    secondStarted = true;
+    return { text: 'second-complete' };
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(secondStarted, false, 'second pool must wait while the first lease is active');
+
+  releaseFirst();
+  const [firstResult, secondResult] = await Promise.all([firstRequest, secondRequest]);
+  assert.equal(firstResult.text, 'first-complete');
+  assert.equal(secondResult.text, 'second-complete');
+  assert.equal(secondStarted, true);
+});
+
+test('key removal during an active attempt does not revoke its lease and affects the next selection', async () => {
+  const pool = new ApiKeyPoolManager({
+    provider: 'Gemini',
+    initialKeys: [makeKey('gem_active', 'Gemini'), makeKey('gem_next', 'Gemini', '2026-01-02T00:00:00Z')],
+  });
+
+  let releaseActive!: () => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => { markStarted = resolve; });
+  const activeGate = new Promise<void>((resolve) => { releaseActive = resolve; });
+
+  const activeRequest = pool.executeRequest(async ({ key }) => {
+    markStarted();
+    await activeGate;
+    return { text: key.keyId };
+  });
+  await started;
+  pool.updateKeys([makeKey('gem_next', 'Gemini', '2026-01-02T00:00:00Z')]);
+  releaseActive();
+
+  const activeResult = await activeRequest;
+  assert.equal(activeResult.keyId, 'gem_active');
+  const nextResult = await pool.executeRequest(async ({ key }) => ({ text: key.keyId }));
+  assert.equal(nextResult.keyId, 'gem_next');
+});
