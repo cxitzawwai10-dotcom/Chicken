@@ -1023,6 +1023,7 @@ export class ApiKeyPoolManager {
               this.passedActiveAttemptFlag = false;
             }
           }
+          }
         } finally {
           activeLease?.release();
         }
