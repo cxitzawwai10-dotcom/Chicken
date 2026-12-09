@@ -2,6 +2,7 @@ import type { PublicApiKeyMetadata } from '../apiManager';
 import { assignSequentialKeyNames, sortKeysChronologically } from '../apiKeyNaming';
 import { AiClientError } from './errors';
 import type { AiGenerationResult, AiProviderId, WorkflowErrorDetails } from './types';
+import { sharedApiKeyLeaseRegistry, type ApiKeyLease } from './keyLeaseManager';
 
 export const WORKFLOW_RESPONSE_START_TIMEOUT_MS = 10_000;
 export const WORKFLOW_OVERALL_TIMEOUT_MS = 60_000;
@@ -10,6 +11,7 @@ export const WORKFLOW_RECOVERY_POLL_INTERVAL_MS = 10_000;
 
 export interface PooledApiKey {
   keyId: string;
+  userId: string;
   keyName: string;
   label: string;
   provider: AiProviderId;
@@ -180,11 +182,21 @@ export function normalizeProviderPoolKeys(
   keys: readonly PublicApiKeyMetadata[]
 ): PooledApiKey[] {
   const sameProvider = sortKeysChronologically(
-    keys.filter((k) => k && k.provider === provider && typeof k.keyId === 'string' && k.keyId.trim())
+    keys.filter(
+      (k) =>
+        k &&
+        k.provider === provider &&
+        typeof k.keyId === 'string' &&
+        k.keyId.trim() &&
+        typeof k.userId === 'string' &&
+        k.userId.trim() &&
+        k.connectionStatus !== 'failed'
+    )
   );
   const named = assignSequentialKeyNames(sameProvider);
   return named.map((k, idx) => ({
     keyId: k.keyId,
+    userId: k.userId.trim(),
     keyName: k.keyName || `Key ${idx + 1}`,
     label: k.label || k.keyName || `Key ${idx + 1}`,
     provider: k.provider,
@@ -377,6 +389,13 @@ export class ApiKeyPoolManager {
   updateKeys(keys: readonly PublicApiKeyMetadata[]): void {
     const prevKeyId = this.pool[this.activeCursor]?.keyId ?? null;
     this.pool = normalizeProviderPoolKeys(this.provider, keys);
+    const currentIds = new Set(this.pool.map((key) => key.keyId));
+    for (const keyId of this.sessionSkippedKeyIds) {
+      if (!currentIds.has(keyId)) this.sessionSkippedKeyIds.delete(keyId);
+    }
+    for (const keyId of this.coolingDownUntilByKeyId.keys()) {
+      if (!currentIds.has(keyId)) this.coolingDownUntilByKeyId.delete(keyId);
+    }
     if (this.pool.length === 0) {
       this.activeCursor = 0;
       return;
@@ -567,6 +586,7 @@ export class ApiKeyPoolManager {
     }
 
     const keysFailedTransientInCycle = new Set<string>();
+    const leasedKeyIds = new Set<string>();
 
     try {
       while (true) {
@@ -587,7 +607,11 @@ export class ApiKeyPoolManager {
           for (let offset = 0; offset < this.pool.length; offset += 1) {
             const idx = (startAt + offset) % this.pool.length;
             const k = this.pool[idx];
-            if (this.isKeyEligible(k, nowMs) && !keysFailedTransientInCycle.has(k.keyId)) {
+            if (
+              this.isKeyEligible(k, nowMs) &&
+              !keysFailedTransientInCycle.has(k.keyId) &&
+              !leasedKeyIds.has(k.keyId)
+            ) {
               return idx;
             }
           }
@@ -595,6 +619,26 @@ export class ApiKeyPoolManager {
         };
 
         let nextIdx = findCandidateIdx(this.activeCursor);
+        let activeLease: ApiKeyLease | null = null;
+        while (nextIdx !== null) {
+          const candidate = this.pool[nextIdx];
+          activeLease = sharedApiKeyLeaseRegistry.tryAcquire(
+            candidate.userId,
+            candidate.provider,
+            candidate.keyId
+          );
+          if (activeLease) break;
+          leasedKeyIds.add(candidate.keyId);
+          nextIdx = findCandidateIdx((nextIdx + 1) % this.pool.length);
+        }
+
+        if (nextIdx === null && leasedKeyIds.size > 0) {
+          // Every currently eligible key is leased by another pool in this runtime.
+          // Wait briefly, then re-evaluate rather than selecting a conflicting key.
+          await this.sleepFn(100, options.signal);
+          leasedKeyIds.clear();
+          continue;
+        }
 
         if (nextIdx === null) {
           const cooling = this.getCoolingDownInfos(nowMs);
@@ -679,8 +723,14 @@ export class ApiKeyPoolManager {
         let transientRetryCount = 0;
         let rotateReason: string | null = null;
 
-        while (true) {
-          if (options.signal?.aborted) {
+        try {
+          while (true) {
+            if (activeLease && !activeLease.renew()) {
+              leasedKeyIds.add(currentKey.keyId);
+              rotateReason = 'API key lease expired before request dispatch';
+              break;
+            }
+            if (options.signal?.aborted) {
             this.onEvent?.({ type: 'cancelled' });
             throw new AiClientError({
               code: 'REQUEST_ABORTED',
@@ -958,6 +1008,8 @@ export class ApiKeyPoolManager {
               this.passedActiveAttemptFlag = false;
             }
           }
+        } finally {
+          activeLease?.release();
         }
 
         // Advance cursor circularly (Key 1 -> Key 2 -> ... -> Key N -> Key 1)
