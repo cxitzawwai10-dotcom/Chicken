@@ -8,6 +8,7 @@ AVD_NAME="chicken-api33"
 EMULATOR_PORT=5554
 BOOT_TIMEOUT_SECONDS=180
 BOOT_ATTEMPTS=2
+ACCELERATION="auto"
 SERIAL="emulator-${EMULATOR_PORT}"
 
 mkdir -p "$REPORT_DIR"
@@ -55,7 +56,7 @@ cleanup_emulator() {
 
 booted=false
 for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
-  echo "Starting Android API 33 emulator (attempt $attempt/$BOOT_ATTEMPTS; timeout ${BOOT_TIMEOUT_SECONDS}s)..."
+  echo "Starting Android API 33 emulator (attempt $attempt/$BOOT_ATTEMPTS; CPU acceleration: $ACCELERATION; timeout ${BOOT_TIMEOUT_SECONDS}s)..."
   "$ADB" start-server
   "$EMULATOR" \
     -avd "$AVD_NAME" \
@@ -64,8 +65,9 @@ for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
     -no-audio \
     -no-boot-anim \
     -gpu host \
+    -accel "$ACCELERATION" \
     -memory 3072 \
-    -cores 3 \
+    -cores 4 \
     >"$REPORT_DIR/emulator-attempt-$attempt.log" 2>&1 &
   EMULATOR_PID=$!
 
@@ -94,6 +96,10 @@ for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
   fi
 
   echo "::warning::Emulator did not finish booting within ${BOOT_TIMEOUT_SECONDS}s on attempt $attempt."
+  if grep -Eiq 'HV_UNSUPPORTED|failed to initialize HVF' "$REPORT_DIR/emulator-attempt-$attempt.log"; then
+    echo "::warning::GitHub-hosted macOS does not expose HVF to this job; retrying with native ARM64 software CPU emulation while retaining host GPU rendering."
+    ACCELERATION="off"
+  fi
   cleanup_emulator
   sleep $((attempt * 10))
 done
@@ -169,7 +175,7 @@ cat > "$REPORT_DIR/summary.md" <<'REPORT'
 # Universal APK QA
 
 - Emulator: Android API 33 / arm64-v8a / Google APIs (headless, Apple Silicon)
-- Emulator startup: native Hypervisor Framework acceleration, 180-second boot timeout, up to 2 startup attempts
+- Emulator startup: auto-detect Hypervisor Framework; fall back to ARM64 software CPU emulation if the hosted VM blocks HVF; host GPU rendering retained
 - Emulator flags: -no-window -no-audio -no-boot-anim -gpu host
 - APK: assembled from the tested revision and installed on the emulator
 - Instrumentation: connectedDebugAndroidTest (includes SQLCipher open/reopen and encrypted-file header assertion)
