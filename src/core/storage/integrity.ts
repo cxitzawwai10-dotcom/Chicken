@@ -122,6 +122,41 @@ export function computeFnv1aCompatDigestForProjects(projects: NovelProject[]): s
   return computeNovelChaptersDigest(chapters);
 }
 
+function validateLocalBackupPayload(payload: unknown, ownerUid: string): {
+  projects: NovelProject[];
+  activeProjectId: string | null;
+} {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('Backup payload must be an object.');
+  }
+  const record = payload as Record<string, unknown>;
+  if (!Array.isArray(record.projects)) {
+    throw new Error('Backup payload is missing its projects array.');
+  }
+  const projects = record.projects as NovelProject[];
+  const ids = new Set<string>();
+  for (let index = 0; index < projects.length; index++) {
+    const project = projects[index] as (NovelProject & { owner_uid?: string }) | null;
+    const projectId = project?.project?.project_id?.trim();
+    if (!project || typeof project !== 'object' || !projectId) {
+      throw new Error(`Backup contains an invalid project at index ${index}.`);
+    }
+    if (project.owner_uid !== ownerUid) {
+      throw new Error(`Backup project "${projectId}" is missing valid owner_uid information.`);
+    }
+    if (ids.has(projectId)) {
+      throw new Error(`Backup contains duplicate project ID "${projectId}".`);
+    }
+    ids.add(projectId);
+  }
+  const activeProjectId = record.active_project_id;
+  if (activeProjectId !== null && activeProjectId !== undefined &&
+    (typeof activeProjectId !== 'string' || !ids.has(activeProjectId))) {
+    throw new Error('Backup active_project_id does not reference a project in the backup.');
+  }
+  return { projects, activeProjectId: typeof activeProjectId === 'string' ? activeProjectId : null };
+}
+
 export async function sealBackupEnvelope<T>(params: {
   backup_id: string;
   owner_uid: string;
@@ -130,9 +165,18 @@ export async function sealBackupEnvelope<T>(params: {
   projects: NovelProject[];
   payload: T;
 }): Promise<VerifiedBackupEnvelope<T>> {
+  if (!params.backup_id?.trim() || !params.owner_uid?.trim() || !params.label?.trim() ||
+    !Number.isFinite(Date.parse(params.created_at))) {
+    throw new Error('Backup metadata is incomplete or invalid.');
+  }
+  const validated = validateLocalBackupPayload(params.payload, params.owner_uid);
+  if (validated.projects.length !== params.projects.length ||
+    canonicalJsonStringify(validated.projects) !== canonicalJsonStringify(params.projects)) {
+    throw new Error('Backup payload projects do not match the project set being sealed.');
+  }
   const canonicalPayload = canonicalJsonStringify(params.payload);
   const sha256_digest = await computeSha256Hex(canonicalPayload);
-  const fnv1a_compat_digest = computeFnv1aCompatDigestForProjects(params.projects);
+  const fnv1a_compat_digest = computeFnv1aCompatDigestForProjects(validated.projects);
 
   return {
     schema_version: '1.0',
@@ -140,7 +184,7 @@ export async function sealBackupEnvelope<T>(params: {
     owner_uid: params.owner_uid,
     label: params.label,
     created_at: params.created_at,
-    projects_count: params.projects.length,
+    projects_count: validated.projects.length,
     sha256_digest,
     fnv1a_compat_digest,
     payload: params.payload,
@@ -151,21 +195,49 @@ export async function verifyBackupEnvelope<T>(
   envelope: VerifiedBackupEnvelope<T>,
   expectedOwnerUid?: string
 ): Promise<{ valid: boolean; reason: string | null }> {
-  if (!envelope || envelope.schema_version !== '1.0') {
-    return { valid: false, reason: 'Unsupported or missing backup envelope schema_version.' };
+  try {
+    if (!envelope || typeof envelope !== 'object' || envelope.schema_version !== '1.0') {
+      return { valid: false, reason: 'Unsupported or missing backup envelope schema_version.' };
+    }
+    if (typeof envelope.backup_id !== 'string' || !envelope.backup_id.trim() ||
+      typeof envelope.label !== 'string' || !envelope.label.trim() ||
+      !Number.isFinite(Date.parse(envelope.created_at))) {
+      return { valid: false, reason: 'Backup envelope metadata is incomplete or invalid.' };
+    }
+    if (typeof envelope.owner_uid !== 'string' || !envelope.owner_uid.trim()) {
+      return { valid: false, reason: 'Backup envelope is missing owner_uid.' };
+    }
+    if (expectedOwnerUid && envelope.owner_uid !== expectedOwnerUid) {
+      return { valid: false, reason: 'Backup owner_uid does not match the active user account.' };
+    }
+    if (!Number.isSafeInteger(envelope.projects_count) || envelope.projects_count < 0) {
+      return { valid: false, reason: 'Backup projects_count metadata is invalid.' };
+    }
+    const validated = validateLocalBackupPayload(envelope.payload, envelope.owner_uid);
+    if (validated.projects.length !== envelope.projects_count) {
+      return { valid: false, reason: 'Backup projects_count does not match its payload.' };
+    }
+    if (!/^[a-f0-9]{64}$/i.test(envelope.sha256_digest ?? '')) {
+      return { valid: false, reason: 'Backup SHA-256 digest metadata is invalid.' };
+    }
+    if (typeof envelope.fnv1a_compat_digest !== 'string' ||
+      !/^DIG_[a-f0-9]{8}_\d+$/i.test(envelope.fnv1a_compat_digest)) {
+      return { valid: false, reason: 'Backup FNV-1a compatibility digest metadata is invalid.' };
+    }
+    const canonicalPayload = canonicalJsonStringify(envelope.payload);
+    if (!(await verifySha256Hex(canonicalPayload, envelope.sha256_digest))) {
+      return { valid: false, reason: 'Backup SHA-256 integrity verification failed.' };
+    }
+    if (computeFnv1aCompatDigestForProjects(validated.projects) !== envelope.fnv1a_compat_digest) {
+      return { valid: false, reason: 'Backup FNV-1a compatibility digest verification failed.' };
+    }
+    return { valid: true, reason: null };
+  } catch (error) {
+    return {
+      valid: false,
+      reason: error instanceof Error ? error.message : 'Backup validation failed.',
+    };
   }
-  if (!envelope.owner_uid?.trim()) {
-    return { valid: false, reason: 'Backup envelope is missing owner_uid.' };
-  }
-  if (expectedOwnerUid && envelope.owner_uid !== expectedOwnerUid) {
-    return { valid: false, reason: 'Backup owner_uid does not match the active user account.' };
-  }
-  const canonicalPayload = canonicalJsonStringify(envelope.payload);
-  const shaOk = await verifySha256Hex(canonicalPayload, envelope.sha256_digest);
-  if (!shaOk) {
-    return { valid: false, reason: 'Backup SHA-256 integrity verification failed.' };
-  }
-  return { valid: true, reason: null };
 }
 
 

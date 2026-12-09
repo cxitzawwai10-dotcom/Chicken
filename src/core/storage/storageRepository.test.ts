@@ -533,6 +533,30 @@ test('integrity helpers produce deterministic SHA-256 digests and preserve FNV-1
   assert.equal((await verifyBackupEnvelope(envelope, 'uid_alpha')).valid, true);
   assert.equal((await verifyBackupEnvelope(envelope, 'uid_beta')).valid, false);
 
+  const wrongCount = structuredClone(envelope);
+  wrongCount.projects_count += 1;
+  const countCheck = await verifyBackupEnvelope(wrongCount, 'uid_alpha');
+  assert.equal(countCheck.valid, false);
+  assert.match(countCheck.reason ?? '', /projects_count/);
+
+  const wrongCompatDigest = structuredClone(envelope);
+  wrongCompatDigest.fnv1a_compat_digest = 'DIG_00000000_0';
+  const compatCheck = await verifyBackupEnvelope(wrongCompatDigest, 'uid_alpha');
+  assert.equal(compatCheck.valid, false);
+  assert.match(compatCheck.reason ?? '', /FNV-1a/);
+
+  const missingOwner = structuredClone(envelope);
+  missingOwner.payload.projects[0].owner_uid = '';
+  const ownerCheck = await verifyBackupEnvelope(missingOwner, 'uid_alpha');
+  assert.equal(ownerCheck.valid, false);
+  assert.match(ownerCheck.reason ?? '', /owner_uid/);
+
+  const invalidTimestamp = structuredClone(envelope);
+  invalidTimestamp.created_at = 'not-a-date';
+  const timestampCheck = await verifyBackupEnvelope(invalidTimestamp, 'uid_alpha');
+  assert.equal(timestampCheck.valid, false);
+  assert.match(timestampCheck.reason ?? '', /metadata/);
+
   const tampered = structuredClone(envelope);
   tampered.payload.projects[0].project.title = 'ပြောင်းလဲထားသော ခေါင်းစဉ်';
   const tamperedCheck = await verifyBackupEnvelope(tampered, 'uid_alpha');
