@@ -30,7 +30,9 @@ if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
   echo "KVM is present and accessible; hardware acceleration enabled."
 else
   ACCELERATION="off"
-  echo "::warning::/dev/kvm is unavailable or not accessible; using emulator software acceleration fallback."
+  # Recent Android Emulator builds require an explicit opt-in for TCG when KVM is unavailable.
+  export ANDROID_I_WANT_MY_TCG=yes
+  echo "::warning::/dev/kvm is unavailable or not accessible; enabling TCG software acceleration (ANDROID_I_WANT_MY_TCG=yes)."
 fi
 
 AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
