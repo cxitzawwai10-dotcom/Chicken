@@ -123,8 +123,11 @@ jobs:
       - name: Run API 33 x86_64 headless emulator QA
         id: emulator_qa
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 33
+          emulator-boot-timeout: 900
           target: google_apis
           arch: x86_64
           profile: pixel_2
