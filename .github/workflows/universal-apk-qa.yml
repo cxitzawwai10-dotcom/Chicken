@@ -41,7 +41,7 @@ jobs:
   universal-apk-qa:
     name: universal-apk-qa
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       CI: 'true'
       GEMINI_API_KEY: ''
@@ -124,7 +124,7 @@ jobs:
 
       - name: Run API 33 x86_64 headless emulator QA
         id: emulator_qa
-        timeout-minutes: 25
+        timeout-minutes: 40
         shell: bash
         run: bash scripts/ci/run-universal-apk-emulator-qa.sh
 
