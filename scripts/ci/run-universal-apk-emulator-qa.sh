@@ -6,9 +6,9 @@ REPORT_DIR="$ROOT_DIR/qa-report"
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 AVD_NAME="chicken-api33"
 EMULATOR_PORT=5554
-BOOT_TIMEOUT_SECONDS=180
+BOOT_TIMEOUT_SECONDS=300
 BOOT_ATTEMPTS=2
-ACCELERATION="auto"
+ACCELERATION="on"
 SERIAL="emulator-${EMULATOR_PORT}"
 
 mkdir -p "$REPORT_DIR"
@@ -25,9 +25,21 @@ test -x "$AVDMANAGER"
 test -x "$EMULATOR"
 test -x "$ADB"
 
-echo "Verifying native Apple Silicon Android emulator host..."
-test "$(uname -m)" = "arm64"
-echo "Apple Silicon ARM64 host detected; Android Emulator will use native Hypervisor Framework acceleration."
+echo "Verifying Ubuntu x86_64 Android emulator host..."
+test "$(uname -m)" = "x86_64"
+
+if [[ -e /dev/kvm ]]; then
+  echo "/dev/kvm detected; enabling KVM permissions for hardware acceleration."
+  sudo chmod 666 /dev/kvm
+  test -r /dev/kvm && test -w /dev/kvm
+  echo "KVM hardware acceleration enabled."
+else
+  echo "::warning::/dev/kvm is unavailable on this runner node; enabling Android Emulator TCG fallback."
+  export ANDROID_I_WANT_MY_TCG=yes
+  ACCELERATION="off"
+  BOOT_TIMEOUT_SECONDS=900
+  BOOT_ATTEMPTS=1
+fi
 
 AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
 mkdir -p "$AVD_HOME"
@@ -37,7 +49,7 @@ export ANDROID_AVD_HOME="$AVD_HOME"
 echo "no" | "$AVDMANAGER" create avd \
   --force \
   --name "$AVD_NAME" \
-  --package "system-images;android-33;google_apis;arm64-v8a" \
+  --package "system-images;android-33;google_apis;x86_64" \
   --device "pixel_2" \
   --path "$AVD_HOME/$AVD_NAME.avd"
 
@@ -64,7 +76,7 @@ for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
     -no-window \
     -no-audio \
     -no-boot-anim \
-    -gpu host \
+    -gpu swiftshader_indirect \
     -accel "$ACCELERATION" \
     -memory 3072 \
     -cores 4 \
@@ -96,11 +108,6 @@ for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
   fi
 
   echo "::warning::Emulator did not finish booting within ${BOOT_TIMEOUT_SECONDS}s on attempt $attempt."
-  if grep -Eiq 'HV_UNSUPPORTED|failed to initialize HVF' "$REPORT_DIR/emulator-attempt-$attempt.log"; then
-    echo "::warning::GitHub-hosted macOS does not expose HVF to this job; enabling the emulator's explicit TCG opt-in for the ARM64 retry while retaining host GPU rendering."
-    export ANDROID_I_WANT_MY_TCG=yes
-    ACCELERATION="off"
-  fi
   cleanup_emulator
   sleep $((attempt * 10))
 done
@@ -175,9 +182,9 @@ fi
 cat > "$REPORT_DIR/summary.md" <<'REPORT'
 # Universal APK QA
 
-- Emulator: Android API 33 / arm64-v8a / Google APIs (headless, Apple Silicon)
-- Emulator startup: auto-detect Hypervisor Framework; fall back to ARM64 software CPU emulation if the hosted VM blocks HVF; host GPU rendering retained
-- Emulator flags: -no-window -no-audio -no-boot-anim -gpu host
+- Emulator: Android API 33 / x86_64 / Google APIs (headless, Ubuntu)
+- Emulator startup: use KVM hardware acceleration when /dev/kvm exists; use explicit TCG fallback with a 900-second boot timeout only when /dev/kvm is absent
+- Emulator flags: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
 - APK: assembled from the tested revision and installed on the emulator
 - Instrumentation: connectedDebugAndroidTest (includes SQLCipher open/reopen and encrypted-file header assertion)
 - Offline: Wi-Fi/mobile data disabled and airplane mode verified
