@@ -125,12 +125,23 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
         .build()
 
       openHelper = factory.create(config)
-      // Trigger database open and verify SQLCipher decryption integrity before clearing raw key copy.
-      val db = openHelper.writableDatabase
-      db.query("SELECT count(*) FROM sqlite_master").use { cursor ->
-        if (!cursor.moveToFirst()) {
-          throw IllegalStateException("SQLCipher schema verification failed.")
+      try {
+        // Verify the loaded native runtime before accepting any database connection.
+        val db = openHelper.writableDatabase
+        SqlCipherRuntimePolicy.verifyDatabase(db)
+        db.query("SELECT count(*) FROM sqlite_master").use { cursor ->
+          if (!cursor.moveToFirst()) {
+            throw IllegalStateException("SQLCipher schema verification failed.")
+          }
         }
+      } catch (err: Exception) {
+        // Do not retain a partially initialized helper after encryption/open failures.
+        try {
+          openHelper.close()
+        } catch (_: Exception) {
+          // Preserve the original initialization failure.
+        }
+        throw err
       }
     } finally {
       Arrays.fill(dbKey, 0.toByte())
