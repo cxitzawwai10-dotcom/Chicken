@@ -367,3 +367,43 @@ test('storageMigration: resumes interrupted migration without clobbering newer r
   assert.equal(saved1?.project.title, 'Newer Edited Title 1');
   assert.equal(saved2?.project.title, 'Second Story');
 });
+
+test('storageMigration: refuses completion when persisted project fingerprint differs from legacy source', async () => {
+  const kv = createInMemoryKvStorage();
+  const repo = createInMemoryRepository();
+  const legacyProject = normalizeProject({
+    ...createEmptyProject('PROJ_CORRUPT', 'Original Legacy Title'),
+    owner_uid: 'uid_alice',
+  });
+  const legacyKey = `${LEGACY_PROJECTS_STORAGE_PREFIX}uid_alice`;
+  const legacyRaw = JSON.stringify({ projects: [legacyProject] });
+  kv.setItem(legacyKey, legacyRaw);
+
+  const corruptingRepo: StorageRepository = {
+    ...repo,
+    async saveProjectAtomic(uid, project) {
+      const altered = structuredClone(project);
+      altered.project.title = 'Unexpected Persisted Title';
+      return repo.saveProjectAtomic(uid, altered);
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      migrateLegacyStorageSafely({
+        ownerUid: 'uid_alice',
+        repository: corruptingRepo,
+        kvStorage: kv,
+      }),
+    /structural fingerprint mismatch/
+  );
+
+  assert.equal(kv.getItem(legacyKey), legacyRaw);
+  const failedState = await repo.getWorkspaceState('uid_alice');
+  const marker = failedState?.ui_preferences?.legacy_local_migration_v1 as {
+    status?: string;
+    last_error?: string;
+  };
+  assert.equal(marker.status, 'failed');
+  assert.match(marker.last_error ?? '', /structural fingerprint mismatch/);
+});
