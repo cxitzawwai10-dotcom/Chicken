@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(pwd)"
+REPORT_DIR="$ROOT_DIR/qa-report"
+SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+AVD_NAME="chicken-api33"
+EMULATOR_PORT=5554
+BOOT_TIMEOUT_SECONDS=300
+BOOT_ATTEMPTS=3
+SERIAL="emulator-${EMULATOR_PORT}"
+
+mkdir -p "$REPORT_DIR"
+
+SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+if [[ -z "$SDKMANAGER" ]]; then
+  echo "::error::Android sdkmanager was not found under $SDK_ROOT/cmdline-tools."
+  exit 1
+fi
+AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
+EMULATOR="$SDK_ROOT/emulator/emulator"
+ADB="$SDK_ROOT/platform-tools/adb"
+test -x "$AVDMANAGER"
+test -x "$EMULATOR"
+test -x "$ADB"
+
+echo "Checking KVM availability before emulator launch..."
+if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+  ACCELERATION="on"
+  echo "KVM is present and accessible; hardware acceleration enabled."
+else
+  ACCELERATION="off"
+  echo "::warning::/dev/kvm is unavailable or not accessible; using emulator software acceleration fallback."
+fi
+
+echo "no" | "$AVDMANAGER" create avd \
+  --force \
+  --name "$AVD_NAME" \
+  --package "system-images;android-33;google_apis;x86_64" \
+  --device "pixel_2"
+
+cleanup_emulator() {
+  "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
+  if [[ -n "${EMULATOR_PID:-}" ]]; then
+    kill "$EMULATOR_PID" >/dev/null 2>&1 || true
+    wait "$EMULATOR_PID" >/dev/null 2>&1 || true
+    unset EMULATOR_PID
+  fi
+  "$ADB" kill-server >/dev/null 2>&1 || true
+}
+
+booted=false
+for attempt in $(seq 1 "$BOOT_ATTEMPTS"); do
+  echo "Starting Android API 33 emulator (attempt $attempt/$BOOT_ATTEMPTS; timeout ${BOOT_TIMEOUT_SECONDS}s)..."
+  "$ADB" start-server
+  "$EMULATOR" \
+    -avd "$AVD_NAME" \
+    -port "$EMULATOR_PORT" \
+    -no-window \
+    -no-audio \
+    -no-boot-anim \
+    -gpu swiftshader_indirect \
+    -no-snapshot \
+    -no-snapshot-load \
+    -no-snapshot-save \
+    -accel "$ACCELERATION" \
+    -memory 2048 \
+    -cores 2 \
+    -wipe-data \
+    >"$REPORT_DIR/emulator-attempt-$attempt.log" 2>&1 &
+  EMULATOR_PID=$!
+
+  deadline=$((SECONDS + BOOT_TIMEOUT_SECONDS))
+  while (( SECONDS < deadline )); do
+    if ! kill -0 "$EMULATOR_PID" >/dev/null 2>&1; then
+      echo "::warning::Emulator process exited during boot attempt $attempt."
+      break
+    fi
+
+    device_state="$("$ADB" -s "$SERIAL" get-state 2>/dev/null || true)"
+    if [[ "$device_state" == "device" ]]; then
+      boot_completed="$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+      boot_anim="$("$ADB" -s "$SERIAL" shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r' || true)"
+      if [[ "$boot_completed" == "1" && "$boot_anim" == "stopped" ]]; then
+        booted=true
+        break
+      fi
+    fi
+    sleep 5
+  done
+
+  if [[ "$booted" == "true" ]]; then
+    echo "Android emulator boot completed on attempt $attempt."
+    break
+  fi
+
+  echo "::warning::Emulator did not finish booting within ${BOOT_TIMEOUT_SECONDS}s on attempt $attempt."
+  cleanup_emulator
+  sleep $((attempt * 10))
+done
+
+if [[ "$booted" != "true" ]]; then
+  echo "::error::Android API 33 emulator failed to boot after $BOOT_ATTEMPTS attempts."
+  for log in "$REPORT_DIR"/emulator-attempt-*.log; do
+    [[ -f "$log" ]] || continue
+    echo "===== $log (last 160 lines) ====="
+    tail -n 160 "$log"
+  done
+  exit 1
+fi
+
+trap cleanup_emulator EXIT
+"$ADB" -s "$SERIAL" shell settings put global window_animation_scale 0
+"$ADB" -s "$SERIAL" shell settings put global transition_animation_scale 0
+"$ADB" -s "$SERIAL" shell settings put global animator_duration_scale 0
+"$ADB" -s "$SERIAL" shell input keyevent 82
+
+# Run device-side instrumentation first. This includes the real SQLCipher
+# open/reopen test against Android Keystore on the API 33 emulator.
+(
+  cd android
+  bash ./gradlew --no-daemon connectedDebugAndroidTest
+)
+
+"$ADB" -s "$SERIAL" install -r android/app/build/outputs/apk/debug/app-debug.apk
+"$ADB" -s "$SERIAL" shell am force-stop com.cinematicaistudio.novelengine
+"$ADB" -s "$SERIAL" shell am start -n com.cinematicaistudio.novelengine/.MainActivity
+sleep 20
+
+"$ADB" -s "$SERIAL" shell dumpsys activity activities > "$REPORT_DIR/activity-online.txt"
+if ! grep -E 'mResumedActivity|topResumedActivity' "$REPORT_DIR/activity-online.txt" | grep -q 'com.cinematicaistudio.novelengine'; then
+  echo "Launcher activity did not remain in the foreground." >&2
+  exit 1
+fi
+
+"$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/chicken-ui-online.xml >/dev/null
+"$ADB" -s "$SERIAL" pull /sdcard/chicken-ui-online.xml "$REPORT_DIR/ui-online.xml" >/dev/null
+grep -q 'package="com.cinematicaistudio.novelengine"' "$REPORT_DIR/ui-online.xml"
+"$ADB" -s "$SERIAL" exec-out screencap -p > "$REPORT_DIR/screenshot-online.png"
+test -s "$REPORT_DIR/screenshot-online.png"
+
+# Simulate an offline device without changing runner/network settings; isolate only the emulator.
+"$ADB" -s "$SERIAL" shell svc wifi disable
+"$ADB" -s "$SERIAL" shell svc data disable
+"$ADB" -s "$SERIAL" shell settings put global airplane_mode_on 1
+"$ADB" -s "$SERIAL" shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null
+sleep 12
+
+AIRPLANE_MODE="$("$ADB" -s "$SERIAL" shell settings get global airplane_mode_on | tr -d '\r')"
+test "$AIRPLANE_MODE" = "1"
+"$ADB" -s "$SERIAL" shell dumpsys activity activities > "$REPORT_DIR/activity-offline.txt"
+if ! grep -E 'mResumedActivity|topResumedActivity' "$REPORT_DIR/activity-offline.txt" | grep -q 'com.cinematicaistudio.novelengine'; then
+  echo "App did not remain in the foreground while offline." >&2
+  exit 1
+fi
+
+"$ADB" -s "$SERIAL" shell uiautomator dump /sdcard/chicken-ui-offline.xml >/dev/null
+"$ADB" -s "$SERIAL" pull /sdcard/chicken-ui-offline.xml "$REPORT_DIR/ui-offline.xml" >/dev/null
+grep -q 'package="com.cinematicaistudio.novelengine"' "$REPORT_DIR/ui-offline.xml"
+"$ADB" -s "$SERIAL" exec-out screencap -p > "$REPORT_DIR/screenshot-offline.png"
+test -s "$REPORT_DIR/screenshot-offline.png"
+
+"$ADB" -s "$SERIAL" logcat -d -v threadtime > "$REPORT_DIR/logcat.txt"
+if grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+' "$REPORT_DIR/logcat.txt"; then
+  echo "Fatal Android runtime crash detected; see qa-report/logcat.txt." >&2
+  exit 1
+fi
+
+cat > "$REPORT_DIR/summary.md" <<'REPORT'
+# Universal APK QA
+
+- Emulator: Android API 33 / x86_64 / Google APIs (headless)
+- Emulator startup: KVM pre-check, 300-second boot timeout, up to 3 startup attempts
+- Emulator flags: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+- APK: assembled from the tested revision and installed on the emulator
+- Instrumentation: connectedDebugAndroidTest (includes SQLCipher open/reopen and encrypted-file header assertion)
+- Offline: Wi-Fi/mobile data disabled and airplane mode verified
+- UI: foreground activity, UI hierarchy and screenshots captured before/after offline transition
+- Gemini API: not called; no Gemini/API key secret is configured in this workflow
+REPORT
+
+echo "Universal APK emulator QA completed successfully."
