@@ -19,6 +19,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/universal-apk-qa.yml'
+      - 'scripts/ci/**'
       - 'android/**'
       - 'src/**'
       - 'public/**'
