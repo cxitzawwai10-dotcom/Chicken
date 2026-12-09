@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T13:04:47.860Z
-- **Current main commit:** [8587e18e970b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8587e18e970bb8a4e8dab80aa750238417ce0e86)
+- **Last updated (UTC):** 2026-12-09T13:42:43.349Z
+- **Current main commit:** [448a83cd1ca7](https://github.com/cxitzawwai10-dotcom/Chicken/commit/448a83cd1ca7e6f3cdd14e5b55e7b1f8562c1380)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#114](https://github.com/cxitzawwai10-dotcom/Chicken/pull/114) | PR-001: Make dependency installation reproducible with Bun | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48315298808) |
 
 ## Latest successful main Android build
 
