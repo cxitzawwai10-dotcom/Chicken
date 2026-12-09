@@ -44,6 +44,8 @@ jobs:
       CI: 'true'
       GEMINI_API_KEY: ''
       GOOGLE_API_KEY: ''
+      # GitHub-hosted Linux runners do not expose KVM; allow the emulator's TCG software CPU.
+      ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
       - name: Checkout tested revision
         uses: actions/checkout@v4
@@ -136,9 +138,8 @@ jobs:
 
             # Run device-side instrumentation first. This includes the real SQLCipher
             # open/reopen test against Android Keystore on the API 33 emulator.
-            cd android
-            bash ./gradlew --no-daemon connectedDebugAndroidTest
-            cd ..
+            # The emulator runner executes script lines in isolated shells; avoid cd state.
+            bash android/gradlew --no-daemon -p android connectedDebugAndroidTest
 
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb shell am force-stop com.cinematicaistudio.novelengine
