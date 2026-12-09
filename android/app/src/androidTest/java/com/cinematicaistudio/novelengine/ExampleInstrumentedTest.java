@@ -110,7 +110,7 @@ public class ExampleInstrumentedTest {
             assertEquals(header.length, input.read(header));
         }
         assertNotEquals("Wrong-key recovery must never produce plaintext SQLite.",
-            "SQLite format 3\\u0000", new String(header, StandardCharsets.US_ASCII));
+            "SQLite format 3\u0000", new String(header, StandardCharsets.US_ASCII));
         context.deleteDatabase(name);
     }
 
