@@ -72,6 +72,18 @@ object KeystoreMasterKeyManager {
   private val lock = Any()
   private val secureRandom = SecureRandom()
 
+  internal fun requireExistingMasterKeyEntry(entry: KeyStore.Entry?): SecretKey {
+    return (entry as? KeyStore.SecretKeyEntry)?.secretKey
+      ?: throw IllegalStateException(
+        "Android Keystore master key is unavailable. Existing local data was preserved."
+      )
+  }
+
+  private fun getExistingMasterKey(): SecretKey {
+    val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+    return requireExistingMasterKeyEntry(keyStore.getEntry(MASTER_KEY_ALIAS, null))
+  }
+
   private fun getOrCreateMasterKey(): SecretKey {
     val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
     val existing = keyStore.getEntry(MASTER_KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
@@ -108,7 +120,8 @@ object KeystoreMasterKeyManager {
   }
 
   private fun decryptWithAad(sealed: SealedSecret, aad: ByteArray): ByteArray {
-    val masterKey = getOrCreateMasterKey()
+    // Decryption must never mint a replacement key: doing so would orphan existing ciphertext.
+    val masterKey = getExistingMasterKey()
     val iv = Base64.decode(sealed.ivB64, Base64.NO_WRAP)
     val ciphertext = Base64.decode(sealed.ciphertextB64, Base64.NO_WRAP)
     val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
