@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T15:27:29.834Z
-- **Current main commit:** [edba97ed824d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/edba97ed824d59bf2d7cad92702dccc2feb68d5b)
+- **Last updated (UTC):** 2026-12-09T15:37:22.316Z
+- **Current main commit:** [aef444259460](https://github.com/cxitzawwai10-dotcom/Chicken/commit/aef4442594609cdc5ba48cab9bd5de451db945d0)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#119](https://github.com/cxitzawwai10-dotcom/Chicken/pull/119) | PR-005: Harden BYOK Key Rotation and Lease Management | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48338597936) |
 
 ## Latest successful main Android build
 
