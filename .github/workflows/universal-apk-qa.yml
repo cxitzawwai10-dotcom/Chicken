@@ -98,8 +98,11 @@ jobs:
       - name: Run API 33 x86_64 headless emulator QA
         id: emulator_qa
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 33
+          emulator-boot-timeout: 900
           target: google_apis
           arch: x86_64
           profile: pixel_2
@@ -109,11 +112,10 @@ jobs:
             set -euo pipefail
             mkdir -p qa-report
 
-            # Run device-side instrumentation first. This includes the real SQLCipher
-            # open/reopen test against Android Keystore on the API 33 emulator.
-            cd android
-            bash ./gradlew --no-daemon connectedDebugAndroidTest
-            cd ..
+            # Run device-side instrumentation in one shell so the working directory
+            # remains android for Gradle; ensure the wrapper is executable first.
+            chmod +x android/gradlew
+            (cd android && bash ./gradlew --no-daemon connectedDebugAndroidTest)
 
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb shell am force-stop com.cinematicaistudio.novelengine
