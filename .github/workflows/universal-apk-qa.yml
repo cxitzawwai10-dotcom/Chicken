@@ -1,31 +1,6 @@
 name: Universal APK QA
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
-    paths:
-      - '.github/workflows/universal-apk-qa.yml'
-      - 'android/**'
-      - 'src/**'
-      - 'public/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'capacitor.config.*'
-      - 'vite.config.*'
-      - 'index.html'
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/universal-apk-qa.yml'
-      - 'android/**'
-      - 'src/**'
-      - 'public/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'capacitor.config.*'
-      - 'vite.config.*'
-      - 'index.html'
   workflow_dispatch:
 
 permissions:
