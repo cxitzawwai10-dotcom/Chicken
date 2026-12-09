@@ -202,6 +202,7 @@ public class ExampleInstrumentedTest {
     private static SupportSQLiteOpenHelper createTestHelper(
         Context context, String name, byte[] key, int version, SupportSQLiteOpenHelper.Callback callback
     ) {
+        System.loadLibrary("sqlcipher");
         return new SupportOpenHelperFactory(key).create(
             SupportSQLiteOpenHelper.Configuration.builder(context)
                 .name(name)
