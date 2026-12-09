@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T04:47:39.711Z
-- **Current main commit:** [d3ff1ad6545c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d3ff1ad6545c7acd56af6d206c230d25c3101db7)
+- **Last updated (UTC):** 2026-12-09T06:27:47.891Z
+- **Current main commit:** [d3c4a8428efe](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d3c4a8428efe2b5aa54776a1add3f23149f1c150)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#104](https://github.com/cxitzawwai10-dotcom/Chicken/pull/104) | fix(ci): harden Universal APK emulator boot | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48230759271) |
+| [#105](https://github.com/cxitzawwai10-dotcom/Chicken/pull/105) | fix(ci): capture emulator diagnostics before foreground assertions | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48243896623) |
 
 ## Latest successful main Android build
 
