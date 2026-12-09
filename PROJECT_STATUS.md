@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T08:27:20.703Z
-- **Current main commit:** [95031bfa4b62](https://github.com/cxitzawwai10-dotcom/Chicken/commit/95031bfa4b629b3f9e30995258aa0c165e1d688b)
+- **Last updated (UTC):** 2026-12-09T08:39:14.570Z
+- **Current main commit:** [3d4f60fd12d3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/3d4f60fd12d3d47dda533106924b47fd1cc87663)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#109](https://github.com/cxitzawwai10-dotcom/Chicken/pull/109) | fix(ci): enable TCG software CPU for emulator QA | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48260456956) |
+| [#110](https://github.com/cxitzawwai10-dotcom/Chicken/pull/110) | fix(ci): run emulator Gradle tests from repository root | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48262851705) |
 
 ## Latest successful main Android build
 
