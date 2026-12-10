@@ -696,7 +696,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.equal(body.providerId, 'Claude');
   assert.equal(body.modelId, 'claude-sonnet-5-5');
 
-  const seenContexts: Array<{ providerId?: unknown; modelId?: unknown; keyId?: unknown; userPrompt?: unknown }> = [];
+  const seenContexts: Array<{ providerId?: unknown; modelId?: unknown; keyId?: unknown; prompt?: unknown }> = [];
   const client = new DirectAiClient();
   const project = createEmptyProject('PROJ_PROP', 'Test Studio');
   project.story_input.raw_idea = 'ရန်ကုန်မြို့ဟောင်းထဲက မိုးညလျှို့ဝှက်ချက်';
@@ -785,7 +785,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
         providerId: parsed.providerId,
         modelId: parsed.modelId,
         keyId: parsed.keyId,
-        userPrompt: parsed.userPrompt,
+        prompt: parsed.prompt ?? parsed.userPrompt,
       });
       return makeJsonResponse({
         provider: 'Claude',
@@ -1036,7 +1036,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   // Includes the additional semantic-review requests for idea and concept generation.
   assert.equal(seenContexts.length, 9);
   const shotWorkflowPrompts = seenContexts
-    .map((ctx) => String(ctx.userPrompt ?? ''))
+    .map((ctx) => String(ctx.prompt ?? ''))
     .filter((prompt) => prompt.includes('continuity_context'));
   assert.ok(shotWorkflowPrompts.length >= 2, 'generation and regeneration prompts include structured continuity context');
   assert.ok(
