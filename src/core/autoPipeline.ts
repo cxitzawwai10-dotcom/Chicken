@@ -3120,6 +3120,10 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
       for (let i = 0; i < chapterShots.length; i += 1) {
         const sh = chapterShots[i];
+        if (sh.approval_status === 'approved') {
+          completedFirstFrameShotIds.add(sh.shot_id);
+          continue;
+        }
         if (completedFirstFrameShotIds.has(sh.shot_id)) continue;
         const taskDesc = `Generating First Frame Prompt · Shot ${i + 1} of ${chapterShots.length} (${sh.shot_id})`;
         const shCheck = await checkControlInterrupt(
@@ -3179,6 +3183,10 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
       for (let i = 0; i < chapterShots.length; i += 1) {
         const sh = chapterShots[i];
+        if (sh.approval_status === 'approved') {
+          completedLastFrameShotIds.add(sh.shot_id);
+          continue;
+        }
         if (completedLastFrameShotIds.has(sh.shot_id)) continue;
         const taskDesc = `Generating Last Frame Prompt · Shot ${i + 1} of ${chapterShots.length} (${sh.shot_id})`;
         const shCheck = await checkControlInterrupt(
@@ -3238,6 +3246,10 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
       for (let i = 0; i < chapterShots.length; i += 1) {
         const sh = chapterShots[i];
+        if (sh.approval_status === 'approved') {
+          completedMotionShotIds.add(sh.shot_id);
+          continue;
+        }
         if (completedMotionShotIds.has(sh.shot_id)) continue;
         const taskDesc = `Generating Motion & Cinematic Prompt · Shot ${i + 1} of ${chapterShots.length} (${sh.shot_id})`;
         const shCheck = await checkControlInterrupt(
@@ -3275,6 +3287,16 @@ export async function runCinematicProductionPipeline(
       // Ground ONLY selected chapter's scenes & shots with Cinematic Intelligence while preserving other chapters' CI entries
       const scopedScenesBeforeCi = getChapterScenes();
       const scopedShotsBeforeCi = getChapterShots();
+      const approvedSceneSnapshots = new Map(
+        scopedScenesBeforeCi
+          .filter((scene) => scene.approval_status === 'approved')
+          .map((scene) => [scene.scene_id, scene])
+      );
+      const approvedShotSnapshots = new Map(
+        scopedShotsBeforeCi
+          .filter((shot) => shot.approval_status === 'approved')
+          .map((shot) => [shot.shot_id, shot])
+      );
       const ciApplied = applyCinematicIntelligenceToScenesAndShots(
         snapshotAdapterProject,
         scopedScenesBeforeCi,
@@ -3311,15 +3333,21 @@ export async function runCinematicProductionPipeline(
       } else {
         project.cinematic_intelligence = ciApplied.cinematicIntelligence;
       }
-      replaceChapterScenes(ciApplied.scenes);
-      const transitionTargetIds = ciApplied.shots
+      const continuityScenes = ciApplied.scenes.map(
+        (scene) => approvedSceneSnapshots.get(scene.scene_id) ?? scene
+      );
+      const continuityShots = ciApplied.shots.map(
+        (shot) => approvedShotSnapshots.get(shot.shot_id) ?? shot
+      );
+      replaceChapterScenes(continuityScenes);
+      const transitionTargetIds = continuityShots
         .filter((shot) => shot.approval_status !== 'approved')
         .map((shot) => shot.shot_id);
       replaceChapterShots(
         applyShotSequenceTransitionsToTargets(
           styledProjectView,
-          ciApplied.shots,
-          ciApplied.scenes,
+          continuityShots,
+          continuityScenes,
           transitionTargetIds
         )
       );
