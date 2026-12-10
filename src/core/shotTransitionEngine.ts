@@ -1028,13 +1028,23 @@ export function autoCorrectAndRevalidateShotSequence(
   options: { maxPasses?: number; unrecoverableShotIds?: Set<string> } = {}
 ): SequenceAutoRepairResult {
   const maxPasses = options.maxPasses ?? 3;
-  const unrecoverable = options.unrecoverableShotIds ?? new Set<string>();
+  const approvedShotIds = new Set(
+    shots.filter((shot) => shot.approval_status === 'approved').map((shot) => shot.shot_id)
+  );
+  const unrecoverable = new Set([
+    ...(options.unrecoverableShotIds ?? new Set<string>()),
+    ...approvedShotIds,
+  ]);
   const sceneMap = new Map<string, SceneRecord>(scenes.map((sc) => [sc.scene_id, sc]));
   const repairs: Array<{ shotId: string; reason: string }> = [];
 
-  let working = analyzeAndApplyShotSequenceTransitions(project, shots, scenes, {
+  const analyzed = analyzeAndApplyShotSequenceTransitions(project, shots, scenes, {
     matchAdjacentFrames: true,
   });
+  const analyzedById = new Map(analyzed.map((shot) => [shot.shot_id, shot]));
+  let working = shots.map((shot) =>
+    approvedShotIds.has(shot.shot_id) ? shot : analyzedById.get(shot.shot_id) ?? shot
+  );
 
   let validation = validateShotSequenceContinuity(project, working, scenes);
   let passesExecuted = 0;
@@ -1045,22 +1055,25 @@ export function autoCorrectAndRevalidateShotSequence(
     // Check if any affected shot is explicitly marked unrecoverable
     const blockedIssue = validation.issues.find((iss) => unrecoverable.has(iss.shot_id));
     if (blockedIssue) {
-      working = working.map((sh) =>
-        unrecoverable.has(sh.shot_id)
-          ? {
-              ...sh,
-              transition_continuity: sh.transition_continuity
-                ? {
-                    ...sh.transition_continuity,
-                    validated: false,
-                    continuity_warnings: validation.issues
-                      .filter((x) => x.shot_id === sh.shot_id)
-                      .map((x) => x.message),
-                  }
-                : undefined,
-            }
-          : sh
-      );
+      // An approved shot is immutable here; report the blocker without changing its record.
+      if (!approvedShotIds.has(blockedIssue.shot_id)) {
+        working = working.map((sh) =>
+          unrecoverable.has(sh.shot_id)
+            ? {
+                ...sh,
+                transition_continuity: sh.transition_continuity
+                  ? {
+                      ...sh.transition_continuity,
+                      validated: false,
+                      continuity_warnings: validation.issues
+                        .filter((x) => x.shot_id === sh.shot_id)
+                        .map((x) => x.message),
+                    }
+                  : undefined,
+              }
+            : sh
+        );
+      }
       return {
         passed: false,
         shots: working,
