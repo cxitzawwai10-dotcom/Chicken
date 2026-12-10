@@ -710,15 +710,19 @@ test('Step 6 Storage E2E [Mocked Native SQLCipher Integration]: CRUD, novels/cha
 
   // Also reject foreign-owner backup injection
   const foreignBackupId = 'BKP_FOREIGN_1';
+  const foreignProject = {
+    ...normalizeProject(createEmptyProject('P_FOR', 'Foreign')),
+    owner_uid: ownerB,
+  };
   const foreignEnv = await sealBackupEnvelope({
     backup_id: foreignBackupId,
     owner_uid: ownerB,
     label: 'bad_owner',
     created_at: '2026-11-27T11:00:00.000Z',
-    projects: [{ ...normalizeProject(createEmptyProject('P_FOR', 'Foreign')), owner_uid: ownerB }],
+    projects: [foreignProject],
     payload: {
       active_project_id: 'P_FOR',
-      projects: [{ ...normalizeProject(createEmptyProject('P_FOR', 'Foreign')), owner_uid: ownerB }],
+      projects: [foreignProject],
     },
   });
   await plugin.saveBackupRecord({
