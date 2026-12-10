@@ -247,7 +247,7 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
   const futureShot = makeShot('SHOT_CH2_02_01', laterScene.scene_id, 1, 'A later chapter/scene end frame.');
   const unapprovedLaterShot = {
     ...makeShot('SHOT_CH1_02_99', earlierScene.scene_id, 99, 'Unapproved draft must not become canon.'),
-    approval_status: 'draft' as const,
+    approval_status: 'pending_user_approval' as const,
   };
 
   project.story_memory.timeline.push({
