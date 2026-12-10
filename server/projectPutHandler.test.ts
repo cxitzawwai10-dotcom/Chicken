@@ -178,6 +178,41 @@ test('PUT /api/projects/:id handler enforces optimistic concurrency, blueprint i
     assert.equal(invalidCanonResult.statusCode, 400);
     assert.equal((invalidCanonResult.body as { code?: string }).code, 'INVALID_BLUEPRINT_CANON');
 
+    // 3. Changed Blueprint payloads with dangling Canon references are rejected before persistence.
+    const invalidReferencesBp = structuredClone(savedBefore.project.story_blueprint!);
+    invalidReferencesBp.character_architecture[0].relationships = [
+      {
+        target_character_id: 'CHAR_MISSING',
+        target_name: 'Missing Character',
+        dynamic: 'friend',
+      },
+    ];
+    const invalidReferencesResult = executePutProjectUpdate({
+      uid,
+      existing: savedBefore.project,
+      rawBody: { story_blueprint: invalidReferencesBp },
+      expectedUpdatedAtHeader: savedBefore.project.project.updated_at,
+    });
+    assert.equal(invalidReferencesResult.statusCode, 400);
+    assert.equal(
+      (invalidReferencesResult.body as { code?: string }).code,
+      'INVALID_BLUEPRINT_REFERENCES'
+    );
+
+    // 4. A delayed AI Blueprint response cannot overwrite a newer project edit.
+    const newerExisting = structuredClone(savedBefore.project);
+    newerExisting.project.updated_at = '2026-12-10T12:00:00.000Z';
+    const staleGeneratedBlueprint = structuredClone(savedBefore.project.story_blueprint!);
+    staleGeneratedBlueprint.main_story_info.premise = 'Stale AI premise';
+    const staleGenerationResult = executePutProjectUpdate({
+      uid,
+      existing: newerExisting,
+      rawBody: { story_blueprint: staleGeneratedBlueprint },
+      expectedUpdatedAtHeader: savedBefore.project.project.updated_at,
+    });
+    assert.equal(staleGenerationResult.statusCode, 409);
+    assert.equal((staleGenerationResult.body as { code?: string }).code, 'VERSION_CONFLICT');
+
     // 3. Valid update with matching expectedUpdatedAt persists atomically to .studio_data/projects.json
     const validResult = executePutProjectUpdate({
       uid,

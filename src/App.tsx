@@ -2389,6 +2389,7 @@ export default function App() {
     if (!activeProject) return;
     const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
+    const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     await runGenerationAction(async () => {
       setIsGeneratingBlueprint(true);
       const signal = createSingleStepSignal();
@@ -2428,7 +2429,11 @@ export default function App() {
             bpPayload,
             'Generated complete V5 Full Story Blueprint from Step 1.6 Blueprint workspace'
           );
-          await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) });
+          await persistFullProjectForOutline(
+            updated,
+            { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) },
+            baseUpdatedAt
+          );
           setSectionDirty('story_blueprint', false);
           return;
         }

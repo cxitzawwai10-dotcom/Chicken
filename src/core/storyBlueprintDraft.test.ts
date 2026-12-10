@@ -58,6 +58,25 @@ test('validateStoryBlueprintDraft flags missing required fields and zero chapter
   assert.ok(invalid.errors.length >= 3);
 });
 
+test('applyStoryBlueprintDraftToProject rejects dangling character relationships before saving a draft', () => {
+  const outlined = seedProjectWithOutline();
+  const sourceCharacter = outlined.characters[0];
+  sourceCharacter.current_state.relationships = [
+    {
+      target_character_id: 'CHAR_MISSING',
+      target_character_name: 'Missing Character',
+      relation_type: 'friend',
+      dynamic_notes: 'Unresolved reference',
+    },
+  ];
+  const draft = buildStoryBlueprintDraft(outlined);
+  assert.throws(
+    () => applyStoryBlueprintDraftToProject(outlined, draft, { approve: false }),
+    /references missing character/
+  );
+  assert.equal(outlined.story_blueprint?.status, 'under_review');
+});
+
 test('applyStoryBlueprintDraftToProject supports draft save (under_review) and full approval ready for Page 02', () => {
   const outlined = seedProjectWithOutline();
   const draft = buildStoryBlueprintDraft(outlined);

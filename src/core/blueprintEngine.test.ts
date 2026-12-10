@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   approveStoryBlueprintTransaction,
+  applyGeneratedStoryBlueprint,
   buildBlueprintFromProjectFields,
   detectStaleArtifactsAgainstCanon,
   rejectStoryBlueprintTransaction,
@@ -9,6 +10,7 @@ import {
   saveCompleteStoryBlueprintDraft,
   syncBlueprintToProjectCore,
   updateBlueprintSectionTransaction,
+  validateBlueprintReferenceIntegrity,
 } from './blueprintEngine';
 import { resolveApprovedBlueprintVersion } from './blueprintHash';
 import { initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
@@ -189,6 +191,65 @@ function seedReadyBlueprintProject(): NovelProject {
   project.story_blueprint = buildBlueprintFromProjectFields(project);
   return project;
 }
+
+test('validateBlueprintReferenceIntegrity accepts valid canon and rejects duplicate IDs and dangling references', () => {
+  const valid = structuredClone(seedReadyBlueprintProject().story_blueprint!);
+  assert.equal(validateBlueprintReferenceIntegrity(valid).valid, true);
+
+  const duplicate = structuredClone(valid);
+  duplicate.world_building.locations[1].location_id = duplicate.world_building.locations[0].location_id;
+  assert.ok(
+    validateBlueprintReferenceIntegrity(duplicate).errors.some((error) => error.includes('duplicate identifier'))
+  );
+
+  const dangling = structuredClone(valid);
+  dangling.character_architecture[0].relationships = [
+    { target_character_id: 'CHAR_MISSING', target_name: 'Unknown', dynamic: 'friend' },
+  ];
+  dangling.world_building.important_objects[0].current_owner_id = 'CHAR_MISSING';
+  dangling.world_building.important_objects[0].current_location_id = 'LOC_MISSING';
+  dangling.chapter_outlines[0].planned_parts[0].location_id = 'LOC_MISSING';
+  dangling.ending_architecture.final_character_states[0].character_id = 'CHAR_MISSING';
+  const result = validateBlueprintReferenceIntegrity(dangling);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.includes('relationships')));
+  assert.ok(result.errors.some((error) => error.includes('owner')));
+  assert.ok(result.errors.some((error) => error.includes('location')));
+  assert.ok(result.errors.some((error) => error.includes('Ending architecture')));
+});
+
+test('Blueprint approval fails closed on invalid Canon references without mutating the source project', () => {
+  const project = seedReadyBlueprintProject();
+  project.story_blueprint!.world_building.important_objects[0].current_owner_id = 'CHAR_MISSING';
+  const originalStatus = project.story_blueprint!.status;
+  assert.throws(
+    () => approveStoryBlueprintTransaction(project, 'Invalid reference must not commit'),
+    /references missing owner/
+  );
+  assert.equal(project.story_blueprint!.status, originalStatus);
+  assert.equal(project.story_blueprint!.approved_version_id, null);
+});
+
+test('generated and edited Blueprint transactions reject invalid references before returning a project', () => {
+  const project = seedReadyBlueprintProject();
+  const generatedPayload = buildBlueprintFromProjectFields(project);
+  generatedPayload.character_architecture[0].relationships = [
+    { target_character_id: 'CHAR_MISSING', target_name: 'Missing', dynamic: 'friend' },
+  ];
+  assert.throws(
+    () => applyGeneratedStoryBlueprint(project, generatedPayload),
+    /Generated Blueprint failed Canon reference validation/
+  );
+
+  const editedCharacters = structuredClone(project.story_blueprint!.character_architecture);
+  editedCharacters[0].relationships = [
+    { target_character_id: 'CHAR_MISSING', target_name: 'Missing', dynamic: 'friend' },
+  ];
+  assert.throws(
+    () => updateBlueprintSectionTransaction(project, 'character_architecture', editedCharacters),
+    /Blueprint section update failed Canon reference validation/
+  );
+});
 
 test('Draft isolation preserves approved BVER_001 canon during BVER_002 edits, rejection, and restore', () => {
   const base = seedReadyBlueprintProject();
