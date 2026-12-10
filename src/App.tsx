@@ -53,7 +53,7 @@ import {
   type ProductionControlSignal,
   type SingleChapterStreamProgress,
 } from './core/autoPipeline';
-import { analyzeAndApplyShotSequenceTransitions } from './core/shotTransitionEngine';
+import { applyShotSequenceTransitionsToTargets } from './core/shotTransitionEngine';
 import {
   getActiveAiSelection,
   reconcileActiveAiSelection,
@@ -3682,10 +3682,12 @@ export default function App() {
         if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
-        workingProject.shots = analyzeAndApplyShotSequenceTransitions(
+        const generatedShotIds = new Set(generatedShots.map((shot) => shot.shot_id));
+        workingProject.shots = applyShotSequenceTransitionsToTargets(
           styleView,
           [...workingProject.shots, ...generatedShots],
-          workingProject.scenes
+          workingProject.scenes,
+          generatedShotIds
         );
         workingProject.project.updated_at = nowIso();
         await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
@@ -3752,11 +3754,11 @@ export default function App() {
             approval_status: 'pending_user_approval',
             updated_at: ts,
           };
-          workingProject.shots = analyzeAndApplyShotSequenceTransitions(
+          workingProject.shots = applyShotSequenceTransitionsToTargets(
             styleView,
             workingProject.shots,
             workingProject.scenes,
-            { matchAdjacentFrames: true }
+            [target.shot_id]
           );
         }
         workingProject.project.updated_at = ts;
@@ -3818,15 +3820,20 @@ export default function App() {
         if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
+        const originalShot = workingProject.shots[shotIdx];
         workingProject.shots[shotIdx] = {
-          ...workingProject.shots[shotIdx],
+          ...originalShot,
           ...refined,
+          ...(originalShot.approval_status === 'approved'
+            ? { approval_status: 'pending_user_approval' as const }
+            : {}),
           updated_at: nowIso(),
         };
-        workingProject.shots = analyzeAndApplyShotSequenceTransitions(
+        workingProject.shots = applyShotSequenceTransitionsToTargets(
           styleView,
           workingProject.shots,
-          workingProject.scenes
+          workingProject.scenes,
+          [originalShot.shot_id]
         );
         workingProject.project.updated_at = nowIso();
         await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });

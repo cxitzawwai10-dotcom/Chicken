@@ -1303,11 +1303,14 @@ CRITICAL RULES:
 - Maintain strict visual continuity with character bibles and the previous shot.
 - Use only canonical character_ids supplied below; never identify characters by substring, order, or guesswork.
 - Repeat the exact same immutable appearance and voice identity lock in first_frame_prompt, motion_prompt, and last_frame_prompt. Clothing, pose, expression, and location may change only when explicitly supported by the scene action.
+- Treat STRUCTURED CONTINUITY CONTEXT as the deterministic source of established timeline, environment, prop, and frame state. Never infer an unlisted prop or invent an unexplained state transition.
+- Continue from the preceding approved shot's end state and do not contradict the following approved shot's opening state. Do not modify either approved shot.
+- Apply only explicit scene actions or director-authorized changes to mutable clothing, prop ownership/state, location, and visual direction.
 ${refInstruction ? `\n${refInstruction}\n` : ''}
 SCENE TO BREAK DOWN:
 ${JSON.stringify(ctx.scene, null, 2)}
 
-CHARACTERS & VISUAL CONTINUITY:
+CHARACTERS, TIMELINE, PROPS & VISUAL CONTINUITY (STRUCTURED CONTINUITY CONTEXT):
 ${JSON.stringify(
   {
     characters: ctx.characters,
@@ -1319,6 +1322,7 @@ ${JSON.stringify(
     visual_continuity: ctx.visual_continuity,
     previous_shot_continuity: ctx.previous_shot_continuity,
     visual_style_direction: ctx.visual_style_direction,
+    continuity_context: ctx.continuity_context,
   },
   null,
   2
@@ -1399,6 +1403,10 @@ export async function refineShotPromptsDirect(
   }
 ): Promise<Pick<ShotRecord, 'first_frame_prompt' | 'last_frame_prompt' | 'motion_prompt' | 'negative_prompt'>> {
   const canon = tryResolveApprovedCanonContext(project);
+  const targetScene = project.scenes.find((entry) => entry.scene_id === shot.scene_id);
+  const shotContext = targetScene
+    ? resolveShotProductionContext(project, targetScene, shot.shot_id)
+    : null;
   const refInstruction = buildReferenceStyleOnlyInstruction(
     project.visualStyleConfig?.activeAnimationReference
   );
@@ -1408,6 +1416,7 @@ export async function refineShotPromptsDirect(
 DIRECTOR INSTRUCTION: ${instruction}
 
 IDENTITY CONSTRAINT: Preserve shot.character_identity_lock exactly in all three returned prompt fields. Never alter canonical appearance or voice; only change mutable state when the instruction explicitly supports it.
+CONTINUITY CONSTRAINT: Preserve the target shot's scene/time/location, approved preceding/following shot handoffs, confirmed story timeline, established prop states, and current visual style. Only apply a prop or costume transition when supported by the scene action or explicit director instruction. This refinement may change only the four requested prompt fields for this shot.
 
 CURRENT SHOT:
 ${JSON.stringify(shot, null, 2)}
@@ -1424,8 +1433,14 @@ ${JSON.stringify(
           visual_identity_notes: c.visual_identity_notes,
         })),
         visual_continuity: canon.dynamic_memory.visual_continuity.slice(-8),
+        continuity_context: shotContext?.continuity_context ?? null,
+        previous_shot_continuity: shotContext?.previous_shot_continuity ?? '',
       }
-    : project.story_memory.visual_continuity.slice(-8),
+    : {
+        visual_continuity: project.story_memory.visual_continuity.slice(-8),
+        continuity_context: shotContext?.continuity_context ?? null,
+        previous_shot_continuity: shotContext?.previous_shot_continuity ?? '',
+      },
   null,
   2
 )}

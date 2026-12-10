@@ -4,6 +4,7 @@ import type { NovelProject, SceneRecord, StoryInputForm, StoryIdeaItem, StoryCon
 import assert from 'node:assert/strict';
 import {
   analyzeAndApplyShotSequenceTransitions,
+  applyShotSequenceTransitionsToTargets,
   autoCorrectAndRevalidateShotSequence,
   formatShotTransitionSectionText,
   validateShotSequenceContinuity,
@@ -299,4 +300,28 @@ test('automated pipeline generates non-repetitive transitions and valid 8-sectio
     assert.equal(boxes.box1FirstFrame.includes('Shot Transition & Continuity'), false);
     assert.equal(boxes.box2LastFrame.includes('Shot Transition & Continuity'), false);
   }
+});
+
+test('targeted transition recalculation preserves every unrelated and approved shot exactly', () => {
+  const project = createProductionSampleStudioProject('PROJECT_TARGETED_TRANSITIONS');
+  const approved = {
+    ...project.shots[0],
+    approval_status: 'approved' as const,
+    first_frame_prompt: 'USER-APPROVED FIRST FRAME — immutable',
+    last_frame_prompt: 'USER-APPROVED LAST FRAME — immutable',
+  };
+  const target = {
+    ...project.shots[1],
+    approval_status: 'pending_user_approval' as const,
+  };
+  const untouched = structuredClone(approved);
+  const result = applyShotSequenceTransitionsToTargets(
+    project,
+    [approved, target, project.shots[2]],
+    project.scenes,
+    [target.shot_id]
+  );
+  assert.deepEqual(result[0], untouched);
+  assert.deepEqual(result[2], project.shots[2]);
+  assert.equal(result[1].shot_id, target.shot_id);
 });

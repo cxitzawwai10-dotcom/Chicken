@@ -11,6 +11,13 @@ import type {
   ChapterOutlineItem,
   CharacterMemoryStateEntry,
   CharacterRecord,
+  AtomicActionBeat,
+  EnvironmentSetDressing,
+  FrameVisualState,
+  PropContinuityItem,
+  PropStateChange,
+  TimelineEvent,
+  TimelineMemoryEntry,
   ConfirmedFact,
   ImportantObject,
   LocationMemoryEntry,
@@ -21,8 +28,6 @@ import type {
   PlotThread,
   SceneRecord,
   ShotRecord,
-  TimelineEvent,
-  TimelineMemoryEntry,
   VisualContinuityEntry,
   WorldRule,
   WritingPreferences,
@@ -169,6 +174,19 @@ export interface ShotProductionContext {
   visual_continuity: VisualContinuityEntry[];
   previous_shot_continuity: string;
   visual_style_direction: string;
+  continuity_context: {
+    scene: Pick<SceneRecord, 'scene_id' | 'scene_number' | 'location' | 'interior_or_exterior' | 'day_or_night' | 'action' | 'scene_description'>;
+    timeline_events: TimelineEvent[];
+    timeline_memory: TimelineMemoryEntry[];
+    character_states: CharacterRecord[];
+    environments: EnvironmentSetDressing[];
+    props: PropContinuityItem[];
+    prop_changes: PropStateChange[];
+    action_beats: AtomicActionBeat[];
+    frame_states: FrameVisualState[];
+    previous_approved_shot: ShotRecord | null;
+    next_approved_shot: ShotRecord | null;
+  };
 }
 
 function buildWritingPreferencesFromProject(
@@ -787,10 +805,24 @@ function compareSceneChronology(
   return a.scene_id.localeCompare(b.scene_id);
 }
 
-function resolvePreviousShotChronologically(
+function compareShotPosition(
+  a: { shot: ShotRecord; scene: SceneRecord },
+  b: { shot: ShotRecord; scene: SceneRecord },
+  chapterOrder: Map<string, number>
+): number {
+  const sceneOrder = compareSceneChronology(a.scene, b.scene, chapterOrder);
+  return sceneOrder !== 0 ? sceneOrder : a.shot.shot_number - b.shot.shot_number;
+}
+
+function resolveApprovedShotNeighborsChronologically(
   project: NovelProject,
-  targetScene: SceneRecord
-): { shot: ShotRecord; scene: SceneRecord } | null {
+  targetScene: SceneRecord,
+  targetShotId?: string
+): {
+  previous: { shot: ShotRecord; scene: SceneRecord } | null;
+  next: { shot: ShotRecord; scene: SceneRecord } | null;
+  previousShotIds: Set<string>;
+} {
   const chapterOrder = new Map<string, number>(
     [...project.chapters]
       .sort((a, b) => a.chapter_number - b.chapter_number)
@@ -798,19 +830,121 @@ function resolvePreviousShotChronologically(
   );
   const scenesById = new Map(project.scenes.map((item) => [item.scene_id, item]));
   scenesById.set(targetScene.scene_id, targetScene);
-
-  const ordered = project.shots
+  const targetShot = targetShotId
+    ? project.shots.find((shot) => shot.shot_id === targetShotId)
+    : undefined;
+  const target = {
+    shot: targetShot ?? ({ shot_number: Number.MAX_SAFE_INTEGER } as ShotRecord),
+    scene: targetScene,
+  };
+  const approved = project.shots
+    .filter(
+      (shot) =>
+        (shot.approval_status === 'approved' || !shot.approval_status) &&
+        shot.shot_id !== targetShotId
+    )
     .map((shot) => ({ shot, scene: scenesById.get(shot.scene_id) }))
     .filter(
       (entry): entry is { shot: ShotRecord; scene: SceneRecord } =>
-        entry.scene !== undefined &&
-        compareSceneChronology(entry.scene, targetScene, chapterOrder) <= 0
+        entry.scene !== undefined
     )
-    .sort((a, b) => {
-      const sceneOrder = compareSceneChronology(a.scene, b.scene, chapterOrder);
-      return sceneOrder !== 0 ? sceneOrder : a.shot.shot_number - b.shot.shot_number;
-    });
-  return ordered[ordered.length - 1] ?? null;
+    .sort((a, b) => compareShotPosition(a, b, chapterOrder));
+  const previousEntries = approved.filter(
+    (entry) => compareShotPosition(entry, target, chapterOrder) < 0
+  );
+  const nextEntries = approved.filter(
+    (entry) => compareShotPosition(entry, target, chapterOrder) > 0
+  );
+  return {
+    previous: previousEntries[previousEntries.length - 1] ?? null,
+    next: nextEntries[0] ?? null,
+    previousShotIds: new Set(previousEntries.map((entry) => entry.shot.shot_id)),
+  };
+}
+
+function buildShotContinuityContext(
+  project: NovelProject,
+  scene: SceneRecord,
+  characterIds: string[],
+  targetShotId?: string
+): ShotProductionContext['continuity_context'] {
+  const neighbors = resolveApprovedShotNeighborsChronologically(project, scene, targetShotId);
+  const chapterNumber = project.chapters.find(
+    (chapter) => chapter.chapter_id === scene.source_chapter_id
+  )?.chapter_number;
+  const chapterOrder = new Map(
+    project.chapters.map((chapter) => [chapter.chapter_id, chapter.chapter_number])
+  );
+  const isFromEarlierChapter = (chapterId: string | null | undefined) => {
+    if (!chapterId || chapterNumber === undefined) return true;
+    const order = chapterOrder.get(chapterId);
+    return order === undefined || order < chapterNumber;
+  };
+  const timelineEvents = (project.story_memory.timeline ?? []).filter(
+    (event) => event.event_status === 'confirmed' && isFromEarlierChapter(event.chapter_id)
+  );
+  const timelineMemory = (project.story_memory.timeline_memory ?? []).filter(
+    (event) => event.chapter_number === null || chapterNumber === undefined ||
+      event.chapter_number < chapterNumber
+  );
+  const characterStates = (project.story_memory.character_states ?? []).filter(
+    (character) => characterIds.includes(character.character_id)
+  );
+  const intelligence = project.cinematic_intelligence;
+  const environments = (intelligence?.environments ?? []).filter(
+    (environment) =>
+      environment.scene_id === scene.scene_id ||
+      environment.name.trim().toLowerCase() === scene.location.trim().toLowerCase()
+  );
+  const environmentIds = new Set(environments.map((environment) => environment.environment_id));
+  const props = (intelligence?.props ?? []).filter(
+    (prop) =>
+      environmentIds.has(prop.environment_id) ||
+      characterIds.includes(prop.owner_character_id ?? '') ||
+      Boolean(prop.must_remain_present)
+  );
+  const propIds = new Set(props.map((prop) => prop.prop_id));
+  const priorShotIds = neighbors.previousShotIds;
+  const relevantShotIds = new Set([
+    ...priorShotIds,
+    ...(neighbors.previous ? [neighbors.previous.shot.shot_id] : []),
+    ...(neighbors.next ? [neighbors.next.shot.shot_id] : []),
+    ...(targetShotId ? [targetShotId] : []),
+  ]);
+  const propChanges = (intelligence?.prop_changes ?? []).filter(
+    (change) =>
+      propIds.has(change.prop_id) &&
+      Boolean(change.shot_id && priorShotIds.has(change.shot_id))
+  );
+  const actionBeats = (intelligence?.action_beats ?? []).filter(
+    (beat) =>
+      beat.scene_id === scene.scene_id ||
+      Boolean(beat.shot_id && relevantShotIds.has(beat.shot_id))
+  );
+  const frameStates = (intelligence?.frame_states ?? []).filter(
+    (frame) => relevantShotIds.has(frame.shot_id)
+  );
+  return {
+    scene: {
+      scene_id: scene.scene_id,
+      scene_number: scene.scene_number,
+      location: scene.location,
+      interior_or_exterior: scene.interior_or_exterior,
+      day_or_night: scene.day_or_night,
+      action: scene.action,
+      scene_description: scene.scene_description,
+    },
+    timeline_events: timelineEvents,
+    timeline_memory: timelineMemory,
+    character_states: characterStates,
+    environments,
+    props,
+    prop_changes: propChanges,
+    action_beats: actionBeats,
+    frame_states: frameStates,
+    previous_approved_shot: neighbors.previous?.shot ?? null,
+    next_approved_shot: neighbors.next?.shot ?? null,
+  };
 }
 
 function buildPreviousShotEndStateHandoff(
@@ -841,12 +975,13 @@ function buildPreviousShotEndStateHandoff(
 
 export function resolveShotProductionContext(
   project: NovelProject,
-  scene: SceneRecord
+  scene: SceneRecord,
+  targetShotId?: string
 ): ShotProductionContext {
   const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
   const canonicalCharacters = getCanonicalSceneCharacters(project, canon);
   const resolved = resolveSceneCharacterIdentity(scene, canonicalCharacters);
-  const previousShot = resolvePreviousShotChronologically(project, scene);
+  const previousShot = resolveApprovedShotNeighborsChronologically(project, scene, targetShotId).previous;
   const characters = resolved.characters.map((character) => ({
     character_id: character.character_id,
     name: character.name,
@@ -882,6 +1017,12 @@ export function resolveShotProductionContext(
     visual_continuity: structuredClone(project.story_memory.visual_continuity ?? []).slice(-10),
     previous_shot_continuity: buildPreviousShotEndStateHandoff(previousShot, project),
     visual_style_direction: buildGlobalVisualDirectionPrompt(project.visualStyleConfig),
+    continuity_context: buildShotContinuityContext(
+      project,
+      scene,
+      resolved.character_ids,
+      targetShotId
+    ),
   };
 }
 
