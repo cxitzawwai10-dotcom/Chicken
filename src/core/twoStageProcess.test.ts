@@ -16,6 +16,7 @@ import {
   isFinalOutputAvailable,
   normalizeTwoStageProcessRecord,
   syncProcess01ApprovalSnapshotToProcess02,
+  validateApprovedNovelSnapshotForProcess02,
 } from './twoStageProcess';
 import type { ChapterRecord, PartRecord, SceneRecord, ShotRecord } from './types';
 
@@ -58,6 +59,8 @@ function makeApprovedPart(partNumber = 1, text = 'မိုးသည်းထန
 }
 
 function makeApprovedChapter(num: number): ChapterRecord {
+  const part = makeApprovedPart(1);
+  const approvedVersionId = `CHVER_${num}_001`;
   return {
     chapter_id: `CH_00${num}`,
     chapter_number: num,
@@ -65,11 +68,32 @@ function makeApprovedChapter(num: number): ChapterRecord {
     objective: `Objective ${num}`,
     status: 'completed',
     approval_status: 'approved',
-    parts: [makeApprovedPart(1)],
+    parts: [part],
     chapter_summary: `Chapter ${num} summary`,
     chapter_ending: `Chapter ${num} ending`,
-    approved_version_id: null,
+    approved_version_id: approvedVersionId,
+    approved_version_number: 1,
+    explicitly_approved_by_user: true,
     approved_at: '2026-11-20T00:00:00.000Z',
+    versions: [{
+      version_id: approvedVersionId,
+      version_number: 1,
+      created_at: '2026-11-20T00:00:00.000Z',
+      source: 'generated',
+      revision_reason: null,
+      blueprint_version_number: null,
+      status: 'APPROVED',
+      title: `Chapter ${num}`,
+      compiled_prose: part.novel_text,
+      chapter_summary: `Chapter ${num} summary`,
+      chapter_ending: `Chapter ${num} ending`,
+      word_count: part.novel_text.trim().split(/\\s+/).length,
+      char_count: part.novel_text.length,
+      continuity_report: part.continuity_report,
+      quality_report: part.quality_report,
+      memory_update_proposal: part.memory_update_proposal,
+      chunks: [],
+    }],
   };
 }
 
@@ -156,7 +180,8 @@ test('Process 01 approval locks immutable snapshot and subsequent Process 01 rej
     project.process_architecture?.process_02_source_snapshot?.snapshot_id,
     lockedSnapshotId
   );
-  assert.equal(deriveProcess02State(project).entryGateUnlocked, true);
+  assert.equal(deriveProcess02State(project).entryGateUnlocked, false);
+  assert.equal(validateApprovedNovelSnapshotForProcess02(project).valid, false);
 });
 
 test('importStandaloneApprovedNovelIntoProject unlocks Process 02 independently without touching Process 01 chapters', () => {
@@ -344,4 +369,60 @@ test('isFinalOutputAvailable keeps completed Chapter 1 Final Output available ev
   project.process_architecture!.process_02_run!.selected_chapter_id = 'CH_002';
 
   assert.equal(isFinalOutputAvailable(project, 'CH_001'), true);
+});
+
+
+test('Process 02 approval gate rejects missing, mismatched, rejected, and stale approval snapshots', () => {
+  const empty = createEmptyProject('P_APPROVAL_GATE_EMPTY', 'Approval Gate');
+  assert.equal(validateApprovedNovelSnapshotForProcess02(empty).valid, false);
+
+  let project = createEmptyProject('P_APPROVAL_GATE_CHAPTER', 'Approval Gate');
+  project.chapters = [makeApprovedChapter(1)];
+  project.process_architecture = normalizeTwoStageProcessRecord(project.process_architecture, project);
+  assert.equal(validateApprovedNovelSnapshotForProcess02(project).valid, true);
+
+  const mismatchedProject = structuredClone(project);
+  mismatchedProject.process_architecture!.process_02_source_snapshot!.source_project_id = 'OTHER_PROJECT';
+  assert.equal(validateApprovedNovelSnapshotForProcess02(mismatchedProject).valid, false);
+
+  const mismatchedTransaction = structuredClone(project);
+  mismatchedTransaction.process_architecture!.process_02_source_snapshot!.chapters[0].approval_version_id = 'CHVER_WRONG';
+  assert.equal(validateApprovedNovelSnapshotForProcess02(mismatchedTransaction).valid, false);
+
+  const changedContent = structuredClone(project);
+  changedContent.chapters[0].parts[0].novel_text += '\\nUnapproved content mutation.';
+  changedContent.process_architecture = normalizeTwoStageProcessRecord(
+    changedContent.process_architecture,
+    changedContent
+  );
+  assert.equal(validateApprovedNovelSnapshotForProcess02(changedContent).valid, false);
+
+  const rejectedPart = structuredClone(project);
+  rejectedPart.chapters[0].parts[0].approval_status = 'rejected';
+  assert.equal(validateApprovedNovelSnapshotForProcess02(rejectedPart).valid, false);
+});
+
+test('Process 02 approval gate rejects Process 01 revision/rejection while retaining the immutable historical snapshot', () => {
+  let project = createEmptyProject('P_APPROVAL_GATE_REJECTED', 'Rejected Approval');
+  project.story_input.raw_idea = 'Approved novel later returned for revision';
+  project.workflow.architecture_approved = true;
+  project.workflow.outline_approved = true;
+  project.chapters = [makeApprovedChapter(1)];
+  project.chapter_outline = project.chapters.map((chapter) => ({
+    chapter_id: chapter.chapter_id,
+    chapter_number: chapter.chapter_number,
+    title: chapter.title,
+    objective: chapter.objective,
+    turning_point: 'Reveal',
+    estimated_parts_count: 1,
+    planned_parts: [],
+    status: 'completed',
+    approval_status: 'approved',
+  }));
+  project = approveCompleteNovelTransaction(project, 'Initial approval');
+  assert.equal(validateApprovedNovelSnapshotForProcess02(project).valid, true);
+  const historicalSnapshotId = project.process_architecture?.process_02_source_snapshot?.snapshot_id;
+  project = rejectCompleteNovelTransaction(project, 'Needs revision');
+  assert.equal(project.process_architecture?.process_02_source_snapshot?.snapshot_id, historicalSnapshotId);
+  assert.equal(validateApprovedNovelSnapshotForProcess02(project).valid, false);
 });
