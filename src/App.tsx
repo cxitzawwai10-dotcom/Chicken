@@ -4212,6 +4212,7 @@ const executeNativePipeline = async (
   ) => {
     const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
+    let executionProject = targetProject;
     const controlState: {
       action: ProductionControlAction;
       listeners: Set<() => void>;
@@ -4250,6 +4251,34 @@ const executeNativePipeline = async (
     let nativeEventCount = 0;
 
     try {
+      if (processKind === 'process_02') {
+        if (!reqUid || !isAuthSessionActive(reqUid, reqEpoch)) {
+          throw createAbortedRequestError();
+        }
+        const persistedProject = await getSharedStorageRepository().getProject(
+          reqUid,
+          targetProject.project.project_id
+        );
+        if (!persistedProject) {
+          throw new Error('Process 02 approval state could not be reloaded from local storage.');
+        }
+        const persistedGate = validateApprovedNovelSnapshotForProcess02(persistedProject);
+        const requestedGate = validateApprovedNovelSnapshotForProcess02(targetProject);
+        if (
+          !persistedGate.valid ||
+          !requestedGate.valid ||
+          persistedGate.snapshot.version_id !== requestedGate.snapshot.version_id ||
+          persistedGate.snapshot.content_digest !== requestedGate.snapshot.content_digest
+        ) {
+          throw new Error(
+            persistedGate.valid
+              ? 'Process 02 approval changed before native execution. Reload and approve the current content.'
+              : persistedGate.reason
+          );
+        }
+        executionProject = persistedProject;
+      }
+
       const generators = await createDirectClientPipelineGenerators({
         ...byok,
         signal: abortController.signal,
@@ -4270,6 +4299,31 @@ const executeNativePipeline = async (
         controlSignal,
         onProgress: async (event: WorkflowNotificationEvent, snapshot: NovelProject) => {
           if (streamGen !== streamGenRef.current[processKind] || abortController.signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) return;
+          if (processKind === 'process_02' && reqUid) {
+            const latestPersisted = await getSharedStorageRepository().getProject(
+              reqUid,
+              executionProject.project.project_id
+            );
+            const latestGate = latestPersisted
+              ? validateApprovedNovelSnapshotForProcess02(latestPersisted)
+              : { valid: false as const, reason: 'Process 02 source project is no longer available.' };
+            const runGate = validateApprovedNovelSnapshotForProcess02(snapshot);
+            if (
+              !latestGate.valid ||
+              !runGate.valid ||
+              latestGate.snapshot.version_id !== runGate.snapshot.version_id ||
+              latestGate.snapshot.content_digest !== runGate.snapshot.content_digest
+            ) {
+              controlState.suppressPersistOnAbort = true;
+              controlState.action = 'cancel';
+              abortController.abort(new Error('Process 02 approval changed during native execution.'));
+              throw new Error(
+                latestGate.valid
+                  ? 'Process 02 approval changed during native execution; stale output was not persisted.'
+                  : latestGate.reason
+              );
+            }
+          }
           nativeEventCount += 1;
           const pState = getProcessExecutionState(snapshot, processKind);
           const totalNativeStages = Math.max(1, pState.stages.length || (processKind === 'process_02' ? 10 : 6));
@@ -4343,8 +4397,8 @@ const executeNativePipeline = async (
 
       const result =
         processKind === 'process_01'
-          ? await runNovelCreationPipeline(targetProject, commonOptions)
-          : await runCinematicProductionPipeline(targetProject, commonOptions);
+          ? await runNovelCreationPipeline(executionProject, commonOptions)
+          : await runCinematicProductionPipeline(executionProject, commonOptions);
 
       if (controlState.action === 'cancel' || abortController.signal.aborted || (streamGen !== streamGenRef.current[processKind] && controlState.action !== 'pause') || !isAuthSessionActive(reqUid, reqEpoch)) {
         throw createAbortedRequestError(byok?.providerId);
