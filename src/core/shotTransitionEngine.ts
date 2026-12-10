@@ -613,7 +613,13 @@ export function applyShotSequenceTransitionsToTargets(
     if (!targets.has(shot.shot_id)) return shot;
     const updated = analyzedById.get(shot.shot_id);
     return updated
-      ? { ...shot, transition_continuity: updated.transition_continuity }
+      ? {
+          ...shot,
+          first_frame_prompt: updated.first_frame_prompt,
+          last_frame_prompt: updated.last_frame_prompt,
+          continuity_notes: updated.continuity_notes,
+          transition_continuity: updated.transition_continuity,
+        }
       : shot;
   });
 }
@@ -1110,10 +1116,11 @@ export function autoCorrectAndRevalidateShotSequence(
       });
     }
 
-    // Re-run sequence analysis across neighbors so adjoining links & visual bridges refresh accurately
-    working = analyzeAndApplyShotSequenceTransitions(project, ordered, scenes, {
-      matchAdjacentFrames: true,
-    });
+    // Refresh only unapproved shots; approved neighbors remain immutable during repair passes.
+    const repairTargetIds = ordered
+      .filter((shot) => !approvedShotIds.has(shot.shot_id))
+      .map((shot) => shot.shot_id);
+    working = applyShotSequenceTransitionsToTargets(project, ordered, scenes, repairTargetIds);
     validation = validateShotSequenceContinuity(project, working, scenes);
   }
 
