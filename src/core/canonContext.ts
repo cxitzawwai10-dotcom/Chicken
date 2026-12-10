@@ -840,8 +840,7 @@ function resolveApprovedShotNeighborsChronologically(
   const approved = project.shots
     .filter(
       (shot) =>
-        (shot.approval_status === 'approved' ||
-          (!shot.approval_status && scenesById.get(shot.scene_id)?.approval_status === 'approved')) &&
+        (shot.approval_status === 'approved' || !shot.approval_status) &&
         shot.shot_id !== targetShotId
     )
     .map((shot) => ({ shot, scene: scenesById.get(shot.scene_id) }))
