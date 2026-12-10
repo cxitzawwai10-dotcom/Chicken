@@ -31,6 +31,7 @@ import type {
   TwoStageProcessRecord,
 } from './types';
 import { normalizeVisualStyleConfig } from './visualStyleConfig';
+import { validateBlueprintPointerIntegrity } from './blueprintHash';
 
 // ============================================================================
 // MODULAR FUTURE PROCESS LOGIC INTERFACES (NO AI API INTEGRATION IN PHASE 1)
@@ -287,6 +288,8 @@ export function buildApprovedNovelSnapshotFromProject(
         fallbackParts.map((p) => p.part_summary).filter(Boolean).join(' '),
       compiled_text: compiledText,
       word_count: countWordsInText(compiledText),
+      approval_version_id: ch.approved_version_id ?? null,
+      approved_at: ch.approved_at ?? null,
     };
   });
 
@@ -627,87 +630,189 @@ export function getProcessExecutionState(
 export function validateApprovedNovelSnapshotForProcess02(
   project: NovelProject
 ): { valid: true; snapshot: ApprovedNovelSnapshot } | { valid: false; reason: string } {
-  const arch = normalizeTwoStageProcessRecord(project.process_architecture, project);
+  const invalid = (reason: string) => ({ valid: false as const, reason });
+
   if (project.production_mode === 'direct_video') {
     const blueprint = project.story_blueprint;
-    if (!blueprint || blueprint.status !== 'approved' || !blueprint.approved_version_id) {
-      return { valid: false, reason: 'Direct Video Mode requires an explicitly approved Story Blueprint with a valid approved version.' };
+    const pointer = validateBlueprintPointerIntegrity(blueprint);
+    if (
+      !blueprint ||
+      blueprint.status !== 'approved' ||
+      !pointer.ok ||
+      !pointer.hasApprovedCanon ||
+      !pointer.resolvedVersion
+    ) {
+      return invalid(pointer.reason || 'Direct Video Mode requires a valid, explicitly approved Story Blueprint version.');
     }
-    const blueprintChapters = blueprint.chapter_outlines ?? [];
+    const approvedBlueprint = pointer.resolvedVersion;
+    const blueprintChapters = approvedBlueprint.chapter_outlines ?? [];
     if (blueprintChapters.length === 0) {
-      return { valid: false, reason: 'The approved Story Blueprint has no chapter outlines to adapt into video scenes.' };
+      return invalid('The approved Story Blueprint has no chapter outlines to adapt into video scenes.');
     }
-    const directSnapshot: ApprovedNovelSnapshot = {
-      snapshot_id: `DIRECT_${blueprint.approved_version_id}`,
-      version_id: blueprint.approved_version_id,
-      source_project_id: project.project.project_id,
-      source_mode: 'direct_blueprint',
-      novel_title: blueprint.main_story_info.title || project.project.title,
-      genre: blueprint.main_story_info.genre ?? project.project.genre,
-      approved_at: blueprint.approved_at || new Date().toISOString(),
-      approval_notes: 'Approved Story Blueprint source. No novel prose is generated or used in Direct Video Mode.',
-      chapters_count: blueprintChapters.length,
-      parts_count: 0,
-      word_count: 0,
-      char_count: 0,
-      story_bible_summary: blueprint.main_story_info.premise || project.story_bible.premise || '',
-      character_names: blueprint.character_architecture.map((character) => character.name),
-      chapters: blueprintChapters.map((chapter) => ({
+    const chapters = blueprintChapters.map((chapter) => ({
+      chapter_id: chapter.chapter_id,
+      chapter_number: chapter.chapter_number,
+      title: chapter.title,
+      summary: chapter.chapter_summary || chapter.objective,
+      compiled_text: JSON.stringify({
         chapter_id: chapter.chapter_id,
         chapter_number: chapter.chapter_number,
         title: chapter.title,
-        summary: chapter.chapter_summary || chapter.objective,
-        compiled_text: JSON.stringify({
-          chapter_id: chapter.chapter_id,
-          chapter_number: chapter.chapter_number,
-          title: chapter.title,
-          objective: chapter.objective,
-          key_events: chapter.key_events ?? [],
-          important_scenes: chapter.important_scenes ?? [],
-          emotional_arc: chapter.emotional_arc ?? '',
-          ending_hook_or_transition: chapter.ending_hook_or_transition ?? '',
-        }),
-        word_count: 0,
-      })),
+        objective: chapter.objective,
+        key_events: chapter.key_events ?? [],
+        important_scenes: chapter.important_scenes ?? [],
+        emotional_arc: chapter.emotional_arc ?? '',
+        ending_hook_or_transition: chapter.ending_hook_or_transition ?? '',
+      }),
+      word_count: 0,
+    }));
+    const directSnapshot: ApprovedNovelSnapshot = {
+      snapshot_id: `DIRECT_${approvedBlueprint.version_id}`,
+      version_id: approvedBlueprint.version_id,
+      source_project_id: project.project.project_id,
+      source_mode: 'direct_blueprint',
+      novel_title: approvedBlueprint.main_story_info.title || project.project.title,
+      genre: approvedBlueprint.main_story_info.genre ?? project.project.genre,
+      approved_at: blueprint.approved_at || new Date().toISOString(),
+      approval_notes: 'Approved Story Blueprint source. No novel prose is generated or used in Direct Video Mode.',
+      chapters_count: chapters.length,
+      parts_count: 0,
+      word_count: 0,
+      char_count: 0,
+      story_bible_summary: approvedBlueprint.main_story_info.premise || project.story_bible.premise || '',
+      character_names: approvedBlueprint.character_architecture.map((character) => character.name),
+      chapters,
+      content_digest: computeNovelChaptersDigest(chapters),
       cinematic_intelligence: project.cinematic_intelligence ?? null,
       visualStyleConfig: project.visualStyleConfig ?? null,
     };
     return { valid: true, snapshot: directSnapshot };
   }
-  const snapshot =
-    arch.process_02_source_snapshot ??
-    buildApprovedChaptersOnlySnapshot(project, 'process_01_approval');
-  if (!snapshot) {
-    return {
-      valid: false,
-      reason:
-        'Process 02 requires at least one human-approved chapter (or a standalone approved novel import) before starting Cinematic Production.',
-    };
+
+  // Use the persisted record directly. Normalizing here can synthesize or refresh a
+  // snapshot from mutable chapter flags, which would turn an unapproved edit into approval.
+  const arch = project.process_architecture;
+  const snapshot = arch?.process_02_source_snapshot ?? null;
+  if (!arch || !snapshot) {
+    return invalid('Process 02 requires at least one human-approved chapter in a persisted approved snapshot before execution.');
   }
-  if (!snapshot.snapshot_id || !snapshot.snapshot_id.trim()) {
-    return {
-      valid: false,
-      reason: 'Approved Novel Snapshot is missing a valid snapshot ID.',
-    };
+  if (snapshot.source_project_id !== project.project.project_id) {
+    return invalid('Approved Novel Snapshot belongs to a different project.');
   }
-  if (!snapshot.version_id || !snapshot.version_id.trim()) {
-    return {
-      valid: false,
-      reason: 'Approved Novel Snapshot is missing a valid version ID.',
-    };
+  if (!snapshot.snapshot_id?.trim() || !snapshot.version_id?.trim()) {
+    return invalid('Approved Novel Snapshot is missing its snapshot or approval version ID.');
+  }
+  if (!snapshot.approved_at?.trim()) {
+    return invalid('Approved Novel Snapshot is missing its approval timestamp.');
   }
   if (!Array.isArray(snapshot.chapters) || snapshot.chapters.length === 0) {
-    return {
-      valid: false,
-      reason: 'Approved Novel Snapshot contains no approved chapters.',
-    };
+    return invalid('Approved Novel Snapshot contains no approved chapters.');
   }
-  const hasContent = snapshot.chapters.some((c) => c.compiled_text.trim().length > 0);
-  if (!hasContent) {
-    return {
-      valid: false,
-      reason: 'Approved Novel Snapshot chapters contain no prose text.',
-    };
+  if (snapshot.chapters_count !== snapshot.chapters.length) {
+    return invalid('Approved Novel Snapshot chapter count does not match its content.');
+  }
+  const chapterIds = snapshot.chapters.map((chapter) => chapter.chapter_id);
+  if (chapterIds.some((id) => !id?.trim()) || new Set(chapterIds).size !== chapterIds.length) {
+    return invalid('Approved Novel Snapshot contains missing or duplicate chapter identities.');
+  }
+  if (snapshot.chapters.some((chapter) => !chapter.compiled_text?.trim())) {
+    return invalid('Approved Novel Snapshot contains an empty chapter.');
+  }
+  const snapshotDigest = computeNovelChaptersDigest(snapshot.chapters);
+  if (!snapshot.content_digest || snapshot.content_digest !== snapshotDigest) {
+    return invalid('Approved Novel Snapshot content digest is missing or invalid.');
+  }
+
+  if (snapshot.source_mode === 'standalone_approved_import') {
+    if (arch.process_02_entry_mode !== 'standalone_import') {
+      return invalid('Standalone approval snapshot does not match the persisted Process 02 entry mode.');
+    }
+    return { valid: true, snapshot };
+  }
+  if (snapshot.source_mode !== 'process_01_approval' || arch.process_02_entry_mode !== 'linked_process_01') {
+    return invalid('Approved Novel Snapshot source mode does not match the persisted Process 02 entry mode.');
+  }
+  if (
+    arch.process_01_status === 'needs_revision' ||
+    project.complete_novel_review?.approval_status === 'needs_revision' ||
+    project.complete_novel_review?.approval_status === 'rejected'
+  ) {
+    return invalid('Process 01 approval was rejected or returned for revision; Process 02 must wait for a new approval.');
+  }
+
+  if (project.complete_novel_review?.approval_status === 'approved') {
+    const review = project.complete_novel_review;
+    const currentDigest = computeProjectCurrentNovelDigest(project);
+    const currentApprovedSnapshot = buildApprovedNovelSnapshotFromProject(
+      project,
+      review.review_notes,
+      review.approved_at ?? undefined,
+      review.approved_version_id ?? undefined,
+      review.draft_revision
+    );
+    if (
+      arch.process_01_status !== 'user_approved' ||
+      !review.approved_version_id ||
+      snapshot.version_id !== review.approved_version_id ||
+      snapshot.draft_revision !== review.draft_revision ||
+      snapshot.approved_at !== review.approved_at ||
+      !review.content_digest ||
+      review.content_digest !== currentDigest ||
+      snapshot.content_digest !== currentApprovedSnapshot.content_digest ||
+      snapshot.chapters_count !== project.chapters.length
+    ) {
+      return invalid('Approved Novel Snapshot does not match the current approved novel transaction or content.');
+    }
+    for (const snapChapter of snapshot.chapters) {
+      const chapter = project.chapters.find((item) => item.chapter_id === snapChapter.chapter_id);
+      if (
+        !chapter ||
+        chapter.approval_status !== 'approved' ||
+        chapter.chapter_lifecycle_status === 'CANCELLED' ||
+        chapter.chapter_lifecycle_status === 'REJECTED' ||
+        chapter.parts.some((part) => part.novel_text.trim() && part.approval_status !== 'approved') ||
+        (snapChapter.approval_version_id !== undefined &&
+          snapChapter.approval_version_id !== (chapter.approved_version_id ?? null)) ||
+        (snapChapter.approved_at !== undefined && snapChapter.approved_at !== (chapter.approved_at ?? null))
+      ) {
+        return invalid(`Approved Novel Snapshot chapter "${snapChapter.chapter_id}" no longer matches its approved version.`);
+      }
+    }
+    return { valid: true, snapshot };
+  }
+
+  // Per-chapter approvals remain supported without requiring Full Novel Review.
+  // Compare against the persisted approved chapters, not a normalized/synthesized snapshot.
+  const liveApprovedSnapshot = buildApprovedChaptersOnlySnapshot(project, 'process_01_approval');
+  if (
+    !liveApprovedSnapshot ||
+    liveApprovedSnapshot.content_digest !== snapshot.content_digest ||
+    liveApprovedSnapshot.chapters_count !== snapshot.chapters_count
+  ) {
+    return invalid('Approved chapter snapshot is stale or no longer matches the currently approved chapter content.');
+  }
+  for (const snapChapter of snapshot.chapters) {
+    const chapter = project.chapters.find((item) => item.chapter_id === snapChapter.chapter_id);
+    const approvedVersion = chapter?.versions?.find(
+      (version) => version.version_id === chapter.approved_version_id
+    );
+    if (
+      !chapter ||
+      chapter.approval_status !== 'approved' ||
+      chapter.chapter_lifecycle_status === 'CANCELLED' ||
+      chapter.chapter_lifecycle_status === 'REJECTED' ||
+      !chapter.approved_version_id ||
+      !chapter.approved_at ||
+      !approvedVersion ||
+      approvedVersion.status !== 'APPROVED' ||
+      approvedVersion.compiled_prose.trim() !== snapChapter.compiled_text.trim() ||
+      chapter.parts.some((part) => part.novel_text.trim() && part.approval_status !== 'approved') ||
+      (snapChapter.approval_version_id !== undefined &&
+        snapChapter.approval_version_id !== chapter.approved_version_id) ||
+      (snapChapter.approved_at !== undefined && snapChapter.approved_at !== chapter.approved_at)
+    ) {
+      return invalid(`Approved chapter "${snapChapter.chapter_id}" no longer matches its persisted approval transaction.`);
+    }
   }
   return { valid: true, snapshot };
 }

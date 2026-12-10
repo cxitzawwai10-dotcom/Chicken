@@ -658,7 +658,9 @@ export function buildApprovedChaptersOnlySnapshot(
     .filter(
       (c) =>
         (c.approval_status === 'approved' || c.chapter_lifecycle_status === 'APPROVED') &&
-        c.parts.some((p) => p.novel_text.trim().length > 0)
+        c.parts.some(
+          (p) => p.approval_status === 'approved' && p.novel_text.trim().length > 0
+        )
     )
     .sort((a, b) => a.chapter_number - b.chapter_number);
 
@@ -666,7 +668,7 @@ export function buildApprovedChaptersOnlySnapshot(
 
   const snapChapters: ApprovedNovelChapterSnapshot[] = approvedChapters.map((ch) => {
     const compiled = ch.parts
-      .filter((p) => p.approval_status === 'approved' || p.novel_text.trim().length > 0)
+      .filter((p) => p.approval_status === 'approved' && p.novel_text.trim().length > 0)
       .sort((a, b) => a.part_number - b.part_number)
       .map((p) => p.novel_text.trim())
       .filter(Boolean)
@@ -678,6 +680,8 @@ export function buildApprovedChaptersOnlySnapshot(
       summary: ch.chapter_summary,
       compiled_text: compiled,
       word_count: countWords(compiled),
+      approval_version_id: ch.approved_version_id ?? null,
+      approved_at: ch.approved_at ?? null,
     };
   });
 

@@ -2640,7 +2640,30 @@ async function startServer() {
       const access = getProjectAccessForUser(projectId, ownerUid);
       const latestOnDisk = access.status === 'ok' ? access.project : null;
       if (!latestOnDisk) {
+        if (processKind === 'process_02') {
+          if (!aiAbortController.signal.aborted) {
+            controller.requestedAction = 'cancel';
+            aiAbortController.abort(new Error('Process 02 source project is no longer available.'));
+          }
+          return snapshot;
+        }
         return saveProjectForUser(snapshot, ownerUid);
+      }
+      if (processKind === 'process_02') {
+        const latestGate = validateApprovedNovelSnapshotForProcess02(latestOnDisk);
+        const runGate = validateApprovedNovelSnapshotForProcess02(snapshot);
+        if (
+          !latestGate.valid ||
+          !runGate.valid ||
+          latestGate.snapshot.version_id !== runGate.snapshot.version_id ||
+          latestGate.snapshot.content_digest !== runGate.snapshot.content_digest
+        ) {
+          if (!aiAbortController.signal.aborted) {
+            controller.requestedAction = 'cancel';
+            aiAbortController.abort(new Error('Process 02 approval changed during asynchronous execution.'));
+          }
+          return latestOnDisk;
+        }
       }
       const latestArch = normalizeTwoStageProcessRecord(
         latestOnDisk.process_architecture,
@@ -2706,6 +2729,28 @@ async function startServer() {
     };
 
     try {
+      if (processKind === 'process_02') {
+        const persistedAccess = getProjectAccessForUser(projectId, ownerUid);
+        if (persistedAccess.status !== 'ok') {
+          throw new Error('Process 02 approval state could not be reloaded from the owner-scoped project store.');
+        }
+        const persistedGate = validateApprovedNovelSnapshotForProcess02(persistedAccess.project);
+        const requestedGate = validateApprovedNovelSnapshotForProcess02(project);
+        if (
+          !persistedGate.valid ||
+          !requestedGate.valid ||
+          persistedGate.snapshot.version_id !== requestedGate.snapshot.version_id ||
+          persistedGate.snapshot.content_digest !== requestedGate.snapshot.content_digest
+        ) {
+          throw new Error(
+            persistedGate.valid
+              ? 'Process 02 approval changed before execution. Reload the project and approve the current content.'
+              : persistedGate.reason
+          );
+        }
+        project = persistedAccess.project;
+      }
+
       const refLib = readAnimationReferenceLibraryForUser(ownerUid);
       const hasExplicitIncomingStyle = Boolean(pipelineOptions.visualStyleConfig);
       const effectiveIncomingStyle = hasExplicitIncomingStyle

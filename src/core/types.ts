@@ -1711,6 +1711,9 @@ export interface ApprovedNovelChapterSnapshot {
   summary: string;
   compiled_text: string;
   word_count: number;
+  /** Approval transaction identity for Process 02 enforcement; optional for legacy snapshots. */
+  approval_version_id?: string | null;
+  approved_at?: string | null;
 }
 
 export interface ApprovedNovelSnapshot {

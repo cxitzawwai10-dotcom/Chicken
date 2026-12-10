@@ -769,8 +769,10 @@ test('NativeSqliteRepository forwards expectedUpdatedAt to the native transactio
 
   const staleUpdate = structuredClone(created);
   staleUpdate.project.title = 'Stale update';
+  // Use a deterministic stale version token; two fast writes can share the same millisecond timestamp.
+  const staleExpected = new Date(0).toISOString();
   await assert.rejects(
-    () => repo.saveProjectAtomic(owner, staleUpdate, { expectedUpdatedAt: expected }),
+    () => repo.saveProjectAtomic(owner, staleUpdate, { expectedUpdatedAt: staleExpected }),
     (error: unknown) =>
       error instanceof Error &&
       'code' in error &&

@@ -11,7 +11,7 @@ import {
   resolveProductionWorkflowStatusText,
 } from './productionWorkspace.ts';
 import { createEmptyProject } from './studioEngine.ts';
-import { syncProcess01ApprovalSnapshotToProcess02 } from './twoStageProcess.ts';
+import { computeProjectCurrentNovelDigest, syncProcess01ApprovalSnapshotToProcess02 } from './twoStageProcess.ts';
 
 test('deriveProductionWorkspaceStages marks locked stages honestly when Process 02 gate is closed', () => {
   const project = createEmptyProject('PROD_TEST_01', 'Locked Production');
@@ -79,6 +79,11 @@ test('computeProductionOverviewMetrics computes accurate counts without fabricat
   ];
   project.complete_novel_review.approval_status = 'approved';
   const synced = syncProcess01ApprovalSnapshotToProcess02(project);
+  const approvedSnapshot = synced.process_architecture!.process_02_source_snapshot!;
+  synced.complete_novel_review.approved_version_id = approvedSnapshot.version_id;
+  synced.complete_novel_review.draft_revision = approvedSnapshot.draft_revision;
+  synced.complete_novel_review.approved_at = approvedSnapshot.approved_at;
+  synced.complete_novel_review.content_digest = computeProjectCurrentNovelDigest(synced);
   synced.scenes = [
     {
       scene_id: 'SC_001',

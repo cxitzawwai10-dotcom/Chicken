@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject } from './studioEngine';
-import { getProcessExecutionState } from './twoStageProcess';
+import { computeNovelChaptersDigest, computeProjectCurrentNovelDigest, getProcessExecutionState, normalizeTwoStageProcessRecord } from './twoStageProcess';
 import {
   deriveHomeQuickActionSummary,
   deriveNovelStageGuide,
@@ -86,6 +86,10 @@ test('deriveHomeQuickActionSummary points to Final Flow Output when Process 02 i
     },
   ];
   proj.complete_novel_review.approval_status = 'approved';
+  proj.complete_novel_review.approved_version_id = 'V1';
+  proj.complete_novel_review.draft_revision = 1;
+  proj.complete_novel_review.approved_at = '2026-01-01T00:00:00.000Z';
+  proj.complete_novel_review.content_digest = computeProjectCurrentNovelDigest(proj);
 
   const p1Run = getProcessExecutionState(proj, 'process_01');
   p1Run.status = 'COMPLETED';
@@ -130,8 +134,16 @@ test('deriveHomeQuickActionSummary points to Final Flow Output when Process 02 i
           summary: 'Ch 1',
           compiled_text: 'မိုးရွာနေသော ညနေခင်းတစ်ခုတွင်...',
           word_count: 20,
+          approval_version_id: 'VER_001',
+          approved_at: '2026-01-01T00:00:00.000Z',
         },
       ],
+      draft_revision: 1,
+      content_digest: computeNovelChaptersDigest([{
+        chapter_id: 'CH_001',
+        title: 'Opening',
+        compiled_text: 'မိုးရွာနေသော ညနေခင်းတစ်ခုတွင်...',
+      }]),
     },
   };
   proj.scenes = [
@@ -263,6 +275,31 @@ test('deriveProductionStageGuide unlocks Screenplay & Chapter Selection once Cha
       approved_at: '2026-01-01T00:00:00.000Z',
     },
   ];
+  const chapter = proj.chapters[0];
+  const part = chapter.parts[0];
+  chapter.chapter_lifecycle_status = 'APPROVED';
+  chapter.explicitly_approved_by_user = true;
+  chapter.approved_version_number = 1;
+  chapter.versions = [{
+    version_id: 'V1',
+    version_number: 1,
+    created_at: '2026-01-01T00:00:00.000Z',
+    source: 'generated',
+    revision_reason: null,
+    blueprint_version_number: null,
+    status: 'APPROVED',
+    title: chapter.title,
+    compiled_prose: part.novel_text,
+    chapter_summary: chapter.chapter_summary,
+    chapter_ending: chapter.chapter_ending,
+    word_count: part.novel_text.trim().split(/\s+/).length,
+    char_count: part.novel_text.length,
+    continuity_report: part.continuity_report,
+    quality_report: part.quality_report,
+    memory_update_proposal: part.memory_update_proposal,
+    chunks: [],
+  }];
+  proj.process_architecture = normalizeTwoStageProcessRecord(proj.process_architecture, proj);
   assert.equal(proj.complete_novel_review.approval_status, 'not_required');
 
   const screenplayGuide = deriveProductionStageGuide(proj, 'screenplay');
