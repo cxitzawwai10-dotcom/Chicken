@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-10T05:57:41.212Z
-- **Current main commit:** [69b3844a5a96](https://github.com/cxitzawwai10-dotcom/Chicken/commit/69b3844a5a96cfe6267db7d482a478b7ec1d9336)
+- **Last updated (UTC):** 2026-12-10T06:02:17.013Z
+- **Current main commit:** [0c24615219a5](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0c24615219a5da3b75ef11e8a2b73f76049014ee)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#129](https://github.com/cxitzawwai10-dotcom/Chicken/pull/129) | fix: exclude Universal APK QA from failure assistant | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48484097275) |
 
 ## Latest successful main Android build
 
