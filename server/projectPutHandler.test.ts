@@ -199,6 +199,18 @@ test('PUT /api/projects/:id handler enforces optimistic concurrency, blueprint i
       'INVALID_BLUEPRINT_REFERENCES'
     );
 
+    // 4. Malformed Blueprint field types fail before the local project file is mutated.
+    const malformedSchemaBp = structuredClone(savedBefore.project.story_blueprint!);
+    (malformedSchemaBp.main_story_info as unknown as Record<string, unknown>).title = 123;
+    const malformedSchemaResult = executePutProjectUpdate({
+      uid,
+      existing: savedBefore.project,
+      rawBody: { story_blueprint: malformedSchemaBp },
+      expectedUpdatedAtHeader: savedBefore.project.project.updated_at,
+    });
+    assert.equal(malformedSchemaResult.statusCode, 400);
+    assert.equal((malformedSchemaResult.body as { code?: string }).code, 'BLUEPRINT_SCHEMA_INVALID');
+
     // 4. A delayed AI Blueprint response cannot overwrite a newer project edit.
     const newerExisting = structuredClone(savedBefore.project);
     newerExisting.project.updated_at = '2026-12-10T12:00:00.000Z';
