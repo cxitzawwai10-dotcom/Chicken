@@ -216,7 +216,7 @@ class NativePluginsPolicyTest {
 
     val invalidHeaderSets = listOf(
       mapOf("Bad Header" to "value"),
-      mapOf("X-Test" to "value\\r\\nInjected: yes"),
+      mapOf("X-Test" to "value\r\nInjected: yes"),
       mapOf("X-Test" to "x".repeat(NativeHttpSecurityPolicy.MAX_HEADER_VALUE_BYTES + 1)),
       mapOf("X-Test" to "one", "x-test" to "two"),
       (0..NativeHttpSecurityPolicy.MAX_CALLER_HEADERS).associate { "X-Test-$it" to "v" }
