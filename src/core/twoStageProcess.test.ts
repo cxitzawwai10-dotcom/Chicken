@@ -87,7 +87,7 @@ function makeApprovedChapter(num: number): ChapterRecord {
       compiled_prose: part.novel_text,
       chapter_summary: `Chapter ${num} summary`,
       chapter_ending: `Chapter ${num} ending`,
-      word_count: part.novel_text.trim().split(/\\s+/).length,
+      word_count: part.novel_text.trim().split(/\s+/).length,
       char_count: part.novel_text.length,
       continuity_report: part.continuity_report,
       quality_report: part.quality_report,
