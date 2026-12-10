@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   approveStoryBlueprintTransaction,
+  applyGeneratedStoryBlueprint,
   buildBlueprintFromProjectFields,
   detectStaleArtifactsAgainstCanon,
   rejectStoryBlueprintTransaction,
@@ -227,6 +228,27 @@ test('Blueprint approval fails closed on invalid Canon references without mutati
   );
   assert.equal(project.story_blueprint!.status, originalStatus);
   assert.equal(project.story_blueprint!.approved_version_id, null);
+});
+
+test('generated and edited Blueprint transactions reject invalid references before returning a project', () => {
+  const project = seedReadyBlueprintProject();
+  const generatedPayload = buildBlueprintFromProjectFields(project);
+  generatedPayload.character_architecture[0].relationships = [
+    { target_character_id: 'CHAR_MISSING', target_name: 'Missing', dynamic: 'friend' },
+  ];
+  assert.throws(
+    () => applyGeneratedStoryBlueprint(project, generatedPayload),
+    /Generated Blueprint failed Canon reference validation/
+  );
+
+  const editedCharacters = structuredClone(project.story_blueprint!.character_architecture);
+  editedCharacters[0].relationships = [
+    { target_character_id: 'CHAR_MISSING', target_name: 'Missing', dynamic: 'friend' },
+  ];
+  assert.throws(
+    () => updateBlueprintSectionTransaction(project, 'character_architecture', editedCharacters),
+    /Blueprint section update failed Canon reference validation/
+  );
 });
 
 test('Draft isolation preserves approved BVER_001 canon during BVER_002 edits, rejection, and restore', () => {
