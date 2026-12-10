@@ -413,7 +413,7 @@ test('Process 02 approval gate rejects Process 01 revision/rejection while retai
     chapter_number: chapter.chapter_number,
     title: chapter.title,
     objective: chapter.objective,
-    turning_point: 'Reveal',
+    key_turning_point: 'Reveal',
     estimated_parts_count: 1,
     planned_parts: [],
     status: 'completed',
