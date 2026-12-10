@@ -2512,10 +2512,17 @@ export async function runCinematicProductionPipeline(
   };
 
   const replaceChapterScenes = (updatedChapterScenes: SceneRecord[]) => {
+    const updatedIds = new Set(updatedChapterScenes.map((scene) => scene.scene_id));
     const otherScenes = project.scenes.filter(
       (sc) => sc.source_chapter_id !== selectedSnapCh.chapter_id
     );
-    project.scenes = [...otherScenes, ...updatedChapterScenes].map((sc, idx) => ({
+    const retainedApprovedScenes = project.scenes.filter(
+      (scene) =>
+        scene.source_chapter_id === selectedSnapCh.chapter_id &&
+        scene.approval_status === 'approved' &&
+        !updatedIds.has(scene.scene_id)
+    );
+    project.scenes = [...otherScenes, ...retainedApprovedScenes, ...updatedChapterScenes].map((sc, idx) => ({
       ...sc,
       scene_number: idx + 1,
     }));
@@ -2523,8 +2530,15 @@ export async function runCinematicProductionPipeline(
 
   const replaceChapterShots = (updatedChapterShots: ShotRecord[]) => {
     const sIds = getChapterSceneIds();
+    const updatedIds = new Set(updatedChapterShots.map((shot) => shot.shot_id));
     const otherShots = project.shots.filter((sh) => !sIds.has(sh.scene_id));
-    project.shots = [...otherShots, ...updatedChapterShots];
+    const retainedApprovedShots = project.shots.filter(
+      (shot) =>
+        sIds.has(shot.scene_id) &&
+        shot.approval_status === 'approved' &&
+        !updatedIds.has(shot.shot_id)
+    );
+    project.shots = [...otherShots, ...retainedApprovedShots, ...updatedChapterShots];
   };
 
   const persistP2RunToProject = () => {
@@ -2893,15 +2907,30 @@ export async function runCinematicProductionPipeline(
         if (afterScenesCheck) return afterScenesCheck;
 
         if (!isResuming) {
-          const oldTargetSceneIds = new Set(
-            project.scenes
-              .filter((sc) => sc.source_chapter_id === selectedSnapCh.chapter_id)
-              .map((sc) => sc.scene_id)
+          const oldTargetScenes = project.scenes.filter(
+            (scene) => scene.source_chapter_id === selectedSnapCh.chapter_id
+          );
+          const oldTargetSceneIds = new Set(oldTargetScenes.map((scene) => scene.scene_id));
+          const approvedShotSceneIds = new Set(
+            project.shots
+              .filter((shot) => oldTargetSceneIds.has(shot.scene_id) && shot.approval_status === 'approved')
+              .map((shot) => shot.scene_id)
+          );
+          const retainedApprovedSceneIds = new Set(
+            oldTargetScenes
+              .filter((scene) => scene.approval_status === 'approved' || approvedShotSceneIds.has(scene.scene_id))
+              .map((scene) => scene.scene_id)
           );
           project.scenes = project.scenes.filter(
-            (sc) => sc.source_chapter_id !== selectedSnapCh.chapter_id
+            (scene) =>
+              scene.source_chapter_id !== selectedSnapCh.chapter_id ||
+              retainedApprovedSceneIds.has(scene.scene_id)
           );
-          project.shots = project.shots.filter((sh) => !oldTargetSceneIds.has(sh.scene_id));
+          project.shots = project.shots.filter(
+            (shot) =>
+              !oldTargetSceneIds.has(shot.scene_id) ||
+              shot.approval_status === 'approved'
+          );
         }
 
         const approvedBpVer = !project.story_blueprint?.migration_review_required
