@@ -92,10 +92,7 @@ class NativeAiHttpPlugin : Plugin() {
       throw IllegalArgumentException(name + " must be an integer number of milliseconds.")
     }
     val value = number.toLong()
-    if (value !in minMs..maxMs) {
-      throw IllegalArgumentException(name + " must be between " + minMs + " and " + maxMs + " milliseconds.")
-    }
-    return value
+    return NativeHttpSecurityPolicy.validateTimeout(name, value, minMs, maxMs)
   }
 
   private fun emitStreamEvent(
@@ -165,7 +162,19 @@ class NativeAiHttpPlugin : Plugin() {
         ) ?: legacyTimeoutMs?.coerceAtLeast(5_000L)
           ?: NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS
 
-        // Validate caller URL + provider endpoint rules first
+        // Reject malformed request metadata before touching the encrypted key vault.
+        val rawBodyJson = if (call.data.isNull("bodyJson")) {
+          null
+        } else {
+          call.data.opt("bodyJson") as? String
+            ?: throw IllegalArgumentException("Native AI request body must be a JSON string.")
+        }
+        val bodyJson = NativeHttpSecurityPolicy.validateRequestBody(method, rawBodyJson)
+        val callerHeaders = NativeHttpSecurityPolicy.sanitizeCallerHeaders(
+          parseCallerHeaders(call.getObject("headers"))
+        )
+
+        // Validate caller URL + provider endpoint rules first.
         SsrfGuard.validateProviderRequestUrl(provider, rawUrl, customBaseUrl)
 
         val helper = StudioSqlCipherOpenHelper.getInstance(context.applicationContext)
@@ -192,7 +201,6 @@ class NativeAiHttpPlugin : Plugin() {
         )
         transientSecret = String(unsealedBytes, Charsets.UTF_8)
 
-        val callerHeaders = parseCallerHeaders(call.getObject("headers"))
         val outboundHeaders = NativeHttpSecurityPolicy.buildOutboundHeaders(
           provider = provider,
           secret = transientSecret,
@@ -202,13 +210,6 @@ class NativeAiHttpPlugin : Plugin() {
         val reqBuilder = Request.Builder().url(rawUrl)
         outboundHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
 
-        val rawBodyJson = if (call.data.isNull("bodyJson")) {
-          null
-        } else {
-          call.data.opt("bodyJson") as? String
-            ?: throw IllegalArgumentException("Native AI request body must be a JSON string.")
-        }
-        val bodyJson = NativeHttpSecurityPolicy.validateRequestBody(method, rawBodyJson)
         if (method == "POST") {
           val mediaType = "application/json; charset=utf-8".toMediaType()
           reqBuilder.post(requireNotNull(bodyJson).toRequestBody(mediaType))
