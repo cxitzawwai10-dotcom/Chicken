@@ -405,7 +405,7 @@ export function syncBlueprintToProjectCore(
   project: NovelProject,
   blueprint: StoryBlueprintRecord
 ): NovelProject {
-  assertBlueprintSchema(blueprint, 'Blueprint transaction result');
+  assertBlueprintSchema(blueprint, 'Blueprint transaction result', { requireComplete: true });
   const next = structuredClone(project);
   next.story_blueprint = blueprint;
 
@@ -1189,6 +1189,7 @@ export function updateBlueprintSectionTransaction<K extends BlueprintSectionKey>
 
   const updatedBlueprint: StoryBlueprintRecord = {
     ...structuredClone(baseBlueprint),
+    blueprint_schema_version: 1,
     [sectionKey]: structuredClone(value),
     current_version_number: nextVersionNum,
     approved_version_id: prevCanon?.version_id ?? baseBlueprint.approved_version_id ?? null,
@@ -1240,7 +1241,7 @@ export function updateBlueprintSectionTransaction<K extends BlueprintSectionKey>
   );
   updatedBlueprint.versions = [...updatedBlueprint.versions, versionRecord];
 
-  assertBlueprintSchema(updatedBlueprint, 'Edited Story Blueprint');
+  assertBlueprintSchema(updatedBlueprint, 'Edited Story Blueprint', { requireComplete: true });
   const referenceCheck = validateBlueprintReferenceIntegrity(updatedBlueprint);
   if (!referenceCheck.valid) {
     throw new Error(`Blueprint section update failed Canon reference validation: ${referenceCheck.errors.join(' ')}`);
