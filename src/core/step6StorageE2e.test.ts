@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEmptyAnimationReferenceLibrary } from './animationReferenceClassifier';
+import { buildBlueprintFromProjectFields } from './blueprintEngine';
+import { BlueprintReferenceIntegrityError } from './blueprintReferenceIntegrity';
 import {
   createStorageRepository,
   getSharedStorageRepository,
@@ -414,6 +416,60 @@ test('Step 6 Storage Routing [Unit/Contract]: Native Android routes exclusively 
   assert.ok(webRepo instanceof WebIndexedDbRepository);
 
   resetSharedStorageRepositoryForTests();
+});
+
+test('NativeSqliteRepository rejects invalid Blueprint references before SQLCipher plugin writes', async () => {
+  const { plugin } = createStatefulMockNativeStoragePlugin();
+  const repo = new NativeSqliteRepository({ plugin });
+  const owner = 'uid_native_blueprint';
+
+  const validProject = createEmptyProject('PROJECT_NATIVE_BP_VALID', 'Valid native Blueprint');
+  validProject.owner_uid = owner;
+  validProject.story_blueprint = buildBlueprintFromProjectFields(validProject);
+  const saved = await repo.saveProjectAtomic(owner, validProject);
+  assert.ok(saved.story_blueprint);
+  assert.equal((await repo.getProject(owner, 'PROJECT_NATIVE_BP_VALID'))?.project.title, 'Valid native Blueprint');
+
+  const invalidUpdate = structuredClone(saved);
+  invalidUpdate.project.title = 'Must Not Replace Native Project';
+  invalidUpdate.story_blueprint!.ending_architecture.final_character_states.push({
+    character_id: 'CHAR_MISSING',
+    character_name: 'Missing character',
+    final_state: 'Invalid dangling reference',
+  });
+  await assert.rejects(
+    () => repo.saveProjectAtomic(owner, invalidUpdate),
+    (error: unknown) => error instanceof BlueprintReferenceIntegrityError &&
+      error.code === 'BLUEPRINT_REFERENCE_INTEGRITY'
+  );
+  const unchanged = await repo.getProject(owner, 'PROJECT_NATIVE_BP_VALID');
+  assert.equal(unchanged?.project.title, 'Valid native Blueprint');
+  assert.equal(unchanged?.story_blueprint?.ending_architecture.final_character_states.some(
+    (state) => state.character_id === 'CHAR_MISSING'
+  ), false);
+
+  const invalidNew = createEmptyProject('PROJECT_NATIVE_BP_INVALID', 'Invalid new Blueprint');
+  invalidNew.owner_uid = owner;
+  invalidNew.story_blueprint = buildBlueprintFromProjectFields(invalidNew);
+  invalidNew.story_blueprint.ending_architecture.final_character_states.push({
+    character_id: 'CHAR_MISSING',
+    character_name: 'Missing character',
+    final_state: 'Invalid dangling reference',
+  });
+  const beforeInvalidCreate = (await repo.listProjects(owner)).length;
+  await assert.rejects(
+    () => repo.saveProjectAtomic(owner, invalidNew),
+    (error: unknown) => error instanceof BlueprintReferenceIntegrityError
+  );
+  assert.equal(await repo.getProject(owner, 'PROJECT_NATIVE_BP_INVALID'), null);
+  assert.equal((await repo.listProjects(owner)).length, beforeInvalidCreate);
+
+  const noBlueprint = createEmptyProject('PROJECT_NATIVE_NO_BP', 'Legacy native project without Blueprint');
+  noBlueprint.owner_uid = owner;
+  delete noBlueprint.story_blueprint;
+  await repo.saveProjectAtomic(owner, noBlueprint);
+  assert.equal((await repo.getProject(owner, 'PROJECT_NATIVE_NO_BP'))?.project.title, 'Legacy native project without Blueprint');
+  assert.equal(await repo.getProject('uid_other', 'PROJECT_NATIVE_BP_VALID'), null);
 });
 
 test('Step 6 Storage E2E [Mocked Native SQLCipher Integration]: CRUD, novels/chapters, checkpoints, revision snapshots, visual settings, animation refs, shots, restart recovery, backup restore, failed restore recovery, and owner isolation', async () => {
