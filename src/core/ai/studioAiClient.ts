@@ -11,6 +11,7 @@ import {
 } from '../apiBudgetEngine';
 import type { PublicApiKeyMetadata } from '../apiManager';
 import type { BlueprintPayloadInput } from '../blueprintEngine';
+import { assertBlueprintPayloadSchema, assertBlueprintSectionSchema } from '../blueprintSchemaValidation';
 import {
   createEmptyMemoryUpdateProposal,
   planChapterChunks,
@@ -1855,7 +1856,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     };
   });
 
-  return {
+  const payload: BlueprintPayloadInput = {
     main_story_info: {
       ...raw.main_story_info,
       title: raw.main_story_info?.title || project.story_input.title || project.project.title,
@@ -1878,6 +1879,8 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     chapter_outlines: normalizedOutlines,
     source_tag: project.story_input.raw_idea.trim() ? 'USER INPUT' : 'AI GENERATED',
   };
+  assertBlueprintPayloadSchema(payload, 'AI-generated Story Blueprint');
+  return payload;
 }
 
 export async function regenerateBlueprintSectionDirect<K extends BlueprintSectionKey>(
@@ -1920,6 +1923,7 @@ ${JSON.stringify(
     runtimeOverrides
   );
 
+  assertBlueprintSectionSchema(sectionKey, raw.section_value, 'AI-regenerated Blueprint section ' + sectionKey);
   return raw.section_value;
 }
 
