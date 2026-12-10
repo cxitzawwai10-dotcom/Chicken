@@ -3824,9 +3824,7 @@ export default function App() {
         workingProject.shots[shotIdx] = {
           ...originalShot,
           ...refined,
-          ...(originalShot.approval_status === 'approved' ||
-          (!originalShot.approval_status &&
-            workingProject.scenes.find((scene) => scene.scene_id === originalShot.scene_id)?.approval_status === 'approved')
+          ...(originalShot.approval_status === 'approved'
             ? { approval_status: 'pending_user_approval' as const }
             : {}),
           updated_at: nowIso(),
