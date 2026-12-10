@@ -4259,6 +4259,9 @@ const executeNativePipeline = async (
           reqUid,
           targetProject.project.project_id
         );
+        if (!isAuthSessionActive(reqUid, reqEpoch) || abortController.signal.aborted) {
+          throw createAbortedRequestError();
+        }
         if (!persistedProject) {
           throw new Error('Process 02 approval state could not be reloaded from local storage.');
         }
@@ -4304,6 +4307,9 @@ const executeNativePipeline = async (
               reqUid,
               executionProject.project.project_id
             );
+            if (!isAuthSessionActive(reqUid, reqEpoch) || abortController.signal.aborted) {
+              throw createAbortedRequestError();
+            }
             const latestGate = latestPersisted
               ? validateApprovedNovelSnapshotForProcess02(latestPersisted)
               : { valid: false as const, reason: 'Process 02 source project is no longer available.' };
