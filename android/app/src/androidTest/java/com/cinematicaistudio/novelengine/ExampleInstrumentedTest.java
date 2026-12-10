@@ -199,6 +199,101 @@ public class ExampleInstrumentedTest {
         }
     }
 
+
+    @Test
+    public void saveProjectAtomic_checksVersionAndSerializesConcurrentWritesInsideSqlCipherTransaction() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        StudioSqlCipherOpenHelper.Companion.closeShared();
+        StudioSqlCipherOpenHelper helper = StudioSqlCipherOpenHelper.Companion.getInstance(context);
+        String owner = "instrumentation-owner-" + java.util.UUID.randomUUID();
+        String projectId = "atomic-project-" + java.util.UUID.randomUUID();
+        try {
+            com.getcapacitor.JSObject created = helper.saveProjectAtomic(owner,
+                projectPayload(owner, projectId, "Initial", "CH_INITIAL"), null);
+            String versionOne = created.getJSONObject("project").getString("updated_at");
+            com.getcapacitor.JSObject updated = helper.saveProjectAtomic(owner,
+                projectPayload(owner, projectId, "Version two", "CH_V2"), versionOne);
+            String versionTwo = updated.getJSONObject("project").getString("updated_at");
+            assertNotEquals(versionOne, versionTwo);
+
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            CountDownLatch start = new CountDownLatch(1);
+            try {
+                Future<String> first = pool.submit(() -> {
+                    start.await();
+                    try {
+                        helper.saveProjectAtomic(owner, projectPayload(owner, projectId, "Concurrent winner A", "CH_WIN_A"), versionTwo);
+                        return "saved";
+                    } catch (com.cinematicaistudio.novelengine.storage.ProjectVersionConflictException conflict) {
+                        return "conflict";
+                    }
+                });
+                Future<String> second = pool.submit(() -> {
+                    start.await();
+                    try {
+                        helper.saveProjectAtomic(owner, projectPayload(owner, projectId, "Concurrent winner B", "CH_WIN_B"), versionTwo);
+                        return "saved";
+                    } catch (com.cinematicaistudio.novelengine.storage.ProjectVersionConflictException conflict) {
+                        return "conflict";
+                    }
+                });
+                start.countDown();
+                String firstResult = first.get();
+                String secondResult = second.get();
+                assertTrue("Exactly one concurrent writer must succeed.",
+                    ("saved".equals(firstResult) && "conflict".equals(secondResult)) ||
+                    ("conflict".equals(firstResult) && "saved".equals(secondResult)));
+            } finally {
+                pool.shutdownNow();
+            }
+
+            com.getcapacitor.JSObject winner = helper.getProject(owner, projectId);
+            String winnerTitle = winner.getJSONObject("project").getString("title");
+            assertTrue(winnerTitle.equals("Concurrent winner A") || winnerTitle.equals("Concurrent winner B"));
+            org.json.JSONArray chapters = winner.getJSONArray("chapters");
+            assertEquals("A losing write must not leave partial child rows.", 1, chapters.length());
+            String storedChapterId = chapters.getJSONObject(0).getString("chapter_id");
+            assertTrue(storedChapterId.equals("CH_WIN_A") || storedChapterId.equals("CH_WIN_B"));
+
+            try {
+                helper.saveProjectAtomic(owner, projectPayload(owner, projectId, "Stale overwrite", "CH_STALE"), versionTwo);
+                fail("Expected VERSION_CONFLICT for stale expectedUpdatedAt.");
+            } catch (com.cinematicaistudio.novelengine.storage.ProjectVersionConflictException expected) {
+                assertEquals(projectId, expected.getProjectId());
+            }
+            com.getcapacitor.JSObject afterConflict = helper.getProject(owner, projectId);
+            assertEquals(winnerTitle, afterConflict.getJSONObject("project").getString("title"));
+            assertEquals(storedChapterId, afterConflict.getJSONArray("chapters").getJSONObject(0).getString("chapter_id"));
+
+            helper.saveProjectAtomic(owner + "-other", projectPayload(owner + "-other", projectId, "Other owner", "CH_OTHER"), null);
+            assertEquals("Other owner", helper.getProject(owner + "-other", projectId).getJSONObject("project").getString("title"));
+            assertEquals(winnerTitle, helper.getProject(owner, projectId).getJSONObject("project").getString("title"));
+        } finally {
+            StudioSqlCipherOpenHelper.Companion.closeShared();
+        }
+    }
+
+    private static org.json.JSONObject projectPayload(String owner, String projectId, String title, String chapterId)
+        throws org.json.JSONException {
+        org.json.JSONObject meta = new org.json.JSONObject()
+            .put("project_id", projectId)
+            .put("title", title)
+            .put("genre", new org.json.JSONArray())
+            .put("created_at", "2026-12-10T00:00:00.000Z");
+        org.json.JSONObject chapter = new org.json.JSONObject()
+            .put("chapter_id", chapterId)
+            .put("chapter_number", 1)
+            .put("title", chapterId)
+            .put("approval_status", "not_required")
+            .put("parts", new org.json.JSONArray());
+        return new org.json.JSONObject()
+            .put("owner_uid", owner)
+            .put("project", meta)
+            .put("chapters", new org.json.JSONArray().put(chapter))
+            .put("scenes", new org.json.JSONArray())
+            .put("shots", new org.json.JSONArray());
+    }
+
     private static SupportSQLiteOpenHelper createTestHelper(
         Context context, String name, byte[] key, int version, SupportSQLiteOpenHelper.Callback callback
     ) {

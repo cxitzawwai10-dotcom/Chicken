@@ -89,8 +89,15 @@ function createStatefulMockNativeStoragePlugin(): {
       const hit = projects.get(ownerUid)?.get(projectId) ?? null;
       return { project: hit ? structuredClone(hit) : null };
     },
-    async saveProjectAtomic({ ownerUid, project }) {
+    async saveProjectAtomic({ ownerUid, project, expectedUpdatedAt }) {
       assertOwnProject(ownerUid, project.owner_uid);
+      const existing = projects.get(ownerUid)?.get(project.project.project_id);
+      if (expectedUpdatedAt !== undefined && existing?.project.updated_at !== expectedUpdatedAt) {
+        throw Object.assign(
+          new Error('Project was modified concurrently. Reload before saving.'),
+          { code: 'VERSION_CONFLICT' }
+        );
+      }
       if (!projects.has(ownerUid)) projects.set(ownerUid, new Map());
       const cloned = structuredClone({ ...project, owner_uid: ownerUid });
       projects.get(ownerUid)!.set(cloned.project.project_id, cloned);
@@ -719,4 +726,34 @@ test('Step 6 Storage E2E [Mocked Native SQLCipher Integration]: CRUD, novels/cha
     restartedRepo.saveProjectAtomic(ownerB, projAfterRestore),
     /belongs to another account/i
   );
+});
+
+
+test('NativeSqliteRepository forwards expectedUpdatedAt to the native transaction and maps VERSION_CONFLICT', async () => {
+  const { plugin } = createStatefulMockNativeStoragePlugin();
+  const repo = new NativeSqliteRepository({ plugin });
+  const owner = 'uid_native_optimistic';
+  const initial = createEmptyProject('PROJECT_NATIVE_OPTIMISTIC', 'Initial title');
+  initial.owner_uid = owner;
+
+  const created = await repo.saveProjectAtomic(owner, initial);
+  const expected = created.project.updated_at!;
+  const validUpdate = structuredClone(created);
+  validUpdate.project.title = 'Winning update';
+  const saved = await repo.saveProjectAtomic(owner, validUpdate, { expectedUpdatedAt: expected });
+  assert.equal(saved.project.title, 'Winning update');
+
+  const staleUpdate = structuredClone(created);
+  staleUpdate.project.title = 'Stale update';
+  await assert.rejects(
+    () => repo.saveProjectAtomic(owner, staleUpdate, { expectedUpdatedAt: expected }),
+    (error: unknown) =>
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'VERSION_CONFLICT'
+  );
+  const afterConflict = await repo.getProject(owner, created.project.project_id);
+  assert.equal(afterConflict?.project.title, 'Winning update');
+  assert.equal(afterConflict?.project.updated_at, saved.project.updated_at);
+  assert.equal(await repo.getProject('uid_other_owner', created.project.project_id), null);
 });
