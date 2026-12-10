@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createEmptyAnimationReferenceLibrary } from './animationReferenceClassifier';
 import { buildBlueprintFromProjectFields } from './blueprintEngine';
 import { BlueprintReferenceIntegrityError } from './blueprintReferenceIntegrity';
+import { BlueprintSchemaValidationError } from './blueprintSchemaValidation';
 import {
   createStorageRepository,
   getSharedStorageRepository,
