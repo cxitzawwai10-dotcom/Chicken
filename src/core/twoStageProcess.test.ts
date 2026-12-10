@@ -400,6 +400,10 @@ test('Process 02 approval gate rejects missing, mismatched, rejected, and stale 
   const rejectedPart = structuredClone(project);
   rejectedPart.chapters[0].parts[0].approval_status = 'rejected';
   assert.equal(validateApprovedNovelSnapshotForProcess02(rejectedPart).valid, false);
+
+  const cancelledChapter = structuredClone(project);
+  cancelledChapter.chapters[0].chapter_lifecycle_status = 'CANCELLED';
+  assert.equal(validateApprovedNovelSnapshotForProcess02(cancelledChapter).valid, false);
 });
 
 test('Process 02 approval gate rejects Process 01 revision/rejection while retaining the immutable historical snapshot', () => {
