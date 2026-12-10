@@ -2516,10 +2516,15 @@ export async function runCinematicProductionPipeline(
     const otherScenes = project.scenes.filter(
       (sc) => sc.source_chapter_id !== selectedSnapCh.chapter_id
     );
+    const approvedShotSceneIds = new Set(
+      project.shots
+        .filter((shot) => shot.approval_status === 'approved')
+        .map((shot) => shot.scene_id)
+    );
     const retainedApprovedScenes = project.scenes.filter(
       (scene) =>
         scene.source_chapter_id === selectedSnapCh.chapter_id &&
-        scene.approval_status === 'approved' &&
+        (scene.approval_status === 'approved' || approvedShotSceneIds.has(scene.scene_id)) &&
         !updatedIds.has(scene.scene_id)
     );
     project.scenes = [...otherScenes, ...retainedApprovedScenes, ...updatedChapterScenes].map((sc, idx) => ({
