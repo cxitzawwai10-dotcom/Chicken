@@ -3074,8 +3074,11 @@ export async function runCinematicProductionPipeline(
             shotBpProvenance
           )
         );
+        const existingSceneApprovedShots = project.shots.filter(
+          (shot) => shot.scene_id === sc.scene_id && shot.approval_status === 'approved'
+        );
         const existingOtherShots = project.shots.filter((sh) => sh.scene_id !== sc.scene_id);
-        project.shots = [...existingOtherShots, ...generatedShots];
+        project.shots = [...existingOtherShots, ...existingSceneApprovedShots, ...generatedShots];
         completedShotSceneIds.add(sc.scene_id);
 
         const lastShot = generatedShots[generatedShots.length - 1];
