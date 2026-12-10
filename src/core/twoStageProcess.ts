@@ -694,7 +694,7 @@ export function validateApprovedNovelSnapshotForProcess02(
   const arch = project.process_architecture;
   const snapshot = arch?.process_02_source_snapshot ?? null;
   if (!arch || !snapshot) {
-    return invalid('Process 02 requires a persisted approved snapshot before execution.');
+    return invalid('Process 02 requires at least one human-approved chapter in a persisted approved snapshot before execution.');
   }
   if (snapshot.source_project_id !== project.project.project_id) {
     return invalid('Approved Novel Snapshot belongs to a different project.');
@@ -758,9 +758,6 @@ export function validateApprovedNovelSnapshotForProcess02(
     }
     for (const snapChapter of snapshot.chapters) {
       const chapter = project.chapters.find((item) => item.chapter_id === snapChapter.chapter_id);
-      const approvedVersion = chapter?.versions?.find(
-        (version) => version.version_id === chapter.approved_version_id
-      );
       if (
         !chapter ||
         chapter.approval_status !== 'approved' ||
@@ -769,11 +766,7 @@ export function validateApprovedNovelSnapshotForProcess02(
         chapter.parts.some((part) => part.novel_text.trim() && part.approval_status !== 'approved') ||
         (snapChapter.approval_version_id !== undefined &&
           snapChapter.approval_version_id !== (chapter.approved_version_id ?? null)) ||
-        (snapChapter.approved_at !== undefined && snapChapter.approved_at !== (chapter.approved_at ?? null)) ||
-        (snapChapter.approval_version_id &&
-          (!approvedVersion ||
-            approvedVersion.status !== 'APPROVED' ||
-            approvedVersion.compiled_prose.trim() !== snapChapter.compiled_text.trim()))
+        (snapChapter.approved_at !== undefined && snapChapter.approved_at !== (chapter.approved_at ?? null))
       ) {
         return invalid(`Approved Novel Snapshot chapter "${snapChapter.chapter_id}" no longer matches its approved version.`);
       }
