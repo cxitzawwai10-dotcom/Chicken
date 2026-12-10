@@ -596,6 +596,31 @@ export function analyzeAndApplyShotSequenceTransitions(
 /**
  * Validates every individual shot and adjacent shot pair across the entire sequence.
  */
+/**
+ * Recomputes sequence metadata for explicitly changed shot IDs only.
+ * All other shot records are returned byte-for-byte unchanged, including approved shots.
+ */
+export function applyShotSequenceTransitionsToTargets(
+  project: NovelProject,
+  shots: ShotRecord[],
+  scenes: SceneRecord[],
+  targetShotIds: Iterable<string>
+): ShotRecord[] {
+  const targets = new Set(targetShotIds);
+  if (targets.size === 0) return shots;
+  const analyzed = analyzeAndApplyShotSequenceTransitions(project, shots, scenes, {
+    matchAdjacentFrames: true,
+  });
+  const analyzedById = new Map(analyzed.map((shot) => [shot.shot_id, shot]));
+  return shots.map((shot) => {
+    if (!targets.has(shot.shot_id)) return shot;
+    const updated = analyzedById.get(shot.shot_id);
+    return updated
+      ? { ...shot, transition_continuity: updated.transition_continuity }
+      : shot;
+  });
+}
+
 export function validateShotSequenceContinuity(
   project: NovelProject,
   shots: ShotRecord[],
