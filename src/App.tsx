@@ -2320,11 +2320,7 @@ export default function App() {
             sourceTag: 'AI GENERATED',
             aiGenerated: true,
           });
-          await persistFullProjectForOutline(
-            updated,
-            { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) },
-            baseUpdatedAt
-          );
+          await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) });
           setSectionDirty('story_outline', false);
           return;
         }
@@ -2433,7 +2429,11 @@ export default function App() {
             bpPayload,
             'Generated complete V5 Full Story Blueprint from Step 1.6 Blueprint workspace'
           );
-          await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) });
+          await persistFullProjectForOutline(
+            updated,
+            { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) },
+            baseUpdatedAt
+          );
           setSectionDirty('story_blueprint', false);
           return;
         }
