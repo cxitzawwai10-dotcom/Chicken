@@ -743,6 +743,13 @@ export function validateApprovedNovelSnapshotForProcess02(
   if (project.complete_novel_review?.approval_status === 'approved') {
     const review = project.complete_novel_review;
     const currentDigest = computeProjectCurrentNovelDigest(project);
+    const currentApprovedSnapshot = buildApprovedNovelSnapshotFromProject(
+      project,
+      review.review_notes,
+      review.approved_at ?? undefined,
+      review.approved_version_id ?? undefined,
+      review.draft_revision
+    );
     if (
       arch.process_01_status !== 'user_approved' ||
       !review.approved_version_id ||
@@ -751,7 +758,7 @@ export function validateApprovedNovelSnapshotForProcess02(
       snapshot.approved_at !== review.approved_at ||
       !review.content_digest ||
       review.content_digest !== currentDigest ||
-      snapshot.content_digest !== currentDigest ||
+      snapshot.content_digest !== currentApprovedSnapshot.content_digest ||
       snapshot.chapters_count !== project.chapters.length
     ) {
       return invalid('Approved Novel Snapshot does not match the current approved novel transaction or content.');
