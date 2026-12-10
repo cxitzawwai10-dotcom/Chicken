@@ -276,6 +276,31 @@ const runCinematicProductionPipeline = (project: NovelProject, options: Automate
 const runV5BlueprintAndChaptersSequentially = (project: NovelProject, options: AutomatedPipelineOptions = {}) =>
   runV5BlueprintAndChaptersSequentiallyWithGenerators(project, withTestAiGenerators(options));
 
+test('Process 02 resume revalidates the persisted approval and refuses a rejected historical snapshot', async () => {
+  const p1 = await runV5BlueprintAndChaptersSequentially(createEmptyProject(
+    'PROJECT_P2_RESUME_APPROVAL_GATE',
+    'Resume Approval Gate'
+  ), {
+    topicHint: 'Resume approval enforcement regression',
+    stepDelayMs: 0,
+  });
+  const approved = approveCompleteNovelTransaction(p1.project, 'Approved for Process 02');
+  assert.equal(validateApprovedNovelSnapshotForProcess02(approved).valid, true);
+
+  const rejected = rejectCompleteNovelTransaction(approved, 'Approval revoked for revision');
+  const resumeCandidate = structuredClone(rejected);
+  resumeCandidate.process_architecture!.process_02_run!.status = 'PAUSED';
+
+  await assert.rejects(
+    () => runCinematicProductionPipeline(resumeCandidate, {
+      resumeFromCheckpoint: true,
+      chapterId: 'CH_001',
+      stepDelayMs: 0,
+    }),
+    /rejected|revision|approval/i
+  );
+});
+
 test('workflow suite retains a test-only Gemini HTTP transport fixture', async () => {
   const client = new DirectAiClient();
   const response = await client.generate(
