@@ -4,6 +4,7 @@ import { createEmptyAnimationReferenceLibrary } from '../animationReferenceClass
 import { createEmptyProject } from '../studioEngine';
 import { buildBlueprintFromProjectFields } from '../blueprintEngine';
 import { BlueprintReferenceIntegrityError } from '../blueprintReferenceIntegrity';
+import { BlueprintSchemaValidationError } from '../blueprintSchemaValidation';
 import type { ChapterRecord, PartRecord, SceneRecord, ShotRecord } from '../types';
 import {
   canonicalJsonStringify,
@@ -1074,6 +1075,15 @@ test('WebIndexedDbRepository rejects invalid Blueprint references before any pro
   );
   assert.equal(await repo.getProject('uid_bp_web', 'PROJECT_BP_INVALID_NEW'), null);
   assert.equal(inspectRawStore(dbName, 'projects').length, beforeInvalidCreate);
+
+  const invalidSchema = structuredClone(saved);
+  invalidSchema.project.title = 'Schema failure must not mutate';
+  (invalidSchema.story_blueprint!.main_story_info as unknown as Record<string, unknown>).title = 7;
+  await assert.rejects(
+    () => repo.saveProjectAtomic('uid_bp_web', invalidSchema),
+    (error: unknown) => error instanceof BlueprintSchemaValidationError && error.code === 'BLUEPRINT_SCHEMA_INVALID'
+  );
+  assert.equal((await repo.getProject('uid_bp_web', 'PROJECT_BP_VALID'))?.project.title, 'Valid Blueprint');
 
   const noBlueprint = makeSampleProject('PROJECT_NO_BP', 'uid_bp_web', 'Legacy Project Without Blueprint');
   delete noBlueprint.story_blueprint;
