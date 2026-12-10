@@ -2320,7 +2320,11 @@ export default function App() {
             sourceTag: 'AI GENERATED',
             aiGenerated: true,
           });
-          await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) });
+          await persistFullProjectForOutline(
+            updated,
+            { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) },
+            baseUpdatedAt
+          );
           setSectionDirty('story_outline', false);
           return;
         }
@@ -2389,6 +2393,7 @@ export default function App() {
     if (!activeProject) return;
     const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
+    const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     await runGenerationAction(async () => {
       setIsGeneratingBlueprint(true);
       const signal = createSingleStepSignal();
