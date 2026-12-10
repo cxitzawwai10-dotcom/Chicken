@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject } from './studioEngine';
-import { getProcessExecutionState, normalizeTwoStageProcessRecord } from './twoStageProcess';
+import { computeNovelChaptersDigest, computeProjectCurrentNovelDigest, getProcessExecutionState, normalizeTwoStageProcessRecord } from './twoStageProcess';
 import {
   deriveHomeQuickActionSummary,
   deriveNovelStageGuide,
@@ -86,6 +86,10 @@ test('deriveHomeQuickActionSummary points to Final Flow Output when Process 02 i
     },
   ];
   proj.complete_novel_review.approval_status = 'approved';
+  proj.complete_novel_review.approved_version_id = 'V1';
+  proj.complete_novel_review.draft_revision = 1;
+  proj.complete_novel_review.approved_at = '2026-01-01T00:00:00.000Z';
+  proj.complete_novel_review.content_digest = computeProjectCurrentNovelDigest(proj);
 
   const p1Run = getProcessExecutionState(proj, 'process_01');
   p1Run.status = 'COMPLETED';
@@ -130,8 +134,21 @@ test('deriveHomeQuickActionSummary points to Final Flow Output when Process 02 i
           summary: 'Ch 1',
           compiled_text: 'မိုးရွာနေသော ညနေခင်းတစ်ခုတွင်...',
           word_count: 20,
+          approval_version_id: 'VER_001',
+          approved_at: '2026-01-01T00:00:00.000Z',
         },
       ],
+      draft_revision: 1,
+      content_digest: computeNovelChaptersDigest([{
+        chapter_id: 'CH_001',
+        chapter_number: 1,
+        title: 'Opening',
+        summary: 'Ch 1',
+        compiled_text: 'မိုးရွာနေသော ညနေခင်းတစ်ခုတွင်...',
+        word_count: 20,
+        approval_version_id: 'VER_001',
+        approved_at: '2026-01-01T00:00:00.000Z',
+      }]),
     },
   };
   proj.scenes = [
