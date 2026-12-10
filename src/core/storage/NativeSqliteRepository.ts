@@ -1,6 +1,7 @@
 import { normalizeAnimationReferenceLibrary } from '../animationReferenceClassifier';
 import { validateBlueprintPointerIntegrity } from '../blueprintHash';
 import { assertBlueprintReferenceIntegrity } from '../blueprintReferenceIntegrity';
+import { assertBlueprintSchema } from '../blueprintSchemaValidation';
 import { normalizeProject, nowIso } from '../studioEngine';
 import type {
   AnimationReferenceLibraryState,
@@ -98,12 +99,11 @@ export class NativeSqliteRepository implements StorageRepository {
   async listProjects(ownerUid: string): Promise<NovelProject[]> {
     const uid = requireOwnerUid(ownerUid);
     const res = await this.plugin.listProjects({ ownerUid: uid });
-    return (res.projects ?? []).map((p) =>
-      normalizeProject({
-        ...structuredClone(p),
-        owner_uid: uid,
-      })
-    );
+    return (res.projects ?? []).map((p) => {
+      const normalized = normalizeProject({ ...structuredClone(p), owner_uid: uid });
+      assertBlueprintSchema(normalized.story_blueprint, 'Loaded native project ' + normalized.project.project_id);
+      return normalized;
+    });
   }
 
   async getProject(ownerUid: string, projectId: string): Promise<NovelProject | null> {
@@ -115,10 +115,9 @@ export class NativeSqliteRepository implements StorageRepository {
     if (res.project.owner_uid && res.project.owner_uid !== uid) {
       return null;
     }
-    return normalizeProject({
-      ...structuredClone(res.project),
-      owner_uid: uid,
-    });
+    const normalized = normalizeProject({ ...structuredClone(res.project), owner_uid: uid });
+    assertBlueprintSchema(normalized.story_blueprint, 'Loaded native project ' + cleanId);
+    return normalized;
   }
 
   async saveProjectAtomic(
@@ -134,6 +133,9 @@ export class NativeSqliteRepository implements StorageRepository {
       );
     }
 
+    assertBlueprintSchema(project.story_blueprint,
+      `Project "${project.project?.project_id ?? 'unknown'}" persistence`
+    );
     assertBlueprintReferenceIntegrity(
       project.story_blueprint,
       `Project "${project.project?.project_id ?? 'unknown'}" persistence`
@@ -193,10 +195,9 @@ export class NativeSqliteRepository implements StorageRepository {
       }
       throw error;
     }
-    return normalizeProject({
-      ...structuredClone(res.project),
-      owner_uid: uid,
-    });
+    const saved = normalizeProject({ ...structuredClone(res.project), owner_uid: uid });
+    assertBlueprintSchema(saved.story_blueprint, 'Native project save result ' + saved.project.project_id);
+    return saved;
   }
 
   async deleteProject(ownerUid: string, projectId: string): Promise<boolean> {
@@ -460,6 +461,9 @@ export class NativeSqliteRepository implements StorageRepository {
         );
       }
 
+      assertBlueprintSchema(p.story_blueprint,
+        `Backup "${backupId}" project "${p.project?.project_id ?? idx}" restore`
+      );
       assertBlueprintReferenceIntegrity(
         p.story_blueprint,
         `Backup "${backupId}" project "${p.project?.project_id ?? idx}" restore`
@@ -567,6 +571,9 @@ export class NativeSqliteRepository implements StorageRepository {
         throw new Error(`Portable backup has a missing or duplicate project ID at index ${index}.`);
       }
       projectIds.add(projectId);
+      assertBlueprintSchema(project.story_blueprint,
+        `Portable backup project "${projectId}" restore`
+      );
       assertBlueprintReferenceIntegrity(
         project.story_blueprint,
         `Portable backup project "${projectId}" restore`

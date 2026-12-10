@@ -5,6 +5,7 @@ import {
   validateBlueprintPointerIntegrity,
 } from './blueprintHash';
 import { validateBlueprintReferenceIntegrity } from './blueprintReferenceIntegrity';
+import { assertBlueprintSchema } from './blueprintSchemaValidation';
 import { initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
 import { createDefaultProcessExecutionState } from './notificationStages';
 import type {
@@ -364,6 +365,7 @@ export function buildBlueprintFromProjectFields(
       : [initialVersion];
 
   return {
+    blueprint_schema_version: 1,
     blueprint_id: existing?.blueprint_id || `BP_${project.project.project_id}`,
     current_version_number: currentVersion,
     approved_version_number: existing?.approved_version_number ?? null,
@@ -403,6 +405,8 @@ export function syncBlueprintToProjectCore(
   project: NovelProject,
   blueprint: StoryBlueprintRecord
 ): NovelProject {
+  blueprint = { ...blueprint, blueprint_schema_version: 1 };
+  assertBlueprintSchema(blueprint, 'Blueprint transaction result', { requireComplete: true });
   const next = structuredClone(project);
   next.story_blueprint = blueprint;
 
@@ -629,6 +633,7 @@ export function applyGeneratedStoryBlueprint(
 
   constructed.versions = [...(prevBlueprint?.versions ?? []), versionRecord];
 
+  assertBlueprintSchema(constructed, 'Generated Story Blueprint');
   const referenceCheck = validateBlueprintReferenceIntegrity(constructed);
   if (!referenceCheck.valid) {
     throw new Error(`Generated Blueprint failed Canon reference validation: ${referenceCheck.errors.join(' ')}`);
@@ -1185,6 +1190,7 @@ export function updateBlueprintSectionTransaction<K extends BlueprintSectionKey>
 
   const updatedBlueprint: StoryBlueprintRecord = {
     ...structuredClone(baseBlueprint),
+    blueprint_schema_version: 1,
     [sectionKey]: structuredClone(value),
     current_version_number: nextVersionNum,
     approved_version_id: prevCanon?.version_id ?? baseBlueprint.approved_version_id ?? null,
@@ -1236,6 +1242,7 @@ export function updateBlueprintSectionTransaction<K extends BlueprintSectionKey>
   );
   updatedBlueprint.versions = [...updatedBlueprint.versions, versionRecord];
 
+  assertBlueprintSchema(updatedBlueprint, 'Edited Story Blueprint', { requireComplete: true });
   const referenceCheck = validateBlueprintReferenceIntegrity(updatedBlueprint);
   if (!referenceCheck.valid) {
     throw new Error(`Blueprint section update failed Canon reference validation: ${referenceCheck.errors.join(' ')}`);
@@ -1329,6 +1336,11 @@ export function validateBlueprintReadyForApproval(
   const bp = project.story_blueprint;
   if (!bp) {
     return { valid: false, reason: 'Story Blueprint has not been generated yet.' };
+  }
+  try {
+    assertBlueprintSchema(bp, 'Story Blueprint approval', { requireComplete: true });
+  } catch (error) {
+    return { valid: false, reason: error instanceof Error ? error.message : 'Story Blueprint schema is invalid.' };
   }
   if (!bp.main_story_info.title.trim()) {
     return { valid: false, reason: 'Blueprint Story Title is required.' };

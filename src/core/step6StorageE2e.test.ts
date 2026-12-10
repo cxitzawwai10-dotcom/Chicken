@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createEmptyAnimationReferenceLibrary } from './animationReferenceClassifier';
 import { buildBlueprintFromProjectFields } from './blueprintEngine';
 import { BlueprintReferenceIntegrityError } from './blueprintReferenceIntegrity';
+import { BlueprintSchemaValidationError } from './blueprintSchemaValidation';
 import {
   createStorageRepository,
   getSharedStorageRepository,
@@ -470,6 +471,25 @@ test('NativeSqliteRepository rejects invalid Blueprint references before SQLCiph
   );
   assert.equal(await repo.getProject(owner, 'PROJECT_NATIVE_BP_INVALID'), null);
   assert.equal((await repo.listProjects(owner)).length, beforeInvalidCreate);
+
+  const invalidSchemaUpdate = structuredClone(saved);
+  invalidSchemaUpdate.project.title = 'Must not overwrite schema-invalid update';
+  (invalidSchemaUpdate.story_blueprint!.main_story_info as unknown as Record<string, unknown>).title = 99;
+  await assert.rejects(
+    () => repo.saveProjectAtomic(owner, invalidSchemaUpdate),
+    (error: unknown) => error instanceof BlueprintSchemaValidationError && error.code === 'BLUEPRINT_SCHEMA_INVALID'
+  );
+  assert.equal((await repo.getProject(owner, 'PROJECT_NATIVE_BP_VALID'))?.project.title, 'Valid native Blueprint');
+
+  const invalidSchema = createEmptyProject('PROJECT_NATIVE_BP_SCHEMA_INVALID', 'Invalid schema');
+  invalidSchema.owner_uid = owner;
+  invalidSchema.story_blueprint = buildBlueprintFromProjectFields(invalidSchema);
+  (invalidSchema.story_blueprint.main_story_info as unknown as Record<string, unknown>).title = 99;
+  await assert.rejects(
+    () => repo.saveProjectAtomic(owner, invalidSchema),
+    (error: unknown) => error instanceof BlueprintSchemaValidationError && error.code === 'BLUEPRINT_SCHEMA_INVALID'
+  );
+  assert.equal(await repo.getProject(owner, 'PROJECT_NATIVE_BP_SCHEMA_INVALID'), null);
 
   const noBlueprint = createEmptyProject('PROJECT_NATIVE_NO_BP', 'Legacy native project without Blueprint');
   noBlueprint.owner_uid = owner;

@@ -726,6 +726,8 @@ export interface BlueprintVersionRecord {
 }
 
 export interface StoryBlueprintRecord {
+  /** Absent is interpreted as the supported legacy schema v0. */
+  blueprint_schema_version?: 1;
   blueprint_id: string;
   current_version_number: number;
   approved_version_number: number | null;
