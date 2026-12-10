@@ -1034,8 +1034,15 @@ export function autoCorrectAndRevalidateShotSequence(
   options: { maxPasses?: number; unrecoverableShotIds?: Set<string> } = {}
 ): SequenceAutoRepairResult {
   const maxPasses = options.maxPasses ?? 3;
+  const sceneById = new Map(scenes.map((scene) => [scene.scene_id, scene]));
   const approvedShotIds = new Set(
-    shots.filter((shot) => shot.approval_status === 'approved').map((shot) => shot.shot_id)
+    shots
+      .filter(
+        (shot) =>
+          shot.approval_status === 'approved' ||
+          (!shot.approval_status && sceneById.get(shot.scene_id)?.approval_status === 'approved')
+      )
+      .map((shot) => shot.shot_id)
   );
   const unrecoverable = new Set([
     ...(options.unrecoverableShotIds ?? new Set<string>()),
