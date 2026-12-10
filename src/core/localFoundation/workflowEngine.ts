@@ -171,8 +171,13 @@ export class WorkflowEngine {
     project: NovelProject,
     options: AutomatedPipelineOptions = {}
   ): Promise<AutomatedPipelineResult> {
+    const projectId = project.project.project_id;
     const isResume = Boolean(options.resumeFromCheckpoint);
-    const gate = this.canStartProcess(project, 'process_02', isResume, options.chapterId);
+    const persistedProject = await this.dataManager.getProject(projectId);
+    if (!persistedProject) {
+      throw new Error(`Process 02 project "${projectId}" is no longer available in local storage.`);
+    }
+    const gate = this.canStartProcess(persistedProject, 'process_02', isResume, options.chapterId);
     if (!gate.allowed) {
       throw new Error(gate.reason);
     }
@@ -181,13 +186,26 @@ export class WorkflowEngine {
       name: isResume
         ? 'Process 02 Resume (Cinematic Production)'
         : 'Process 02 Start (Cinematic Production)',
-      projectId: project.project.project_id,
+      projectId,
       priority: 'high',
       mode: 'sequential',
       recoverable: true,
       checkpointTag: 'process_02',
       execute: async (ctx) => {
-        const result = await runCinematicProductionPipeline(project, {
+        const latestProject = await this.dataManager.getProject(projectId);
+        if (!latestProject) {
+          throw new Error(`Process 02 project "${projectId}" disappeared before execution.`);
+        }
+        const latestGate = this.canStartProcess(
+          latestProject,
+          'process_02',
+          isResume,
+          options.chapterId
+        );
+        if (!latestGate.allowed) {
+          throw new Error(latestGate.reason);
+        }
+        const result = await runCinematicProductionPipeline(latestProject, {
           ...options,
           onProgress: async (event, snapshot) => {
             await ctx.yieldToMainThread();
