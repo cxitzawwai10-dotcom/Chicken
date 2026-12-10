@@ -758,13 +758,20 @@ export function validateApprovedNovelSnapshotForProcess02(
     }
     for (const snapChapter of snapshot.chapters) {
       const chapter = project.chapters.find((item) => item.chapter_id === snapChapter.chapter_id);
+      const approvedVersion = chapter?.versions?.find(
+        (version) => version.version_id === chapter.approved_version_id
+      );
       if (
         !chapter ||
         chapter.approval_status !== 'approved' ||
         chapter.parts.some((part) => part.novel_text.trim() && part.approval_status !== 'approved') ||
         (snapChapter.approval_version_id !== undefined &&
           snapChapter.approval_version_id !== (chapter.approved_version_id ?? null)) ||
-        (snapChapter.approved_at !== undefined && snapChapter.approved_at !== (chapter.approved_at ?? null))
+        (snapChapter.approved_at !== undefined && snapChapter.approved_at !== (chapter.approved_at ?? null)) ||
+        (snapChapter.approval_version_id &&
+          (!approvedVersion ||
+            approvedVersion.status !== 'APPROVED' ||
+            approvedVersion.compiled_prose.trim() !== snapChapter.compiled_text.trim()))
       ) {
         return invalid(`Approved Novel Snapshot chapter "${snapChapter.chapter_id}" no longer matches its approved version.`);
       }
@@ -784,15 +791,23 @@ export function validateApprovedNovelSnapshotForProcess02(
   }
   for (const snapChapter of snapshot.chapters) {
     const chapter = project.chapters.find((item) => item.chapter_id === snapChapter.chapter_id);
+    const approvedVersion = chapter?.versions?.find(
+      (version) => version.version_id === chapter.approved_version_id
+    );
     if (
       !chapter ||
       (chapter.approval_status !== 'approved' && chapter.chapter_lifecycle_status !== 'APPROVED') ||
+      !chapter.approved_version_id ||
+      !chapter.approved_at ||
+      !approvedVersion ||
+      approvedVersion.status !== 'APPROVED' ||
+      approvedVersion.compiled_prose.trim() !== snapChapter.compiled_text.trim() ||
       chapter.parts.some((part) => part.novel_text.trim() && part.approval_status !== 'approved') ||
       (snapChapter.approval_version_id !== undefined &&
-        snapChapter.approval_version_id !== (chapter.approved_version_id ?? null)) ||
-      (snapChapter.approved_at !== undefined && snapChapter.approved_at !== (chapter.approved_at ?? null))
+        snapChapter.approval_version_id !== chapter.approved_version_id) ||
+      (snapChapter.approved_at !== undefined && snapChapter.approved_at !== chapter.approved_at)
     ) {
-      return invalid(`Approved chapter "${snapChapter.chapter_id}" no longer matches its approval transaction.`);
+      return invalid(`Approved chapter "${snapChapter.chapter_id}" no longer matches its persisted approval transaction.`);
     }
   }
   return { valid: true, snapshot };
