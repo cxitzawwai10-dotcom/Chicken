@@ -1399,9 +1399,10 @@ export default function App() {
 
   const runAction = async <T,>(
     fn: () => Promise<T>,
-    retryOverride?: () => Promise<unknown>
+    retryOverride?: () => Promise<unknown>,
+    allowSupersede = false
   ): Promise<T | null> => {
-    if (isBusy) return null;
+    if (isBusy && !allowSupersede) return null;
     const actionEpoch = runActionEpochRef.current.begin();
     const isCurrentAction = () => runActionEpochRef.current.isCurrent(actionEpoch);
     const startUid = ownerUid ?? null;
@@ -1413,7 +1414,7 @@ export default function App() {
     const retryTarget = retryOverride ?? fn;
     setLastRetryAction(() => retryTarget);
     registerWorkflowRetryAfterFixHandler(async () => {
-      await runAction(retryTarget, retryOverride);
+      await runAction(retryTarget, retryOverride, allowSupersede);
     });
     try {
       const result = await fn();
@@ -1452,6 +1453,12 @@ export default function App() {
       if (isCurrentAction()) setIsBusy(false);
     }
   };
+
+  const runGenerationAction = <T,>(
+    fn: () => Promise<T>,
+    retryOverride?: () => Promise<unknown>,
+    allowSupersede = true
+  ): Promise<T | null> => runAction(fn, retryOverride, allowSupersede);
 
   const handleNewProject = async () => {
     const reqUid = ownerUid ?? null;
@@ -1792,7 +1799,7 @@ export default function App() {
     selectedIdeaId?: string | null
   ) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       setIsGeneratingIdeas(true);
       const signal = createSingleStepSignal();
       try {
@@ -1914,7 +1921,7 @@ export default function App() {
     }
   ) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       
 
       const reqUid = ownerUid ?? null;
@@ -1989,7 +1996,7 @@ export default function App() {
         ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
         : await execConceptRequest();
       upsertLocalProject(data);
-    });
+    }, undefined, action === 'GENERATE' || action === 'REGENERATE');
   };
 
   const handleInterpret = async (
@@ -1997,7 +2004,7 @@ export default function App() {
     visualStyleConfig?: VisualStyleConfig
   ) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
       
 
@@ -2064,7 +2071,7 @@ export default function App() {
     visualStyleConfig?: VisualStyleConfig
   ) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       const targetProj = activeProjectRef.current ?? activeProject;
       
 
@@ -2273,7 +2280,7 @@ export default function App() {
     if (!activeProject) return;
     const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       setIsGeneratingOutline(true);
       const signal = createSingleStepSignal();
       try {
@@ -2382,7 +2389,7 @@ export default function App() {
     if (!activeProject) return;
     const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       setIsGeneratingBlueprint(true);
       const signal = createSingleStepSignal();
       try {
@@ -2869,7 +2876,7 @@ export default function App() {
       }
     };
 
-    const actionResult = await runAction(async () => {
+    const actionResult = await runGenerationAction(async () => {
       const currentProj = activeProjectRef.current ?? targetProj;
       activeChapterGenIdRef.current = chapterId;
       const signal = createSingleStepSignal();
@@ -3093,7 +3100,7 @@ export default function App() {
     }
   ) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       
 
       const reqUid = ownerUid ?? null;
@@ -3155,7 +3162,7 @@ export default function App() {
     payload?: { reason?: string; edited_text?: string; issue_id?: string }
   ) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       
 
       const reqUid = ownerUid ?? null;
@@ -3300,7 +3307,7 @@ export default function App() {
           ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
           : await execPartAction();
       upsertLocalProject(data);
-    });
+    }, undefined, action === 'EDIT' || action === 'APPROVE_AND_CONTINUE');
   };
 
   const handleApproveChapter = async (chapterId: string, summary?: string) => {
@@ -3482,7 +3489,7 @@ export default function App() {
 
   const handleConvertChapterToScreenplay = async (chapterId: string) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       
 
       const reqUid = ownerUid ?? null;
@@ -3567,7 +3574,7 @@ export default function App() {
     action: 'APPROVE' | 'REJECT' | 'REGENERATE'
   ) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       
 
       const reqUid = ownerUid ?? null;
@@ -3644,7 +3651,7 @@ export default function App() {
         ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
         : await execSceneAction();
       upsertLocalProject(data);
-    });
+    }, undefined, action === 'REGENERATE');
   };
 
   const handleApproveScene = async (sceneId: string) => {
@@ -3653,7 +3660,7 @@ export default function App() {
 
   const handleGenerateShotsForScene = async (sceneId: string) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       
 
       const reqUid = ownerUid ?? null;
@@ -3693,7 +3700,7 @@ export default function App() {
     action: 'APPROVE' | 'REJECT' | 'REGENERATE'
   ) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       
 
       const reqUid = ownerUid ?? null;
@@ -3776,12 +3783,12 @@ export default function App() {
         ? await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'))
         : await execShotAction();
       upsertLocalProject(data);
-    });
+    }, undefined, action === 'REGENERATE');
   };
 
   const handleRefineShot = async (shotId: string, instruction: string) => {
     if (!activeProject) return;
-    await runAction(async () => {
+    await runGenerationAction(async () => {
       
 
       const reqUid = ownerUid ?? null;
