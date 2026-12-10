@@ -6,7 +6,6 @@ on:
     paths-ignore:
       - '.github/status-ping.json'
       - '.github/workflows/chatgpt-report.yml'
-      - '.github/workflows/ci.yml'
       - '.github/workflows/auto-merge.yml'
       - '.github/workflows/auto-status.yml'
       - 'PROJECT_STATUS.md'
