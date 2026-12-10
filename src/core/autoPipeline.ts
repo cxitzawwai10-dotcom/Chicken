@@ -79,7 +79,7 @@ import {
   type NotificationStageDefinition,
 } from './notificationStages';
 import {
-  analyzeAndApplyShotSequenceTransitions,
+  applyShotSequenceTransitionsToTargets,
   autoCorrectAndRevalidateShotSequence,
   formatShotTransitionSectionText,
   validateShotSequenceContinuity,
@@ -3312,12 +3312,15 @@ export async function runCinematicProductionPipeline(
         project.cinematic_intelligence = ciApplied.cinematicIntelligence;
       }
       replaceChapterScenes(ciApplied.scenes);
+      const transitionTargetIds = ciApplied.shots
+        .filter((shot) => shot.approval_status !== 'approved')
+        .map((shot) => shot.shot_id);
       replaceChapterShots(
-        analyzeAndApplyShotSequenceTransitions(
+        applyShotSequenceTransitionsToTargets(
           styledProjectView,
           ciApplied.shots,
           ciApplied.scenes,
-          { matchAdjacentFrames: true }
+          transitionTargetIds
         )
       );
 
