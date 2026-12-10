@@ -83,6 +83,7 @@ import {
 } from './core/ai/studioAiSession';
 import { isNativeAiHttpAvailable } from './core/ai/NativeAiHttpPlugin';
 import { isNativeKeyVaultAvailable } from './core/ai/NativeKeyVaultPlugin';
+import { SessionEpochGuard } from './core/sessionEpochGuard';
 import {
   getAuthSessionEpoch,
   isAuthSessionActive,
@@ -463,6 +464,8 @@ export default function App() {
     process_02: 0,
   });
   const singleStepAbortRef = useRef<AbortController | null>(null);
+  const runActionEpochRef = useRef(new SessionEpochGuard());
+  const singleChapterRequestRef = useRef<{ signal: AbortSignal; suppressPersistOnAbort: boolean } | null>(null);
   const processAbortRefs = useRef<{
     process_01: AbortController | null;
     process_02: AbortController | null;
@@ -487,7 +490,6 @@ export default function App() {
   });
   const lastProcess02ChapterIdRef = useRef<string | undefined>(undefined);
   const activeChapterGenIdRef = useRef<string | null>(null);
-  const singleChapterSuppressPersistRef = useRef<boolean>(false);
   const projectsRef = useRef<NovelProject[]>([]);
   const activeProjectRef = useRef<NovelProject | null>(null);
   const visualStyleSaveSeqRef = useRef<Map<string, number>>(new Map());
@@ -1043,7 +1045,7 @@ export default function App() {
   }, [ownerUid, userStorageKey, useNativeStorage, false]);
 
   const abortAllInFlightAi = useCallback(() => {
-    singleChapterSuppressPersistRef.current = true;
+    if (singleChapterRequestRef.current) singleChapterRequestRef.current.suppressPersistOnAbort = true;
     if (singleStepAbortRef.current && !singleStepAbortRef.current.signal.aborted) {
       singleStepAbortRef.current.abort();
     }
@@ -1238,7 +1240,7 @@ export default function App() {
     async (
       updated: NovelProject,
       switchActive = false,
-      sessionGuard?: { uid: string | null; epoch: number },
+      sessionGuard?: { uid: string | null; epoch: number; isCurrent?: () => boolean },
       expectedUpdatedAt?: string
     ): Promise<NovelProject> => {
       
@@ -1247,7 +1249,7 @@ export default function App() {
       const reqEpoch = sessionGuard ? sessionGuard.epoch : getAuthSessionEpoch();
 
       if (useNativeStorage) {
-        if (!reqUid || !isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!reqUid || !isAuthSessionActive(reqUid, reqEpoch) || (sessionGuard?.isCurrent && !sessionGuard.isCurrent())) {
           throw createAbortedRequestError();
         }
         const saved = await getSharedStorageRepository().saveProjectAtomic(
@@ -1258,7 +1260,7 @@ export default function App() {
           }),
           expectedUpdatedAt ? { expectedUpdatedAt } : undefined
         );
-        if (!isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!isAuthSessionActive(reqUid, reqEpoch) || (sessionGuard?.isCurrent && !sessionGuard.isCurrent())) {
           throw createAbortedRequestError();
         }
         upsertLocalProject(saved, switchActive);
@@ -1280,7 +1282,7 @@ export default function App() {
         updated
       );
       const data = (await res.json().catch(() => ({}))) as NovelProject & { error?: string };
-      if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
+      if ((reqUid && !isAuthSessionActive(reqUid, reqEpoch)) || (sessionGuard?.isCurrent && !sessionGuard.isCurrent())) {
         throw createAbortedRequestError();
       }
       if (!res.ok) {
@@ -1383,19 +1385,25 @@ export default function App() {
   };
 
   const createSingleStepSignal = (): AbortSignal => {
+    if (singleChapterRequestRef.current) singleChapterRequestRef.current.suppressPersistOnAbort = true;
     if (singleStepAbortRef.current && !singleStepAbortRef.current.signal.aborted) {
-      singleStepAbortRef.current.abort();
+      singleStepAbortRef.current.abort(new Error('SUPERSEDED_BY_NEW_GENERATION'));
     }
     const controller = new AbortController();
     singleStepAbortRef.current = controller;
     return controller.signal;
   };
 
+  const isCurrentSingleStepSignal = (signal: AbortSignal): boolean =>
+    !signal.aborted && singleStepAbortRef.current?.signal === signal;
+
   const runAction = async <T,>(
     fn: () => Promise<T>,
     retryOverride?: () => Promise<unknown>
   ): Promise<T | null> => {
     if (isBusy) return null;
+    const actionEpoch = runActionEpochRef.current.begin();
+    const isCurrentAction = () => runActionEpochRef.current.isCurrent(actionEpoch);
     const startUid = ownerUid ?? null;
     const startEpoch = getAuthSessionEpoch();
     setIsBusy(true);
@@ -1409,6 +1417,7 @@ export default function App() {
     });
     try {
       const result = await fn();
+      if (!isCurrentAction()) return null;
       if (startUid && !isAuthSessionActive(startUid, startEpoch)) {
         setLastRetryAction(null);
         registerWorkflowRetryAfterFixHandler(null);
@@ -1420,6 +1429,7 @@ export default function App() {
       workflowLiveStore.resetIdle();
       return result;
     } catch (err) {
+      if (!isCurrentAction()) return null;
       if (isAbortedError(err) || (startUid && !isAuthSessionActive(startUid, startEpoch))) {
         setLastRetryAction(null);
         registerWorkflowRetryAfterFixHandler(null);
@@ -1439,7 +1449,7 @@ export default function App() {
       }
       return null;
     } finally {
-      setIsBusy(false);
+      if (isCurrentAction()) setIsBusy(false);
     }
   };
 
@@ -1804,7 +1814,7 @@ export default function App() {
               }
             : structuredClone(activeProject);
           const generated = await generateStoryIdeasDirect(workingProject, hint, batchIndex, byok);
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+          if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
             throw createAbortedRequestError(byok?.providerId);
           }
 
@@ -1836,7 +1846,7 @@ export default function App() {
               ? `Generated ideas with topic focus: ${hint.trim()}`
               : 'Generated initial Burmese story ideas',
           });
-          await persistNativeProjectUpdate(nextProject, false, { uid: reqUid, epoch: reqEpoch });
+          await persistNativeProjectUpdate(nextProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) });
           return;
         }
 
@@ -1844,8 +1854,10 @@ export default function App() {
         const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
         upsertLocalProject(data);
       } finally {
-        singleStepAbortRef.current = null;
-        setIsGeneratingIdeas(false);
+        if (singleStepAbortRef.current?.signal === signal) {
+          singleStepAbortRef.current = null;
+          setIsGeneratingIdeas(false);
+        }
       }
     });
   };
@@ -1949,7 +1961,7 @@ export default function App() {
         workingProject.workflow.current_stage = 'story_concept';
         workingProject.workflow.approval_status = 'pending_user_approval';
         workingProject.project.updated_at = ts;
-        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
@@ -2010,14 +2022,14 @@ export default function App() {
         const scopedByok = { ...byok, poolManager: interpretPool };
 
         const profile = await interpretStoryInputDirect(story_input, scopedByok);
-        if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
 
         const nextConcept = !workingProject.story_concept.concept_summary.trim()
           ? await generateStoryConceptDirect(workingProject, null, scopedByok)
           : workingProject.story_concept;
-        if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
 
@@ -2038,7 +2050,7 @@ export default function App() {
         workingProject.workflow.generation_status = 'idle';
         workingProject.active_job = null;
         workingProject.project.updated_at = nowIso();
-        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
@@ -2069,7 +2081,7 @@ export default function App() {
         workingProject.visualStyleConfig = nextStyleConfig;
 
         const arch = await buildStoryArchitectureDirect(workingProject, notes, byok);
-        if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
 
@@ -2114,7 +2126,7 @@ export default function App() {
         workingProject.workflow.generation_status = 'idle';
         workingProject.active_job = null;
         workingProject.project.updated_at = timestamp;
-        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         navigateTo('architect');
         return;
       }
@@ -2163,7 +2175,7 @@ export default function App() {
   const persistFullProjectForOutline = useCallback(
     async (
       nextProj: NovelProject,
-      sessionGuard?: { uid: string | null; epoch: number },
+      sessionGuard?: { uid: string | null; epoch: number; isCurrent?: () => boolean },
       expectedUpdatedAt?: string
     ): Promise<NovelProject> => {
       const reqUid = sessionGuard ? sessionGuard.uid : ownerUid ?? null;
@@ -2178,6 +2190,7 @@ export default function App() {
           {
             uid: reqUid,
             epoch: reqEpoch,
+            isCurrent: sessionGuard?.isCurrent,
           },
           expectedUpdatedAt
         );
@@ -2199,7 +2212,7 @@ export default function App() {
         nextProj
       );
       const data = await res.json();
-      if (reqUid && !isAuthSessionActive(reqUid, reqEpoch)) {
+      if ((reqUid && !isAuthSessionActive(reqUid, reqEpoch)) || (sessionGuard?.isCurrent && !sessionGuard.isCurrent())) {
         throw createAbortedRequestError();
       }
       if (!res.ok) throw new Error(data.error || 'Failed to save Novel Outline.');
@@ -2292,7 +2305,7 @@ export default function App() {
 
         if (isNativeAiHttpAvailable()) {
           const macroDraft = await generateMacroOutlineDirect(working, outlineNotes, byok);
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+          if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
             throw createAbortedRequestError(byok?.providerId);
           }
           const updated = applyNovelOutlineDraftToProject(working, macroDraft, {
@@ -2300,7 +2313,7 @@ export default function App() {
             sourceTag: 'AI GENERATED',
             aiGenerated: true,
           });
-          await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch });
+          await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) });
           setSectionDirty('story_outline', false);
           return;
         }
@@ -2313,8 +2326,10 @@ export default function App() {
         upsertLocalProject(normalizeProject(data));
         setSectionDirty('story_outline', false);
       } finally {
-        singleStepAbortRef.current = null;
-        setIsGeneratingOutline(false);
+        if (singleStepAbortRef.current?.signal === signal) {
+          singleStepAbortRef.current = null;
+          setIsGeneratingOutline(false);
+        }
       }
     });
   };
@@ -2398,7 +2413,7 @@ export default function App() {
 
         if (isNativeAiHttpAvailable()) {
           const bpPayload = await generateFullStoryBlueprintDirect(working, '', byok);
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+          if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
             throw createAbortedRequestError(byok?.providerId);
           }
           const updated = applyGeneratedStoryBlueprint(
@@ -2406,7 +2421,7 @@ export default function App() {
             bpPayload,
             'Generated complete V5 Full Story Blueprint from Step 1.6 Blueprint workspace'
           );
-          await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch });
+          await persistFullProjectForOutline(updated, { uid: reqUid, epoch: reqEpoch, isCurrent: () => isCurrentSingleStepSignal(signal) });
           setSectionDirty('story_blueprint', false);
           return;
         }
@@ -2419,8 +2434,10 @@ export default function App() {
         upsertLocalProject(normalizeProject(data));
         setSectionDirty('story_blueprint', false);
       } finally {
-        singleStepAbortRef.current = null;
-        setIsGeneratingBlueprint(false);
+        if (singleStepAbortRef.current?.signal === signal) {
+          singleStepAbortRef.current = null;
+          setIsGeneratingBlueprint(false);
+        }
       }
     });
   };
@@ -2854,12 +2871,13 @@ export default function App() {
 
     const actionResult = await runAction(async () => {
       const currentProj = activeProjectRef.current ?? targetProj;
-      singleChapterSuppressPersistRef.current = false;
       activeChapterGenIdRef.current = chapterId;
       try {
         
 
         const signal = createSingleStepSignal();
+        const chapterRequest = { signal, suppressPersistOnAbort: false };
+        singleChapterRequestRef.current = chapterRequest;
         const byok = requireStudioByokContext(ownerUid, signal);
 
         const nativeStartedAt = Date.now();
@@ -2872,26 +2890,26 @@ export default function App() {
             retryChunkIndex: genOptions?.retryChunkIndex,
             aiGenerators: await createDirectClientPipelineGenerators(byok),
             onProgress: async (event, snapshot) => {
-              const allowCancelledPersist =
-                event.status === 'cancelled' && !singleChapterSuppressPersistRef.current;
-              if ((!signal.aborted || allowCancelledPersist) && isAuthSessionActive(reqUid, reqEpoch)) {
+              const isCurrentChapterRequest = singleChapterRequestRef.current === chapterRequest;
+              const allowCancelledPersist = event.status === 'cancelled' && isCurrentChapterRequest && !chapterRequest.suppressPersistOnAbort;
+              if (((isCurrentSingleStepSignal(signal) && isCurrentChapterRequest) || allowCancelledPersist) && isAuthSessionActive(reqUid, reqEpoch)) {
                 upsertLocalProject(snapshot);
                 if (useNativeStorage && reqUid) {
-                  await persistNativeProjectUpdate(snapshot, false, { uid: reqUid, epoch: reqEpoch }).catch(
+                  await persistNativeProjectUpdate(snapshot, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => singleChapterRequestRef.current === chapterRequest && (!signal.aborted || allowCancelledPersist) }).catch(
                     () => undefined
                   );
                 }
               }
             },
           });
-          if (result.cancelled && !singleChapterSuppressPersistRef.current && isAuthSessionActive(reqUid, reqEpoch)) {
-            await persistNativeProjectUpdate(result.project, false, { uid: reqUid, epoch: reqEpoch });
+          if (result.cancelled && !chapterRequest.suppressPersistOnAbort && singleChapterRequestRef.current === chapterRequest && isAuthSessionActive(reqUid, reqEpoch)) {
+            await persistNativeProjectUpdate(result.project, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => singleChapterRequestRef.current === chapterRequest && isCurrentSingleStepSignal(signal) });
             return false;
           }
-          if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+          if (!isCurrentSingleStepSignal(signal) || singleChapterRequestRef.current !== chapterRequest || !isAuthSessionActive(reqUid, reqEpoch)) {
             throw createAbortedRequestError(byok?.providerId);
           }
-          await persistNativeProjectUpdate(result.project, false, { uid: reqUid, epoch: reqEpoch });
+          await persistNativeProjectUpdate(result.project, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => singleChapterRequestRef.current === chapterRequest && isCurrentSingleStepSignal(signal) });
           recordChapterValidationTestingLogs(
             result.project,
             chapterId,
@@ -2906,9 +2924,9 @@ export default function App() {
 
         throw new Error('Native Direct AI transport is unavailable. Chapter generation is fail-closed; no remote server fallback is permitted.');
       } finally {
-        if (activeChapterGenIdRef.current === chapterId) {
-          activeChapterGenIdRef.current = null;
-        }
+        if (activeChapterGenIdRef.current === chapterId) activeChapterGenIdRef.current = null;
+        if (singleStepAbortRef.current?.signal === signal) singleStepAbortRef.current = null;
+        if (singleChapterRequestRef.current === chapterRequest) singleChapterRequestRef.current = null;
       }
     }, retryFailedChunkOnly);
     return Boolean(actionResult);
@@ -3101,7 +3119,7 @@ export default function App() {
           existingPart,
           byok
         );
-        if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
         const applyMode =
@@ -3114,7 +3132,7 @@ export default function App() {
           instruction ?? null
         );
         updated.active_job = null;
-        await persistNativeProjectUpdate(updated, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(updated, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
@@ -3214,13 +3232,13 @@ export default function App() {
           payload.reason || 'Manual author edit',
           pt.approval_status === 'approved'
         );
-        await persistNativeProjectUpdate(updated, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(updated, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
       if (isNativeAiHttpAvailable() && action === 'APPROVE_AND_CONTINUE') {
         let updated = approvePartTransaction(activeProject, chapterId, partId);
-        updated = await persistNativeProjectUpdate(updated, false, { uid: reqUid, epoch: reqEpoch });
+        updated = await persistNativeProjectUpdate(updated, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         const ch = updated.chapters.find((c) => c.chapter_id === chapterId);
         const approvedCount = ch?.parts.filter((p) => p.approval_status === 'approved').length ?? 0;
         const nextPartNumber = approvedCount + 1;
@@ -3240,7 +3258,7 @@ export default function App() {
             throw createAbortedRequestError(activeByok.providerId);
           }
           updated = applyPartDraft(updated, chapterId, nextPayload, 'generated');
-          await persistNativeProjectUpdate(updated, false, { uid: reqUid, epoch: reqEpoch });
+          await persistNativeProjectUpdate(updated, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         }
         return;
       }
@@ -3480,7 +3498,7 @@ export default function App() {
         const workingProject = structuredClone(activeProject);
         const styleView = getNativeProcess02View(workingProject);
         const newScenes = await convertChapterToScenesDirect(styleView, chapterId, byok);
-        if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
         const remaining = workingProject.scenes.filter(
@@ -3493,7 +3511,7 @@ export default function App() {
         workingProject.workflow.current_stage = 'ready_for_screenplay';
         workingProject.workflow.screenplay_approval_status = 'pending_user_approval';
         workingProject.project.updated_at = nowIso();
-        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
@@ -3600,7 +3618,7 @@ export default function App() {
           };
         }
         workingProject.project.updated_at = ts;
-        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
@@ -3651,7 +3669,7 @@ export default function App() {
         if (!scene) throw new Error('Scene not found.');
         const styleView = getNativeProcess02View(workingProject);
         const generatedShots = await generateShotsForSceneDirect(styleView, scene, byok);
-        if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
         workingProject.shots = analyzeAndApplyShotSequenceTransitions(
@@ -3660,7 +3678,7 @@ export default function App() {
           workingProject.scenes
         );
         workingProject.project.updated_at = nowIso();
-        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
@@ -3732,7 +3750,7 @@ export default function App() {
           );
         }
         workingProject.project.updated_at = ts;
-        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
@@ -3787,7 +3805,7 @@ export default function App() {
           instruction,
           byok
         );
-        if (signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
+        if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
           throw createAbortedRequestError(byok?.providerId);
         }
         workingProject.shots[shotIdx] = {
@@ -3801,7 +3819,7 @@ export default function App() {
           workingProject.scenes
         );
         workingProject.project.updated_at = nowIso();
-        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch });
+        await persistNativeProjectUpdate(workingProject, false, { uid: reqUid, epoch: reqEpoch, isCurrent: () => !signal || isCurrentSingleStepSignal(signal) });
         return;
       }
 
@@ -4234,6 +4252,7 @@ const executeNativePipeline = async (
         aiGenerators: generators,
         controlSignal,
         onProgress: async (event: WorkflowNotificationEvent, snapshot: NovelProject) => {
+          if (streamGen !== streamGenRef.current[processKind] || abortController.signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) return;
           nativeEventCount += 1;
           const pState = getProcessExecutionState(snapshot, processKind);
           const totalNativeStages = Math.max(1, pState.stages.length || (processKind === 'process_02' ? 10 : 6));
@@ -4296,7 +4315,7 @@ const executeNativePipeline = async (
               );
             }
           }
-          if (!controlState.suppressPersistOnAbort && isAuthSessionActive(reqUid, reqEpoch)) {
+          if (!controlState.suppressPersistOnAbort && streamGen === streamGenRef.current[processKind] && !abortController.signal.aborted && isAuthSessionActive(reqUid, reqEpoch)) {
             setActiveToasts((prev) => {
               const withoutSameStage = prev.filter((t) => t.stage_id !== event.stage_id);
               return [...withoutSameStage, { ...event, dismissed: false }];
@@ -4309,6 +4328,10 @@ const executeNativePipeline = async (
         processKind === 'process_01'
           ? await runNovelCreationPipeline(targetProject, commonOptions)
           : await runCinematicProductionPipeline(targetProject, commonOptions);
+
+      if (controlState.action === 'cancel' || abortController.signal.aborted || (streamGen !== streamGenRef.current[processKind] && controlState.action !== 'pause') || !isAuthSessionActive(reqUid, reqEpoch)) {
+        throw createAbortedRequestError(byok?.providerId);
+      }
 
       upsertProductionStreamingResult({
         id: nativeStreamId,
@@ -4346,6 +4369,7 @@ const executeNativePipeline = async (
       const saved = await persistNativeProjectUpdate(result.project, false, {
         uid: reqUid,
         epoch: reqEpoch,
+        isCurrent: () => (streamGen === streamGenRef.current[processKind] || controlState.action === 'pause') && !abortController.signal.aborted && controlState.action !== 'cancel',
       });
       if (
         useNativeStorage &&
@@ -4799,10 +4823,21 @@ const executeNativePipeline = async (
 
     const nativeCtrl = nativeControlRefs.current[kind];
     if (nativeCtrl) {
+      const cancelStreamGen = streamGenRef.current[kind];
       nativeCtrl.action = 'cancel';
+      nativeCtrl.suppressPersistOnAbort = true;
       nativeCtrl.listeners.forEach((l) => l());
       if (processAbortRefs.current[kind] && !processAbortRefs.current[kind]!.signal.aborted) {
         processAbortRefs.current[kind]!.abort();
+      }
+      const latest = activeProjectRef.current ?? activeProject;
+      if (latest && isAuthSessionActive(reqUid, reqEpoch) && streamGenRef.current[kind] === cancelStreamGen) {
+        const cancelledProject = cancelProcessRunInProject(latest, kind);
+        await persistNativeProjectUpdate(cancelledProject, false, {
+          uid: reqUid,
+          epoch: reqEpoch,
+          isCurrent: () => streamGenRef.current[kind] === cancelStreamGen,
+        }).catch(() => undefined);
       }
       setIsControlPending(false);
       return;
