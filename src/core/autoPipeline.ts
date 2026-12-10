@@ -3329,15 +3329,21 @@ export async function runCinematicProductionPipeline(
       // Ground ONLY selected chapter's scenes & shots with Cinematic Intelligence while preserving other chapters' CI entries
       const scopedScenesBeforeCi = getChapterScenes();
       const scopedShotsBeforeCi = getChapterShots();
-      const approvedSceneSnapshots = new Map(
-        scopedScenesBeforeCi
-          .filter((scene) => scene.approval_status === 'approved')
-          .map((scene) => [scene.scene_id, scene])
-      );
       const approvedShotSnapshots = new Map(
         scopedShotsBeforeCi
           .filter((shot) => isApprovedShot(shot))
           .map((shot) => [shot.shot_id, shot])
+      );
+      const approvedShotSceneIds = new Set(
+        Array.from(approvedShotSnapshots.values()).map((shot) => shot.scene_id)
+      );
+      const approvedSceneSnapshots = new Map(
+        scopedScenesBeforeCi
+          .filter(
+            (scene) =>
+              scene.approval_status === 'approved' || approvedShotSceneIds.has(scene.scene_id)
+          )
+          .map((scene) => [scene.scene_id, scene])
       );
       const ciApplied = applyCinematicIntelligenceToScenesAndShots(
         snapshotAdapterProject,
