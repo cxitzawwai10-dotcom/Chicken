@@ -341,6 +341,24 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
     context.continuity_context.previous_approved_shot?.shot_id === unapprovedLaterShot.shot_id,
     false
   );
+
+  const refinementContext = resolveShotProductionContext(
+    project,
+    earlierScene,
+    truePrevious.shot_id
+  );
+  assert.notEqual(
+    refinementContext.continuity_context.previous_approved_shot?.shot_id,
+    truePrevious.shot_id
+  );
+  assert.notEqual(
+    refinementContext.continuity_context.next_approved_shot?.shot_id,
+    truePrevious.shot_id
+  );
+  assert.equal(
+    refinementContext.continuity_context.next_approved_shot?.shot_id,
+    futureShot.shot_id
+  );
 });
 
 test('canonical scene character IDs are exact, fail closed, and lock identity across all three prompt boxes', () => {
