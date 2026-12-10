@@ -302,7 +302,7 @@ class SecurityPoliciesTest {
     }
 
     // Reject encoded and multiply encoded credential query parameter names.
-    for (val unsafeQuery in listOf("api%5Fkey=secret", "api%255Fkey=secret")) {
+    for (unsafeQuery in listOf("api%5Fkey=secret", "api%255Fkey=secret")) {
       try {
         SsrfGuard.validateProviderRequestUrl(
           "Gemini",
