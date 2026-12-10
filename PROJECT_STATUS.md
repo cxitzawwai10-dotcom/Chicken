@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-09T15:45:53.945Z
-- **Current main commit:** [717d272b450e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/717d272b450e867387b009949bdf52e5e67a7a56)
+- **Last updated (UTC):** 2026-12-10T00:07:40.407Z
+- **Current main commit:** [dd7b3da53241](https://github.com/cxitzawwai10-dotcom/Chicken/commit/dd7b3da532411fc7357d383ac47762960748127b)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#120](https://github.com/cxitzawwai10-dotcom/Chicken/pull/120) | PR-006: Harden Session Epoch Race Protection | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48436822241) |
 
 ## Latest successful main Android build
 
