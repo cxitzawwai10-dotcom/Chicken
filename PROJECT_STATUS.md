@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-10T02:50:16.235Z
-- **Current main commit:** [c0eb54e8202c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c0eb54e8202c8f4ff879902458db009611ef2225)
+- **Last updated (UTC):** 2026-12-10T02:50:33.371Z
+- **Current main commit:** [52a4ca1dd308](https://github.com/cxitzawwai10-dotcom/Chicken/commit/52a4ca1dd30816280e5e0cd4a8c0747bfc8f06eb)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#125](https://github.com/cxitzawwai10-dotcom/Chicken/pull/125) | PR-008C: Complete Blueprint Runtime Schema Validation |
 | [#124](https://github.com/cxitzawwai10-dotcom/Chicken/pull/124) | PR-008B: Atomic Android SQLCipher Optimistic Concurrency |
 | [#123](https://github.com/cxitzawwai10-dotcom/Chicken/pull/123) | PR-008A: Enforce Blueprint Integrity at Persistence Boundaries |
 | [#122](https://github.com/cxitzawwai10-dotcom/Chicken/pull/122) | PR-008: Harden Blueprint & Canon Integrity |
 | [#121](https://github.com/cxitzawwai10-dotcom/Chicken/pull/121) | PR-007: Harden NativeAiHttp Security Boundaries |
-| [#120](https://github.com/cxitzawwai10-dotcom/Chicken/pull/120) | PR-006: Harden Session Epoch Race Protection |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#125](https://github.com/cxitzawwai10-dotcom/Chicken/pull/125) | PR-008C: Complete Blueprint Runtime Schema Validation | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48459263605) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
