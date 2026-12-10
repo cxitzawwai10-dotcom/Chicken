@@ -871,17 +871,17 @@ function buildShotContinuityContext(
   const chapterOrder = new Map(
     project.chapters.map((chapter) => [chapter.chapter_id, chapter.chapter_number])
   );
-  const isAtOrBeforeScene = (chapterId: string | null | undefined) => {
+  const isFromEarlierChapter = (chapterId: string | null | undefined) => {
     if (!chapterId || chapterNumber === undefined) return true;
     const order = chapterOrder.get(chapterId);
-    return order === undefined || order <= chapterNumber;
+    return order === undefined || order < chapterNumber;
   };
   const timelineEvents = (project.story_memory.timeline ?? []).filter(
-    (event) => event.event_status === 'confirmed' && isAtOrBeforeScene(event.chapter_id)
+    (event) => event.event_status === 'confirmed' && isFromEarlierChapter(event.chapter_id)
   );
   const timelineMemory = (project.story_memory.timeline_memory ?? []).filter(
     (event) => event.chapter_number === null || chapterNumber === undefined ||
-      event.chapter_number <= chapterNumber
+      event.chapter_number < chapterNumber
   );
   const characterStates = (project.story_memory.character_states ?? []).filter(
     (character) => characterIds.includes(character.character_id)
