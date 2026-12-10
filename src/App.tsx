@@ -1854,8 +1854,8 @@ export default function App() {
         const data = await Promise.reject(new Error('Native Direct AI transport is unavailable. Remote server AI fallback is disabled in Local-First mode.'));
         upsertLocalProject(data);
       } finally {
-        if (singleStepAbortRef.current?.signal === signal) {
-          singleStepAbortRef.current = null;
+        if (!singleStepAbortRef.current || singleStepAbortRef.current.signal === signal) {
+          if (singleStepAbortRef.current?.signal === signal) singleStepAbortRef.current = null;
           setIsGeneratingIdeas(false);
         }
       }
@@ -2326,8 +2326,8 @@ export default function App() {
         upsertLocalProject(normalizeProject(data));
         setSectionDirty('story_outline', false);
       } finally {
-        if (singleStepAbortRef.current?.signal === signal) {
-          singleStepAbortRef.current = null;
+        if (!singleStepAbortRef.current || singleStepAbortRef.current.signal === signal) {
+          if (singleStepAbortRef.current?.signal === signal) singleStepAbortRef.current = null;
           setIsGeneratingOutline(false);
         }
       }
@@ -2434,8 +2434,8 @@ export default function App() {
         upsertLocalProject(normalizeProject(data));
         setSectionDirty('story_blueprint', false);
       } finally {
-        if (singleStepAbortRef.current?.signal === signal) {
-          singleStepAbortRef.current = null;
+        if (!singleStepAbortRef.current || singleStepAbortRef.current.signal === signal) {
+          if (singleStepAbortRef.current?.signal === signal) singleStepAbortRef.current = null;
           setIsGeneratingBlueprint(false);
         }
       }
@@ -4305,7 +4305,7 @@ const executeNativePipeline = async (
               await repo
                 .saveProjectAtomic(reqUid, normalizeProject({ ...snapshot, owner_uid: reqUid }))
                 .catch(() => undefined);
-              if (controlState.suppressPersistOnAbort || !isAuthSessionActive(reqUid, reqEpoch)) {
+              if (controlState.suppressPersistOnAbort || streamGen !== streamGenRef.current[processKind] || abortController.signal.aborted || !isAuthSessionActive(reqUid, reqEpoch)) {
                 return;
               }
               await persistProcessCheckpointToRepo(reqUid, snapshot, processKind, repo).catch(
