@@ -1085,6 +1085,17 @@ test('WebIndexedDbRepository rejects invalid Blueprint references before any pro
   );
   assert.equal((await repo.getProject('uid_bp_web', 'PROJECT_BP_VALID'))?.project.title, 'Valid Blueprint');
 
+  const invalidSchemaCreate = makeSampleProject('PROJECT_BP_SCHEMA_INVALID_NEW', 'uid_bp_web', 'Invalid Schema Create');
+  invalidSchemaCreate.story_blueprint = buildBlueprintFromProjectFields(invalidSchemaCreate);
+  (invalidSchemaCreate.story_blueprint.main_story_info as unknown as Record<string, unknown>).title = 123;
+  const beforeSchemaCreate = inspectRawStore(dbName, 'projects').length;
+  await assert.rejects(
+    () => repo.saveProjectAtomic('uid_bp_web', invalidSchemaCreate),
+    (error: unknown) => error instanceof BlueprintSchemaValidationError && error.code === 'BLUEPRINT_SCHEMA_INVALID'
+  );
+  assert.equal(await repo.getProject('uid_bp_web', 'PROJECT_BP_SCHEMA_INVALID_NEW'), null);
+  assert.equal(inspectRawStore(dbName, 'projects').length, beforeSchemaCreate);
+
   const noBlueprint = makeSampleProject('PROJECT_NO_BP', 'uid_bp_web', 'Legacy Project Without Blueprint');
   delete noBlueprint.story_blueprint;
   await repo.saveProjectAtomic('uid_bp_web', noBlueprint);
