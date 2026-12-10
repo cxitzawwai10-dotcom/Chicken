@@ -472,6 +472,15 @@ test('NativeSqliteRepository rejects invalid Blueprint references before SQLCiph
   assert.equal(await repo.getProject(owner, 'PROJECT_NATIVE_BP_INVALID'), null);
   assert.equal((await repo.listProjects(owner)).length, beforeInvalidCreate);
 
+  const invalidSchemaUpdate = structuredClone(saved);
+  invalidSchemaUpdate.project.title = 'Must not overwrite schema-invalid update';
+  (invalidSchemaUpdate.story_blueprint!.main_story_info as unknown as Record<string, unknown>).title = 99;
+  await assert.rejects(
+    () => repo.saveProjectAtomic(owner, invalidSchemaUpdate),
+    (error: unknown) => error instanceof BlueprintSchemaValidationError && error.code === 'BLUEPRINT_SCHEMA_INVALID'
+  );
+  assert.equal((await repo.getProject(owner, 'PROJECT_NATIVE_BP_VALID'))?.project.title, 'Valid native Blueprint');
+
   const invalidSchema = createEmptyProject('PROJECT_NATIVE_BP_SCHEMA_INVALID', 'Invalid schema');
   invalidSchema.owner_uid = owner;
   invalidSchema.story_blueprint = buildBlueprintFromProjectFields(invalidSchema);
