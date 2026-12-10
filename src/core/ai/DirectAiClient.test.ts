@@ -1579,3 +1579,51 @@ test('Android Native Direct fails closed when NativeAiHttp is unavailable, even 
 
   assert.equal(fetchCalls, 0);
 });
+
+
+test('NativeAiHttp rejects malformed or oversized request envelopes before native dispatch', async () => {
+  let executeCalls = 0;
+  const plugin: NativeAiHttpPlugin = {
+    async executeRequest() {
+      executeCalls += 1;
+      return { status: 200, headers: {}, body: '{}' };
+    },
+    async cancelRequest() {
+      return { cancelled: true };
+    },
+  };
+  const base: Parameters<typeof executeNativeBridgeHttpRequest>[0] = {
+    plugin,
+    provider: 'OpenAI',
+    requestId: 'req_native_validation',
+    keyId: 'key_native_validation',
+    ownerUid: 'owner_native_validation',
+    url: 'https://api.openai.com/v1/chat/completions',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    bodyJson: '{"model":"gpt-6.2-sol"}',
+    responseStartTimeoutMs: 10_000,
+    overallTimeoutMs: 60_000,
+  };
+
+  const invalidRequests: Array<Partial<typeof base>> = [
+    { url: 'http://api.openai.com/v1/chat/completions' },
+    { url: 'https://attacker.example/v1/chat/completions' },
+    { url: 'https://api.openai.com/v1/chat/completions?api_key=secret' },
+    { url: 'https://api.openai.com/v1/chat/completions?api%255fkey=secret' },
+    { headers: { 'Bad Header': 'value' } },
+    { headers: { 'X-Test': 'first\r\nInjected: yes' } },
+    { bodyJson: 'not-json' },
+    { timeoutMs: 500 },
+    { method: 'PATCH' as NativeAiHttpRequest['method'] },
+    { bodyJson: 'x'.repeat(16 * 1024 * 1024 + 1) },
+  ];
+
+  for (const invalid of invalidRequests) {
+    await assert.rejects(
+      executeNativeBridgeHttpRequest({ ...base, ...invalid }),
+      (error: unknown) => error instanceof AiClientError
+    );
+  }
+  assert.equal(executeCalls, 0, 'Invalid request envelopes must be rejected before bridge dispatch.');
+});

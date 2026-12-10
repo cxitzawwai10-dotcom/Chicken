@@ -173,6 +173,78 @@ class NativePluginsPolicyTest {
   }
 
   @Test
+  fun httpSecurityPolicy_rejectsMalformedMethodsHeadersBodiesAndTimeouts() {
+    assertEquals("POST", NativeHttpSecurityPolicy.validateRequestMethod("POST"))
+    assertEquals("GET", NativeHttpSecurityPolicy.validateRequestMethod("GET"))
+
+    for (method in listOf("", "PATCH", "DELETE", "post")) {
+      try {
+        NativeHttpSecurityPolicy.validateRequestMethod(method)
+        fail("Expected rejection for unsupported method: $method")
+      } catch (_: IllegalArgumentException) {
+        // expected
+      }
+    }
+
+    assertEquals("{\"ok\":true}", NativeHttpSecurityPolicy.validateRequestBody("POST", "{\"ok\":true}"))
+    assertEquals("{}", NativeHttpSecurityPolicy.validateRequestBody("POST", null))
+    assertEquals(null, NativeHttpSecurityPolicy.validateRequestBody("GET", null))
+
+    for ((method, body) in listOf("GET" to "{\"unexpected\":true}", "POST" to "not-json")) {
+      try {
+        NativeHttpSecurityPolicy.validateRequestBody(method, body)
+        fail("Expected rejection for invalid $method body")
+      } catch (_: IllegalArgumentException) {
+        // expected
+      }
+    }
+
+    try {
+      NativeHttpSecurityPolicy.validateRequestBody(
+        "POST",
+        " ".repeat(NativeHttpSecurityPolicy.MAX_REQUEST_BODY_BYTES + 1)
+      )
+      fail("Expected request body size limit to be enforced")
+    } catch (_: IllegalArgumentException) {
+      // expected
+    }
+
+    val safeHeaders = NativeHttpSecurityPolicy.sanitizeCallerHeaders(
+      mapOf("Content-Type" to "application/json", "Authorization" to "caller-secret")
+    )
+    assertEquals(mapOf("Content-Type" to "application/json"), safeHeaders)
+
+    val invalidHeaderSets = listOf(
+      mapOf("Bad Header" to "value"),
+      mapOf("X-Test" to "value\r\nInjected: yes"),
+      mapOf("X-Test" to "x".repeat(NativeHttpSecurityPolicy.MAX_HEADER_VALUE_BYTES + 1)),
+      mapOf("X-Test" to "one", "x-test" to "two"),
+      (0..NativeHttpSecurityPolicy.MAX_CALLER_HEADERS).associate { "X-Test-$it" to "v" }
+    )
+    for (headers in invalidHeaderSets) {
+      try {
+        NativeHttpSecurityPolicy.sanitizeCallerHeaders(headers)
+        fail("Expected malformed or oversized caller headers to be rejected")
+      } catch (_: IllegalArgumentException) {
+        // expected
+      }
+    }
+
+    assertEquals(
+      10_000L,
+      NativeHttpSecurityPolicy.validateTimeout("responseStartTimeoutMs", 10_000L, 1_000L, 120_000L)
+    )
+    for (timeout in listOf(0L, 999L, 120_001L)) {
+      try {
+        NativeHttpSecurityPolicy.validateTimeout("responseStartTimeoutMs", timeout, 1_000L, 120_000L)
+        fail("Expected invalid timeout to be rejected: $timeout")
+      } catch (_: IllegalArgumentException) {
+        // expected
+      }
+    }
+  }
+
+  @Test
   fun activeHttpCallRegistry_handlesCancellationPreCancelRaceAndDuplicates() {
     val client = OkHttpClient()
     val registry = ActiveHttpCallRegistry()

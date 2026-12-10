@@ -60,18 +60,39 @@ class NativeAiHttpPlugin : Plugin() {
 
   private fun parseCallerHeaders(headersObj: JSObject?): Map<String, String> {
     if (headersObj == null) return emptyMap()
+    if (headersObj.length() > NativeHttpSecurityPolicy.MAX_CALLER_HEADERS) {
+      throw IllegalArgumentException("Native AI request contains too many headers.")
+    }
     val map = LinkedHashMap<String, String>()
     val iter = headersObj.keys()
     while (iter.hasNext()) {
       val key = iter.next()
       if (!headersObj.isNull(key)) {
-        val value = headersObj.optString(key, "")
-        if (value.isNotEmpty()) {
-          map[key] = value
-        }
+        val rawValue = headersObj.opt(key)
+        val value = rawValue as? String
+          ?: throw IllegalArgumentException("Native AI request header values must be strings.")
+        if (value.isNotEmpty()) map[key] = value
       }
     }
     return map
+  }
+
+  private fun readOptionalTimeout(
+    call: PluginCall,
+    name: String,
+    minMs: Long,
+    maxMs: Long
+  ): Long? {
+    if (call.data.isNull(name)) return null
+    val raw = call.data.opt(name)
+    val number = raw as? Number
+      ?: throw IllegalArgumentException(name + " must be an integer number of milliseconds.")
+    val doubleValue = number.toDouble()
+    if (!doubleValue.isFinite() || doubleValue % 1.0 != 0.0) {
+      throw IllegalArgumentException(name + " must be an integer number of milliseconds.")
+    }
+    val value = number.toLong()
+    return NativeHttpSecurityPolicy.validateTimeout(name, value, minMs, maxMs)
   }
 
   private fun emitStreamEvent(
@@ -117,8 +138,8 @@ class NativeAiHttpPlugin : Plugin() {
         session = authorizedSession
         val uid = authorizedSession.ownerUid
 
-        if (requestId.isEmpty()) {
-          throw IllegalArgumentException("A stable requestId is required for native AI transport.")
+        if (requestId.isEmpty() || requestId.length > NativeHttpSecurityPolicy.MAX_REQUEST_ID_LENGTH) {
+          throw IllegalArgumentException("A valid requestId of 128 characters or fewer is required for native AI transport.")
         }
         val keyId = call.getString("keyId")?.trim().orEmpty()
         if (keyId.isEmpty()) {
@@ -128,24 +149,32 @@ class NativeAiHttpPlugin : Plugin() {
         val provider = NativeKeyVaultPolicy.requireSupportedProvider(call.getString("provider"))
         val rawUrl = call.getString("url")?.trim().orEmpty()
         val method = call.getString("method")?.trim()?.uppercase().orEmpty()
-        if (method != "GET" && method != "POST") {
-          throw IllegalArgumentException("Unsupported HTTP method \"$method\". Expected GET or POST.")
-        }
+        NativeHttpSecurityPolicy.validateRequestMethod(method)
 
         val customBaseUrl = if (call.data.isNull("customBaseUrl")) null else call.getString("customBaseUrl")
-        val legacyTimeoutMs = call.getInt("timeoutMs")?.toLong()
-        val responseStartTimeoutMs = (
-          call.getInt("responseStartTimeoutMs")?.toLong()
-            ?: legacyTimeoutMs
-            ?: NativeHttpSecurityPolicy.DEFAULT_RESPONSE_START_TIMEOUT_MS
-        ).coerceIn(1_000L, 120_000L)
-        val overallTimeoutMs = (
-          call.getInt("overallTimeoutMs")?.toLong()
-            ?: legacyTimeoutMs
-            ?: NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS
-        ).coerceIn(5_000L, 300_000L)
+        val legacyTimeoutMs = readOptionalTimeout(call, "timeoutMs", 1_000L, 300_000L)
+        val responseStartTimeoutMs = readOptionalTimeout(
+          call, "responseStartTimeoutMs", 1_000L, 120_000L
+        ) ?: legacyTimeoutMs?.coerceAtMost(120_000L)
+          ?: NativeHttpSecurityPolicy.DEFAULT_RESPONSE_START_TIMEOUT_MS
+        val overallTimeoutMs = readOptionalTimeout(
+          call, "overallTimeoutMs", 5_000L, 300_000L
+        ) ?: legacyTimeoutMs?.coerceAtLeast(5_000L)
+          ?: NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS
 
-        // Validate caller URL + provider endpoint rules first
+        // Reject malformed request metadata before touching the encrypted key vault.
+        val rawBodyJson = if (call.data.isNull("bodyJson")) {
+          null
+        } else {
+          call.data.opt("bodyJson") as? String
+            ?: throw IllegalArgumentException("Native AI request body must be a JSON string.")
+        }
+        val bodyJson = NativeHttpSecurityPolicy.validateRequestBody(method, rawBodyJson)
+        val callerHeaders = NativeHttpSecurityPolicy.sanitizeCallerHeaders(
+          parseCallerHeaders(call.getObject("headers"))
+        )
+
+        // Validate caller URL + provider endpoint rules first.
         SsrfGuard.validateProviderRequestUrl(provider, rawUrl, customBaseUrl)
 
         val helper = StudioSqlCipherOpenHelper.getInstance(context.applicationContext)
@@ -172,7 +201,6 @@ class NativeAiHttpPlugin : Plugin() {
         )
         transientSecret = String(unsealedBytes, Charsets.UTF_8)
 
-        val callerHeaders = parseCallerHeaders(call.getObject("headers"))
         val outboundHeaders = NativeHttpSecurityPolicy.buildOutboundHeaders(
           provider = provider,
           secret = transientSecret,
@@ -183,9 +211,8 @@ class NativeAiHttpPlugin : Plugin() {
         outboundHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
 
         if (method == "POST") {
-          val bodyJson = call.getString("bodyJson") ?: "{}"
           val mediaType = "application/json; charset=utf-8".toMediaType()
-          reqBuilder.post(bodyJson.toRequestBody(mediaType))
+          reqBuilder.post(requireNotNull(bodyJson).toRequestBody(mediaType))
         } else {
           reqBuilder.get()
         }

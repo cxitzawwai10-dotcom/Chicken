@@ -35,40 +35,208 @@ function stripSecretHeaders(headers: Record<string, string>): Record<string, str
   return safe;
 }
 
-function assertSafeOutboundUrlForNativeBridge(rawUrl: string, provider: AiProviderId): string {
+const MAX_NATIVE_REQUEST_BODY_BYTES = 16 * 1024 * 1024;
+const MAX_NATIVE_HEADER_COUNT = 32;
+const MAX_NATIVE_HEADER_NAME_LENGTH = 128;
+const MAX_NATIVE_HEADER_VALUE_BYTES = 8 * 1024;
+const MAX_NATIVE_HEADER_TOTAL_BYTES = 32 * 1024;
+const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_\x60|~0-9A-Za-z-]+$/;
+const HEADER_VALUE_CONTROL_PATTERN = /[\u0000-\u0008\u000A-\u001F\u007F]/;
+
+function invalidNativeBridgeRequest(provider: AiProviderId, message: string): never {
+  throw new AiClientError({ code: 'INVALID_REQUEST', statusCode: 400, provider, message });
+}
+
+function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).byteLength;
+}
+
+function validateNativeBridgeRequestShape(params: NativeBridgeRequestParams): void {
+  if (params.method !== 'GET' && params.method !== 'POST') {
+    invalidNativeBridgeRequest(params.provider, 'Native AI transport supports only GET and POST.');
+  }
+
+  const headers = params.headers;
+  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {
+    invalidNativeBridgeRequest(params.provider, 'Native AI request headers must be a string map.');
+  }
+
+  const headerEntries = Object.entries(headers);
+  if (headerEntries.length > MAX_NATIVE_HEADER_COUNT) {
+    invalidNativeBridgeRequest(params.provider, 'Native AI request contains too many headers.');
+  }
+
+  let totalHeaderBytes = 0;
+  for (const [name, value] of headerEntries) {
+    if (!name || name.length > MAX_NATIVE_HEADER_NAME_LENGTH || !HEADER_NAME_PATTERN.test(name)) {
+      invalidNativeBridgeRequest(params.provider, 'Native AI request contains an invalid header name.');
+    }
+    if (typeof value !== 'string' || HEADER_VALUE_CONTROL_PATTERN.test(value)) {
+      invalidNativeBridgeRequest(params.provider, 'Native AI request contains an invalid header value.');
+    }
+    const valueBytes = utf8ByteLength(value);
+    if (valueBytes > MAX_NATIVE_HEADER_VALUE_BYTES) {
+      invalidNativeBridgeRequest(params.provider, 'Native AI request header value exceeds the allowed size.');
+    }
+    totalHeaderBytes += utf8ByteLength(name) + valueBytes;
+    if (totalHeaderBytes > MAX_NATIVE_HEADER_TOTAL_BYTES) {
+      invalidNativeBridgeRequest(params.provider, 'Native AI request headers exceed the allowed total size.');
+    }
+  }
+
+  if (params.bodyJson !== undefined && typeof params.bodyJson !== 'string') {
+    invalidNativeBridgeRequest(params.provider, 'Native AI request body must be a JSON string.');
+  }
+  if (params.bodyJson !== undefined) {
+    if (utf8ByteLength(params.bodyJson) > MAX_NATIVE_REQUEST_BODY_BYTES) {
+      invalidNativeBridgeRequest(params.provider, 'Native AI request body exceeds the 16 MiB limit.');
+    }
+    if (params.method === 'GET' && params.bodyJson.length > 0) {
+      invalidNativeBridgeRequest(params.provider, 'GET requests must not include a request body.');
+    }
+    if (params.method === 'POST') {
+      try {
+        const parsed: unknown = JSON.parse(params.bodyJson);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          invalidNativeBridgeRequest(params.provider, 'POST request body must be a JSON object.');
+        }
+      } catch (error) {
+        if (error instanceof AiClientError) throw error;
+        invalidNativeBridgeRequest(params.provider, 'POST request body must be valid JSON.');
+      }
+    }
+  }
+
+  const validateTimeout = (name: string, value: number | undefined, min: number, max: number) => {
+    if (value === undefined) return;
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
+      invalidNativeBridgeRequest(
+        params.provider,
+        name + ' must be an integer between ' + min + ' and ' + max + ' milliseconds.'
+      );
+    }
+  };
+  validateTimeout('responseStartTimeoutMs', params.responseStartTimeoutMs, 1_000, 120_000);
+  validateTimeout('overallTimeoutMs', params.overallTimeoutMs, 5_000, 300_000);
+  validateTimeout('timeoutMs', params.timeoutMs, 1_000, 300_000);
+
+  if (params.requestId.length > 128 || params.keyId.length > 256 || (params.ownerUid?.length ?? 0) > 256) {
+    invalidNativeBridgeRequest(params.provider, 'Native AI request identity fields exceed the allowed length.');
+  }
+}
+
+function assertSafeOutboundUrlForNativeBridge(
+  rawUrl: string,
+  provider: AiProviderId,
+  customBaseUrl?: string | null
+): string {
   let parsed: URL;
   try {
+    if (
+      typeof rawUrl !== 'string' ||
+      rawUrl.length > 2048 ||
+      rawUrl !== rawUrl.trim() ||
+      /[\u0000-\u001F\u007F]/.test(rawUrl)
+    ) {
+      throw new Error('invalid');
+    }
     parsed = new URL(rawUrl);
   } catch {
     throw new AiClientError({
       code: 'INVALID_REQUEST',
       statusCode: 400,
       provider,
-      message: `${provider} request URL is malformed.`,
+      message: provider + ' request URL is malformed.',
     });
   }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) {
     throw new AiClientError({
       code: 'INVALID_CUSTOM_URL',
       statusCode: 400,
       provider,
-      message: `${provider} native transport requires HTTPS without embedded credentials.`,
+      message: provider + ' native transport requires HTTPS without embedded credentials or fragments.',
     });
   }
   for (const paramName of parsed.searchParams.keys()) {
     const lower = paramName.toLowerCase();
-    if (lower === 'key' || lower === 'api_key' || lower === 'apikey' || lower === 'token') {
+    if (lower.includes('%') || ['key', 'api_key', 'apikey', 'token', 'access_token', 'secret'].includes(lower)) {
       throw new AiClientError({
         code: 'INVALID_REQUEST',
         statusCode: 400,
         provider,
-        message: `${provider} native transport must never pass API credentials in query parameters.`,
+        message: provider + ' native transport must never pass API credentials in query parameters.',
+      });
+    }
+  }
+
+  const port = parsed.port || '443';
+  const path = parsed.pathname;
+  if (provider === 'OpenAI' && (parsed.hostname !== 'api.openai.com' || port !== '443' || !path.startsWith('/v1/'))) {
+    throw new AiClientError({
+      code: 'INVALID_CUSTOM_URL',
+      statusCode: 400,
+      provider,
+      message: 'OpenAI native requests must target the official HTTPS API endpoint.',
+    });
+  }
+  if (provider === 'Claude' && (parsed.hostname !== 'api.anthropic.com' || port !== '443' || !path.startsWith('/v1/'))) {
+    throw new AiClientError({
+      code: 'INVALID_CUSTOM_URL',
+      statusCode: 400,
+      provider,
+      message: 'Claude native requests must target the official HTTPS API endpoint.',
+    });
+  }
+  if (provider === 'Gemini') {
+    const allowedPaths = new Set([
+      '/v1beta/models',
+      '/v1beta/models/gemini-4-hydrogen:generateContent',
+      '/v1beta/models/gemini-4-hydrogen:streamGenerateContent',
+    ]);
+    if (parsed.hostname !== 'generativelanguage.googleapis.com' || port !== '443' || !allowedPaths.has(path)) {
+      throw new AiClientError({
+        code: 'INVALID_CUSTOM_URL',
+        statusCode: 400,
+        provider,
+        message: 'Gemini native requests must target the approved HTTPS model endpoints.',
+      });
+    }
+  }
+  if (provider === 'Custom') {
+    let base: URL;
+    try {
+      if (!customBaseUrl || customBaseUrl.length > 500 || customBaseUrl !== customBaseUrl.trim()) {
+        throw new Error('invalid');
+      }
+      base = new URL(customBaseUrl);
+    } catch {
+      throw new AiClientError({
+        code: 'INVALID_CUSTOM_URL',
+        statusCode: 400,
+        provider,
+        message: 'Custom native requests require a valid saved HTTPS API Base URL.',
+      });
+    }
+    if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || parsed.host !== base.host) {
+      throw new AiClientError({
+        code: 'INVALID_CUSTOM_URL',
+        statusCode: 400,
+        provider,
+        message: 'Custom native request host must match the saved HTTPS API Base URL.',
+      });
+    }
+    const basePath = base.pathname.replace(/\/+$/, '');
+    if (basePath && parsed.pathname !== basePath && !parsed.pathname.startsWith(basePath + '/')) {
+      throw new AiClientError({
+        code: 'INVALID_CUSTOM_URL',
+        statusCode: 400,
+        provider,
+        message: 'Custom native request path is outside the saved API Base URL.',
       });
     }
   }
   return rawUrl;
 }
-
 export interface NativeBridgeRequestParams {
   plugin?: NativeAiHttpPlugin;
   provider: AiProviderId;
@@ -152,7 +320,8 @@ function validateNativeBridgeContext(params: NativeBridgeRequestParams): {
     }
   }
 
-  const safeUrl = assertSafeOutboundUrlForNativeBridge(params.url, params.provider);
+  validateNativeBridgeRequestShape(params);
+  const safeUrl = assertSafeOutboundUrlForNativeBridge(params.url, params.provider, params.customBaseUrl);
   const safeHeaders = stripSecretHeaders(params.headers);
 
   if (params.signal?.aborted) {

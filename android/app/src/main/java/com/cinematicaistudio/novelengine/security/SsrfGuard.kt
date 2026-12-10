@@ -31,6 +31,19 @@ object SsrfGuard {
   private val SINGLE_INT_OR_HEX_HOST = Regex("^(?:\\d+|0x[0-9a-f]+)$")
   private val LDH_HOST_LABEL = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
+  private fun validateSafePathSegments(rawPath: String) {
+    for (segment in rawPath.split('/')) {
+      val decoded = try {
+        java.net.URLDecoder.decode(segment, Charsets.UTF_8.name())
+      } catch (_: IllegalArgumentException) {
+        throw SecurityException("Outbound AI request contains a malformed URL path.")
+      }
+      if (decoded == "." || decoded == ".." || decoded.contains('/') || decoded.contains('\\') || decoded.contains('%')) {
+        throw SecurityException("Outbound AI request contains an unsafe URL path segment.")
+      }
+    }
+  }
+
   fun validateHttpsBaseUrl(rawUrl: String?, required: Boolean = false): String? {
     val trimmed = rawUrl?.trim().orEmpty()
     if (trimmed.isEmpty()) {
@@ -65,6 +78,7 @@ object SsrfGuard {
       )
     }
 
+    validateSafePathSegments(uri.rawPath.orEmpty())
     val host = uri.host?.trim().orEmpty()
     if (host.isEmpty() || isDisallowedHostOrIp(host)) {
       throw IllegalArgumentException(
@@ -93,6 +107,7 @@ object SsrfGuard {
     if (!uri.rawUserInfo.isNullOrEmpty()) {
       throw IllegalArgumentException("Outbound URLs must not contain embedded credentials.")
     }
+    validateSafePathSegments(uri.rawPath.orEmpty())
     val host = uri.host?.trim().orEmpty()
     if (host.isEmpty() || isDisallowedHostOrIp(host)) {
       throw SecurityException("Blocked outbound connection to private or internal host.")
@@ -264,7 +279,15 @@ object SsrfGuard {
     val pairs = rawQuery.split('&')
     for (pair in pairs) {
       if (pair.isEmpty()) continue
-      val key = pair.substringBefore('=').trim().lowercase()
+      val rawKey = pair.substringBefore('=').trim()
+      val key = try {
+        java.net.URLDecoder.decode(rawKey, Charsets.UTF_8.name()).lowercase()
+      } catch (_: IllegalArgumentException) {
+        throw SecurityException("Outbound AI request contains a malformed query parameter.")
+      }
+      if (key.contains('%')) {
+        throw SecurityException("Outbound AI request contains a multiply encoded query parameter.")
+      }
       if (DISALLOWED_SECRET_QUERY_PARAMS.contains(key)) {
         throw SecurityException(
           "Outbound AI requests must never pass API credentials in query parameters."
