@@ -579,13 +579,15 @@ export class WebIndexedDbRepository implements StorageRepository {
       .sort((a, b) => a.shot_number - b.shot_number)
       .map((row) => structuredClone(row.shot));
 
-    return normalizeProject({
+    const normalized = normalizeProject({
       ...structuredClone(root.root_payload),
       owner_uid: uid,
       chapters,
       scenes,
       shots,
     });
+    assertBlueprintSchema(normalized.story_blueprint, 'Loaded IndexedDB project ' + normalized.project.project_id);
+    return normalized;
   }
 
   private async writeNormalizedProjectInTx(
