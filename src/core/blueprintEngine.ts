@@ -405,6 +405,7 @@ export function syncBlueprintToProjectCore(
   project: NovelProject,
   blueprint: StoryBlueprintRecord
 ): NovelProject {
+  blueprint = { ...blueprint, blueprint_schema_version: 1 };
   assertBlueprintSchema(blueprint, 'Blueprint transaction result', { requireComplete: true });
   const next = structuredClone(project);
   next.story_blueprint = blueprint;
