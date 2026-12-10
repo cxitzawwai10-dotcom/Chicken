@@ -28,8 +28,6 @@ import type {
   PlotThread,
   SceneRecord,
   ShotRecord,
-  TimelineEvent,
-  TimelineMemoryEntry,
   VisualContinuityEntry,
   WorldRule,
   WritingPreferences,
