@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-10T00:57:51.865Z
-- **Current main commit:** [e8c4c1a3babb](https://github.com/cxitzawwai10-dotcom/Chicken/commit/e8c4c1a3babb996bf27ecadd235ff09c6a71937f)
+- **Last updated (UTC):** 2026-12-10T00:58:09.511Z
+- **Current main commit:** [bff9edecafbe](https://github.com/cxitzawwai10-dotcom/Chicken/commit/bff9edecafbe890ebbcf64ae01e0b58a01c35cbb)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#122](https://github.com/cxitzawwai10-dotcom/Chicken/pull/122) | PR-008: Harden Blueprint & Canon Integrity |
 | [#121](https://github.com/cxitzawwai10-dotcom/Chicken/pull/121) | PR-007: Harden NativeAiHttp Security Boundaries |
 | [#120](https://github.com/cxitzawwai10-dotcom/Chicken/pull/120) | PR-006: Harden Session Epoch Race Protection |
 | [#119](https://github.com/cxitzawwai10-dotcom/Chicken/pull/119) | PR-005: Harden BYOK Key Rotation and Lease Management |
 | [#118](https://github.com/cxitzawwai10-dotcom/Chicken/pull/118) | PR-005: Enforce Local-First architecture regression guards |
-| [#117](https://github.com/cxitzawwai10-dotcom/Chicken/pull/117) | PR-004: Harden Backup and Restore Integrity |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#122](https://github.com/cxitzawwai10-dotcom/Chicken/pull/122) | PR-008: Harden Blueprint & Canon Integrity | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48443861321) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
