@@ -432,7 +432,9 @@ object NativeHttpSecurityPolicy {
     "upgrade",
     "te",
     "trailer",
-    "expect"
+    "expect",
+    "cookie",
+    "cookie2"
   )
 
   val DISALLOWED_RESPONSE_HEADERS = setOf(
