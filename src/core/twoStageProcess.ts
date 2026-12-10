@@ -764,6 +764,8 @@ export function validateApprovedNovelSnapshotForProcess02(
       if (
         !chapter ||
         chapter.approval_status !== 'approved' ||
+        chapter.chapter_lifecycle_status === 'CANCELLED' ||
+        chapter.chapter_lifecycle_status === 'REJECTED' ||
         chapter.parts.some((part) => part.novel_text.trim() && part.approval_status !== 'approved') ||
         (snapChapter.approval_version_id !== undefined &&
           snapChapter.approval_version_id !== (chapter.approved_version_id ?? null)) ||
@@ -796,7 +798,9 @@ export function validateApprovedNovelSnapshotForProcess02(
     );
     if (
       !chapter ||
-      (chapter.approval_status !== 'approved' && chapter.chapter_lifecycle_status !== 'APPROVED') ||
+      chapter.approval_status !== 'approved' ||
+      chapter.chapter_lifecycle_status === 'CANCELLED' ||
+      chapter.chapter_lifecycle_status === 'REJECTED' ||
       !chapter.approved_version_id ||
       !chapter.approved_at ||
       !approvedVersion ||
