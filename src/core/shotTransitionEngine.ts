@@ -594,9 +594,6 @@ export function analyzeAndApplyShotSequenceTransitions(
 }
 
 /**
- * Validates every individual shot and adjacent shot pair across the entire sequence.
- */
-/**
  * Recomputes sequence metadata for explicitly changed shot IDs only.
  * All other shot records are returned byte-for-byte unchanged, including approved shots.
  */
@@ -621,6 +618,9 @@ export function applyShotSequenceTransitionsToTargets(
   });
 }
 
+/**
+ * Validates every individual shot and adjacent shot pair across the entire sequence.
+ */
 export function validateShotSequenceContinuity(
   project: NovelProject,
   shots: ShotRecord[],
