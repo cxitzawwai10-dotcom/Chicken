@@ -5,6 +5,7 @@ import {
   validateBlueprintPointerIntegrity,
 } from './blueprintHash';
 import { validateBlueprintReferenceIntegrity } from './blueprintReferenceIntegrity';
+import { assertBlueprintSchema } from './blueprintSchemaValidation';
 import { initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
 import { createDefaultProcessExecutionState } from './notificationStages';
 import type {
@@ -403,6 +404,7 @@ export function syncBlueprintToProjectCore(
   project: NovelProject,
   blueprint: StoryBlueprintRecord
 ): NovelProject {
+  assertBlueprintSchema(blueprint, 'Blueprint transaction result');
   const next = structuredClone(project);
   next.story_blueprint = blueprint;
 
@@ -629,6 +631,7 @@ export function applyGeneratedStoryBlueprint(
 
   constructed.versions = [...(prevBlueprint?.versions ?? []), versionRecord];
 
+  assertBlueprintSchema(constructed, 'Generated Story Blueprint');
   const referenceCheck = validateBlueprintReferenceIntegrity(constructed);
   if (!referenceCheck.valid) {
     throw new Error(`Generated Blueprint failed Canon reference validation: ${referenceCheck.errors.join(' ')}`);
@@ -1236,6 +1239,7 @@ export function updateBlueprintSectionTransaction<K extends BlueprintSectionKey>
   );
   updatedBlueprint.versions = [...updatedBlueprint.versions, versionRecord];
 
+  assertBlueprintSchema(updatedBlueprint, 'Edited Story Blueprint');
   const referenceCheck = validateBlueprintReferenceIntegrity(updatedBlueprint);
   if (!referenceCheck.valid) {
     throw new Error(`Blueprint section update failed Canon reference validation: ${referenceCheck.errors.join(' ')}`);
@@ -1329,6 +1333,11 @@ export function validateBlueprintReadyForApproval(
   const bp = project.story_blueprint;
   if (!bp) {
     return { valid: false, reason: 'Story Blueprint has not been generated yet.' };
+  }
+  try {
+    assertBlueprintSchema(bp, 'Story Blueprint approval');
+  } catch (error) {
+    return { valid: false, reason: error instanceof Error ? error.message : 'Story Blueprint schema is invalid.' };
   }
   if (!bp.main_story_info.title.trim()) {
     return { valid: false, reason: 'Blueprint Story Title is required.' };
