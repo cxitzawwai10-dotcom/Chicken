@@ -285,6 +285,9 @@ object SsrfGuard {
       } catch (_: IllegalArgumentException) {
         throw SecurityException("Outbound AI request contains a malformed query parameter.")
       }
+      if (key.contains('%')) {
+        throw SecurityException("Outbound AI request contains a multiply encoded query parameter.")
+      }
       if (DISALLOWED_SECRET_QUERY_PARAMS.contains(key)) {
         throw SecurityException(
           "Outbound AI requests must never pass API credentials in query parameters."
