@@ -3385,7 +3385,7 @@ export async function runCinematicProductionPipeline(
       );
       replaceChapterScenes(continuityScenes);
       const transitionTargetIds = continuityShots
-        .filter((shot) => !shot.approval_status === 'approved')
+        .filter((shot) => shot.approval_status !== 'approved')
         .map((shot) => shot.shot_id);
       replaceChapterShots(
         applyShotSequenceTransitionsToTargets(
