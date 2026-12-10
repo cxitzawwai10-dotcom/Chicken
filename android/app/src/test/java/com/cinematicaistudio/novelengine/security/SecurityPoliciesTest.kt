@@ -301,6 +301,19 @@ class SecurityPoliciesTest {
       }
     }
 
+    // Reject encoded and multiply encoded credential query parameter names.
+    for (val unsafeQuery in listOf("api%5Fkey=secret", "api%255Fkey=secret")) {
+      try {
+        SsrfGuard.validateProviderRequestUrl(
+          "Gemini",
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?$unsafeQuery"
+        )
+        fail("Expected rejection for encoded secret query parameter: $unsafeQuery")
+      } catch (_: SecurityException) {
+        // expected
+      }
+    }
+
     // Reject credential query param
     try {
       SsrfGuard.validateProviderRequestUrl(
