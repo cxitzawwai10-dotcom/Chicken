@@ -99,12 +99,11 @@ export class NativeSqliteRepository implements StorageRepository {
   async listProjects(ownerUid: string): Promise<NovelProject[]> {
     const uid = requireOwnerUid(ownerUid);
     const res = await this.plugin.listProjects({ ownerUid: uid });
-    return (res.projects ?? []).map((p) =>
-      normalizeProject({
-        ...structuredClone(p),
-        owner_uid: uid,
-      })
-    );
+    return (res.projects ?? []).map((p) => {
+      const normalized = normalizeProject({ ...structuredClone(p), owner_uid: uid });
+      assertBlueprintSchema(normalized.story_blueprint, 'Loaded native project ' + normalized.project.project_id);
+      return normalized;
+    });
   }
 
   async getProject(ownerUid: string, projectId: string): Promise<NovelProject | null> {
@@ -116,10 +115,9 @@ export class NativeSqliteRepository implements StorageRepository {
     if (res.project.owner_uid && res.project.owner_uid !== uid) {
       return null;
     }
-    return normalizeProject({
-      ...structuredClone(res.project),
-      owner_uid: uid,
-    });
+    const normalized = normalizeProject({ ...structuredClone(res.project), owner_uid: uid });
+    assertBlueprintSchema(normalized.story_blueprint, 'Loaded native project ' + cleanId);
+    return normalized;
   }
 
   async saveProjectAtomic(
@@ -197,10 +195,9 @@ export class NativeSqliteRepository implements StorageRepository {
       }
       throw error;
     }
-    return normalizeProject({
-      ...structuredClone(res.project),
-      owner_uid: uid,
-    });
+    const saved = normalizeProject({ ...structuredClone(res.project), owner_uid: uid });
+    assertBlueprintSchema(saved.story_blueprint, 'Native project save result ' + saved.project.project_id);
+    return saved;
   }
 
   async deleteProject(ownerUid: string, projectId: string): Promise<boolean> {
