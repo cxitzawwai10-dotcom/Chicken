@@ -2,6 +2,7 @@ import type { NovelProject, VisualStyleConfig } from '../src/core/types';
 import { normalizeProject, nowIso } from '../src/core/studioEngine';
 import { validateBlueprintReadyForApproval, validateBlueprintReferenceIntegrity } from '../src/core/blueprintEngine';
 import { validateBlueprintPointerIntegrity } from '../src/core/blueprintHash';
+import { validateBlueprintSchema } from '../src/core/blueprintSchemaValidation';
 import { syncVisualStyleWithReferenceLibrary } from '../src/core/animationReferenceClassifier';
 import { readAnimationReferenceLibraryForUser } from './referenceStorage';
 import { saveProjectForUser } from './storage';
@@ -54,6 +55,10 @@ export function executePutProjectUpdate(params: {
     Boolean(incomingBp) &&
     JSON.stringify(incomingBp) !== JSON.stringify(existing.story_blueprint ?? null);
   if (blueprintChanged && incomingBp) {
+    const schemaCheck = validateBlueprintSchema(incomingBp);
+    if (!schemaCheck.valid) {
+      return { statusCode: 400, body: { error: schemaCheck.issues[0]?.message || 'Story Blueprint schema is invalid.', code: 'BLUEPRINT_SCHEMA_INVALID', details: schemaCheck.issues } };
+    }
     const referenceCheck = validateBlueprintReferenceIntegrity(incomingBp);
     if (!referenceCheck.valid) {
       return {
