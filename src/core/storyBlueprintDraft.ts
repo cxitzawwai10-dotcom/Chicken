@@ -2,6 +2,7 @@ import {
   approveStoryBlueprintTransaction,
   buildBlueprintFromProjectFields,
   syncBlueprintToProjectCore,
+  validateBlueprintReferenceIntegrity,
 } from './blueprintEngine';
 import {
   computeBlueprintContentHash,
@@ -627,6 +628,11 @@ export function applyStoryBlueprintDraftToProject(
     versions: nextVersions,
     updated_at: ts,
   };
+
+  const referenceCheck = validateBlueprintReferenceIntegrity(updatedBlueprint);
+  if (!referenceCheck.valid) {
+    throw new Error(`Story Blueprint contains invalid Canon references: ${referenceCheck.errors.join(' ')}`);
+  }
 
   if (options.approve) {
     working.story_blueprint = updatedBlueprint;
