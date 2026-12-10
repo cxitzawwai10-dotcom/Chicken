@@ -1,6 +1,7 @@
 import { normalizeAnimationReferenceLibrary } from '../animationReferenceClassifier';
 import { validateBlueprintPointerIntegrity } from '../blueprintHash';
 import { assertBlueprintReferenceIntegrity } from '../blueprintReferenceIntegrity';
+import { assertBlueprintSchema } from '../blueprintSchemaValidation';
 import { normalizeProject, nowIso } from '../studioEngine';
 import type {
   AnimationReferenceLibraryState,
@@ -134,6 +135,9 @@ export class NativeSqliteRepository implements StorageRepository {
       );
     }
 
+    assertBlueprintSchema(project.story_blueprint,
+      `Project "${project.project?.project_id ?? 'unknown'}" persistence`
+    );
     assertBlueprintReferenceIntegrity(
       project.story_blueprint,
       `Project "${project.project?.project_id ?? 'unknown'}" persistence`
@@ -460,6 +464,9 @@ export class NativeSqliteRepository implements StorageRepository {
         );
       }
 
+      assertBlueprintSchema(p.story_blueprint,
+        `Backup "${backupId}" project "${p.project?.project_id ?? idx}" restore`
+      );
       assertBlueprintReferenceIntegrity(
         p.story_blueprint,
         `Backup "${backupId}" project "${p.project?.project_id ?? idx}" restore`
@@ -567,6 +574,9 @@ export class NativeSqliteRepository implements StorageRepository {
         throw new Error(`Portable backup has a missing or duplicate project ID at index ${index}.`);
       }
       projectIds.add(projectId);
+      assertBlueprintSchema(project.story_blueprint,
+        `Portable backup project "${projectId}" restore`
+      );
       assertBlueprintReferenceIntegrity(
         project.story_blueprint,
         `Portable backup project "${projectId}" restore`
