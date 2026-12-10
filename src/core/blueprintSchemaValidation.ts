@@ -28,6 +28,7 @@ type Rule = {
   items?: Rule;
 };
 const str = (options: Partial<Rule> = {}): Rule => ({ type: 'string', ...options });
+const num = (options: Partial<Rule> = {}): Rule => ({ type: 'number', ...options });
 const int = (options: Partial<Rule> = {}): Rule => ({ type: 'integer', ...options });
 const bool = (options: Partial<Rule> = {}): Rule => ({ type: 'boolean', ...options });
 const arr = (items: Rule, options: Partial<Rule> = {}): Rule => ({ type: 'array', items, ...options });
@@ -54,7 +55,7 @@ const chapterOutline = obj({
   conflict: str({ optional: true }), emotional_arc: str({ optional: true }),
   new_information_revealed: optionalStringArray, foreshadowing: optionalStringArray,
   continuity_dependencies: optionalStringArray, ending_hook_or_transition: str({ optional: true }),
-  expected_connection_to_next: str({ optional: true }), estimated_word_length: int({ optional: true, min: 0 }),
+  expected_connection_to_next: str({ optional: true }), estimated_word_length: num({ optional: true, min: 0 }),
   estimated_chunks: int({ optional: true, min: 0 }), blueprint_version: int({ optional: true, min: 1 }),
 }, ['chapter_id', 'chapter_number', 'title', 'objective', 'key_turning_point', 'estimated_parts_count', 'planned_parts', 'status', 'approval_status']);
 
