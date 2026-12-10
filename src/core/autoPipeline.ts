@@ -2511,6 +2511,11 @@ export async function runCinematicProductionPipeline(
     return project.shots.filter((sh) => sIds.has(sh.scene_id));
   };
 
+  const isApprovedShot = (shot: ShotRecord): boolean =>
+    shot.approval_status === 'approved' ||
+    (!shot.approval_status &&
+      project.scenes.find((scene) => scene.scene_id === shot.scene_id)?.approval_status === 'approved');
+
   const replaceChapterScenes = (updatedChapterScenes: SceneRecord[]) => {
     const updatedIds = new Set(updatedChapterScenes.map((scene) => scene.scene_id));
     const otherScenes = project.scenes.filter(
@@ -2518,7 +2523,7 @@ export async function runCinematicProductionPipeline(
     );
     const approvedShotSceneIds = new Set(
       project.shots
-        .filter((shot) => shot.approval_status === 'approved')
+        .filter((shot) => isApprovedShot(shot))
         .map((shot) => shot.scene_id)
     );
     const retainedApprovedScenes = project.scenes.filter(
@@ -2540,7 +2545,7 @@ export async function runCinematicProductionPipeline(
     const retainedApprovedShots = project.shots.filter(
       (shot) =>
         sIds.has(shot.scene_id) &&
-        shot.approval_status === 'approved' &&
+        isApprovedShot(shot) &&
         !updatedIds.has(shot.shot_id)
     );
     project.shots = [...otherShots, ...retainedApprovedShots, ...updatedChapterShots];
@@ -2918,7 +2923,7 @@ export async function runCinematicProductionPipeline(
           const oldTargetSceneIds = new Set(oldTargetScenes.map((scene) => scene.scene_id));
           const approvedShotSceneIds = new Set(
             project.shots
-              .filter((shot) => oldTargetSceneIds.has(shot.scene_id) && shot.approval_status === 'approved')
+              .filter((shot) => oldTargetSceneIds.has(shot.scene_id) && isApprovedShot(shot))
               .map((shot) => shot.scene_id)
           );
           const retainedApprovedSceneIds = new Set(
@@ -2934,7 +2939,7 @@ export async function runCinematicProductionPipeline(
           project.shots = project.shots.filter(
             (shot) =>
               !oldTargetSceneIds.has(shot.scene_id) ||
-              shot.approval_status === 'approved'
+              isApprovedShot(shot)
           );
         }
 
@@ -3109,7 +3114,7 @@ export async function runCinematicProductionPipeline(
           )
         );
         const existingSceneApprovedShots = project.shots.filter(
-          (shot) => shot.scene_id === sc.scene_id && shot.approval_status === 'approved'
+          (shot) => shot.scene_id === sc.scene_id && isApprovedShot(shot)
         );
         const existingOtherShots = project.shots.filter((sh) => sh.scene_id !== sc.scene_id);
         project.shots = [...existingOtherShots, ...existingSceneApprovedShots, ...generatedShots];
@@ -3157,7 +3162,7 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
       for (let i = 0; i < chapterShots.length; i += 1) {
         const sh = chapterShots[i];
-        if (sh.approval_status === 'approved') {
+        if (isApprovedShot(sh)) {
           completedFirstFrameShotIds.add(sh.shot_id);
           continue;
         }
@@ -3220,7 +3225,7 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
       for (let i = 0; i < chapterShots.length; i += 1) {
         const sh = chapterShots[i];
-        if (sh.approval_status === 'approved') {
+        if (isApprovedShot(sh)) {
           completedLastFrameShotIds.add(sh.shot_id);
           continue;
         }
@@ -3283,7 +3288,7 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
       for (let i = 0; i < chapterShots.length; i += 1) {
         const sh = chapterShots[i];
-        if (sh.approval_status === 'approved') {
+        if (isApprovedShot(sh)) {
           completedMotionShotIds.add(sh.shot_id);
           continue;
         }
@@ -3331,7 +3336,7 @@ export async function runCinematicProductionPipeline(
       );
       const approvedShotSnapshots = new Map(
         scopedShotsBeforeCi
-          .filter((shot) => shot.approval_status === 'approved')
+          .filter((shot) => isApprovedShot(shot))
           .map((shot) => [shot.shot_id, shot])
       );
       const ciApplied = applyCinematicIntelligenceToScenesAndShots(
@@ -3378,7 +3383,7 @@ export async function runCinematicProductionPipeline(
       );
       replaceChapterScenes(continuityScenes);
       const transitionTargetIds = continuityShots
-        .filter((shot) => shot.approval_status !== 'approved')
+        .filter((shot) => !isApprovedShot(shot))
         .map((shot) => shot.shot_id);
       replaceChapterShots(
         applyShotSequenceTransitionsToTargets(
@@ -3437,7 +3442,7 @@ export async function runCinematicProductionPipeline(
         }
 
         let shotCheck = validateShotForAutomation(shotCandidate);
-        if (!shotCheck.valid && sh.approval_status === 'approved') {
+        if (!shotCheck.valid && isApprovedShot(sh)) {
           invalidShotIds.add(sh.shot_id);
           validatedShots.push(sh);
           recordIssue(
