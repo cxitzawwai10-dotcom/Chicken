@@ -3400,6 +3400,17 @@ export async function runCinematicProductionPipeline(
         }
 
         let shotCheck = validateShotForAutomation(shotCandidate);
+        if (!shotCheck.valid && sh.approval_status === 'approved') {
+          invalidShotIds.add(sh.shot_id);
+          validatedShots.push(sh);
+          recordIssue(
+            'running_ai_quality_validation',
+            'CRITICAL',
+            `Approved shot ${sh.shot_id} failed validation; its approved content was preserved and requires explicit review.`,
+            false
+          );
+          continue;
+        }
         if (!shotCheck.valid) {
           if (
             options.faultInjector?.corruptStage === 'running_ai_quality_validation' &&
