@@ -402,7 +402,15 @@ object NativeModelCatalog {
 
 object NativeHttpSecurityPolicy {
   const val DEFAULT_ANTHROPIC_VERSION = "2023-06-01"
+  const val MAX_REQUEST_BODY_BYTES = 16 * 1024 * 1024
+  const val MAX_CALLER_HEADERS = 32
+  const val MAX_HEADER_NAME_LENGTH = 128
+  const val MAX_HEADER_VALUE_BYTES = 8 * 1024
+  const val MAX_TOTAL_HEADER_BYTES = 32 * 1024
+  const val MAX_REQUEST_ID_LENGTH = 128
   const val MAX_RESPONSE_BODY_BYTES = 16L * 1024L * 1024L
+  private val HEADER_NAME_PATTERN = Regex("^[!#$%&'*+.^_\\x60|~0-9A-Za-z-]+$")
+  private val HEADER_VALUE_CONTROL_PATTERN = Regex("[\\u0000-\\u0008\\u000A-\\u001F\\u007F]")
   const val MAX_DISCOVERY_BODY_BYTES = 4L * 1024L * 1024L
   const val DEFAULT_RESPONSE_START_TIMEOUT_MS = 10_000L
   const val DEFAULT_OVERALL_TIMEOUT_MS = 60_000L
@@ -417,7 +425,14 @@ object NativeHttpSecurityPolicy {
     "x-secret-key",
     "host",
     "content-length",
-    "connection"
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "transfer-encoding",
+    "upgrade",
+    "te",
+    "trailer",
+    "expect"
   )
 
   val DISALLOWED_RESPONSE_HEADERS = setOf(
@@ -432,11 +447,71 @@ object NativeHttpSecurityPolicy {
     "x-secret-key"
   )
 
+  fun validateRequestMethod(method: String): String {
+    if (method != "GET" && method != "POST") {
+      throw IllegalArgumentException("Unsupported HTTP method. Expected GET or POST.")
+    }
+    return method
+  }
+
+  fun validateRequestBody(method: String, bodyJson: String?): String? {
+    validateRequestMethod(method)
+    if (method == "GET") {
+      if (!bodyJson.isNullOrEmpty()) {
+        throw IllegalArgumentException("GET requests must not include a request body.")
+      }
+      return null
+    }
+    val body = bodyJson ?: "{}"
+    if (body.toByteArray(Charsets.UTF_8).size > MAX_REQUEST_BODY_BYTES) {
+      throw IllegalArgumentException("Native AI request body exceeds the 16 MiB limit.")
+    }
+    try {
+      JSONObject(body)
+    } catch (_: Exception) {
+      throw IllegalArgumentException("POST request body must be a valid JSON object.")
+    }
+    return body
+  }
+
+  fun validateTimeout(name: String, value: Long, minMs: Long, maxMs: Long): Long {
+    if (value !in minMs..maxMs) {
+      throw IllegalArgumentException(name + " must be between " + minMs + " and " + maxMs + " milliseconds.")
+    }
+    return value
+  }
+
   fun sanitizeCallerHeaders(callerHeaders: Map<String, String>): Map<String, String> {
+    if (callerHeaders.size > MAX_CALLER_HEADERS) {
+      throw IllegalArgumentException("Native AI request contains too many headers.")
+    }
     val safe = LinkedHashMap<String, String>()
+    val seenNames = HashSet<String>()
+    var totalBytes = 0
     for ((rawKey, rawValue) in callerHeaders) {
       val cleanKey = rawKey.trim()
-      if (cleanKey.isEmpty()) continue
+      if (
+        cleanKey.isEmpty() ||
+        cleanKey != rawKey ||
+        cleanKey.length > MAX_HEADER_NAME_LENGTH ||
+        !HEADER_NAME_PATTERN.matches(cleanKey)
+      ) {
+        throw IllegalArgumentException("Native AI request contains an invalid header name.")
+      }
+      if (HEADER_VALUE_CONTROL_PATTERN.containsMatchIn(rawValue)) {
+        throw IllegalArgumentException("Native AI request contains an invalid header value.")
+      }
+      val valueBytes = rawValue.toByteArray(Charsets.UTF_8).size
+      if (valueBytes > MAX_HEADER_VALUE_BYTES) {
+        throw IllegalArgumentException("Native AI request header value exceeds the allowed size.")
+      }
+      totalBytes += cleanKey.toByteArray(Charsets.UTF_8).size + valueBytes
+      if (totalBytes > MAX_TOTAL_HEADER_BYTES) {
+        throw IllegalArgumentException("Native AI request headers exceed the allowed total size.")
+      }
+      if (!seenNames.add(cleanKey.lowercase())) {
+        throw IllegalArgumentException("Native AI request contains duplicate header names.")
+      }
       if (DISALLOWED_CALLER_HEADERS.contains(cleanKey.lowercase())) continue
       safe[cleanKey] = rawValue
     }
