@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyAnimationReferenceLibrary } from '../animationReferenceClassifier';
 import { createEmptyProject } from '../studioEngine';
+import { buildBlueprintFromProjectFields } from '../blueprintEngine';
+import { BlueprintReferenceIntegrityError } from '../blueprintReferenceIntegrity';
 import type { ChapterRecord, PartRecord, SceneRecord, ShotRecord } from '../types';
 import {
   canonicalJsonStringify,
@@ -1026,6 +1028,58 @@ test('WebIndexedDbRepository upgrades v1 IndexedDB schema to v2 composite keys w
   assert.equal((await repo.getProject('uid_legacy', 'PROJECT_V1'))?.project.title, 'Legacy V1 Story');
   assert.equal((await repo.getProject('uid_new_user', 'PROJECT_V1'))?.project.title, 'New User Same ID');
 
+  await repo.close();
+});
+
+test('WebIndexedDbRepository rejects invalid Blueprint references before any project mutation', async () => {
+  const dbName = 'test_blueprint_persistence_db';
+  const { factory, inspectRawStore } = createFakeIndexedDbFactory();
+  const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+
+  const validProject = makeSampleProject('PROJECT_BP_VALID', 'uid_bp_web', 'Valid Blueprint');
+  validProject.story_blueprint = buildBlueprintFromProjectFields(validProject);
+  const saved = await repo.saveProjectAtomic('uid_bp_web', validProject);
+  assert.ok(saved.story_blueprint);
+  assert.equal((await repo.getProject('uid_bp_web', 'PROJECT_BP_VALID'))?.project.title, 'Valid Blueprint');
+
+  const invalidUpdate = structuredClone(saved);
+  invalidUpdate.project.title = 'Must Not Replace Existing';
+  invalidUpdate.story_blueprint!.ending_architecture.final_character_states.push({
+    character_id: 'CHAR_MISSING',
+    character_name: 'Missing character',
+    final_state: 'Invalid dangling reference',
+  });
+  await assert.rejects(
+    () => repo.saveProjectAtomic('uid_bp_web', invalidUpdate),
+    (error: unknown) => error instanceof BlueprintReferenceIntegrityError &&
+      error.code === 'BLUEPRINT_REFERENCE_INTEGRITY' && error.errors.some((item) => item.includes('Ending architecture'))
+  );
+  const unchanged = await repo.getProject('uid_bp_web', 'PROJECT_BP_VALID');
+  assert.equal(unchanged?.project.title, 'Valid Blueprint');
+  assert.equal(unchanged?.story_blueprint?.ending_architecture.final_character_states.some(
+    (state) => state.character_id === 'CHAR_MISSING'
+  ), false);
+
+  const invalidNew = makeSampleProject('PROJECT_BP_INVALID_NEW', 'uid_bp_web', 'Invalid New Blueprint');
+  invalidNew.story_blueprint = buildBlueprintFromProjectFields(invalidNew);
+  invalidNew.story_blueprint.ending_architecture.final_character_states.push({
+    character_id: 'CHAR_MISSING',
+    character_name: 'Missing character',
+    final_state: 'Invalid dangling reference',
+  });
+  const beforeInvalidCreate = inspectRawStore(dbName, 'projects').length;
+  await assert.rejects(
+    () => repo.saveProjectAtomic('uid_bp_web', invalidNew),
+    (error: unknown) => error instanceof BlueprintReferenceIntegrityError
+  );
+  assert.equal(await repo.getProject('uid_bp_web', 'PROJECT_BP_INVALID_NEW'), null);
+  assert.equal(inspectRawStore(dbName, 'projects').length, beforeInvalidCreate);
+
+  const noBlueprint = makeSampleProject('PROJECT_NO_BP', 'uid_bp_web', 'Legacy Project Without Blueprint');
+  delete noBlueprint.story_blueprint;
+  await repo.saveProjectAtomic('uid_bp_web', noBlueprint);
+  assert.equal((await repo.getProject('uid_bp_web', 'PROJECT_NO_BP'))?.project.title, 'Legacy Project Without Blueprint');
+  assert.equal(await repo.getProject('uid_other', 'PROJECT_BP_VALID'), null);
   await repo.close();
 });
 

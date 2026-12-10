@@ -1,5 +1,6 @@
 import { normalizeAnimationReferenceLibrary } from '../animationReferenceClassifier';
 import { validateBlueprintPointerIntegrity } from '../blueprintHash';
+import { assertBlueprintReferenceIntegrity } from '../blueprintReferenceIntegrity';
 import { normalizeProject, nowIso } from '../studioEngine';
 import type {
   AnimationReferenceLibraryState,
@@ -758,6 +759,11 @@ export class WebIndexedDbRepository implements StorageRepository {
       );
     }
 
+    assertBlueprintReferenceIntegrity(
+      project.story_blueprint,
+      `Project "${project.project?.project_id ?? 'unknown'}" persistence`
+    );
+
     if (
       project.story_blueprint?.status === 'approved' &&
       !project.story_blueprint.migration_review_required &&
@@ -1313,6 +1319,11 @@ export class WebIndexedDbRepository implements StorageRepository {
           `Backup "${backupId}" contains project "${p.project?.project_id ?? idx}" owned by another account and cannot be restored.`
         );
       }
+
+      assertBlueprintReferenceIntegrity(
+        p.story_blueprint,
+        `Backup "${backupId}" project "${p.project?.project_id ?? idx}" restore`
+      );
       const normalized = normalizeProject({
         ...structuredClone(p),
         owner_uid: uid,
