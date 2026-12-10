@@ -1336,7 +1336,7 @@ export function validateBlueprintReadyForApproval(
     return { valid: false, reason: 'Story Blueprint has not been generated yet.' };
   }
   try {
-    assertBlueprintSchema(bp, 'Story Blueprint approval');
+    assertBlueprintSchema(bp, 'Story Blueprint approval', { requireComplete: true });
   } catch (error) {
     return { valid: false, reason: error instanceof Error ? error.message : 'Story Blueprint schema is invalid.' };
   }
