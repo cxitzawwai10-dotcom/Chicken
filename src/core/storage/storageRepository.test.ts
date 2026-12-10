@@ -834,6 +834,41 @@ test('WebIndexedDbRepository handles checkpoints, SHA-256 backup restore with pr
   const backupsAfterRestore = await repo.listBackups('uid_creator');
   assert.equal(backupsAfterRestore.length, 2);
 
+  // A checksum-valid backup with malformed Blueprint data must fail before pre_restore or project mutation.
+  const schemaBackup = await repo.createBackup('uid_creator', 'schema_invalid_restore');
+  const rawSchemaBackup = inspectRawStore(dbName, 'backups').find(
+    (row) => row.backup_id === schemaBackup.backup_id && row.owner_uid === 'uid_creator'
+  ) as Record<string, any>;
+  const schemaPayload = structuredClone(rawSchemaBackup.envelope.payload);
+  const invalidBlueprint = buildBlueprintFromProjectFields(schemaPayload.projects[0]);
+  (invalidBlueprint.main_story_info as unknown as Record<string, unknown>).title = 123;
+  schemaPayload.projects[0].story_blueprint = invalidBlueprint;
+  rawSchemaBackup.envelope = await sealBackupEnvelope({
+    backup_id: schemaBackup.backup_id,
+    owner_uid: 'uid_creator',
+    label: rawSchemaBackup.envelope.label,
+    created_at: rawSchemaBackup.envelope.created_at,
+    projects: schemaPayload.projects,
+    payload: schemaPayload,
+  });
+  await new Promise<void>((resolve, reject) => {
+    const req = factory.open(dbName, 2);
+    req.onsuccess = () => {
+      const tx = req.result.transaction(['backups'], 'readwrite');
+      tx.objectStore('backups').put(rawSchemaBackup);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  });
+  const backupCountBeforeInvalidRestore = (await repo.listBackups('uid_creator')).length;
+  await assert.rejects(
+    () => repo.restoreBackup('uid_creator', schemaBackup.backup_id),
+    (error: unknown) => error instanceof BlueprintSchemaValidationError && error.code === 'BLUEPRINT_SCHEMA_INVALID'
+  );
+  assert.equal((await repo.getProject('uid_creator', 'PROJECT_001'))?.project.title, 'Original Title');
+  assert.equal((await repo.listBackups('uid_creator')).length, backupCountBeforeInvalidRestore);
+
   // Tampered backup cannot be exported or restored and leaves live project intact
   const rawBackups = inspectRawStore(dbName, 'backups');
   assert.ok(rawBackups.length >= 1);
