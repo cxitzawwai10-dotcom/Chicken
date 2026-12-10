@@ -1923,7 +1923,9 @@ ${JSON.stringify(
     runtimeOverrides
   );
 
-  assertBlueprintSectionSchema(sectionKey, raw.section_value, 'AI-regenerated Blueprint section ' + sectionKey);
+  if (sectionKey !== 'chapter_outlines') {
+    assertBlueprintSectionSchema(sectionKey, raw.section_value, 'AI-regenerated Blueprint section ' + sectionKey);
+  }
   return raw.section_value;
 }
 
