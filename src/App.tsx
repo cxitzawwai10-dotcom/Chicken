@@ -1794,12 +1794,12 @@ export default function App() {
     if (!activeProject) return;
     await runAction(async () => {
       setIsGeneratingIdeas(true);
+      const signal = createSingleStepSignal();
       try {
         
 
         const reqUid = ownerUid ?? null;
         const reqEpoch = getAuthSessionEpoch();
-        const signal = createSingleStepSignal();
         const byok = requireStudioByokContext(ownerUid, signal);
 
         if (isNativeAiHttpAvailable()) {
@@ -2275,6 +2275,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       setIsGeneratingOutline(true);
+      const signal = createSingleStepSignal();
       try {
         const working = applyNovelOutlineDraftToProject(activeProject, currentDraft, {
           approve: false,
@@ -2286,7 +2287,6 @@ export default function App() {
 
         
 
-        const signal = createSingleStepSignal();
         const byok = requireStudioByokContext(ownerUid, signal);
         if (
           !working.story_input.raw_idea.trim() &&
@@ -2384,6 +2384,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     await runAction(async () => {
       setIsGeneratingBlueprint(true);
+      const signal = createSingleStepSignal();
       try {
         const working = applyStoryBlueprintDraftToProject(activeProject, currentDraft, {
           approve: false,
@@ -2392,7 +2393,6 @@ export default function App() {
 
         
 
-        const signal = createSingleStepSignal();
         const byok = requireStudioByokContext(ownerUid, signal);
         if (
           !working.story_input.raw_idea.trim() &&
@@ -2872,12 +2872,10 @@ export default function App() {
     const actionResult = await runAction(async () => {
       const currentProj = activeProjectRef.current ?? targetProj;
       activeChapterGenIdRef.current = chapterId;
+      const signal = createSingleStepSignal();
+      const chapterRequest = { signal, suppressPersistOnAbort: false };
+      singleChapterRequestRef.current = chapterRequest;
       try {
-        
-
-        const signal = createSingleStepSignal();
-        const chapterRequest = { signal, suppressPersistOnAbort: false };
-        singleChapterRequestRef.current = chapterRequest;
         const byok = requireStudioByokContext(ownerUid, signal);
 
         const nativeStartedAt = Date.now();
