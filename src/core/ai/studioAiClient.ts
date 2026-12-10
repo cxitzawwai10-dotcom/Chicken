@@ -1310,7 +1310,7 @@ ${refInstruction ? `\n${refInstruction}\n` : ''}
 SCENE TO BREAK DOWN:
 ${JSON.stringify(ctx.scene, null, 2)}
 
-CHARACTERS & VISUAL CONTINUITY:
+CHARACTERS, TIMELINE, PROPS & VISUAL CONTINUITY (STRUCTURED CONTINUITY CONTEXT):
 ${JSON.stringify(
   {
     characters: ctx.characters,
