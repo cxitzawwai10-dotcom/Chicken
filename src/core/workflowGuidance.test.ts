@@ -280,7 +280,7 @@ test('deriveProductionStageGuide unlocks Screenplay & Chapter Selection once Cha
     compiled_prose: part.novel_text,
     chapter_summary: chapter.chapter_summary,
     chapter_ending: chapter.chapter_ending,
-    word_count: part.novel_text.trim().split(/\\s+/).length,
+    word_count: part.novel_text.trim().split(/\s+/).length,
     char_count: part.novel_text.length,
     continuity_report: part.continuity_report,
     quality_report: part.quality_report,
