@@ -238,21 +238,105 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
     negative_prompt: 'No modern objects',
     continuity_notes: `Handoff note for ${shot_id}`,
     character_ids: [canonical.character_id],
+    approval_status: 'approved',
     updated_at: '2026-01-01T00:00:00Z',
   });
 
   const chapterOneShotOne = makeShot('SHOT_CH1_02_01', earlierScene.scene_id, 1, 'Earlier scene first ending.');
   const truePrevious = makeShot('SHOT_CH1_02_02', earlierScene.scene_id, 2, 'The character ends with the canister held in the left hand.');
   const futureShot = makeShot('SHOT_CH2_02_01', laterScene.scene_id, 1, 'A later chapter/scene end frame.');
+  const unapprovedLaterShot = {
+    ...makeShot('SHOT_CH1_02_99', earlierScene.scene_id, 99, 'Unapproved draft must not become canon.'),
+    approval_status: 'draft' as const,
+  };
 
-  // Deliberately shuffled: the final array element is not the chronological predecessor.
-  project.shots = [truePrevious, futureShot, chapterOneShotOne];
+  project.story_memory.timeline.push({
+    event_id: 'EVENT_CH1_CONFIRMED',
+    event_description: 'The film canister was taken from the archive table.',
+    story_time: 'Night 1',
+    location_id: null,
+    involved_characters: [canonical.character_id],
+    chapter_id: 'CH_001',
+    part_id: null,
+    event_status: 'confirmed',
+  });
+  project.story_memory.timeline_memory = [{
+    timeline_id: 'TIMELINE_CH1',
+    chapter_id: 'CH_001',
+    chapter_number: 1,
+    day_time_marker: 'Night 1',
+    elapsed_duration: 'One evening',
+    event_summary: 'The canister was recovered.',
+    recorded_at: '2026-01-01T00:00:00Z',
+  }];
+  project.cinematic_intelligence = {
+    schema_version: '1.0',
+    generated_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    environments: [{
+      environment_id: 'ENV_TARGET',
+      location_id: null,
+      scene_id: targetScene.scene_id,
+      name: 'Yangon',
+      room_layout: 'Archive interior',
+      furniture: ['Wooden table'],
+      background_objects: ['Shelves'],
+      lighting_conditions: 'Warm lantern light',
+      environmental_details: 'Rain outside',
+      must_remain_present_objects: ['Film canister'],
+      door_states: { main_door: 'closed' },
+    }],
+    initial_character_states: [],
+    props: [{
+      prop_id: 'PROP_CANISTER',
+      name: 'Film canister',
+      appearance: 'Dented brass canister',
+      initial_location: 'Archive table',
+      current_location: 'Character left hand',
+      environment_id: 'ENV_TARGET',
+      owner_character_id: canonical.character_id,
+      state: 'held',
+      must_remain_present: true,
+    }],
+    prop_changes: [{
+      change_id: 'PROP_CHANGE_001',
+      prop_id: 'PROP_CANISTER',
+      shot_id: 'SHOT_CH1_02_02',
+      beat_id: null,
+      from_state: 'placed',
+      to_state: 'held',
+      from_location: 'Archive table',
+      to_location: 'Character left hand',
+      from_owner_character_id: null,
+      to_owner_character_id: canonical.character_id,
+      action_reason: 'The character picks up the canister.',
+    }],
+    action_sequences: [],
+    action_beats: [],
+    frame_states: [],
+    continuity_findings: [],
+    unresolved_ambiguities_count: 0,
+    last_validated_at: null,
+  };
+
+  // Deliberately shuffled: an unapproved later draft must not supersede approved canon.
+  project.shots = [truePrevious, futureShot, chapterOneShotOne, unapprovedLaterShot];
 
   const context = resolveShotProductionContext(project, targetScene);
   assert.match(context.previous_shot_continuity, /SHOT_CH1_02_02/);
   assert.match(context.previous_shot_continuity, /The character ends with the canister held in the left hand/);
   assert.match(context.previous_shot_continuity, /NEXT START-FRAME REQUIREMENT/);
   assert.doesNotMatch(context.previous_shot_continuity, /SHOT_CH2_02_01/);
+  assert.equal(context.continuity_context.previous_approved_shot?.shot_id, 'SHOT_CH1_02_02');
+  assert.equal(context.continuity_context.next_approved_shot?.shot_id, 'SHOT_CH2_02_01');
+  assert.equal(context.continuity_context.timeline_events[0]?.event_id, 'EVENT_CH1_CONFIRMED');
+  assert.equal(context.continuity_context.timeline_memory[0]?.timeline_id, 'TIMELINE_CH1');
+  assert.equal(context.continuity_context.props[0]?.prop_id, 'PROP_CANISTER');
+  assert.equal(context.continuity_context.prop_changes[0]?.shot_id, 'SHOT_CH1_02_02');
+  assert.equal(
+    context.continuity_context.previous_approved_shot?.shot_id === unapprovedLaterShot.shot_id,
+    false
+  );
 });
 
 test('canonical scene character IDs are exact, fail closed, and lock identity across all three prompt boxes', () => {
