@@ -172,9 +172,14 @@ export function validateBlueprintReferenceIntegrity(
     }
   }
 
+  const chapterNumbers = new Set<number>();
   for (const chapter of chapters) {
     if (!Number.isInteger(chapter?.chapter_number) || chapter.chapter_number < 1) {
       errors.push(`Chapter "${String(chapter?.chapter_id ?? '')}" has an invalid chapter_number.`);
+    } else if (chapterNumbers.has(chapter.chapter_number)) {
+      errors.push(`Blueprint contains duplicate chapter_number ${chapter.chapter_number}.`);
+    } else {
+      chapterNumbers.add(chapter.chapter_number);
     }
     const parts = Array.isArray(chapter?.planned_parts) ? chapter.planned_parts : [];
     const partNumbers = new Set<number>();
@@ -1384,6 +1389,11 @@ export function updateBlueprintSectionTransaction<K extends BlueprintSectionKey>
   );
   updatedBlueprint.versions = [...updatedBlueprint.versions, versionRecord];
 
+  const referenceCheck = validateBlueprintReferenceIntegrity(updatedBlueprint);
+  if (!referenceCheck.valid) {
+    throw new Error(`Blueprint section update failed Canon reference validation: ${referenceCheck.errors.join(' ')}`);
+  }
+
   next = syncBlueprintToProjectCore(next, updatedBlueprint);
 
   // Flag potentially affected approved chapters/scenes/shots WITHOUT deleting prose or moving canon pointer!
@@ -1907,6 +1917,11 @@ export function saveCompleteStoryBlueprintDraft(
     ),
     versions: [...(baseBlueprint.versions ?? []), newVersionRecord],
   };
+
+  const referenceCheck = validateBlueprintReferenceIntegrity(nextBlueprint);
+  if (!referenceCheck.valid) {
+    throw new Error(`Blueprint draft save failed Canon reference validation: ${referenceCheck.errors.join(' ')}`);
+  }
 
   next = syncBlueprintToProjectCore(next, nextBlueprint);
 
