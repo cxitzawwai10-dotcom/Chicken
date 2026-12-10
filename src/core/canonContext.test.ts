@@ -331,7 +331,11 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
   assert.equal(context.continuity_context.next_approved_shot?.shot_id, 'SHOT_CH2_02_01');
   assert.equal(context.continuity_context.timeline_events[0]?.event_id, 'EVENT_CH1_CONFIRMED');
   assert.equal(context.continuity_context.timeline_memory[0]?.timeline_id, 'TIMELINE_CH1');
+  assert.equal(context.continuity_context.scene.location, 'Yangon');
+  assert.equal(context.continuity_context.scene.day_or_night, 'NIGHT');
   assert.equal(context.continuity_context.props[0]?.prop_id, 'PROP_CANISTER');
+  assert.equal(context.continuity_context.props[0]?.state, 'held');
+  assert.ok(context.visual_style_direction.trim().length > 0);
   assert.equal(context.continuity_context.prop_changes[0]?.shot_id, 'SHOT_CH1_02_02');
   assert.equal(
     context.continuity_context.previous_approved_shot?.shot_id === unapprovedLaterShot.shot_id,
