@@ -1,6 +1,6 @@
 import type { NovelProject, VisualStyleConfig } from '../src/core/types';
 import { normalizeProject, nowIso } from '../src/core/studioEngine';
-import { validateBlueprintReadyForApproval } from '../src/core/blueprintEngine';
+import { validateBlueprintReadyForApproval, validateBlueprintReferenceIntegrity } from '../src/core/blueprintEngine';
 import { validateBlueprintPointerIntegrity } from '../src/core/blueprintHash';
 import { syncVisualStyleWithReferenceLibrary } from '../src/core/animationReferenceClassifier';
 import { readAnimationReferenceLibraryForUser } from './referenceStorage';
@@ -50,6 +50,22 @@ export function executePutProjectUpdate(params: {
 
   const patch = sanitizeLocalProjectPatch(rawBody) as Partial<NovelProject>;
   const incomingBp = patch.story_blueprint;
+  const blueprintChanged =
+    Boolean(incomingBp) &&
+    JSON.stringify(incomingBp) !== JSON.stringify(existing.story_blueprint ?? null);
+  if (blueprintChanged && incomingBp) {
+    const referenceCheck = validateBlueprintReferenceIntegrity(incomingBp);
+    if (!referenceCheck.valid) {
+      return {
+        statusCode: 400,
+        body: {
+          error: referenceCheck.errors[0] || 'Story Blueprint contains invalid Canon references.',
+          code: 'INVALID_BLUEPRINT_REFERENCES',
+          details: referenceCheck.errors,
+        },
+      };
+    }
+  }
   if (
     incomingBp?.status === 'approved' &&
     !incomingBp.migration_review_required &&
