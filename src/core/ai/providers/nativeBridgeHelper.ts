@@ -159,7 +159,7 @@ function assertSafeOutboundUrlForNativeBridge(
   }
   for (const paramName of parsed.searchParams.keys()) {
     const lower = paramName.toLowerCase();
-    if (['key', 'api_key', 'apikey', 'token', 'access_token', 'secret'].includes(lower)) {
+    if (lower.includes('%') || ['key', 'api_key', 'apikey', 'token', 'access_token', 'secret'].includes(lower)) {
       throw new AiClientError({
         code: 'INVALID_REQUEST',
         statusCode: 400,
