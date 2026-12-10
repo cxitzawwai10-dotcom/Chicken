@@ -143,10 +143,10 @@ function actualType(value: unknown): string {
   if (Array.isArray(value)) return 'array';
   return typeof value;
 }
-function validateNode(value: unknown, rule: Rule, path: string, issues: BlueprintSchemaIssue[]): void {
+function validateNode(value: unknown, rule: Rule, path: string, issues: BlueprintSchemaIssue[], allowMissingRequired = false): void {
   if (value === null && rule.nullable) return;
   if (value === undefined) {
-    if (!rule.optional) issues.push({ path, code: 'required', expected: rule.type, actual: 'undefined', message: 'Required property "' + path + '" is missing.' });
+    if (!rule.optional && !allowMissingRequired) issues.push({ path, code: 'required', expected: rule.type, actual: 'undefined', message: 'Required property "' + path + '" is missing.' });
     return;
   }
   const validType = rule.type === 'object'
@@ -169,16 +169,16 @@ function validateNode(value: unknown, rule: Rule, path: string, issues: Blueprin
     for (const key of rule.required ?? []) {
       if (!Object.prototype.hasOwnProperty.call(record, key)) {
         const child = rule.properties[key];
-        if (child && !child.optional) validateNode(undefined, child, path ? path + '.' + key : key, issues);
+        if (child && !child.optional && !allowMissingRequired) validateNode(undefined, child, path ? path + '.' + key : key, issues, allowMissingRequired);
       }
     }
     for (const [key, child] of Object.entries(rule.properties)) {
-      if (Object.prototype.hasOwnProperty.call(record, key)) validateNode(record[key], child, path ? path + '.' + key : key, issues);
+      if (Object.prototype.hasOwnProperty.call(record, key)) validateNode(record[key], child, path ? path + '.' + key : key, issues, allowMissingRequired);
     }
     // Unknown properties are preserved intentionally; validation never mutates or strips input.
   }
   if (rule.type === 'array' && rule.items) {
-    (value as unknown[]).forEach((item, index) => validateNode(item, rule.items!, path + '[' + index + ']', issues));
+    (value as unknown[]).forEach((item, index) => validateNode(item, rule.items!, path + '[' + index + ']', issues, allowMissingRequired));
   }
 }
 export function validateBlueprintPayloadSchema(value: unknown): BlueprintSchemaValidationResult {
@@ -201,20 +201,21 @@ export function assertBlueprintSectionSchema(section: BlueprintSectionKey, value
   const result = validateBlueprintSectionSchema(section, value);
   if (!result.valid) throw new BlueprintSchemaValidationError(result.issues, context);
 }
-export function validateBlueprintSchema(value: unknown): BlueprintSchemaValidationResult {
+export function validateBlueprintSchema(value: unknown, options: { requireComplete?: boolean } = {}): BlueprintSchemaValidationResult {
   if (value === null || value === undefined) return { valid: true, schemaVersion: 0, compatibility: 'legacy', issues: [] };
   const issues: BlueprintSchemaIssue[] = [];
-  validateNode(value, blueprintSchema, 'blueprint', issues);
   const schemaVersion = typeof value === 'object' && value !== null && 'blueprint_schema_version' in value
     ? (value as { blueprint_schema_version?: unknown }).blueprint_schema_version
     : undefined;
+  const legacyCompatibility = schemaVersion === undefined && !options.requireComplete;
+  validateNode(value, blueprintSchema, 'blueprint', issues, legacyCompatibility);
   if (schemaVersion !== undefined && schemaVersion !== BLUEPRINT_SCHEMA_VERSION) {
     issues.push({ path: 'blueprint.blueprint_schema_version', code: 'version', expected: String(BLUEPRINT_SCHEMA_VERSION), actual: String(schemaVersion), message: 'Unsupported Blueprint schema version: ' + String(schemaVersion) + '.' });
   }
   return { valid: issues.length === 0, schemaVersion: schemaVersion === undefined ? 0 : Number(schemaVersion), compatibility: schemaVersion === undefined ? 'legacy' : 'current', issues };
 }
-export function assertBlueprintSchema(value: unknown, context = 'Blueprint'): void {
-  const result = validateBlueprintSchema(value);
+export function assertBlueprintSchema(value: unknown, context = 'Blueprint', options: { requireComplete?: boolean } = {}): void {
+  const result = validateBlueprintSchema(value, options);
   if (!result.valid) throw new BlueprintSchemaValidationError(result.issues, context);
 }
 export class BlueprintSchemaValidationError extends Error {
