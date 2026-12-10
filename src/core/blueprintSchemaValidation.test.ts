@@ -11,7 +11,30 @@ import {
 } from './blueprintSchemaValidation';
 
 function validBlueprint() {
-  return buildBlueprintFromProjectFields(createEmptyProject('BP_SCHEMA_TEST', 'Schema test'));
+  const blueprint = buildBlueprintFromProjectFields(createEmptyProject('BP_SCHEMA_TEST', 'Schema test'));
+  blueprint.character_architecture.push({
+    character_id: 'CHAR_SCHEMA_001',
+    name: 'Schema Character',
+    role: 'protagonist',
+    personality: 'curious',
+    motivation_goal: 'discover the truth',
+    internal_conflict: 'doubt',
+    character_arc: 'growth',
+    relationships: [],
+    visual_identity_notes: 'blue coat',
+  });
+  blueprint.chapter_outlines.push({
+    chapter_id: 'CH_SCHEMA_001',
+    chapter_number: 1,
+    title: 'First Chapter',
+    objective: 'introduce the mystery',
+    key_turning_point: 'a clue appears',
+    estimated_parts_count: 0,
+    planned_parts: [],
+    status: 'not_started',
+    approval_status: 'not_required',
+  });
+  return blueprint;
 }
 
 test('Blueprint runtime schema accepts production data and legacy records without a schema marker', () => {
