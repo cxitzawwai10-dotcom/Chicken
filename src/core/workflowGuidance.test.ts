@@ -141,13 +141,8 @@ test('deriveHomeQuickActionSummary points to Final Flow Output when Process 02 i
       draft_revision: 1,
       content_digest: computeNovelChaptersDigest([{
         chapter_id: 'CH_001',
-        chapter_number: 1,
         title: 'Opening',
-        summary: 'Ch 1',
         compiled_text: 'မိုးရွာနေသော ညနေခင်းတစ်ခုတွင်...',
-        word_count: 20,
-        approval_version_id: 'VER_001',
-        approved_at: '2026-01-01T00:00:00.000Z',
       }]),
     },
   };
