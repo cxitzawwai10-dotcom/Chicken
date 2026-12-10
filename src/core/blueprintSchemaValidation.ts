@@ -88,8 +88,8 @@ const location = obj({
 }, ['location_id', 'name', 'atmosphere', 'visual_details', 'story_significance']);
 const worldRule = obj({ rule_id: str(), title: str(), description: str(), scope: str() }, ['rule_id', 'title', 'description', 'scope']);
 const importantObject = obj({
-  object_id: str(), name: str(), description: str(), current_owner_id: nullableString,
-  current_location_id: nullableString, narrative_role: str(),
+  object_id: str(), name: str(), description: str(), current_owner_id: str({ optional: true, nullable: true }),
+  current_location_id: str({ optional: true, nullable: true }), narrative_role: str(),
 }, ['object_id', 'name', 'description', 'narrative_role', 'current_owner_id', 'current_location_id']);
 
 const worldBuilding = obj({
