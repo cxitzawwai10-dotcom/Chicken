@@ -51,6 +51,15 @@ function requireNonEmptyId(value: string | null | undefined, fieldName: string):
   return clean;
 }
 
+export class NativeProjectVersionConflictError extends Error {
+  readonly code = 'VERSION_CONFLICT';
+
+  constructor(message = 'Project was modified concurrently. Reload before saving.') {
+    super(message);
+    this.name = 'NativeProjectVersionConflictError';
+  }
+}
+
 export interface NativeSqliteRepositoryOptions {
   plugin?: NativeStoragePlugin;
   maxBackupsPerOwner?: number;
@@ -161,19 +170,29 @@ export class NativeSqliteRepository implements StorageRepository {
         );
       }
     }
-    if (options?.expectedUpdatedAt) {
-      const existing = await this.getProject(uid, normalized.project.project_id);
-      if (
-        existing &&
-        existing.project.updated_at &&
-        existing.project.updated_at !== options.expectedUpdatedAt
-      ) {
-        throw new Error('Project was modified concurrently. Reload before saving.');
-      }
-    }
     normalized.project.updated_at = nowIso();
 
-    const res = await this.plugin.saveProjectAtomic({ ownerUid: uid, project: normalized });
+    let res: { project: NovelProject };
+    try {
+      res = await this.plugin.saveProjectAtomic({
+        ownerUid: uid,
+        project: normalized,
+        expectedUpdatedAt: options?.expectedUpdatedAt,
+      });
+    } catch (error) {
+      const nativeCode =
+        error && typeof error === 'object' && 'code' in error
+          ? (error as { code?: unknown }).code
+          : undefined;
+      if (nativeCode === 'VERSION_CONFLICT') {
+        const message =
+          error instanceof Error && error.message
+            ? error.message
+            : 'Project was modified concurrently. Reload before saving.';
+        throw new NativeProjectVersionConflictError(message);
+      }
+      throw error;
+    }
     return normalizeProject({
       ...structuredClone(res.project),
       owner_uid: uid,

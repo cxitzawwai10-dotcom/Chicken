@@ -1,6 +1,7 @@
 package com.cinematicaistudio.novelengine.plugins
 
 import com.cinematicaistudio.novelengine.security.ActiveSessionOwnerHolder
+import com.cinematicaistudio.novelengine.storage.ProjectVersionConflictException
 import com.cinematicaistudio.novelengine.storage.StudioSqlCipherOpenHelper
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -38,6 +39,11 @@ class NativeStoragePlugin : Plugin() {
         call.reject(
           NativeKeyVaultPolicy.scrubSecretPatterns(sec.message ?: "Unauthorized storage access."),
           "OWNER_UNAUTHORIZED"
+        )
+      } catch (conflict: ProjectVersionConflictException) {
+        call.reject(
+          NativeKeyVaultPolicy.scrubSecretPatterns(conflict.message ?: "Project version conflict. Reload before saving."),
+          "VERSION_CONFLICT"
         )
       } catch (arg: IllegalArgumentException) {
         call.reject(
@@ -132,7 +138,8 @@ class NativeStoragePlugin : Plugin() {
         call.getString("ownerUid"),
         projectObj.optString("owner_uid", "")
       )
-      val saved = helper.saveProjectAtomic(session.ownerUid, projectObj)
+      val expectedUpdatedAt = call.getString("expectedUpdatedAt")
+      val saved = helper.saveProjectAtomic(session.ownerUid, projectObj, expectedUpdatedAt)
       ActiveSessionOwnerHolder.requireSessionStillValid(session)
       call.resolve(JSObject().put("project", saved))
     }

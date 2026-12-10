@@ -48,6 +48,14 @@ data class EncryptedApiKeyRow(
   }
 }
 
+class ProjectVersionConflictException(
+  val projectId: String,
+  val expectedUpdatedAt: String,
+  val actualUpdatedAt: String?
+) : Exception(
+  "Project \"$projectId\" was modified concurrently (expected version $expectedUpdatedAt, current version ${actualUpdatedAt ?: "missing"}). Reload before saving."
+)
+
 /**
  * Normalized SQLCipher Android 4.20.0 + AndroidX SQLite persistence layer.
  *
@@ -496,13 +504,30 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
     return Pair(scenesArr, shotsArr)
   }
 
-  private fun saveProjectInOpenTx(db: SupportSQLiteDatabase, ownerUid: String, projectObj: JSONObject): JSObject {
+  private fun saveProjectInOpenTx(
+    db: SupportSQLiteDatabase,
+    ownerUid: String,
+    projectObj: JSONObject,
+    expectedUpdatedAt: String? = null
+  ): JSObject {
     val meta = projectObj.optJSONObject("project")
       ?: throw IllegalArgumentException("Project payload is missing 'project' metadata.")
     val projectId = requireNonEmpty(meta.optString("project_id", ""), "project_id")
     val declaredOwner = projectObj.optString("owner_uid", "").trim()
     if (declaredOwner.isNotEmpty() && declaredOwner != ownerUid) {
       throw SecurityException("Project \"$projectId\" belongs to another account and cannot be overwritten.")
+    }
+
+    if (expectedUpdatedAt != null) {
+      val actualUpdatedAt = db.query(
+        "SELECT updated_at FROM projects WHERE owner_uid = ? AND project_id = ? LIMIT 1",
+        arrayOf(ownerUid, projectId)
+      ).use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+      }
+      if (actualUpdatedAt != expectedUpdatedAt) {
+        throw ProjectVersionConflictException(projectId, expectedUpdatedAt, actualUpdatedAt)
+      }
     }
 
     val now = Instant.now().toString()
@@ -678,9 +703,13 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
     }
   }
 
-  fun saveProjectAtomic(ownerUid: String, projectObj: JSONObject): JSObject = inWriteTx { db ->
+  fun saveProjectAtomic(
+    ownerUid: String,
+    projectObj: JSONObject,
+    expectedUpdatedAt: String? = null
+  ): JSObject = inWriteTx { db ->
     val uid = requireOwner(ownerUid)
-    saveProjectInOpenTx(db, uid, projectObj)
+    saveProjectInOpenTx(db, uid, projectObj, expectedUpdatedAt)
   }
 
   fun deleteProject(ownerUid: String, projectId: String): Boolean = inWriteTx { db ->

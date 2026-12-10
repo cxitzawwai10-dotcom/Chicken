@@ -47,7 +47,7 @@ export interface NativeStoragePlugin {
 
   listProjects(options: { ownerUid: string }): Promise<{ projects: NovelProject[] }>;
   getProject(options: { ownerUid: string; projectId: string }): Promise<{ project: NovelProject | null }>;
-  saveProjectAtomic(options: { ownerUid: string; project: NovelProject }): Promise<{ project: NovelProject }>;
+  saveProjectAtomic(options: { ownerUid: string; project: NovelProject; expectedUpdatedAt?: string }): Promise<{ project: NovelProject }>;
   deleteProject(options: { ownerUid: string; projectId: string }): Promise<{ deleted: boolean }>;
 
   getProjectChapters(options: {
