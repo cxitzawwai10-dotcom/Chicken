@@ -1611,7 +1611,7 @@ test('NativeAiHttp rejects malformed or oversized request envelopes before nativ
     { url: 'https://attacker.example/v1/chat/completions' },
     { url: 'https://api.openai.com/v1/chat/completions?api_key=secret' },
     { headers: { 'Bad Header': 'value' } },
-    { headers: { 'X-Test': 'first\\r\\nInjected: yes' } },
+    { headers: { 'X-Test': 'first\r\nInjected: yes' } },
     { bodyJson: 'not-json' },
     { timeoutMs: 500 },
     { method: 'PATCH' as NativeAiHttpRequest['method'] },
