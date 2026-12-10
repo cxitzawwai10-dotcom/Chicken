@@ -120,7 +120,7 @@ function validateNativeBridgeRequestShape(params: NativeBridgeRequestParams): vo
   validateTimeout('overallTimeoutMs', params.overallTimeoutMs, 5_000, 300_000);
   validateTimeout('timeoutMs', params.timeoutMs, 1_000, 300_000);
 
-  if (params.requestId.length > 128 || params.keyId.length > 256 || params.ownerUid.length > 256) {
+  if (params.requestId.length > 128 || params.keyId.length > 256 || (params.ownerUid?.length ?? 0) > 256) {
     invalidNativeBridgeRequest(params.provider, 'Native AI request identity fields exceed the allowed length.');
   }
 }
