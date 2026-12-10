@@ -860,13 +860,6 @@ function resolveApprovedShotNeighborsChronologically(
   };
 }
 
-function resolvePreviousShotChronologically(
-  project: NovelProject,
-  targetScene: SceneRecord
-): { shot: ShotRecord; scene: SceneRecord } | null {
-  return resolveApprovedShotNeighborsChronologically(project, targetScene).previous;
-}
-
 function buildShotContinuityContext(
   project: NovelProject,
   scene: SceneRecord,
