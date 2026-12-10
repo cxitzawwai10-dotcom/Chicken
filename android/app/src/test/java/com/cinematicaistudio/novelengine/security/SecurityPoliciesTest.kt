@@ -285,6 +285,22 @@ class SecurityPoliciesTest {
       "https://openrouter.ai/api/v1"
     )
 
+    // Reject URL path traversal, including percent-encoded dot segments and encoded separators.
+    val unsafePaths = listOf(
+      "https://openrouter.ai/api/v1/../admin",
+      "https://openrouter.ai/api/v1/%2e%2e/admin",
+      "https://openrouter.ai/api/v1/%2Fadmin",
+      "https://openrouter.ai/api/v1/%255cadmin"
+    )
+    for (unsafeUrl in unsafePaths) {
+      try {
+        SsrfGuard.validateProviderRequestUrl("Custom", unsafeUrl, "https://openrouter.ai/api/v1")
+        fail("Expected rejection for unsafe URL path: $unsafeUrl")
+      } catch (_: SecurityException) {
+        // expected
+      }
+    }
+
     // Reject credential query param
     try {
       SsrfGuard.validateProviderRequestUrl(
