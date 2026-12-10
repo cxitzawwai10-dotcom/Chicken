@@ -365,6 +365,7 @@ export function buildBlueprintFromProjectFields(
       : [initialVersion];
 
   return {
+    blueprint_schema_version: 1,
     blueprint_id: existing?.blueprint_id || `BP_${project.project.project_id}`,
     current_version_number: currentVersion,
     approved_version_number: existing?.approved_version_number ?? null,
