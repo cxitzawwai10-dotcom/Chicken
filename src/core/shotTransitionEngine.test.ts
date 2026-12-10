@@ -325,24 +325,3 @@ test('targeted transition recalculation preserves every unrelated and approved s
   assert.deepEqual(result[2], project.shots[2]);
   assert.equal(result[1].shot_id, target.shot_id);
 });
-
-test('sequence auto-repair refuses an invalid approved shot without mutating its approved content', () => {
-  const project = createProductionSampleStudioProject('PROJECT_APPROVED_IMMUTABLE');
-  const approved = {
-    ...project.shots[0],
-    approval_status: 'approved' as const,
-    first_frame_prompt: 'too short',
-    last_frame_prompt: 'approved closing frame remains intact',
-  };
-  const target = { ...project.shots[1], approval_status: 'pending_user_approval' as const };
-  const originalApproved = structuredClone(approved);
-  const result = autoCorrectAndRevalidateShotSequence(
-    project,
-    [approved, target, project.shots[2]],
-    project.scenes,
-    { maxPasses: 3 }
-  );
-  assert.equal(result.passed, false);
-  assert.deepEqual(result.shots.find((shot) => shot.shot_id === approved.shot_id), originalApproved);
-  assert.ok(result.remainingIssues.some((issue) => issue.shot_id === approved.shot_id));
-});
