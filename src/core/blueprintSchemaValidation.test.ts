@@ -15,10 +15,22 @@ function validBlueprint() {
 }
 
 test('Blueprint runtime schema accepts production data and legacy records without a schema marker', () => {
-  const result = validateBlueprintSchema(validBlueprint());
+  const legacy = validBlueprint();
+  delete legacy.blueprint_schema_version;
+  const result = validateBlueprintSchema(legacy);
   assert.equal(result.valid, true, JSON.stringify(result.issues));
   assert.equal(result.compatibility, 'legacy');
   assert.equal(result.schemaVersion, 0);
+});
+
+test('Legacy records can omit fields for compatibility but remain in the legacy review path', () => {
+  const legacy = validBlueprint() as unknown as Record<string, unknown>;
+  delete legacy.blueprint_schema_version;
+  delete legacy.main_story_info;
+  const result = validateBlueprintSchema(legacy);
+  assert.equal(result.valid, true);
+  assert.equal(result.compatibility, 'legacy');
+  assert.equal(validateBlueprintSchema(legacy, { requireComplete: true }).valid, false);
 });
 
 test('Blueprint runtime schema accepts the explicit current schema version', () => {
@@ -28,6 +40,7 @@ test('Blueprint runtime schema accepts the explicit current schema version', () 
 
 test('Blueprint runtime schema rejects missing sections, invalid types and malformed array elements', () => {
   const missing = validBlueprint() as unknown as Record<string, unknown>;
+  missing.blueprint_schema_version = BLUEPRINT_SCHEMA_VERSION;
   delete missing.main_story_info;
   delete missing.world_building;
   delete missing.chapter_outlines;
@@ -52,12 +65,14 @@ test('Blueprint runtime schema rejects invalid enums, nested objects and unsuppo
   malformed.status = 'published';
   malformed.source_tag = 'AUTOMATIC';
   malformed.character_architecture[0].relationships = {};
+  malformed.versions[0].action = 'imported';
   malformed.blueprint_schema_version = 99;
   const result = validateBlueprintSchema(malformed);
   assert.equal(result.valid, false);
   assert.ok(result.issues.some((issue) => issue.code === 'enum'));
   assert.ok(result.issues.some((issue) => issue.path.endsWith('relationships')));
   assert.ok(result.issues.some((issue) => issue.code === 'version'));
+  assert.ok(result.issues.some((issue) => issue.path.endsWith('action')));
 });
 
 test('Blueprint runtime schema enforces nullability and preserves unknown fields without mutation', () => {
