@@ -1,7 +1,7 @@
 import { normalizeProject, nowIso } from '../studioEngine';
 import {
   buildApprovedNovelSnapshotFromProject,
-  computeNovelChaptersDigest,
+  computeLegacyNovelChaptersDigest,\n  computeNovelChaptersDigest,
   getProcessExecutionState,
   normalizeTwoStageProcessRecord,
 } from '../twoStageProcess';
