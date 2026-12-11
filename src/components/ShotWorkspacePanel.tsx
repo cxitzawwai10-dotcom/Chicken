@@ -32,7 +32,7 @@ import {
   normalizeVisualStyleConfig,
   resolveEffectiveVisualStyle,
 } from '../core/visualStyleConfig';
-import { apiFetch } from '../lib/apiClient';
+import { runLocalContinuityAudit } from '../core/continuityAudit';
 import type { StudioSection } from './DashboardPanel';
 import { ProductionWorkspaceChrome } from './ProductionWorkspaceChrome';
 import { ShotThreeBoxCard } from './ShotThreeBoxCard';
@@ -331,68 +331,14 @@ export const ShotWorkspacePanel: React.FC<ShotWorkspacePanelProps> = ({
     setAuditMessage(null);
     setAuditError(false);
     try {
-      const { isDualModeNativeEnvironment } = await import('../core/storage');
-      const { isNativeStorageAvailable } = await import('../core/storage/NativeStoragePlugin');
-      if (
-                isDualModeNativeEnvironment() ||
-        isNativeStorageAvailable()
-      ) {
-        const {
-          buildCinematicIntelligenceFromProject,
-          validateCinematicContinuity,
-        } = await import('../core/cinematicIntelligence');
-        const baseData = project.cinematic_intelligence
-          ? structuredClone(project.cinematic_intelligence)
-          : buildCinematicIntelligenceFromProject(project);
-        const activeShots = shotsDraft.length > 0 ? shotsDraft : project.shots;
-        const findings = validateCinematicContinuity(
-          baseData,
-          {
-            scenes: project.scenes,
-            shots: activeShots,
-          },
-          normalizeVisualStyleConfig(project.visualStyleConfig).continuitySettings
-        );
-        const unresolved = findings.filter((f) => f.requires_user_review && !f.resolved).length;
-        const ts = nowIso();
-        const nextIntelligence = {
-          ...baseData,
-          continuity_findings: findings,
-          unresolved_ambiguities_count: unresolved,
-          last_validated_at: ts,
-          updated_at: ts,
-        };
-        await onUpdateProject({
-          cinematic_intelligence: nextIntelligence,
-        });
-        setAuditMessage(
-          unresolved > 0
-            ? `Continuity audit found ${unresolved} unresolved issue(s). Inspect highlighted shots below.`
-            : 'Quality audit passed — Start/End frames and shot transitions are consistent.'
-        );
-        return;
-      }
-
-      const res = await apiFetch(
-        `/api/local-foundation/projects/${encodeURIComponent(
-          project.project.project_id
-        )}/continuity-audit`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-        }
-      );
-      if (!res.ok) throw new Error(`Audit error (${res.status})`);
-      const data = await res.json();
-      if (data.project?.cinematic_intelligence) {
-        await onUpdateProject({
-          cinematic_intelligence: data.project.cinematic_intelligence,
-        });
-      }
-      const unresolved = data.report?.unresolved ?? 0;
+      const activeShots = shotsDraft.length > 0 ? shotsDraft : project.shots;
+      const audit = runLocalContinuityAudit(project, activeShots);
+      await onUpdateProject({
+        cinematic_intelligence: audit.data,
+      });
       setAuditMessage(
-        unresolved > 0
-          ? `Continuity audit found ${unresolved} unresolved issue(s). Inspect highlighted shots below.`
+        audit.unresolved > 0
+          ? `Continuity audit found ${audit.unresolved} unresolved issue(s). Inspect highlighted shots below.`
           : 'Quality audit passed — Start/End frames and shot transitions are consistent.'
       );
     } catch (err) {
