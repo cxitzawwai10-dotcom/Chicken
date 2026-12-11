@@ -120,7 +120,7 @@ export function computeFnv1aCompatDigestForProjects(projects: NovelProject[]): s
           .join('\n\n'),
       }))
   );
-  return computeNovelChaptersDigest(chapters);
+  return computeLegacyNovelChaptersDigest(chapters);
 }
 
 function validateLocalBackupPayload(payload: unknown, ownerUid: string): {
