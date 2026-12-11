@@ -707,7 +707,7 @@ export function getProcessExecutionState(
     : arch.process_02_run ?? createDefaultProcessExecutionState('process_02');
 }
 
-export function validateApprovedNovelSnapshotForProcess02(
+export function validateApprovedNovelSnapshotForProcess02Sync(
   project: NovelProject
 ): { valid: true; snapshot: ApprovedNovelSnapshot } | { valid: false; reason: string } {
   const invalid = (reason: string) => ({ valid: false as const, reason });
@@ -769,8 +769,7 @@ export function validateApprovedNovelSnapshotForProcess02(
     return { valid: true, snapshot: directSnapshot };
   }
 
-  // Use the persisted record directly. Normalizing here can synthesize or refresh a
-  // snapshot from mutable chapter flags, which would turn an unapproved edit into approval.
+  // Validate the persisted snapshot directly; never synthesize approval from mutable chapter flags.
   const arch = project.process_architecture;
   const snapshot = arch?.process_02_source_snapshot ?? null;
   if (!arch || !snapshot) {
@@ -798,16 +797,20 @@ export function validateApprovedNovelSnapshotForProcess02(
   if (snapshot.chapters.some((chapter) => !chapter.compiled_text?.trim())) {
     return invalid('Approved Novel Snapshot contains an empty chapter.');
   }
+
   const snapshotDigest = computeNovelChaptersDigest(snapshot.chapters);
-  if (!snapshot.content_digest || snapshot.content_digest !== snapshotDigest) {
+  const legacySnapshotDigest = computeLegacyNovelChaptersDigest(snapshot.chapters);
+  const isLegacySnapshot = snapshot.content_digest === legacySnapshotDigest;
+  if (!snapshot.content_digest || (snapshot.content_digest !== snapshotDigest && !isLegacySnapshot)) {
     return invalid('Approved Novel Snapshot content digest is missing or invalid.');
   }
+  const migratedSnapshot = { ...snapshot, content_digest: snapshotDigest };
 
   if (snapshot.source_mode === 'standalone_approved_import') {
     if (arch.process_02_entry_mode !== 'standalone_import') {
       return invalid('Standalone approval snapshot does not match the persisted Process 02 entry mode.');
     }
-    return { valid: true, snapshot };
+    return { valid: true, snapshot: migratedSnapshot };
   }
   if (snapshot.source_mode !== 'process_01_approval' || arch.process_02_entry_mode !== 'linked_process_01') {
     return invalid('Approved Novel Snapshot source mode does not match the persisted Process 02 entry mode.');
@@ -822,7 +825,18 @@ export function validateApprovedNovelSnapshotForProcess02(
 
   if (project.complete_novel_review?.approval_status === 'approved') {
     const review = project.complete_novel_review;
-    const currentDigest = computeProjectCurrentNovelDigest(project);\n    const legacyCurrentDigest = computeLegacyNovelChaptersDigest(project.chapters\n      .slice().sort((a, b) => a.chapter_number - b.chapter_number)\n      .map((chapter) => ({ chapter_id: chapter.chapter_id, title: chapter.title, compiled_text: chapter.parts\n        .filter((part) => part.novel_text.trim().length > 0)\n        .sort((a, b) => a.part_number - b.part_number)\n        .map((part) => part.novel_text.trim()).join('\\n\\n') })));
+    const currentDigest = computeProjectCurrentNovelDigest(project);
+    const legacyCurrentDigest = computeLegacyNovelChaptersDigest(
+      [...project.chapters].sort((a, b) => a.chapter_number - b.chapter_number).map((chapter) => ({
+        chapter_id: chapter.chapter_id,
+        title: chapter.title,
+        compiled_text: [...chapter.parts]
+          .filter((part) => part.novel_text.trim().length > 0)
+          .sort((a, b) => a.part_number - b.part_number)
+          .map((part) => part.novel_text.trim())
+          .join('\n\n'),
+      }))
+    );
     const currentApprovedSnapshot = buildApprovedNovelSnapshotFromProject(
       project,
       review.review_notes,
@@ -837,8 +851,8 @@ export function validateApprovedNovelSnapshotForProcess02(
       snapshot.draft_revision !== review.draft_revision ||
       snapshot.approved_at !== review.approved_at ||
       !review.content_digest ||
-      review.content_digest !== currentDigest ||
-      snapshot.content_digest !== currentApprovedSnapshot.content_digest ||
+      (review.content_digest !== currentDigest && review.content_digest !== legacyCurrentDigest) ||
+      !areNovelChaptersExactlyEqual(snapshot.chapters, currentApprovedSnapshot.chapters) ||
       snapshot.chapters_count !== project.chapters.length
     ) {
       return invalid('Approved Novel Snapshot does not match the current approved novel transaction or content.');
@@ -858,15 +872,14 @@ export function validateApprovedNovelSnapshotForProcess02(
         return invalid(`Approved Novel Snapshot chapter "${snapChapter.chapter_id}" no longer matches its approved version.`);
       }
     }
-    return { valid: true, snapshot };
+    return { valid: true, snapshot: migratedSnapshot };
   }
 
-  // Per-chapter approvals remain supported without requiring Full Novel Review.
-  // Compare against the persisted approved chapters, not a normalized/synthesized snapshot.
+  // Per-chapter approval fallback compares the exact approved chapter content, not only its digest.
   const liveApprovedSnapshot = buildApprovedChaptersOnlySnapshot(project, 'process_01_approval');
   if (
     !liveApprovedSnapshot ||
-    liveApprovedSnapshot.content_digest !== snapshot.content_digest ||
+    !areNovelChaptersExactlyEqual(liveApprovedSnapshot.chapters, snapshot.chapters) ||
     liveApprovedSnapshot.chapters_count !== snapshot.chapters_count
   ) {
     return invalid('Approved chapter snapshot is stale or no longer matches the currently approved chapter content.');
@@ -894,7 +907,13 @@ export function validateApprovedNovelSnapshotForProcess02(
       return invalid(`Approved chapter "${snapChapter.chapter_id}" no longer matches its persisted approval transaction.`);
     }
   }
-  return { valid: true, snapshot };
+  return { valid: true, snapshot: migratedSnapshot };
+}
+
+export async function validateApprovedNovelSnapshotForProcess02(
+  project: NovelProject
+): Promise<{ valid: true; snapshot: ApprovedNovelSnapshot } | { valid: false; reason: string }> {
+  return validateApprovedNovelSnapshotForProcess02Sync(project);
 }
 
 export function isFinalOutputAvailable(
