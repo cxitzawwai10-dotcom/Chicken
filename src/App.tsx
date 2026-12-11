@@ -281,6 +281,7 @@ const StoryInputPanel = lazy(() => import('./components/StoryInputPanel').then((
 const WritingStudioPanel = lazy(() => import('./components/WritingStudioPanel').then((module) => ({ default: module.WritingStudioPanel })));
 import { useLocalSession } from './contexts/LocalSessionContext';
 import { apiFetch } from './lib/apiClient';
+import { captureProcess02CasBaseline, saveProcess02ProjectWithCas, type Process02CasBaseline } from './core/process02NativeCas';
 
 const LOCAL_STORAGE_KEY = 'cinematic_ai_studio_projects_v1';
 const CHECKPOINT_STORAGE_KEY = 'cinematic_ai_studio_checkpoint_v1';
@@ -4213,6 +4214,7 @@ const executeNativePipeline = async (
     const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
     let executionProject = targetProject;
+    let process02CasBaseline: Process02CasBaseline | null = null;
     const controlState: {
       action: ProductionControlAction;
       listeners: Set<() => void>;
@@ -4279,6 +4281,7 @@ const executeNativePipeline = async (
               : persistedGate.reason
           );
         }
+        process02CasBaseline = captureProcess02CasBaseline(reqUid, persistedProject, validateApprovedNovelSnapshotForProcess02);
         executionProject = persistedProject;
       }
 
@@ -4415,11 +4418,18 @@ const executeNativePipeline = async (
         throw createAbortedRequestError(byok?.providerId);
       }
 
-      const saved = await persistNativeProjectUpdate(result.project, false, {
-        uid: reqUid,
-        epoch: reqEpoch,
-        isCurrent: () => (streamGen === streamGenRef.current[processKind] || controlState.action === 'pause') && !abortController.signal.aborted && controlState.action !== 'cancel',
-      });
+      let saved: NovelProject;
+      if (processKind === 'process_02' && useNativeStorage && reqUid) {
+        if (!process02CasBaseline) throw new Error('Process 02 CAS baseline is unavailable. Reload and revalidate before retrying.');
+        saved = await saveProcess02ProjectWithCas(getSharedStorageRepository(), process02CasBaseline, normalizeProject({ ...result.project, owner_uid: reqUid }), validateApprovedNovelSnapshotForProcess02, () => (streamGen === streamGenRef.current[processKind] || controlState.action === 'pause') && !abortController.signal.aborted && controlState.action !== 'cancel' && isAuthSessionActive(reqUid, reqEpoch));
+        upsertLocalProject(saved);
+      } else {
+        saved = await persistNativeProjectUpdate(result.project, false, {
+          uid: reqUid,
+          epoch: reqEpoch,
+          isCurrent: () => (streamGen === streamGenRef.current[processKind] || controlState.action === 'pause') && !abortController.signal.aborted && controlState.action !== 'cancel',
+        });
+      }
       if (
         useNativeStorage &&
         reqUid &&
