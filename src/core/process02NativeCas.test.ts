@@ -5,7 +5,7 @@ import type { StorageRepository } from './storage/StorageRepository';
 import { captureProcess02CasBaseline, Process02SaveConflictError, saveProcess02ProjectWithCas, type Process02ApprovalValidator } from './process02NativeCas';
 
 type Fixture = NovelProject & { testApproval: { approved: boolean; version_id: string; content_digest: string }; generatedOutput?: string };
-function makeProject(overrides: Partial<Fixture> = {}): Fixture {
+function makeProject(overrides: Record<string, any> = {}): Fixture {
   return {
     owner_uid: 'owner-A',
     project: { project_id: 'project-1', updated_at: 'v1', title: 'Approved project' },
@@ -105,7 +105,7 @@ test('9 owner isolation rejects a foreign owner candidate', async () => {
 });
 test('10 successful save retains generated outputs and latest approved state', async () => {
   const state = makeRepository(makeProject()), baseline = baselineFor(state.getLatest());
-  const output = makeProject({ generatedOutput: 'all scenes and shots', scenes: [{ scene_id: 'scene-1' }], shots: [{ shot_id: 'shot-1' }] } as Partial<Fixture>);
+  const output = makeProject({ generatedOutput: 'all scenes and shots', scenes: [{ scene_id: 'scene-1' }], shots: [{ shot_id: 'shot-1' }] });
   const saved = await saveProcess02ProjectWithCas(state.repo, baseline, output, validate);
   assert.equal(saved.generatedOutput, 'all scenes and shots');
   assert.equal(saved.scenes.length, 1); assert.equal(saved.shots.length, 1);
