@@ -27,6 +27,13 @@ async function assertApprovalIdentity(project: NovelProject, baseline: Process02
   if (label === 'candidate' && project.process_architecture?.process_02_source_snapshot) {
     project.process_architecture.process_02_source_snapshot.content_digest = gate.snapshot.content_digest;
   }
+  if (
+    label === 'candidate' &&
+    gate.snapshot.source_mode === 'process_01_approval' &&
+    project.complete_novel_review?.approval_status === 'approved'
+  ) {
+    project.complete_novel_review.content_digest = gate.snapshot.content_digest;
+  }
 }
 export async function captureProcess02CasBaseline(ownerUid: string, project: NovelProject, validateApproval: Process02ApprovalValidator): Promise<Process02CasBaseline> {
   const owner = ownerUid.trim(); const updatedAt = project.project.updated_at;
