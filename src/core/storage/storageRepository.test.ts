@@ -715,7 +715,7 @@ test('Section A isolation: composite keys prevent same project_id/child/checkpoi
   // saveCheckpoint, saveRevisionSnapshot, and appendTelemetryEvent reject unowned projects
   const aliceOnlyProj = makeSampleProject('PROJECT_ALICE_ONLY', 'uid_alice', 'Secret Alice Project');
   await repo.saveProjectAtomic('uid_alice', aliceOnlyProj);
-
+  // SQL-04: a foreign owner payload cannot overwrite an existing owner's local project.\n  await assert.rejects(\n    () => repo.saveProjectAtomic('uid_bob', aliceOnlyProj),\n    /belongs to another account/\n  );\n
   await assert.rejects(
     () => repo.saveCheckpoint(makeCheckpointRecord('uid_bob', 'PROJECT_ALICE_ONLY', 'CP_HIJACK', 'Hijack')),
     /not owned by the active account/
