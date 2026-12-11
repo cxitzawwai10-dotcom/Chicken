@@ -2359,6 +2359,13 @@ export async function runCinematicProductionPipeline(
   if (snapshotValidation.valid && snapshotValidation.snapshot.source_mode !== 'direct_blueprint' && project.process_architecture?.process_02_source_snapshot) {
     project.process_architecture.process_02_source_snapshot.content_digest = snapshotValidation.snapshot.content_digest;
   }
+  if (
+    snapshotValidation.valid &&
+    snapshotValidation.snapshot.source_mode === 'process_01_approval' &&
+    project.complete_novel_review?.approval_status === 'approved'
+  ) {
+    project.complete_novel_review.content_digest = snapshotValidation.snapshot.content_digest;
+  }
   if (!snapshotValidation.valid) {
     const prevSt = p2Run.status;
     p2Run.status = 'ERROR';
