@@ -39,7 +39,7 @@ export class WorkflowEngine {
     this.dataManager = deps.dataManager;
   }
 
-  canStartProcess(
+  async canStartProcess(
     project: NovelProject,
     processKind: ProcessKind,
     isResume = false,
