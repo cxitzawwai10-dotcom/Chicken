@@ -4,12 +4,10 @@ on:
   workflow_run:
     workflows:
       - Auto Merge Verified Pull Requests
-      - Zero-Quota Auto Status
       - ChatGPT Telegram Report
       - CI
       - Gemini Hybrid CI Alert and On-Demand Fix
       - PR Failure Comment and Telegram Alert
-      - Sensitive-Area PR Alert
       - Publish Immutable Debug APK and Signed Latest Manifest
       - Signed In-App Updater Release
       - PR Safety Guards
@@ -20,7 +18,7 @@ permissions:
   actions: write
   contents: write
   issues: write
-  pull-requests: read
+  pull-requests: write
 
 concurrency:
   group: ci-failure-assistant-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
@@ -31,7 +29,7 @@ jobs:
     name: Collect failure details, comment, and notify
     if: >-
       github.event_name == 'workflow_run' &&
-      github.event.workflow_run.name != 'CI Failure Assistant' &&
+      !contains(fromJSON('["CI Failure Assistant","Zero-Quota Auto Status","Sensitive-Area PR Alert","Email Audit Snapshot"]'), github.event.workflow_run.name) &&
       github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -196,21 +194,39 @@ jobs:
               '```'
             ].join('\n');
 
-            if (pr?.number) {
-              await github.rest.issues.createComment({
-                owner, repo, issue_number: pr.number, body: commentBody
-              });
-              core.info(`Posted failure comment on PR #${pr.number}.`);
-              core.setOutput('comment_target', `PR #${pr.number}`);
-              core.setOutput('comment_url', pr.html_url);
-            } else {
-              await github.rest.repos.createCommitComment({
-                owner, repo, commit_sha: sha, body: commentBody
-              });
-              core.info(`Posted failure comment on commit ${sha}.`);
-              core.setOutput('comment_target', `commit ${sha}`);
-              core.setOutput('comment_url', `https://github.com/${owner}/${repo}/commit/${sha}`);
+            let commentTarget = 'not posted';
+            let commentUrl = runUrl;
+            try {
+              if (pr?.number) {
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: pr.number, body: commentBody
+                });
+                commentTarget = `PR #${pr.number}`;
+                commentUrl = pr.html_url;
+                core.info(`Posted failure comment on PR #${pr.number}.`);
+              } else {
+                await github.rest.repos.createCommitComment({
+                  owner, repo, commit_sha: sha, body: commentBody
+                });
+                commentTarget = `commit ${sha}`;
+                commentUrl = `https://github.com/${owner}/${repo}/commit/${sha}`;
+                core.info(`Posted failure comment on commit ${sha}.`);
+              }
+            } catch (error) {
+              core.warning(`Primary failure comment could not be posted: ${error.message}`);
+              try {
+                await github.rest.repos.createCommitComment({
+                  owner, repo, commit_sha: sha, body: commentBody
+                });
+                commentTarget = `commit ${sha}`;
+                commentUrl = `https://github.com/${owner}/${repo}/commit/${sha}`;
+                core.info('Posted failure details as a commit comment fallback.');
+              } catch (fallbackError) {
+                core.warning(`Commit-comment fallback also unavailable: ${fallbackError.message}`);
+              }
             }
+            core.setOutput('comment_target', commentTarget);
+            core.setOutput('comment_url', commentUrl);
 
             core.setOutput('workflow_name', workflowName);
             core.setOutput('first_job', first.job);
@@ -281,9 +297,8 @@ jobs:
           script: |
             const run = context.payload.workflow_run;
             const { owner, repo } = context.repo;
-            await github.rest.actions.reRunFailedJobsForWorkflowRun({
-              owner,
-              repo,
-              run_id: run.id
-            });
+            await github.request(
+              'POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs',
+              { owner, repo, run_id: run.id }
+            );
             core.info(`Requested the one permitted failed-jobs rerun for main run ${run.id}, attempt 1.`);
