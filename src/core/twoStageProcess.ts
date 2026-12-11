@@ -1363,7 +1363,7 @@ export function deriveProcess01State(project: NovelProject): Process01DerivedSta
 export function deriveProcess02State(project: NovelProject): Process02DerivedState {
   const arch = normalizeTwoStageProcessRecord(project.process_architecture, project);
   const executionState = getProcessExecutionState(project, 'process_02');
-  const validation = validateApprovedNovelSnapshotForProcess02(project);
+  const validation = validateApprovedNovelSnapshotForProcess02Sync(project);
   const entryGateUnlocked = validation.valid;
   const snapshot = validation.valid ? validation.snapshot : arch.process_02_source_snapshot;
   const approvedChaptersUnlockedCount = snapshot?.chapters.length ?? 0;
