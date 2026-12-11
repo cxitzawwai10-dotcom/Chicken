@@ -51,7 +51,7 @@ test('1 valid progress save uses expectedUpdatedAt CAS', async () => {
   const state = makeRepository(makeProject()), baseline = baselineFor(state.getLatest());
   const saved = await saveProcess02ProjectWithCas(state.repo, baseline, makeProject({ generatedOutput: 'stage-1' }), validate);
   assert.equal(state.calls[0].expectedUpdatedAt, 'v1');
-  assert.equal(saved.generatedOutput, 'stage-1');
+  assert.equal((saved as Fixture).generatedOutput, 'stage-1');
   assert.equal(baseline.expectedUpdatedAt, 'v2');
 });
 test('2 progress save rejects after concurrent content update', async () => {
@@ -107,8 +107,8 @@ test('10 successful save retains generated outputs and latest approved state', a
   const state = makeRepository(makeProject()), baseline = baselineFor(state.getLatest());
   const output = makeProject({ generatedOutput: 'all scenes and shots', scenes: [{ scene_id: 'scene-1' }], shots: [{ shot_id: 'shot-1' }] });
   const saved = await saveProcess02ProjectWithCas(state.repo, baseline, output, validate);
-  assert.equal(saved.generatedOutput, 'all scenes and shots');
+  assert.equal((saved as Fixture).generatedOutput, 'all scenes and shots');
   assert.equal(saved.scenes.length, 1); assert.equal(saved.shots.length, 1);
-  assert.equal(saved.testApproval.version_id, 'approval-v1');
+  assert.equal((saved as Fixture).testApproval.version_id, 'approval-v1');
   assert.equal(state.getLatest().project.updated_at, 'v2');
 });

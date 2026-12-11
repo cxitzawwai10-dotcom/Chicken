@@ -1,7 +1,7 @@
 import type { NovelProject } from './types';
 import type { StorageRepository } from './storage/StorageRepository';
 export interface Process02ApprovalIdentity { version_id: string; content_digest: string; }
-export type Process02ApprovalValidation = { valid: true; snapshot: Process02ApprovalIdentity } | { valid: false; reason: string };
+export type Process02ApprovalValidation = { valid: true; snapshot: { version_id?: string; content_digest?: string } } | { valid: false; reason: string };
 export type Process02ApprovalValidator = (project: NovelProject) => Process02ApprovalValidation;
 export interface Process02CasBaseline { readonly ownerUid: string; readonly projectId: string; readonly approval: Process02ApprovalIdentity; expectedUpdatedAt: string; }
 export class Process02SaveConflictError extends Error {
@@ -31,8 +31,10 @@ export function captureProcess02CasBaseline(ownerUid: string, project: NovelProj
   if (typeof updatedAt !== 'string' || !updatedAt.trim()) throw new Process02SaveConflictError('Process 02 cannot start because the persisted project has no updated_at version token.');
   const gate = validateApproval(project);
   if (!gate.valid) throw new Process02SaveConflictError('Process 02 approval validation failed: ' + gate.reason);
-  if (!gate.snapshot.version_id?.trim() || !gate.snapshot.content_digest?.trim()) throw new Process02SaveConflictError('Process 02 approval snapshot is missing its version or content digest.');
-  return { ownerUid: owner, projectId: project.project.project_id, approval: { version_id: gate.snapshot.version_id, content_digest: gate.snapshot.content_digest }, expectedUpdatedAt: updatedAt };
+  const versionId = gate.snapshot.version_id;
+  const contentDigest = gate.snapshot.content_digest;
+  if (typeof versionId !== 'string' || !versionId.trim() || typeof contentDigest !== 'string' || !contentDigest.trim()) throw new Process02SaveConflictError('Process 02 approval snapshot is missing its version or content digest.');
+  return { ownerUid: owner, projectId: project.project.project_id, approval: { version_id: versionId, content_digest: contentDigest }, expectedUpdatedAt: updatedAt };
 }
 /** Persist a Process 02 progress or final snapshot using the SQLCipher transaction CAS. */
 export async function saveProcess02ProjectWithCas(repository: Pick<StorageRepository, 'getProject' | 'saveProjectAtomic'>, baseline: Process02CasBaseline, candidate: NovelProject, validateApproval: Process02ApprovalValidator, isCurrent: () => boolean = () => true): Promise<NovelProject> {
