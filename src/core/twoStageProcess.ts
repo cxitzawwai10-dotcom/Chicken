@@ -318,6 +318,20 @@ export function computeProjectCurrentNovelDigest(project: NovelProject): string 
   return computeNovelChaptersDigest(items);
 }
 
+export function computeLegacyProjectCurrentNovelDigest(project: NovelProject): string {
+  const sorted = [...project.chapters].sort((a, b) => a.chapter_number - b.chapter_number);
+  const items = sorted.map((chapter) => ({
+    chapter_id: chapter.chapter_id,
+    title: chapter.title,
+    compiled_text: [...chapter.parts]
+      .filter((part) => part.novel_text.trim().length > 0)
+      .sort((a, b) => a.part_number - b.part_number)
+      .map((part) => part.novel_text.trim())
+      .join('\n\n'),
+  }));
+  return computeLegacyNovelChaptersDigest(items);
+}
+
 export function createEmptyTwoStageProcessRecord(): TwoStageProcessRecord {
   return {
     process_01_status: 'in_progress',
@@ -826,17 +840,7 @@ export function validateApprovedNovelSnapshotForProcess02Sync(
   if (project.complete_novel_review?.approval_status === 'approved') {
     const review = project.complete_novel_review;
     const currentDigest = computeProjectCurrentNovelDigest(project);
-    const legacyCurrentDigest = computeLegacyNovelChaptersDigest(
-      [...project.chapters].sort((a, b) => a.chapter_number - b.chapter_number).map((chapter) => ({
-        chapter_id: chapter.chapter_id,
-        title: chapter.title,
-        compiled_text: [...chapter.parts]
-          .filter((part) => part.novel_text.trim().length > 0)
-          .sort((a, b) => a.part_number - b.part_number)
-          .map((part) => part.novel_text.trim())
-          .join('\n\n'),
-      }))
-    );
+    const legacyCurrentDigest = computeLegacyProjectCurrentNovelDigest(project);
     const currentApprovedSnapshot = buildApprovedNovelSnapshotFromProject(
       project,
       review.review_notes,
