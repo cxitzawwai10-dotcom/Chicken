@@ -271,8 +271,8 @@ function canonicalNovelChapters(
 ): string {
   return JSON.stringify(chapters.map((chapter) => ({
     chapter_id: chapter.chapter_id,
-    title: chapter.title.trim(),
-    compiled_text: chapter.compiled_text.trim(),
+    title: chapter.title,
+    compiled_text: chapter.compiled_text,
   })));
 }
 
