@@ -45,6 +45,14 @@ jobs:
             -not -path './node_modules/*' \
             -not -path './dist/*' \
             -not -path './build/*' \
+            ! -iname '*.png' \
+            ! -iname '*.jpg' \
+            ! -iname '*.jpeg' \
+            ! -iname '*.webp' \
+            ! -iname '*.gif' \
+            ! -iname '*.ico' \
+            ! -iname '*.keystore' \
+            ! -iname '*.jks' \
             | sort > "$FILE_LIST"
 
           {
@@ -58,6 +66,11 @@ jobs:
             echo "=== FULL DIRECTORY TREE (excluded: .git, node_modules, dist, build) ==="
             find . -mindepth 1 \
               \( -type d \( -name .git -o -name node_modules -o -name dist -o -name build \) -prune \) \
+              -o \( -type f \( \
+                -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o \
+                -iname '*.webp' -o -iname '*.gif' -o -iname '*.ico' -o \
+                -iname '*.keystore' -o -iname '*.jks' \
+              \) -prune \) \
               -o -print | sort
             echo
             echo "=== SOURCE AND CONFIG FILE CONTENTS ==="
