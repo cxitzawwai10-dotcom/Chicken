@@ -16,6 +16,8 @@ import {
   isFinalOutputAvailable,
   normalizeTwoStageProcessRecord,
   syncProcess01ApprovalSnapshotToProcess02,
+  computeLegacyNovelChaptersDigest,
+  computeNovelChaptersDigest,
   validateApprovedNovelSnapshotForProcess02,
 } from './twoStageProcess';
 import type { ChapterRecord, PartRecord, SceneRecord, ShotRecord } from './types';
