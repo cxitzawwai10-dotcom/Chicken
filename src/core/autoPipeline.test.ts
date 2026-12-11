@@ -285,7 +285,7 @@ test('Process 02 resume revalidates the persisted approval and refuses a rejecte
     stepDelayMs: 0,
   });
   const approved = approveCompleteNovelTransaction(p1.project, 'Approved for Process 02');
-  assert.equal(validateApprovedNovelSnapshotForProcess02(approved).valid, true);
+  assert.equal(await validateApprovedNovelSnapshotForProcess02(approved).valid, true);
 
   const rejected = rejectCompleteNovelTransaction(approved, 'Approval revoked for revision');
   const resumeCandidate = structuredClone(rejected);
@@ -428,7 +428,7 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
   assert.equal(ch1DraftRes.project.story_memory.memory_version, 0, 'Memory must NOT commit before chapter approval');
 
   // Process 02 MUST refuse before Chapter 1 is approved
-  assert.equal(validateApprovedNovelSnapshotForProcess02(ch1DraftRes.project).valid, false);
+  assert.equal(await validateApprovedNovelSnapshotForProcess02(ch1DraftRes.project).valid, false);
   await assert.rejects(
     () => runCinematicProductionPipeline(ch1DraftRes.project, { chapterId: 'CH_001', stepDelayMs: 0 }),
     /approved chapter/i
@@ -444,7 +444,7 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
   assert.equal(ch1Approved.chapters[0].chapter_lifecycle_status, 'APPROVED');
   assert.ok(ch1Approved.story_memory.memory_version >= 1);
   assert.equal(ch1Approved.complete_novel_review.approval_status !== 'approved', true);
-  assert.equal(validateApprovedNovelSnapshotForProcess02(ch1Approved).valid, true);
+  assert.equal(await validateApprovedNovelSnapshotForProcess02(ch1Approved).valid, true);
 
   // 6. Explicit trigger of Process 02 works IMMEDIATELY for approved CH_001 and tracks ChapterCinematicJobRecord
   const p2Res = await runCinematicProductionPipeline(ch1Approved, {
@@ -1022,7 +1022,7 @@ test('Standalone approved novel import runs Process 02 independently while leavi
   });
 
   assert.equal(getProcessExecutionState(withStandalone, 'process_01').status, 'IDLE');
-  assert.equal(validateApprovedNovelSnapshotForProcess02(withStandalone).valid, true);
+  assert.equal(await validateApprovedNovelSnapshotForProcess02(withStandalone).valid, true);
 
   const p2Res = await runCinematicProductionPipeline(withStandalone, {
     chapterId: 'STANDALONE_CH_001',
