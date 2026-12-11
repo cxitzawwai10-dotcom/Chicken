@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-11T13:45:35.174Z
-- **Current main commit:** [48d29f4eeb1c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/48d29f4eeb1cb82b4c7378a8e422e7b1c99ed091)
+- **Last updated (UTC):** 2026-12-11T13:50:39.484Z
+- **Current main commit:** [9d9786b6a42f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/9d9786b6a42f0dd89b5b5b4c412794a15b45f227)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#137](https://github.com/cxitzawwai10-dotcom/Chicken/pull/137) | fix(android): fence remaining NativeStorage owner writes | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48796044263) |
 
 ## Latest successful main Android build
 
