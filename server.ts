@@ -2664,6 +2664,9 @@ async function startServer() {
           }
           return latestOnDisk;
         }
+        if (snapshot.process_architecture?.process_02_source_snapshot) {
+          snapshot.process_architecture.process_02_source_snapshot.content_digest = runGate.snapshot.content_digest;
+        }
       }
       const latestArch = normalizeTwoStageProcessRecord(
         latestOnDisk.process_architecture,
