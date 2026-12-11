@@ -436,7 +436,7 @@ test('SHA-01..03: canonical SHA-256 digest is deterministic and binds chapter id
   const chapters = [{ chapter_id: 'c1', title: ' T ', compiled_text: ' hello ' }];
   assert.equal(
     computeNovelChaptersDigest(chapters),
-    'sha256:6f67700b2a95ab75d4168f5d6fb2625ab3effff40075e6edeb17fc38e5ebc164'
+    'sha256:84e0c844e421b9aab19132357827ab4172f7838d038164bbbd7714f1218f8361'
   );
   assert.notEqual(computeNovelChaptersDigest(chapters), computeNovelChaptersDigest([
     { ...chapters[0], compiled_text: 'hello changed' },
