@@ -16,6 +16,28 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun nextSqlCipherUpdatedAt(now: Instant, existingUpdatedAt: String?): String {
+  val existing = existingUpdatedAt?.let { value ->
+    try {
+      Instant.parse(value)
+    } catch (error: Exception) {
+      throw IllegalStateException("Stored SQLCipher project updated_at is not a valid ISO-8601 instant.", error)
+    }
+  }
+  val minimumNext = existing?.plusMillis(1)
+  return (if (minimumNext != null && now.isBefore(minimumNext)) minimumNext else now).toString()
+}
+
+internal fun requireExpectedSqlCipherVersion(
+  projectId: String,
+  expectedUpdatedAt: String?,
+  actualUpdatedAt: String?
+) {
+  if (expectedUpdatedAt != null && actualUpdatedAt != expectedUpdatedAt) {
+    throw ProjectVersionConflictException(projectId, expectedUpdatedAt, actualUpdatedAt)
+  }
+}
+
 data class EncryptedApiKeyRow(
   val keyId: String,
   val ownerUid: String,
@@ -518,19 +540,16 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
       throw SecurityException("Project \"$projectId\" belongs to another account and cannot be overwritten.")
     }
 
-    if (expectedUpdatedAt != null) {
-      val actualUpdatedAt = db.query(
-        "SELECT updated_at FROM projects WHERE owner_uid = ? AND project_id = ? LIMIT 1",
-        arrayOf(ownerUid, projectId)
-      ).use { cursor ->
-        if (cursor.moveToFirst()) cursor.getString(0) else null
-      }
-      if (actualUpdatedAt != expectedUpdatedAt) {
-        throw ProjectVersionConflictException(projectId, expectedUpdatedAt, actualUpdatedAt)
-      }
+    // Read the authoritative version from the current SQLCipher transaction, never from the client payload.
+    val existingUpdatedAt = db.query(
+      "SELECT updated_at FROM projects WHERE owner_uid = ? AND project_id = ? LIMIT 1",
+      arrayOf(ownerUid, projectId)
+    ).use { cursor ->
+      if (cursor.moveToFirst()) cursor.getString(0) else null
     }
+    requireExpectedSqlCipherVersion(projectId, expectedUpdatedAt, existingUpdatedAt)
 
-    val now = Instant.now().toString()
+    val now = nextSqlCipherUpdatedAt(Instant.now(), existingUpdatedAt)
     meta.put("updated_at", now)
     projectObj.put("owner_uid", ownerUid)
 
