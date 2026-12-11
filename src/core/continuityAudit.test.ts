@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEmptyProject } from './studioEngine';
+import { createEmptyCinematicIntelligence } from './cinematicIntelligence';
 import { runLocalContinuityAudit } from './continuityAudit';
 
 test('continuity audit runs locally without network access or backend calls', () => {
@@ -22,8 +23,9 @@ test('continuity audit runs locally without network access or backend calls', ()
   }
 });
 
-test('local audit reuses existing cinematic intelligence without mutating project state', () => {
+test('local audit does not mutate the source project or its existing intelligence', () => {
   const project = createEmptyProject('OFFLINE_AUDIT_EXISTING', 'Existing intelligence');
+  project.cinematic_intelligence = createEmptyCinematicIntelligence();
   const before = JSON.stringify(project);
   const result = runLocalContinuityAudit(project);
 

@@ -25,7 +25,7 @@ function withClipboardEnvironment(
         style: {},
         setAttribute() {},
         select() {},
-        remove() { this.removed = true; },
+        remove() {},
       }),
       execCommand,
     },
