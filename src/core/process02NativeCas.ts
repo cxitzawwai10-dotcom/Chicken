@@ -20,7 +20,7 @@ function requireCurrent(isCurrent: () => boolean): void {
 function assertProjectIdentity(project: NovelProject, baseline: Process02CasBaseline, label: string): void {
   if (project.project.project_id !== baseline.projectId || project.owner_uid !== baseline.ownerUid) throw new Process02SaveConflictError('Process 02 ' + label + ' identity or owner changed. Reload the project before retrying.');
 }
-function assertApprovalIdentity(project: NovelProject, baseline: Process02CasBaseline, validateApproval: Process02ApprovalValidator, label: string): void {
+async function assertApprovalIdentity(project: NovelProject, baseline: Process02CasBaseline, validateApproval: Process02ApprovalValidator, label: string): Promise<void> {
   const gate = await validateApproval(project);
   if (!gate.valid) throw new Process02SaveConflictError('Process 02 ' + label + ' approval is no longer valid: ' + gate.reason + ' Reload and revalidate before retrying.');
   if (gate.snapshot.version_id !== baseline.approval.version_id || gate.snapshot.content_digest !== baseline.approval.content_digest) throw new Process02SaveConflictError('Process 02 ' + label + ' approval snapshot changed. Reload and revalidate before retrying.');
