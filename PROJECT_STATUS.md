@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-11T13:42:20.427Z
-- **Current main commit:** [a4d5d06c4c36](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a4d5d06c4c3625f1922cce86b6b8d1d40872a11b)
+- **Last updated (UTC):** 2026-12-11T13:42:31.414Z
+- **Current main commit:** [84d25ccc4825](https://github.com/cxitzawwai10-dotcom/Chicken/commit/84d25ccc48250a0534ef6f20dc984a0c5d356029)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#136](https://github.com/cxitzawwai10-dotcom/Chicken/pull/136) | docs: add Chicken project AGENTS rules |
 | [#135](https://github.com/cxitzawwai10-dotcom/Chicken/pull/135) | fix(android): fence SQLCipher project commits against session transitions |
 | [#134](https://github.com/cxitzawwai10-dotcom/Chicken/pull/134) | PR-010A-2 — Native Process 02 Save CAS Protection |
 | [#133](https://github.com/cxitzawwai10-dotcom/Chicken/pull/133) | PR-010A-1 — Shared CAS Contract and Strict IndexedDB |
 | [#132](https://github.com/cxitzawwai10-dotcom/Chicken/pull/132) | PR-010: Enforce persisted Process 01/02 approvals |
-| [#131](https://github.com/cxitzawwai10-dotcom/Chicken/pull/131) | fix(ci): trigger Main verification and retry Telegram TLS failures |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#136](https://github.com/cxitzawwai10-dotcom/Chicken/pull/136) | docs: add Chicken project AGENTS rules | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48794108788) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
