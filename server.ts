@@ -2636,7 +2636,7 @@ async function startServer() {
       return [...preservedFromOther, ...updatedScoped].sort((a, b) => a.stage_number - b.stage_number);
     };
 
-    const saveProcessScopedUpdate = (snapshot: NovelProject): NovelProject => {
+    const saveProcessScopedUpdate = async (snapshot: NovelProject): Promise<NovelProject> => {
       const access = getProjectAccessForUser(projectId, ownerUid);
       const latestOnDisk = access.status === 'ok' ? access.project : null;
       if (!latestOnDisk) {
@@ -2650,8 +2650,8 @@ async function startServer() {
         return saveProjectForUser(snapshot, ownerUid);
       }
       if (processKind === 'process_02') {
-        const latestGate = validateApprovedNovelSnapshotForProcess02(latestOnDisk);
-        const runGate = validateApprovedNovelSnapshotForProcess02(snapshot);
+        const latestGate = await validateApprovedNovelSnapshotForProcess02(latestOnDisk);
+        const runGate = await validateApprovedNovelSnapshotForProcess02(snapshot);
         if (
           !latestGate.valid ||
           !runGate.valid ||
@@ -2734,8 +2734,8 @@ async function startServer() {
         if (persistedAccess.status !== 'ok') {
           throw new Error('Process 02 approval state could not be reloaded from the owner-scoped project store.');
         }
-        const persistedGate = validateApprovedNovelSnapshotForProcess02(persistedAccess.project);
-        const requestedGate = validateApprovedNovelSnapshotForProcess02(project);
+        const persistedGate = await validateApprovedNovelSnapshotForProcess02(persistedAccess.project);
+        const requestedGate = await validateApprovedNovelSnapshotForProcess02(project);
         if (
           !persistedGate.valid ||
           !requestedGate.valid ||
@@ -2983,7 +2983,7 @@ async function startServer() {
 
     let resumeChapterId: string | null = null;
     if (processKind === 'process_02') {
-      const validation = validateApprovedNovelSnapshotForProcess02(project);
+      const validation = await validateApprovedNovelSnapshotForProcess02(project);
       if (!validation.valid) {
         return res.status(400).json({ error: validation.reason });
       }
