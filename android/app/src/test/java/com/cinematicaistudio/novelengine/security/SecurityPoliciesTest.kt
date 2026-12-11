@@ -448,7 +448,26 @@ class SecurityPoliciesTest {
     assertTrue(saveEntered.await(5, TimeUnit.SECONDS))
     transitionThread.start()
     assertTrue(transitionAttempted.await(5, TimeUnit.SECONDS))
-    allowCommit.countDown()
+
+    // The transition has attempted setActiveOwner and must be BLOCKED on the
+    // same transitionLock until the authorized commit callback is released.
+    val blockedDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    try {
+      while (transitionThread.isAlive &&
+        transitionThread.state != Thread.State.BLOCKED &&
+        System.nanoTime() < blockedDeadline
+      ) {
+        Thread.yield()
+      }
+      assertEquals(
+        "Session transition must be blocked waiting for the commit fence.",
+        Thread.State.BLOCKED,
+        transitionThread.state
+      )
+      assertFalse("Transition must not become effective while commit is held.", events.contains("transition-effective"))
+    } finally {
+      allowCommit.countDown()
+    }
     saveThread.join(5_000)
     transitionThread.join(5_000)
 
