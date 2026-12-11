@@ -3151,7 +3151,7 @@ async function startServer() {
       return sendMissingApiKeyError(res);
     }
 
-    const validation = validateApprovedNovelSnapshotForProcess02(project);
+    const validation = await validateApprovedNovelSnapshotForProcess02(project);
     if (!validation.valid) {
       return res.status(400).json({ error: validation.reason });
     }
