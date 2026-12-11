@@ -6,6 +6,7 @@ import {
   resolveApprovedBlueprintVersion,
   validateBlueprintPointerIntegrity,
 } from './blueprintHash';
+import { computeNovelChaptersDigest } from './novelChapterDigest';
 import {
   buildDefaultQualityReportForChapter,
   commitChapterToContinuityMemory,
@@ -687,15 +688,7 @@ export function buildApprovedChaptersOnlySnapshot(
 
   const totalWords = snapChapters.reduce((s, c) => s + c.word_count, 0);
   const totalChars = snapChapters.reduce((s, c) => s + c.compiled_text.length, 0);
-  const digestSeed = snapChapters
-    .map((c) => `${c.chapter_id}::${c.title.trim()}::${c.compiled_text.trim()}`)
-    .join('\n===\n');
-  let digestHash = 2166136261;
-  for (let i = 0; i < digestSeed.length; i++) {
-    digestHash ^= digestSeed.charCodeAt(i);
-    digestHash = Math.imul(digestHash, 16777619);
-  }
-  const contentDigest = `DIG_${(digestHash >>> 0).toString(16).padStart(8, '0')}_${digestSeed.length}`;
+  const contentDigest = computeNovelChaptersDigest(snapChapters);
   const prevSnap = project.process_architecture?.process_02_source_snapshot;
   const ts = isoNow();
 
