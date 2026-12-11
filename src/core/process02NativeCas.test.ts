@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { NovelProject } from './types';
 import type { StorageRepository } from './storage/StorageRepository';
-import { captureProcess02CasBaseline, Process02SaveConflictError, saveProcess02ProjectWithCas, type Process02ApprovalValidator } from './process02NativeCas';\nimport { SessionEpochGuard } from './sessionEpochGuard';
+import { captureProcess02CasBaseline, Process02SaveConflictError, saveProcess02ProjectWithCas, type Process02ApprovalValidator } from './process02NativeCas';
+import { SessionEpochGuard } from './sessionEpochGuard';
 
 type Fixture = NovelProject & { testApproval: { approved: boolean; version_id: string; content_digest: string }; generatedOutput?: string };
 function makeProject(overrides: Record<string, any> = {}): Fixture {
