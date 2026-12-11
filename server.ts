@@ -2667,6 +2667,12 @@ async function startServer() {
         if (snapshot.process_architecture?.process_02_source_snapshot) {
           snapshot.process_architecture.process_02_source_snapshot.content_digest = runGate.snapshot.content_digest;
         }
+        if (
+          runGate.snapshot.source_mode === 'process_01_approval' &&
+          snapshot.complete_novel_review?.approval_status === 'approved'
+        ) {
+          snapshot.complete_novel_review.content_digest = runGate.snapshot.content_digest;
+        }
       }
       const latestArch = normalizeTwoStageProcessRecord(
         latestOnDisk.process_architecture,
