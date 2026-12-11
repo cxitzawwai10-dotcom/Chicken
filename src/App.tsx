@@ -4269,8 +4269,8 @@ const executeNativePipeline = async (
         if (!persistedProject) {
           throw new Error('Process 02 approval state could not be reloaded from local storage.');
         }
-        const persistedGate = validateApprovedNovelSnapshotForProcess02(persistedProject);
-        const requestedGate = validateApprovedNovelSnapshotForProcess02(targetProject);
+        const persistedGate = await validateApprovedNovelSnapshotForProcess02(persistedProject);
+        const requestedGate = await validateApprovedNovelSnapshotForProcess02(targetProject);
         if (
           !persistedGate.valid ||
           !requestedGate.valid ||
