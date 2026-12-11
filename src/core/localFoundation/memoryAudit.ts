@@ -1,4 +1,4 @@
-import { computeNovelChaptersDigest, normalizeTwoStageProcessRecord } from '../twoStageProcess';
+import { computeLegacyNovelChaptersDigest, computeNovelChaptersDigest, normalizeTwoStageProcessRecord } from '../twoStageProcess';
 import type {
   MemoryLayerAuditItem,
   MemoryLayerAuditStatus,
@@ -201,7 +201,8 @@ export function auditSixLayerStoryMemory(project: NovelProject): SixLayerMemoryA
   const snap = arch.process_02_source_snapshot;
   if (snap) {
     const digest = computeNovelChaptersDigest(snap.chapters);
-    if (snap.content_digest && snap.content_digest !== digest) {
+    const legacyDigest = computeLegacyNovelChaptersDigest(snap.chapters);
+    if (snap.content_digest && snap.content_digest !== digest && snap.content_digest !== legacyDigest) {
       l6Issues.push({
         code: 'L6_SNAPSHOT_CHECKSUM_MISMATCH',
         severity: 'CRITICAL',
