@@ -13,6 +13,17 @@ import type {
 export type StorageBackendKind = 'indexeddb' | 'sqlite_cipher';
 
 /**
+ * Optimistic concurrency contract for project writes.
+ * When expectedUpdatedAt is supplied, the owner-scoped project must already
+ * exist and its persisted updated_at must match exactly; otherwise the write
+ * must fail without changing the project or its normalized child records.
+ * Omit the token only for intentional unconditional/create writes.
+ */
+export interface ProjectSaveOptions {
+  expectedUpdatedAt?: string;
+}
+
+/**
  * SECURITY BOUNDARY (Mandatory for Stage 2+ KeyVault & DirectAiClient):
  * - During key creation/update ONLY, `rawSecret` may cross the JS-to-native bridge once so
  *   native AndroidKeyStore can encrypt it at rest.
@@ -127,7 +138,7 @@ export interface StorageRepository {
   saveProjectAtomic(
     ownerUid: string,
     project: NovelProject,
-    options?: { expectedUpdatedAt?: string }
+    options?: ProjectSaveOptions
   ): Promise<NovelProject>;
   deleteProject(ownerUid: string, projectId: string): Promise<boolean>;
 

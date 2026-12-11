@@ -29,6 +29,7 @@ import type {
   StorageRepository,
   StorageStatsSummary,
   WorkspaceStateRecord,
+  ProjectSaveOptions,
 } from './StorageRepository';
 
 const DEFAULT_DB_NAME = 'cinematic_ai_studio_local_v1';
@@ -752,7 +753,7 @@ export class WebIndexedDbRepository implements StorageRepository {
   async saveProjectAtomic(
     ownerUid: string,
     project: NovelProject,
-    options?: { expectedUpdatedAt?: string }
+    options?: ProjectSaveOptions
   ): Promise<NovelProject> {
     const uid = requireOwnerUid(ownerUid);
     const declaredOwner = project.owner_uid?.trim();
@@ -826,15 +827,29 @@ export class WebIndexedDbRepository implements StorageRepository {
         `Project "${normalized.project.project_id}" belongs to another account and cannot be overwritten.`
       );
     }
-    if (
-      options?.expectedUpdatedAt &&
-      existing &&
-      existing.updated_at &&
-      existing.updated_at !== options.expectedUpdatedAt
-    ) {
-      tx.abort();
-      await txDone.catch(() => undefined);
-      throw new Error('Project was modified concurrently. Reload before saving.');
+    if (options?.expectedUpdatedAt !== undefined) {
+      if (
+        !existing ||
+        existing.owner_uid !== uid ||
+        typeof existing.updated_at !== 'string' ||
+        existing.updated_at !== options.expectedUpdatedAt
+      ) {
+        tx.abort();
+        await txDone.catch(() => undefined);
+        throw new Error('Project was modified concurrently. Reload before saving.');
+      }
+
+      // Ensure every successful CAS write advances the version token, even
+      // when multiple writes occur within the same millisecond.
+      const currentVersionMs = Date.parse(existing.updated_at);
+      const candidateVersionMs = Date.parse(normalized.project.updated_at ?? '');
+      if (
+        Number.isFinite(currentVersionMs) &&
+        Number.isFinite(candidateVersionMs) &&
+        candidateVersionMs <= currentVersionMs
+      ) {
+        normalized.project.updated_at = new Date(currentVersionMs + 1).toISOString();
+      }
     }
 
     await this.writeNormalizedProjectInTx(tx, uid, normalized);

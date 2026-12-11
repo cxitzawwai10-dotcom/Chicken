@@ -1162,8 +1162,45 @@ test('WebIndexedDbRepository.saveProjectAtomic enforces expectedUpdatedAt optimi
   assert.equal(afterStale?.project.title, 'မူလခေါင်းစဉ်');
   assert.equal(afterStale?.chapters.length, 1);
 
+  // Supplying an expected version for a missing owner-scoped project fails closed.
+  const missingCandidate = makeSampleProject(
+    'PROJECT_MISSING_EXPECTED_VERSION',
+    'uid_conc',
+    'Must not be created by a stale update'
+  );
+  await assert.rejects(
+    () =>
+      repo.saveProjectAtomic('uid_conc', missingCandidate, {
+        expectedUpdatedAt: v1Timestamp,
+      }),
+    /modified concurrently/
+  );
+  assert.equal(await repo.getProject('uid_conc', 'PROJECT_MISSING_EXPECTED_VERSION'), null);
+
+  // Two writers sharing one baseline: after the first commits, the stale
+  // second writer must be rejected and must not replace the winning project.
+  const firstWriter = structuredClone(savedV1);
+  firstWriter.project.title = 'Concurrent winner';
+  const secondWriter = structuredClone(savedV1);
+  secondWriter.project.title = 'Concurrent stale writer';
+  const concurrentWinner = await repo.saveProjectAtomic('uid_conc', firstWriter, {
+    expectedUpdatedAt: v1Timestamp,
+  });
+  await assert.rejects(
+    () =>
+      repo.saveProjectAtomic('uid_conc', secondWriter, {
+        expectedUpdatedAt: v1Timestamp,
+      }),
+    /modified concurrently/
+  );
+  assert.equal(
+    (await repo.getProject('uid_conc', 'PROJECT_CONC'))?.project.title,
+    'Concurrent winner'
+  );
+  assert.notEqual(concurrentWinner.project.updated_at, v1Timestamp);
+
   // Tampered approved canon pointer rejects before modifying DB
-  const tamperedCandidate = structuredClone(savedV1);
+  const tamperedCandidate = structuredClone(concurrentWinner);
   tamperedCandidate.project.title = 'Tampered Write';
   tamperedCandidate.story_blueprint = {
     ...tamperedCandidate.story_blueprint!,
@@ -1176,20 +1213,21 @@ test('WebIndexedDbRepository.saveProjectAtomic enforces expectedUpdatedAt optimi
   await assert.rejects(
     () =>
       repo.saveProjectAtomic('uid_conc', tamperedCandidate, {
-        expectedUpdatedAt: v1Timestamp,
+        expectedUpdatedAt: concurrentWinner.project.updated_at!,
       }),
     /integrity|missing/i
   );
   const afterTamper = await repo.getProject('uid_conc', 'PROJECT_CONC');
-  assert.equal(afterTamper?.project.title, 'မူလခေါင်းစဉ်');
+  assert.equal(afterTamper?.project.title, 'Concurrent winner');
 
-  // Matching expectedUpdatedAt succeeds cleanly
-  const validNext = structuredClone(savedV1);
+  // Matching expectedUpdatedAt succeeds cleanly and advances the version token.
+  const validNext = structuredClone(concurrentWinner);
   validNext.project.title = 'နောက်ဆုံးအတည်ပြုခေါင်းစဉ်';
   const savedV2 = await repo.saveProjectAtomic('uid_conc', validNext, {
-    expectedUpdatedAt: v1Timestamp,
+    expectedUpdatedAt: concurrentWinner.project.updated_at!,
   });
   assert.equal(savedV2.project.title, 'နောက်ဆုံးအတည်ပြုခေါင်းစဉ်');
+  assert.notEqual(savedV2.project.updated_at, concurrentWinner.project.updated_at);
   assert.equal((await repo.getProject('uid_conc', 'PROJECT_CONC'))?.project.title, 'နောက်ဆုံးအတည်ပြုခေါင်းစဉ်');
 
   await repo.close();

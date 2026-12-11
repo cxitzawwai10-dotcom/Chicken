@@ -34,6 +34,7 @@ import type {
   StorageStatsSummary,
   WorkspaceStateRecord,
   PortableChickenBackupPayload,
+  ProjectSaveOptions,
 } from './StorageRepository';
 
 function requireOwnerUid(ownerUid: string): string {
@@ -123,7 +124,7 @@ export class NativeSqliteRepository implements StorageRepository {
   async saveProjectAtomic(
     ownerUid: string,
     project: NovelProject,
-    options?: { expectedUpdatedAt?: string }
+    options?: ProjectSaveOptions
   ): Promise<NovelProject> {
     const uid = requireOwnerUid(ownerUid);
     const declaredOwner = project.owner_uid?.trim();
