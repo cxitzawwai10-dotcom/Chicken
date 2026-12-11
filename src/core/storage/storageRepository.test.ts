@@ -719,7 +719,8 @@ test('Section A isolation: composite keys prevent same project_id/child/checkpoi
   await assert.rejects(
     () => repo.saveProjectAtomic('uid_bob', aliceOnlyProj),
     /belongs to another account/
-  );\n
+  );
+
   await assert.rejects(
     () => repo.saveCheckpoint(makeCheckpointRecord('uid_bob', 'PROJECT_ALICE_ONLY', 'CP_HIJACK', 'Hijack')),
     /not owned by the active account/
