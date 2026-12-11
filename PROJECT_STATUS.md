@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-11T15:49:33.371Z
-- **Current main commit:** [49f7cffb8900](https://github.com/cxitzawwai10-dotcom/Chicken/commit/49f7cffb8900c00f30dd8ddaab72e9229c72cb2b)
+- **Last updated (UTC):** 2026-12-11T15:49:47.920Z
+- **Current main commit:** [dd4c5b9104fb](https://github.com/cxitzawwai10-dotcom/Chicken/commit/dd4c5b9104fb714ba04b3a415a88411e31d01a63)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#140](https://github.com/cxitzawwai10-dotcom/Chicken/pull/140) | Hardening: SHA-256 Approval Snapshots, Monotonic SQLCipher CAS & Action Supersede Guards |
 | [#139](https://github.com/cxitzawwai10-dotcom/Chicken/pull/139) | fix(workflows): stabilize helper automation and audit snapshot |
 | [#138](https://github.com/cxitzawwai10-dotcom/Chicken/pull/138) | ci: add standalone email audit snapshot workflow |
 | [#137](https://github.com/cxitzawwai10-dotcom/Chicken/pull/137) | fix(android): fence remaining NativeStorage owner writes |
 | [#136](https://github.com/cxitzawwai10-dotcom/Chicken/pull/136) | docs: add Chicken project AGENTS rules |
-| [#135](https://github.com/cxitzawwai10-dotcom/Chicken/pull/135) | fix(android): fence SQLCipher project commits against session transitions |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#140](https://github.com/cxitzawwai10-dotcom/Chicken/pull/140) | Hardening: SHA-256 Approval Snapshots, Monotonic SQLCipher CAS & Action Supersede Guards | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48817272430) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
