@@ -3,11 +3,12 @@ package com.cinematicaistudio.novelengine.storage
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SqlCipherMonotonicVersionTest {
   @Test
-  fun advancesVersionWhenClockIsEqualToExistingVersion() {
+  fun SQL-01 advances version when clock is equal to existing version() {
     val now = Instant.parse("2026-12-11T10:00:00Z")
     assertEquals(
       "2026-12-11T10:00:00.001Z",
@@ -16,7 +17,7 @@ class SqlCipherMonotonicVersionTest {
   }
 
   @Test
-  fun advancesVersionWhenDeviceClockMovesBackwards() {
+  fun SQL-02 advances version when device clock moves backwards() {
     val now = Instant.parse("2026-12-11T09:59:00Z")
     assertEquals(
       "2026-12-11T10:00:00.001Z",
@@ -25,7 +26,7 @@ class SqlCipherMonotonicVersionTest {
   }
 
   @Test
-  fun preservesCurrentTimeWhenItIsAlreadyNewerThanStoredVersion() {
+  fun preserves current time when already newer than stored version() {
     val now = Instant.parse("2026-12-11T10:00:02Z")
     assertEquals(
       "2026-12-11T10:00:02Z",
@@ -34,7 +35,7 @@ class SqlCipherMonotonicVersionTest {
   }
 
   @Test
-  fun rejectsStaleCasVersionWithoutFallingBackToUnconditionalWrite() {
+  fun SQL-03 rejects stale CAS version without unconditional fallback() {
     assertThrows(ProjectVersionConflictException::class.java) {
       requireExpectedSqlCipherVersion(
         "project-1",
@@ -45,7 +46,7 @@ class SqlCipherMonotonicVersionTest {
   }
 
   @Test
-  fun rejectsMalformedPersistedVersionInsteadOfResettingTheClock() {
+  fun rejects malformed persisted version instead of resetting the clock() {
     assertThrows(IllegalStateException::class.java) {
       nextSqlCipherUpdatedAt(Instant.parse("2026-12-11T10:00:00Z"), "not-an-instant")
     }
