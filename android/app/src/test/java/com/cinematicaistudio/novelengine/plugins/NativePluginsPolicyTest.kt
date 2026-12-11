@@ -361,6 +361,34 @@ class NativePluginsPolicyTest {
   }
 
   @Test
+  fun storageAuthorizationPolicy_rejectsForeignEmbeddedOwnerForSessionPayloads() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alpha")
+
+    val valid = NativeStorageAuthorizationPolicy.requireAuthorizedSessionPayload(
+      "uid_alpha",
+      "uid_alpha"
+    )
+    assertEquals("uid_alpha", valid.ownerUid)
+
+    val ownerOmitted = NativeStorageAuthorizationPolicy.requireAuthorizedSessionPayload(
+      "uid_alpha",
+      ""
+    )
+    assertEquals("uid_alpha", ownerOmitted.ownerUid)
+
+    try {
+      NativeStorageAuthorizationPolicy.requireAuthorizedSessionPayload(
+        "uid_alpha",
+        "uid_beta"
+      )
+      fail("Expected foreign embedded owner_uid to be rejected before commit.")
+    } catch (_: SecurityException) {
+      // expected
+    }
+    assertEquals("uid_alpha", ActiveSessionOwnerHolder.requireSessionOwner())
+  }
+
+  @Test
   fun nativeProjectCommitFence_ownerSwitchKeepsAAndBNamespacesIsolated() {
     ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
     val aliceSnapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_alice")

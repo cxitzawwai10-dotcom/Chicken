@@ -102,8 +102,9 @@ class NativeStoragePlugin : Plugin() {
         stateObj.optString("owner_uid", "")
       )
       stateObj.put("owner_uid", session.ownerUid)
-      val saved = helper.saveWorkspaceState(stateObj)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.saveWorkspaceState(stateObj)
+      }
       call.resolve(JSObject().put("state", saved))
     }
   }
@@ -171,13 +172,17 @@ class NativeStoragePlugin : Plugin() {
   @PluginMethod
   fun saveChapterPartAtomic(call: PluginCall) {
     runAsync(call) { helper ->
-      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projectId = call.getString("projectId")?.trim().orEmpty()
       val chapterId = call.getString("chapterId")?.trim().orEmpty()
       val partObj = call.getObject("part")
         ?: throw IllegalArgumentException("Chapter part payload is required.")
-      val saved = helper.saveChapterPartAtomic(session.ownerUid, projectId, chapterId, partObj)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionPayload(
+        call.getString("ownerUid"),
+        partObj.optString("owner_uid", "")
+      )
+      val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.saveChapterPartAtomic(session.ownerUid, projectId, chapterId, partObj)
+      }
       call.resolve(JSObject().put("part", saved))
     }
   }
@@ -202,8 +207,9 @@ class NativeStoragePlugin : Plugin() {
         recordObj.optString("owner_uid", "")
       )
       recordObj.put("owner_uid", session.ownerUid)
-      val saved = helper.saveCheckpoint(recordObj)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.saveCheckpoint(recordObj)
+      }
       call.resolve(JSObject().put("record", saved))
     }
   }
@@ -240,8 +246,9 @@ class NativeStoragePlugin : Plugin() {
         recordObj.optString("owner_uid", "")
       )
       recordObj.put("owner_uid", session.ownerUid)
-      val saved = helper.saveRevisionSnapshot(recordObj)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.saveRevisionSnapshot(recordObj)
+      }
       call.resolve(JSObject().put("record", saved))
     }
   }
@@ -270,11 +277,15 @@ class NativeStoragePlugin : Plugin() {
   @PluginMethod
   fun saveAnimationReferenceLibrary(call: PluginCall) {
     runAsync(call) { helper ->
-      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val libraryObj = call.getObject("library")
         ?: throw IllegalArgumentException("Animation reference library payload is required.")
-      val record = helper.saveAnimationReferenceLibrary(session.ownerUid, libraryObj)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionPayload(
+        call.getString("ownerUid"),
+        libraryObj.optString("owner_uid", "")
+      )
+      val record = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.saveAnimationReferenceLibrary(session.ownerUid, libraryObj)
+      }
       call.resolve(JSObject().put("record", record))
     }
   }
@@ -361,8 +372,9 @@ class NativeStoragePlugin : Plugin() {
         eventObj.optString("owner_uid", "")
       )
       eventObj.put("owner_uid", session.ownerUid)
-      helper.appendTelemetryEvent(eventObj)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.appendTelemetryEvent(eventObj)
+      }
       call.resolve()
     }
   }
