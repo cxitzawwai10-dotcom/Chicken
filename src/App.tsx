@@ -4213,6 +4213,8 @@ const executeNativePipeline = async (
   ) => {
     const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
+    const actionEpoch = runActionEpochRef.current.current();
+    const isCurrentAction = () => runActionEpochRef.current.isCurrent(actionEpoch);
     let executionProject = targetProject;
     let process02CasBaseline: Process02CasBaseline | null = null;
     const controlState: {
