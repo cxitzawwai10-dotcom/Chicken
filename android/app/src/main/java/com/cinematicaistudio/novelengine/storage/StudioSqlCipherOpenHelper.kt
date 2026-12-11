@@ -28,6 +28,17 @@ internal fun nextSqlCipherUpdatedAt(now: Instant, existingUpdatedAt: String?): S
   return (if (minimumNext != null && now.isBefore(minimumNext)) minimumNext else now).toString()
 }
 
+internal fun requireSqlCipherProjectOwner(
+  projectId: String,
+  activeOwnerUid: String,
+  declaredOwnerUid: String?
+) {
+  val declared = declaredOwnerUid?.trim().orEmpty()
+  if (declared.isNotEmpty() && declared != activeOwnerUid) {
+    throw SecurityException("Project \"$projectId\" belongs to another account and cannot be overwritten.")
+  }
+}
+
 internal fun requireExpectedSqlCipherVersion(
   projectId: String,
   expectedUpdatedAt: String?,
@@ -535,10 +546,7 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
     val meta = projectObj.optJSONObject("project")
       ?: throw IllegalArgumentException("Project payload is missing 'project' metadata.")
     val projectId = requireNonEmpty(meta.optString("project_id", ""), "project_id")
-    val declaredOwner = projectObj.optString("owner_uid", "").trim()
-    if (declaredOwner.isNotEmpty() && declaredOwner != ownerUid) {
-      throw SecurityException("Project \"$projectId\" belongs to another account and cannot be overwritten.")
-    }
+    requireSqlCipherProjectOwner(projectId, ownerUid, projectObj.optString("owner_uid", ""))
 
     // Read the authoritative version from the current SQLCipher transaction, never from the client payload.
     val existingUpdatedAt = db.query(
