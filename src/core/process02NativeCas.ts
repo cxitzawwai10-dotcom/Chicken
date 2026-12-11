@@ -1,7 +1,7 @@
 import type { NovelProject } from './types';
 import type { StorageRepository } from './storage/StorageRepository';
 export interface Process02ApprovalIdentity { version_id: string; content_digest: string; }
-export type Process02ApprovalValidation = { valid: true; snapshot: { version_id?: string; content_digest?: string } } | { valid: false; reason: string };
+export type Process02ApprovalValidation = { valid: true; snapshot: { version_id?: string; content_digest?: string; source_mode?: 'process_01_approval' | 'standalone_approved_import' | 'direct_blueprint' } } | { valid: false; reason: string };
 export type Process02ApprovalValidator = (project: NovelProject) => Process02ApprovalValidation | Promise<Process02ApprovalValidation>;
 export interface Process02CasBaseline { readonly ownerUid: string; readonly projectId: string; readonly approval: Process02ApprovalIdentity; expectedUpdatedAt: string; }
 export class Process02SaveConflictError extends Error {
