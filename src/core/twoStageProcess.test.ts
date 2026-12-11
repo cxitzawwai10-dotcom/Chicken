@@ -445,6 +445,12 @@ test('SHA-01..03: canonical SHA-256 digest is deterministic and binds chapter id
     { ...chapters[0], title: 'Different title' },
   ]));
   assert.notEqual(computeNovelChaptersDigest(chapters), computeNovelChaptersDigest([
+    { ...chapters[0], title: 'T' },
+  ]), 'Whitespace changes in a title remain part of the approval digest.');
+  assert.notEqual(computeNovelChaptersDigest(chapters), computeNovelChaptersDigest([
+    { ...chapters[0], compiled_text: 'hello' },
+  ]), 'Whitespace changes in prose remain part of the approval digest.');
+  assert.notEqual(computeNovelChaptersDigest(chapters), computeNovelChaptersDigest([
     { ...chapters[0], chapter_id: 'c2' },
   ]));
 });
