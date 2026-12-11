@@ -23,13 +23,16 @@ function assertProjectIdentity(project: NovelProject, baseline: Process02CasBase
 function assertApprovalIdentity(project: NovelProject, baseline: Process02CasBaseline, validateApproval: Process02ApprovalValidator, label: string): void {
   const gate = await validateApproval(project);
   if (!gate.valid) throw new Process02SaveConflictError('Process 02 ' + label + ' approval is no longer valid: ' + gate.reason + ' Reload and revalidate before retrying.');
-  if (gate.snapshot.version_id !== baseline.approval.version_id || gate.snapshot.content_digest !== baseline.approval.content_digest) throw new Process02SaveConflictError('Process 02 ' + label + ' approval snapshot changed. Reload and revalidate before retrying.');\n  if (label === 'candidate' && project.process_architecture?.process_02_source_snapshot) {\n    project.process_architecture.process_02_source_snapshot.content_digest = gate.snapshot.content_digest;\n  }
+  if (gate.snapshot.version_id !== baseline.approval.version_id || gate.snapshot.content_digest !== baseline.approval.content_digest) throw new Process02SaveConflictError('Process 02 ' + label + ' approval snapshot changed. Reload and revalidate before retrying.');
+  if (label === 'candidate' && project.process_architecture?.process_02_source_snapshot) {
+    project.process_architecture.process_02_source_snapshot.content_digest = gate.snapshot.content_digest;
+  }
 }
 export async function captureProcess02CasBaseline(ownerUid: string, project: NovelProject, validateApproval: Process02ApprovalValidator): Promise<Process02CasBaseline> {
   const owner = ownerUid.trim(); const updatedAt = project.project.updated_at;
   if (!owner || project.owner_uid !== owner || !project.project.project_id?.trim()) throw new Process02SaveConflictError('Process 02 could not establish a valid owner/project identity. Reload the project before starting.');
   if (typeof updatedAt !== 'string' || !updatedAt.trim()) throw new Process02SaveConflictError('Process 02 cannot start because the persisted project has no updated_at version token.');
-  const gate = validateApproval(project);
+  const gate = await validateApproval(project);
   if (!gate.valid) throw new Process02SaveConflictError('Process 02 approval validation failed: ' + gate.reason);
   const versionId = gate.snapshot.version_id;
   const contentDigest = gate.snapshot.content_digest;
