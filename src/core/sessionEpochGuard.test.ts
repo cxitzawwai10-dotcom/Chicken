@@ -64,3 +64,11 @@ test('invalid tokens are rejected', () => {
   assert.equal(guard.isCurrent(Number.NaN), false);
   assert.equal(guard.isCurrent(-1), false);
 });
+
+test('ACT-01 same authenticated session: a newly started action invalidates the previous action token', () => {
+  const guard = new SessionEpochGuard();
+  const firstAction = guard.begin();
+  const secondAction = guard.begin();
+  assert.equal(guard.isCurrent(firstAction), false);
+  assert.equal(guard.isCurrent(secondAction), true);
+});

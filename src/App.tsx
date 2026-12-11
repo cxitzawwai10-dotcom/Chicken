@@ -4213,6 +4213,8 @@ const executeNativePipeline = async (
   ) => {
     const reqUid = ownerUid ?? null;
     const reqEpoch = getAuthSessionEpoch();
+    const actionEpoch = runActionEpochRef.current.current();
+    const isCurrentAction = () => runActionEpochRef.current.isCurrent(actionEpoch);
     let executionProject = targetProject;
     let process02CasBaseline: Process02CasBaseline | null = null;
     const controlState: {
@@ -4267,8 +4269,9 @@ const executeNativePipeline = async (
         if (!persistedProject) {
           throw new Error('Process 02 approval state could not be reloaded from local storage.');
         }
-        const persistedGate = validateApprovedNovelSnapshotForProcess02(persistedProject);
-        const requestedGate = validateApprovedNovelSnapshotForProcess02(targetProject);
+        const persistedGate = await validateApprovedNovelSnapshotForProcess02(persistedProject);
+        const requestedGate = await validateApprovedNovelSnapshotForProcess02(targetProject);
+        if (!isCurrentAction()) throw createAbortedRequestError();
         if (
           !persistedGate.valid ||
           !requestedGate.valid ||
@@ -4281,7 +4284,8 @@ const executeNativePipeline = async (
               : persistedGate.reason
           );
         }
-        process02CasBaseline = captureProcess02CasBaseline(reqUid, persistedProject, validateApprovedNovelSnapshotForProcess02);
+        process02CasBaseline = await captureProcess02CasBaseline(reqUid, persistedProject, validateApprovedNovelSnapshotForProcess02);
+        if (!isCurrentAction()) throw createAbortedRequestError();
         executionProject = persistedProject;
       }
 
@@ -4309,7 +4313,7 @@ const executeNativePipeline = async (
           if (processKind === 'process_02' && reqUid) {
             if (!process02CasBaseline) throw new Error('Process 02 CAS baseline is unavailable. Reload and revalidate before retrying.');
             const repo = getSharedStorageRepository();
-            checkpointProject = await saveProcess02ProjectWithCas(repo, process02CasBaseline, normalizeProject({ ...snapshot, owner_uid: reqUid }), validateApprovedNovelSnapshotForProcess02, () => streamGen === streamGenRef.current[processKind] && !abortController.signal.aborted && controlState.action !== 'cancel' && isAuthSessionActive(reqUid, reqEpoch));
+            checkpointProject = await saveProcess02ProjectWithCas(repo, process02CasBaseline, normalizeProject({ ...snapshot, owner_uid: reqUid }), validateApprovedNovelSnapshotForProcess02, () => streamGen === streamGenRef.current[processKind] && !abortController.signal.aborted && controlState.action !== 'cancel' && isAuthSessionActive(reqUid, reqEpoch) && isCurrentAction());
             upsertLocalProject(checkpointProject);
           }
           nativeEventCount += 1;
@@ -4421,7 +4425,7 @@ const executeNativePipeline = async (
       let saved: NovelProject;
       if (processKind === 'process_02' && useNativeStorage && reqUid) {
         if (!process02CasBaseline) throw new Error('Process 02 CAS baseline is unavailable. Reload and revalidate before retrying.');
-        saved = await saveProcess02ProjectWithCas(getSharedStorageRepository(), process02CasBaseline, normalizeProject({ ...result.project, owner_uid: reqUid }), validateApprovedNovelSnapshotForProcess02, () => (streamGen === streamGenRef.current[processKind] || controlState.action === 'pause') && !abortController.signal.aborted && controlState.action !== 'cancel' && isAuthSessionActive(reqUid, reqEpoch));
+        saved = await saveProcess02ProjectWithCas(getSharedStorageRepository(), process02CasBaseline, normalizeProject({ ...result.project, owner_uid: reqUid }), validateApprovedNovelSnapshotForProcess02, () => (streamGen === streamGenRef.current[processKind] || controlState.action === 'pause') && !abortController.signal.aborted && controlState.action !== 'cancel' && isAuthSessionActive(reqUid, reqEpoch) && isCurrentAction());
         upsertLocalProject(saved);
       } else {
         saved = await persistNativeProjectUpdate(result.project, false, {
@@ -4578,7 +4582,7 @@ const executeNativePipeline = async (
   const handleStartProcess02 = async (chapterId?: string, visualStyleConfig?: VisualStyleConfig) => {
     if (!activeProject) return;
     if (getProcessExecutionState(activeProject, 'process_02').status === 'RUNNING') return;
-    const validation = validateApprovedNovelSnapshotForProcess02(activeProject);
+    const validation = await validateApprovedNovelSnapshotForProcess02(activeProject);
     if (!validation.valid) {
       setIsMissingKeyError(false);
       setErrorMsg(

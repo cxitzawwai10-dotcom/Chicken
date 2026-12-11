@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { canConvertChapterToScreenplay } from '../core/studioEngine';
-import { validateApprovedNovelSnapshotForProcess02 } from '../core/twoStageProcess';
+import { validateApprovedNovelSnapshotForProcess02Sync } from '../core/twoStageProcess';
 import type { NovelProject, SceneRecord } from '../core/types';
 import type { StudioSection } from './DashboardPanel';
 import { ProductionWorkspaceChrome } from './ProductionWorkspaceChrome';
@@ -56,7 +56,7 @@ export const ScreenplayPanel: React.FC<ScreenplayPanelProps> = ({
   onNavigateSection,
   onDirtyChange,
 }) => {
-  const snapshotCheck = validateApprovedNovelSnapshotForProcess02(project);
+  const snapshotCheck = validateApprovedNovelSnapshotForProcess02Sync(project);
   const isStandaloneSnapshot =
     project.process_architecture?.process_02_entry_mode ===
       'standalone_import' && snapshotCheck.valid;

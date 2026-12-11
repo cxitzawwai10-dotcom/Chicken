@@ -56,7 +56,7 @@ import {
   computeProjectCurrentNovelDigest,
   createEmptyTwoStageProcessRecord,
   normalizeTwoStageProcessRecord,
-  validateApprovedNovelSnapshotForProcess02,
+  validateApprovedNovelSnapshotForProcess02Sync,
 } from './twoStageProcess';
 import {
   DEFAULT_GENERATION_BUDGET_SETTINGS,
@@ -1384,7 +1384,7 @@ export function validateSelectedChapterForProcess02(
       chapter: ApprovedNovelChapterSnapshot;
     }
   | { valid: false; reason: string } {
-  const snapGate = validateApprovedNovelSnapshotForProcess02(project);
+  const snapGate = validateApprovedNovelSnapshotForProcess02Sync(project);
   if (!snapGate.valid) {
     return { valid: false, reason: snapGate.reason };
   }
@@ -1426,7 +1426,7 @@ export function canConvertChapterToScreenplay(
       ? arch.process_02_source_snapshot
       : null;
   if (project.production_mode === 'direct_video') {
-    const directGate = validateApprovedNovelSnapshotForProcess02(project);
+    const directGate = validateApprovedNovelSnapshotForProcess02Sync(project);
     if (directGate.valid && directGate.snapshot.chapters.some((chapter) => chapter.chapter_id === chapterId)) {
       return { allowed: true };
     }

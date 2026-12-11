@@ -39,12 +39,12 @@ export class WorkflowEngine {
     this.dataManager = deps.dataManager;
   }
 
-  canStartProcess(
+  async canStartProcess(
     project: NovelProject,
     processKind: ProcessKind,
     isResume = false,
     chapterId?: string | null
-  ): WorkflowGateCheck {
+  ): Promise<WorkflowGateCheck> {
     const run = getProcessExecutionState(project, processKind);
 
     if (run.status === 'RUNNING') {
@@ -76,7 +76,7 @@ export class WorkflowEngine {
     }
 
     if (processKind === 'process_02') {
-      const gate = validateApprovedNovelSnapshotForProcess02(project);
+      const gate = await validateApprovedNovelSnapshotForProcess02(project);
       if (!gate.valid) {
         return {
           allowed: false,
@@ -118,7 +118,7 @@ export class WorkflowEngine {
     options: AutomatedPipelineOptions = {}
   ): Promise<AutomatedPipelineResult> {
     const isResume = Boolean(options.resumeFromCheckpoint);
-    const gate = this.canStartProcess(project, 'process_01', isResume);
+    const gate = await this.canStartProcess(project, 'process_01', isResume);
     if (!gate.allowed) {
       throw new Error(gate.reason);
     }
@@ -177,7 +177,7 @@ export class WorkflowEngine {
     if (!persistedProject) {
       throw new Error(`Process 02 project "${projectId}" is no longer available in local storage.`);
     }
-    const gate = this.canStartProcess(persistedProject, 'process_02', isResume, options.chapterId);
+    const gate = await this.canStartProcess(persistedProject, 'process_02', isResume, options.chapterId);
     if (!gate.allowed) {
       throw new Error(gate.reason);
     }
@@ -196,7 +196,7 @@ export class WorkflowEngine {
         if (!latestProject) {
           throw new Error(`Process 02 project "${projectId}" disappeared before execution.`);
         }
-        const latestGate = this.canStartProcess(
+        const latestGate = await this.canStartProcess(
           latestProject,
           'process_02',
           isResume,

@@ -33,7 +33,7 @@ import {
   type StudioStageKey,
   type StudioVisualStatus,
 } from '../core/studioProductionMapper';
-import { validateApprovedNovelSnapshotForProcess02 } from '../core/twoStageProcess';
+import { validateApprovedNovelSnapshotForProcess02Sync } from '../core/twoStageProcess';
 import type {
   AutomationRunState,
   NovelProject,
@@ -714,7 +714,7 @@ export const CinematicProductionOverlay: React.FC<CinematicProductionOverlayProp
                         <ArrowRight className="w-4 h-4" />
                       </button>
                       {onStartProcess02 &&
-                        validateApprovedNovelSnapshotForProcess02(project).valid && (
+                        validateApprovedNovelSnapshotForProcess02Sync(project).valid && (
                           <button
                             type="button"
                             onClick={onStartProcess02}

@@ -1,8 +1,8 @@
 import type { NovelProject } from './types';
 import type { StorageRepository } from './storage/StorageRepository';
 export interface Process02ApprovalIdentity { version_id: string; content_digest: string; }
-export type Process02ApprovalValidation = { valid: true; snapshot: { version_id?: string; content_digest?: string } } | { valid: false; reason: string };
-export type Process02ApprovalValidator = (project: NovelProject) => Process02ApprovalValidation;
+export type Process02ApprovalValidation = { valid: true; snapshot: { version_id?: string; content_digest?: string; source_mode?: 'process_01_approval' | 'standalone_approved_import' | 'direct_blueprint' } } | { valid: false; reason: string };
+export type Process02ApprovalValidator = (project: NovelProject) => Process02ApprovalValidation | Promise<Process02ApprovalValidation>;
 export interface Process02CasBaseline { readonly ownerUid: string; readonly projectId: string; readonly approval: Process02ApprovalIdentity; expectedUpdatedAt: string; }
 export class Process02SaveConflictError extends Error {
   readonly code = 'VERSION_CONFLICT';
@@ -20,16 +20,26 @@ function requireCurrent(isCurrent: () => boolean): void {
 function assertProjectIdentity(project: NovelProject, baseline: Process02CasBaseline, label: string): void {
   if (project.project.project_id !== baseline.projectId || project.owner_uid !== baseline.ownerUid) throw new Process02SaveConflictError('Process 02 ' + label + ' identity or owner changed. Reload the project before retrying.');
 }
-function assertApprovalIdentity(project: NovelProject, baseline: Process02CasBaseline, validateApproval: Process02ApprovalValidator, label: string): void {
-  const gate = validateApproval(project);
+async function assertApprovalIdentity(project: NovelProject, baseline: Process02CasBaseline, validateApproval: Process02ApprovalValidator, label: string): Promise<void> {
+  const gate = await validateApproval(project);
   if (!gate.valid) throw new Process02SaveConflictError('Process 02 ' + label + ' approval is no longer valid: ' + gate.reason + ' Reload and revalidate before retrying.');
   if (gate.snapshot.version_id !== baseline.approval.version_id || gate.snapshot.content_digest !== baseline.approval.content_digest) throw new Process02SaveConflictError('Process 02 ' + label + ' approval snapshot changed. Reload and revalidate before retrying.');
+  if (label === 'candidate' && project.process_architecture?.process_02_source_snapshot) {
+    project.process_architecture.process_02_source_snapshot.content_digest = gate.snapshot.content_digest;
+  }
+  if (
+    label === 'candidate' &&
+    gate.snapshot.source_mode === 'process_01_approval' &&
+    project.complete_novel_review?.approval_status === 'approved'
+  ) {
+    project.complete_novel_review.content_digest = gate.snapshot.content_digest;
+  }
 }
-export function captureProcess02CasBaseline(ownerUid: string, project: NovelProject, validateApproval: Process02ApprovalValidator): Process02CasBaseline {
+export async function captureProcess02CasBaseline(ownerUid: string, project: NovelProject, validateApproval: Process02ApprovalValidator): Promise<Process02CasBaseline> {
   const owner = ownerUid.trim(); const updatedAt = project.project.updated_at;
   if (!owner || project.owner_uid !== owner || !project.project.project_id?.trim()) throw new Process02SaveConflictError('Process 02 could not establish a valid owner/project identity. Reload the project before starting.');
   if (typeof updatedAt !== 'string' || !updatedAt.trim()) throw new Process02SaveConflictError('Process 02 cannot start because the persisted project has no updated_at version token.');
-  const gate = validateApproval(project);
+  const gate = await validateApproval(project);
   if (!gate.valid) throw new Process02SaveConflictError('Process 02 approval validation failed: ' + gate.reason);
   const versionId = gate.snapshot.version_id;
   const contentDigest = gate.snapshot.content_digest;
@@ -38,12 +48,12 @@ export function captureProcess02CasBaseline(ownerUid: string, project: NovelProj
 }
 /** Persist a Process 02 progress or final snapshot using the SQLCipher transaction CAS. */
 export async function saveProcess02ProjectWithCas(repository: Pick<StorageRepository, 'getProject' | 'saveProjectAtomic'>, baseline: Process02CasBaseline, candidate: NovelProject, validateApproval: Process02ApprovalValidator, isCurrent: () => boolean = () => true): Promise<NovelProject> {
-  requireCurrent(isCurrent); assertProjectIdentity(candidate, baseline, 'candidate'); assertApprovalIdentity(candidate, baseline, validateApproval, 'candidate');
+  requireCurrent(isCurrent); assertProjectIdentity(candidate, baseline, 'candidate'); await assertApprovalIdentity(candidate, baseline, validateApproval, 'candidate');
   const latest = await repository.getProject(baseline.ownerUid, baseline.projectId); requireCurrent(isCurrent);
   if (!latest) throw new Process02SaveConflictError('Process 02 project no longer exists in local storage. Reload before retrying.');
   assertProjectIdentity(latest, baseline, 'persisted project');
   if (latest.project.updated_at !== baseline.expectedUpdatedAt) throw new Process02SaveConflictError('Process 02 detected a newer project version before saving. The newer project was preserved; reload and revalidate before retrying.');
-  assertApprovalIdentity(latest, baseline, validateApproval, 'persisted project'); requireCurrent(isCurrent);
+  await assertApprovalIdentity(latest, baseline, validateApproval, 'persisted project'); requireCurrent(isCurrent);
   try {
     const saved = await repository.saveProjectAtomic(baseline.ownerUid, candidate, { expectedUpdatedAt: baseline.expectedUpdatedAt });
     assertProjectIdentity(saved, baseline, 'saved project'); const nextVersion = saved.project.updated_at;

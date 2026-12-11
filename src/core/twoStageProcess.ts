@@ -32,6 +32,8 @@ import type {
 } from './types';
 import { normalizeVisualStyleConfig } from './visualStyleConfig';
 import { validateBlueprintPointerIntegrity } from './blueprintHash';
+import { areNovelChaptersExactlyEqual, computeLegacyNovelChaptersDigest, computeNovelChaptersDigest } from './novelChapterDigest';
+export { computeLegacyNovelChaptersDigest, computeNovelChaptersDigest } from './novelChapterDigest';
 
 // ============================================================================
 // MODULAR FUTURE PROCESS LOGIC INTERFACES (NO AI API INTEGRATION IN PHASE 1)
@@ -209,20 +211,6 @@ function countWordsInText(text: string): number {
   return tokens > 10 ? tokens : Math.max(tokens, Math.ceil(trimmed.length / 6));
 }
 
-export function computeNovelChaptersDigest(
-  chapters: Array<{ chapter_id: string; title: string; compiled_text: string }>
-): string {
-  const normalized = chapters
-    .map((c) => `${c.chapter_id}::${c.title.trim()}::${c.compiled_text.trim()}`)
-    .join('\n===\n');
-  let hash = 2166136261;
-  for (let i = 0; i < normalized.length; i++) {
-    hash ^= normalized.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `DIG_${(hash >>> 0).toString(16).padStart(8, '0')}_${normalized.length}`;
-}
-
 export function computeProjectCurrentNovelDigest(project: NovelProject): string {
   const sorted = [...project.chapters].sort((a, b) => a.chapter_number - b.chapter_number);
   const items = sorted.map((ch) => {
@@ -236,6 +224,20 @@ export function computeProjectCurrentNovelDigest(project: NovelProject): string 
     };
   });
   return computeNovelChaptersDigest(items);
+}
+
+export function computeLegacyProjectCurrentNovelDigest(project: NovelProject): string {
+  const sorted = [...project.chapters].sort((a, b) => a.chapter_number - b.chapter_number);
+  const items = sorted.map((chapter) => ({
+    chapter_id: chapter.chapter_id,
+    title: chapter.title,
+    compiled_text: [...chapter.parts]
+      .filter((part) => part.novel_text.trim().length > 0)
+      .sort((a, b) => a.part_number - b.part_number)
+      .map((part) => part.novel_text.trim())
+      .join('\n\n'),
+  }));
+  return computeLegacyNovelChaptersDigest(items);
 }
 
 export function createEmptyTwoStageProcessRecord(): TwoStageProcessRecord {
@@ -551,17 +553,22 @@ export function normalizeTwoStageProcessRecord(
     !isLockedOrRevisingCompleteNovel
   ) {
     const liveChSnap = buildApprovedChaptersOnlySnapshot(project, 'process_01_approval');
-    if (
-      liveChSnap &&
-      (!sourceSnapshot ||
-        sourceSnapshot.chapters.map((c) => c.chapter_id).join(',') !==
-          liveChSnap.chapters.map((c) => c.chapter_id).join(',') ||
-        (sourceSnapshot.content_digest &&
-          sourceSnapshot.content_digest !== liveChSnap.content_digest))
-    ) {
-      sourceSnapshot = liveChSnap;
-      entryMode = 'linked_process_01';
-      unlockedAt = unlockedAt || liveChSnap.approved_at;
+    if (liveChSnap) {
+      const chapterIdsChanged =
+        !sourceSnapshot ||
+        sourceSnapshot.chapters.map((chapter) => chapter.chapter_id).join(',') !==
+          liveChSnap.chapters.map((chapter) => chapter.chapter_id).join(',');
+      const exactApprovedContentMatch =
+        Boolean(sourceSnapshot) &&
+        areNovelChaptersExactlyEqual(sourceSnapshot!.chapters, liveChSnap.chapters);
+      if (!sourceSnapshot || chapterIdsChanged || !exactApprovedContentMatch) {
+        sourceSnapshot = liveChSnap;
+        entryMode = 'linked_process_01';
+        unlockedAt = unlockedAt || liveChSnap.approved_at;
+      } else if (sourceSnapshot.content_digest !== liveChSnap.content_digest) {
+        // Migrate a verified legacy FNV snapshot without replacing its approval identity.
+        sourceSnapshot = { ...sourceSnapshot, content_digest: liveChSnap.content_digest };
+      }
     }
   }
 
@@ -627,7 +634,7 @@ export function getProcessExecutionState(
     : arch.process_02_run ?? createDefaultProcessExecutionState('process_02');
 }
 
-export function validateApprovedNovelSnapshotForProcess02(
+export function validateApprovedNovelSnapshotForProcess02Sync(
   project: NovelProject
 ): { valid: true; snapshot: ApprovedNovelSnapshot } | { valid: false; reason: string } {
   const invalid = (reason: string) => ({ valid: false as const, reason });
@@ -689,8 +696,7 @@ export function validateApprovedNovelSnapshotForProcess02(
     return { valid: true, snapshot: directSnapshot };
   }
 
-  // Use the persisted record directly. Normalizing here can synthesize or refresh a
-  // snapshot from mutable chapter flags, which would turn an unapproved edit into approval.
+  // Validate the persisted snapshot directly; never synthesize approval from mutable chapter flags.
   const arch = project.process_architecture;
   const snapshot = arch?.process_02_source_snapshot ?? null;
   if (!arch || !snapshot) {
@@ -718,16 +724,20 @@ export function validateApprovedNovelSnapshotForProcess02(
   if (snapshot.chapters.some((chapter) => !chapter.compiled_text?.trim())) {
     return invalid('Approved Novel Snapshot contains an empty chapter.');
   }
+
   const snapshotDigest = computeNovelChaptersDigest(snapshot.chapters);
-  if (!snapshot.content_digest || snapshot.content_digest !== snapshotDigest) {
+  const legacySnapshotDigest = computeLegacyNovelChaptersDigest(snapshot.chapters);
+  const isLegacySnapshot = snapshot.content_digest === legacySnapshotDigest;
+  if (!snapshot.content_digest || (snapshot.content_digest !== snapshotDigest && !isLegacySnapshot)) {
     return invalid('Approved Novel Snapshot content digest is missing or invalid.');
   }
+  const migratedSnapshot = { ...snapshot, content_digest: snapshotDigest };
 
   if (snapshot.source_mode === 'standalone_approved_import') {
     if (arch.process_02_entry_mode !== 'standalone_import') {
       return invalid('Standalone approval snapshot does not match the persisted Process 02 entry mode.');
     }
-    return { valid: true, snapshot };
+    return { valid: true, snapshot: migratedSnapshot };
   }
   if (snapshot.source_mode !== 'process_01_approval' || arch.process_02_entry_mode !== 'linked_process_01') {
     return invalid('Approved Novel Snapshot source mode does not match the persisted Process 02 entry mode.');
@@ -743,6 +753,7 @@ export function validateApprovedNovelSnapshotForProcess02(
   if (project.complete_novel_review?.approval_status === 'approved') {
     const review = project.complete_novel_review;
     const currentDigest = computeProjectCurrentNovelDigest(project);
+    const legacyCurrentDigest = computeLegacyProjectCurrentNovelDigest(project);
     const currentApprovedSnapshot = buildApprovedNovelSnapshotFromProject(
       project,
       review.review_notes,
@@ -757,8 +768,8 @@ export function validateApprovedNovelSnapshotForProcess02(
       snapshot.draft_revision !== review.draft_revision ||
       snapshot.approved_at !== review.approved_at ||
       !review.content_digest ||
-      review.content_digest !== currentDigest ||
-      snapshot.content_digest !== currentApprovedSnapshot.content_digest ||
+      (review.content_digest !== currentDigest && review.content_digest !== legacyCurrentDigest) ||
+      !areNovelChaptersExactlyEqual(snapshot.chapters, currentApprovedSnapshot.chapters) ||
       snapshot.chapters_count !== project.chapters.length
     ) {
       return invalid('Approved Novel Snapshot does not match the current approved novel transaction or content.');
@@ -778,15 +789,14 @@ export function validateApprovedNovelSnapshotForProcess02(
         return invalid(`Approved Novel Snapshot chapter "${snapChapter.chapter_id}" no longer matches its approved version.`);
       }
     }
-    return { valid: true, snapshot };
+    return { valid: true, snapshot: migratedSnapshot };
   }
 
-  // Per-chapter approvals remain supported without requiring Full Novel Review.
-  // Compare against the persisted approved chapters, not a normalized/synthesized snapshot.
+  // Per-chapter approval fallback compares the exact approved chapter content, not only its digest.
   const liveApprovedSnapshot = buildApprovedChaptersOnlySnapshot(project, 'process_01_approval');
   if (
     !liveApprovedSnapshot ||
-    liveApprovedSnapshot.content_digest !== snapshot.content_digest ||
+    !areNovelChaptersExactlyEqual(liveApprovedSnapshot.chapters, snapshot.chapters) ||
     liveApprovedSnapshot.chapters_count !== snapshot.chapters_count
   ) {
     return invalid('Approved chapter snapshot is stale or no longer matches the currently approved chapter content.');
@@ -814,7 +824,13 @@ export function validateApprovedNovelSnapshotForProcess02(
       return invalid(`Approved chapter "${snapChapter.chapter_id}" no longer matches its persisted approval transaction.`);
     }
   }
-  return { valid: true, snapshot };
+  return { valid: true, snapshot: migratedSnapshot };
+}
+
+export async function validateApprovedNovelSnapshotForProcess02(
+  project: NovelProject
+): Promise<{ valid: true; snapshot: ApprovedNovelSnapshot } | { valid: false; reason: string }> {
+  return validateApprovedNovelSnapshotForProcess02Sync(project);
 }
 
 export function isFinalOutputAvailable(
@@ -1264,7 +1280,7 @@ export function deriveProcess01State(project: NovelProject): Process01DerivedSta
 export function deriveProcess02State(project: NovelProject): Process02DerivedState {
   const arch = normalizeTwoStageProcessRecord(project.process_architecture, project);
   const executionState = getProcessExecutionState(project, 'process_02');
-  const validation = validateApprovedNovelSnapshotForProcess02(project);
+  const validation = validateApprovedNovelSnapshotForProcess02Sync(project);
   const entryGateUnlocked = validation.valid;
   const snapshot = validation.valid ? validation.snapshot : arch.process_02_source_snapshot;
   const approvedChaptersUnlockedCount = snapshot?.chapters.length ?? 0;

@@ -24,7 +24,7 @@ import {
   type ProjectLibraryCardMeta,
   type ProjectLibraryCategory,
 } from '../core/projectLibrary';
-import { validateApprovedNovelSnapshotForProcess02 } from '../core/twoStageProcess';
+import { validateApprovedNovelSnapshotForProcess02Sync } from '../core/twoStageProcess';
 import { deriveHomeQuickActionSummary } from '../core/workflowGuidance';
 import type { NovelProject, ProcessKind } from '../core/types';
 import { StudioCollapsible } from './ui/StudioPrimitives';
@@ -157,7 +157,7 @@ export const DashboardPanel: React.FC<DashboardPanelProps> = ({
       return;
     }
 
-    const p2Gate = validateApprovedNovelSnapshotForProcess02(activeProject);
+    const p2Gate = validateApprovedNovelSnapshotForProcess02Sync(activeProject);
     if (
       p2Gate.valid &&
       (!p2Run || p2Run.status === 'IDLE' || p2Run.status === 'CANCELLED')

@@ -1,5 +1,7 @@
 import { validateShotSequenceContinuity } from '../shotTransitionEngine';
 import {
+  computeLegacyNovelChaptersDigest,
+  computeLegacyProjectCurrentNovelDigest,
   computeNovelChaptersDigest,
   computeProjectCurrentNovelDigest,
   normalizeTwoStageProcessRecord,
@@ -437,7 +439,8 @@ export class RuleBasedContinuityChecker {
     const snapshot = arch.process_02_source_snapshot;
     if (snapshot) {
       const recomputed = computeNovelChaptersDigest(snapshot.chapters);
-      if (snapshot.content_digest && snapshot.content_digest !== recomputed) {
+      const legacyDigest = computeLegacyNovelChaptersDigest(snapshot.chapters);
+      if (snapshot.content_digest && snapshot.content_digest !== recomputed && snapshot.content_digest !== legacyDigest) {
         addFinding({
           category: 'snapshot_integrity',
           severity: 'CRITICAL',
@@ -448,11 +451,14 @@ export class RuleBasedContinuityChecker {
           navigationSection: 'novel',
         });
       }
+      const currentDigest = computeProjectCurrentNovelDigest(project);
+      const legacyCurrentDigest = computeLegacyProjectCurrentNovelDigest(project);
       if (
         snapshot.source_mode === 'process_01_approval' &&
         project.chapters.length > 0 &&
         snapshot.content_digest &&
-        computeProjectCurrentNovelDigest(project) !== snapshot.content_digest
+        snapshot.content_digest !== currentDigest &&
+        snapshot.content_digest !== legacyCurrentDigest
       ) {
         addFinding({
           category: 'snapshot_integrity',

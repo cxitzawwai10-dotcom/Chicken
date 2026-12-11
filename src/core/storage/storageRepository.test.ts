@@ -15,6 +15,7 @@ import {
   verifySha256Hex,
 } from './integrity';
 import { WebIndexedDbRepository } from './WebIndexedDbRepository';
+import { computeLegacyNovelChaptersDigest } from '../twoStageProcess';
 
 // ============================================================================
 // MINIMAL IN-MEMORY IDBFactory HARNESS FOR DETERMINISTIC UNIT TESTS
@@ -518,9 +519,11 @@ test('integrity helpers produce deterministic SHA-256 digests and preserve FNV-1
     canonicalJsonStringify({ a: { c: 3, d: 4 }, b: 2 })
   );
 
-  const fnv = computeCanonicalNovelDigest([
+  const chapterDigestInput = [
     { chapter_id: 'CH_001', title: 'အခန်း ၁', compiled_text: burmeseText },
-  ]);
+  ];
+  assert.match(computeCanonicalNovelDigest(chapterDigestInput), /^sha256:[a-f0-9]{64}$/);
+  const fnv = computeLegacyNovelChaptersDigest(chapterDigestInput);
   assert.match(fnv, /^DIG_[a-f0-9]{8}_\d+$/);
 
   const proj = makeSampleProject('PROJECT_001', 'uid_alpha', 'မိုးစက်ပုံပြင်');
@@ -715,6 +718,11 @@ test('Section A isolation: composite keys prevent same project_id/child/checkpoi
   // saveCheckpoint, saveRevisionSnapshot, and appendTelemetryEvent reject unowned projects
   const aliceOnlyProj = makeSampleProject('PROJECT_ALICE_ONLY', 'uid_alice', 'Secret Alice Project');
   await repo.saveProjectAtomic('uid_alice', aliceOnlyProj);
+  // SQL-04: a foreign owner payload cannot overwrite an existing owner's local project.
+  await assert.rejects(
+    () => repo.saveProjectAtomic('uid_bob', aliceOnlyProj),
+    /belongs to another account/
+  );
 
   await assert.rejects(
     () => repo.saveCheckpoint(makeCheckpointRecord('uid_bob', 'PROJECT_ALICE_ONLY', 'CP_HIJACK', 'Hijack')),

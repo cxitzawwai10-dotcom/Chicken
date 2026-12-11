@@ -1,6 +1,7 @@
 import { normalizeProject, nowIso } from '../studioEngine';
 import {
   buildApprovedNovelSnapshotFromProject,
+  computeLegacyNovelChaptersDigest,
   computeNovelChaptersDigest,
   getProcessExecutionState,
   normalizeTwoStageProcessRecord,
@@ -157,7 +158,8 @@ export class ProjectDataManager {
   verifySnapshotDigest(snapshot: ApprovedNovelSnapshot): boolean {
     if (!snapshot || !Array.isArray(snapshot.chapters)) return false;
     const expected = computeNovelChaptersDigest(snapshot.chapters);
-    return !snapshot.content_digest || snapshot.content_digest === expected;
+    const legacy = computeLegacyNovelChaptersDigest(snapshot.chapters);
+    return !snapshot.content_digest || snapshot.content_digest === expected || snapshot.content_digest === legacy;
   }
 
   createRollbackPoint(project: NovelProject, label = 'checkpoint'): RollbackPoint {

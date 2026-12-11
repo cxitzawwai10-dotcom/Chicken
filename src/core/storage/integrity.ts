@@ -1,5 +1,6 @@
 import type { NovelProject } from '../types';
 import {
+  computeLegacyNovelChaptersDigest,
   computeNovelChaptersDigest,
   computeProjectCurrentNovelDigest,
 } from '../twoStageProcess';
@@ -94,7 +95,7 @@ export function canonicalJsonStringify(value: unknown): string {
 }
 
 /**
- * Preserves existing FNV-1a snapshot compatibility (`DIG_<hex>_<len>`) used by Process 01 -> Process 02.
+ * Computes the current canonical SHA-256 digest used by new Process 01 -> Process 02 snapshots.
  */
 export function computeCanonicalNovelDigest(
   chapters: CanonicalChapterDigestInput[]
@@ -119,7 +120,7 @@ export function computeFnv1aCompatDigestForProjects(projects: NovelProject[]): s
           .join('\n\n'),
       }))
   );
-  return computeNovelChaptersDigest(chapters);
+  return computeLegacyNovelChaptersDigest(chapters);
 }
 
 function validateLocalBackupPayload(payload: unknown, ownerUid: string): {
