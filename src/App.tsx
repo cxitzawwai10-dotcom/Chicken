@@ -4271,6 +4271,7 @@ const executeNativePipeline = async (
         }
         const persistedGate = await validateApprovedNovelSnapshotForProcess02(persistedProject);
         const requestedGate = await validateApprovedNovelSnapshotForProcess02(targetProject);
+        if (!isCurrentAction()) throw createAbortedRequestError();
         if (
           !persistedGate.valid ||
           !requestedGate.valid ||
@@ -4284,6 +4285,7 @@ const executeNativePipeline = async (
           );
         }
         process02CasBaseline = await captureProcess02CasBaseline(reqUid, persistedProject, validateApprovedNovelSnapshotForProcess02);
+        if (!isCurrentAction()) throw createAbortedRequestError();
         executionProject = persistedProject;
       }
 
