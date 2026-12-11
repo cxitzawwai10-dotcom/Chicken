@@ -137,3 +137,40 @@ test('ACT-02 same-session supersede fences an older Process 02 CAS action before
   assert.equal(state.calls.length, 0);
   assert.equal(state.getLatest().generatedOutput, undefined);
 });
+
+test('ACT-03 the latest same-session action is allowed to persist its result', async () => {
+  const state = makeRepository(makeProject());
+  const baseline = await baselineFor(state.getLatest());
+  const guard = new SessionEpochGuard();
+  guard.begin();
+  const latestAction = guard.begin();
+  const saved = await saveProcess02ProjectWithCas(
+    state.repo,
+    baseline,
+    makeProject({ generatedOutput: 'latest-action-output' }),
+    validate,
+    () => guard.isCurrent(latestAction)
+  );
+  assert.equal((saved as Fixture).generatedOutput, 'latest-action-output');
+  assert.equal(state.calls.length, 1);
+});
+
+test('ACT-04 logout/session invalidation fences a pending same-session action before persistence', async () => {
+  const state = makeRepository(makeProject());
+  const baseline = await baselineFor(state.getLatest());
+  const guard = new SessionEpochGuard();
+  const pendingAction = guard.begin();
+  guard.invalidate();
+  await assert.rejects(
+    () => saveProcess02ProjectWithCas(
+      state.repo,
+      baseline,
+      makeProject({ generatedOutput: 'post-logout-stale-output' }),
+      validate,
+      () => guard.isCurrent(pendingAction)
+    ),
+    { name: 'AbortError' }
+  );
+  assert.equal(state.calls.length, 0);
+  assert.equal(state.getLatest().generatedOutput, undefined);
+});
