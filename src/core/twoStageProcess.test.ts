@@ -147,7 +147,7 @@ test('empty project initializes independent two-stage defaults and derives locke
   assert.ok(DEFERRED_PHASE_2_CAPABILITIES.length >= 4);
 });
 
-test('Process 01 approval locks immutable snapshot and subsequent Process 01 rejection preserves Process 02 snapshot independence', () => {
+test('Process 01 approval locks immutable snapshot and subsequent Process 01 rejection preserves Process 02 snapshot independence', async () => {
   let project = createEmptyProject('P_INDEP', 'Yangon Nocturne');
   project.story_input.raw_idea = 'Mystery in 1998 Yangon';
   project.workflow.architecture_approved = true;
@@ -181,7 +181,7 @@ test('Process 01 approval locks immutable snapshot and subsequent Process 01 rej
     lockedSnapshotId
   );
   assert.equal(deriveProcess02State(project).entryGateUnlocked, false);
-  assert.equal(validateApprovedNovelSnapshotForProcess02(project).valid, false);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(project).valid, false);
 });
 
 test('importStandaloneApprovedNovelIntoProject unlocks Process 02 independently without touching Process 01 chapters', () => {
@@ -372,22 +372,22 @@ test('isFinalOutputAvailable keeps completed Chapter 1 Final Output available ev
 });
 
 
-test('Process 02 approval gate rejects missing, mismatched, rejected, and stale approval snapshots', () => {
+test('Process 02 approval gate rejects missing, mismatched, rejected, and stale approval snapshots', async () => {
   const empty = createEmptyProject('P_APPROVAL_GATE_EMPTY', 'Approval Gate');
-  assert.equal(validateApprovedNovelSnapshotForProcess02(empty).valid, false);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(empty).valid, false);
 
   let project = createEmptyProject('P_APPROVAL_GATE_CHAPTER', 'Approval Gate');
   project.chapters = [makeApprovedChapter(1)];
   project.process_architecture = normalizeTwoStageProcessRecord(project.process_architecture, project);
-  assert.equal(validateApprovedNovelSnapshotForProcess02(project).valid, true);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(project).valid, true);
 
   const mismatchedProject = structuredClone(project);
   mismatchedProject.process_architecture!.process_02_source_snapshot!.source_project_id = 'OTHER_PROJECT';
-  assert.equal(validateApprovedNovelSnapshotForProcess02(mismatchedProject).valid, false);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(mismatchedProject).valid, false);
 
   const mismatchedTransaction = structuredClone(project);
   mismatchedTransaction.process_architecture!.process_02_source_snapshot!.chapters[0].approval_version_id = 'CHVER_WRONG';
-  assert.equal(validateApprovedNovelSnapshotForProcess02(mismatchedTransaction).valid, false);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(mismatchedTransaction).valid, false);
 
   const changedContent = structuredClone(project);
   changedContent.chapters[0].parts[0].novel_text += '\\nUnapproved content mutation.';
@@ -395,18 +395,18 @@ test('Process 02 approval gate rejects missing, mismatched, rejected, and stale 
     changedContent.process_architecture,
     changedContent
   );
-  assert.equal(validateApprovedNovelSnapshotForProcess02(changedContent).valid, false);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(changedContent).valid, false);
 
   const rejectedPart = structuredClone(project);
   rejectedPart.chapters[0].parts[0].approval_status = 'rejected';
-  assert.equal(validateApprovedNovelSnapshotForProcess02(rejectedPart).valid, false);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(rejectedPart).valid, false);
 
   const cancelledChapter = structuredClone(project);
   cancelledChapter.chapters[0].chapter_lifecycle_status = 'CANCELLED';
-  assert.equal(validateApprovedNovelSnapshotForProcess02(cancelledChapter).valid, false);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(cancelledChapter).valid, false);
 });
 
-test('Process 02 approval gate rejects Process 01 revision/rejection while retaining the immutable historical snapshot', () => {
+test('Process 02 approval gate rejects Process 01 revision/rejection while retaining the immutable historical snapshot', async () => {
   let project = createEmptyProject('P_APPROVAL_GATE_REJECTED', 'Rejected Approval');
   project.story_input.raw_idea = 'Approved novel later returned for revision';
   project.workflow.architecture_approved = true;
@@ -424,9 +424,47 @@ test('Process 02 approval gate rejects Process 01 revision/rejection while retai
     approval_status: 'approved',
   }));
   project = approveCompleteNovelTransaction(project, 'Initial approval');
-  assert.equal(validateApprovedNovelSnapshotForProcess02(project).valid, true);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(project).valid, true);
   const historicalSnapshotId = project.process_architecture?.process_02_source_snapshot?.snapshot_id;
   project = rejectCompleteNovelTransaction(project, 'Needs revision');
   assert.equal(project.process_architecture?.process_02_source_snapshot?.snapshot_id, historicalSnapshotId);
-  assert.equal(validateApprovedNovelSnapshotForProcess02(project).valid, false);
+  assert.await equal(validateApprovedNovelSnapshotForProcess02(project).valid, false);
+});
+test('SHA-01..03: canonical SHA-256 digest is deterministic and binds chapter identity, title and prose', () => {
+  const chapters = [{ chapter_id: 'c1', title: ' T ', compiled_text: ' hello ' }];
+  assert.equal(
+    computeNovelChaptersDigest(chapters),
+    'sha256:6f67700b2a95ab75d4168f5d6fb2625ab3effff40075e6edeb17fc38e5ebc164'
+  );
+  assert.notEqual(computeNovelChaptersDigest(chapters), computeNovelChaptersDigest([
+    { ...chapters[0], compiled_text: 'hello changed' },
+  ]));
+  assert.notEqual(computeNovelChaptersDigest(chapters), computeNovelChaptersDigest([
+    { ...chapters[0], title: 'Different title' },
+  ]));
+  assert.notEqual(computeNovelChaptersDigest(chapters), computeNovelChaptersDigest([
+    { ...chapters[0], chapter_id: 'c2' },
+  ]));
+});
+
+test('SHA-04: a valid legacy FNV snapshot is accepted and returned with a SHA-256 migration digest', async () => {
+  const project = createEmptyProject('P_LEGACY_SHA_MIGRATION', 'Legacy Snapshot');
+  project.chapters = [makeApprovedChapter(1)];
+  project.process_architecture = normalizeTwoStageProcessRecord(project.process_architecture, project);
+  const snapshot = project.process_architecture!.process_02_source_snapshot!;
+  snapshot.content_digest = computeLegacyNovelChaptersDigest(snapshot.chapters);
+  const result = await validateApprovedNovelSnapshotForProcess02(project);
+  assert.equal(result.valid, true);
+  if (result.valid) assert.match(result.snapshot.content_digest ?? '', /^sha256:[a-f0-9]{64}$/);
+});
+
+test('SHA-05: a legacy digest that matches tampered snapshot bytes cannot bypass live approved-content comparison', async () => {
+  const project = createEmptyProject('P_LEGACY_SHA_TAMPER', 'Legacy Snapshot Tamper');
+  project.chapters = [makeApprovedChapter(1)];
+  project.process_architecture = normalizeTwoStageProcessRecord(project.process_architecture, project);
+  const snapshot = project.process_architecture!.process_02_source_snapshot!;
+  snapshot.chapters[0].compiled_text += ' changed after approval';
+  snapshot.content_digest = computeLegacyNovelChaptersDigest(snapshot.chapters);
+  const result = await validateApprovedNovelSnapshotForProcess02(project);
+  assert.equal(result.valid, false);
 });
