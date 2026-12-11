@@ -84,18 +84,22 @@ test('6 version mismatch never triggers an unconditional fallback save', async (
   await assert.rejects(() => saveProcess02ProjectWithCas(state.repo, baseline, makeProject(), validate), Process02SaveConflictError);
   assert.equal(state.calls.length, 0); assert.equal(state.getLatest().project.title, 'External winner');
 });
-test('7 VERSION_CONFLICT preserves latest persisted project', async () => {
+test('7 VERSION_CONFLICT preserves latest project and never retries unconditionally', async () => {
   const state = makeRepository(makeProject()), baseline = baselineFor(state.getLatest());
+  let calls = 0;
   state.repo.saveProjectAtomic = async () => {
+    calls += 1;
     const conflict = new Error('VERSION_CONFLICT') as Error & { code: string };
     conflict.code = 'VERSION_CONFLICT'; throw conflict;
   };
   await assert.rejects(() => saveProcess02ProjectWithCas(state.repo, baseline, makeProject(), validate), Process02SaveConflictError);
+  assert.equal(calls, 1);
   assert.equal(state.getLatest().project.title, 'Approved project');
 });
-test('8 cancellation/sessionEpoch invalidation prevents stale commit', async () => {
+test('8 cancellation/sessionEpoch invalidation before CAS prevents stale commit', async () => {
   const state = makeRepository(makeProject()), baseline = baselineFor(state.getLatest());
-  await assert.rejects(() => saveProcess02ProjectWithCas(state.repo, baseline, makeProject(), validate, () => false), { name: 'AbortError' });
+  let checks = 0;
+  await assert.rejects(() => saveProcess02ProjectWithCas(state.repo, baseline, makeProject(), validate, () => ++checks < 3), { name: 'AbortError' });
   assert.equal(state.calls.length, 0);
 });
 test('9 owner isolation rejects a foreign owner candidate', async () => {
