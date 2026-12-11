@@ -1,0 +1,129 @@
+name: Email Audit Snapshot
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  email-audit-snapshot:
+    name: Generate and email source snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 10
+
+      - name: Generate code snapshot
+        id: snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SNAPSHOT="chicken-code-snapshot.txt"
+          FILE_LIST="$(mktemp)"
+          trap 'rm -f "$FILE_LIST"' EXIT
+
+          git log -n 10 --oneline > /tmp/chicken-last-10-commits.txt
+          git rev-parse HEAD > /tmp/chicken-head-sha.txt
+          git log -1 --format=%s > /tmp/chicken-latest-subject.txt
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > /tmp/chicken-utc-timestamp.txt
+
+          find . -type f \
+            \( -path './package.json' \
+            -o -path './.github/workflows/*.yml' \
+            -o -path './src/*' \
+            -o -path './android/app/src/*' \
+            -o -name 'capacitor.config.*' \) \
+            -not -path './.git/*' \
+            -not -path './node_modules/*' \
+            -not -path './dist/*' \
+            -not -path './build/*' \
+            | sort > "$FILE_LIST"
+
+          {
+            echo "CHICKEN CODE AUDIT SNAPSHOT"
+            echo "UTC timestamp: $(cat /tmp/chicken-utc-timestamp.txt)"
+            echo "main HEAD SHA: $(cat /tmp/chicken-head-sha.txt)"
+            echo
+            echo "=== LAST 10 COMMITS ==="
+            cat /tmp/chicken-last-10-commits.txt
+            echo
+            echo "=== FULL DIRECTORY TREE (excluded: .git, node_modules, dist, build) ==="
+            find . -mindepth 1 \
+              \( -type d \( -name .git -o -name node_modules -o -name dist -o -name build \) -prune \) \
+              -o -print | sort
+            echo
+            echo "=== SOURCE AND CONFIG FILE CONTENTS ==="
+            while IFS= read -r file; do
+              [ -f "$file" ] || continue
+              printf '\n=== FILE: %s ===\n' "${file#./}"
+              cat "$file"
+              printf '\n'
+            done < "$FILE_LIST"
+          } > "$SNAPSHOT"
+
+          cp "$FILE_LIST" /tmp/chicken-audit-file-list.txt
+          echo "head_sha=$(cat /tmp/chicken-head-sha.txt)" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$(cat /tmp/chicken-utc-timestamp.txt)" >> "$GITHUB_OUTPUT"
+          echo "latest_subject=$(cat /tmp/chicken-latest-subject.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Email snapshot through Gmail SMTP
+        env:
+          AUDIT_EMAIL: ${{ secrets.AUDIT_EMAIL }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          SHORT_SHA: ${{ steps.snapshot.outputs.short_sha }}
+          HEAD_SHA: ${{ steps.snapshot.outputs.head_sha }}
+          SNAPSHOT_TIMESTAMP: ${{ steps.snapshot.outputs.timestamp }}
+          LATEST_SUBJECT: ${{ steps.snapshot.outputs.latest_subject }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$AUDIT_EMAIL" || { echo "AUDIT_EMAIL secret is missing"; exit 1; }
+          test -n "$GMAIL_APP_PASSWORD" || { echo "GMAIL_APP_PASSWORD secret is missing"; exit 1; }
+          python3 <<'PY'
+          import os
+          import smtplib
+          from email.message import EmailMessage
+          from pathlib import Path
+
+          audit_email = os.environ["AUDIT_EMAIL"]
+          app_password = os.environ["GMAIL_APP_PASSWORD"]
+          snapshot_path = Path("chicken-code-snapshot.txt")
+          file_list_path = Path("/tmp/chicken-audit-file-list.txt")
+
+          file_list = file_list_path.read_text(encoding="utf-8").splitlines()
+          listed_files = "\n".join(f"- {path.removeprefix('./')}" for path in file_list)
+          if not listed_files:
+              listed_files = "- No matching source/config files found"
+
+          message = EmailMessage()
+          message["From"] = audit_email
+          message["To"] = audit_email
+          message["Subject"] = f"[Chicken Audit] main @ {os.environ['SHORT_SHA']}"
+          message.set_content(
+              "Chicken main branch audit snapshot is attached.\n\n"
+              f"UTC timestamp: {os.environ['SNAPSHOT_TIMESTAMP']}\n"
+              f"main HEAD SHA: {os.environ['HEAD_SHA']}\n"
+              f"Latest commit: {os.environ['LATEST_SUBJECT']}\n\n"
+              f"Included source/config files:\n{listed_files}\n"
+          )
+          message.add_attachment(
+              snapshot_path.read_bytes(),
+              maintype="text",
+              subtype="plain",
+              filename=snapshot_path.name,
+          )
+
+          with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as smtp:
+              smtp.login(audit_email, app_password)
+              smtp.send_message(message)
+          print(f"Audit snapshot emailed to configured audit mailbox for {os.environ['SHORT_SHA']}.")
+          PY
