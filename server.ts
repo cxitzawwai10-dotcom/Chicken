@@ -2829,7 +2829,7 @@ async function startServer() {
             event.status === 'failed' ||
             event.status === 'blocked'
           ) {
-            emittedProj = saveProcessScopedUpdate(snapshot);
+            emittedProj = await saveProcessScopedUpdate(snapshot);
           }
           if (!clientClosed && !res.writableEnded) {
             res.write(`${JSON.stringify({ type: 'progress', processKind, event, project: emittedProj })}\n`);
@@ -2842,7 +2842,7 @@ async function startServer() {
           ? await runNovelCreationPipeline(project, commonOptions)
           : await runCinematicProductionPipeline(project, commonOptions);
 
-      const savedMerged = saveProcessScopedUpdate(result.project);
+      const savedMerged = await saveProcessScopedUpdate(result.project);
       result.project = savedMerged;
       resolveFinished(savedMerged);
 
