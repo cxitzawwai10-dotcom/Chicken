@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { AlertTriangle, Check, Copy } from 'lucide-react';
+import { copyPromptSafely } from './shotClipboard';
 import type { SceneRecord, ShotRecord } from '../core/types';
 import { extractThreePromptBoxes } from '../core/twoStageProcess';
 import { StageStatusBadge } from './StageStatusBadge';
@@ -12,31 +13,6 @@ interface ShotThreeBoxCardProps {
   testIdPrefix?: string;
 }
 
-async function copyPromptSafely(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fallback below
-    }
-  }
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const ok = document.execCommand('copy');
-    textarea.remove();
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 export const ShotThreeBoxCard: React.FC<ShotThreeBoxCardProps> = ({
   shot,
   scene,
@@ -45,10 +21,17 @@ export const ShotThreeBoxCard: React.FC<ShotThreeBoxCardProps> = ({
   testIdPrefix = 'three-box-shot',
 }) => {
   const [copiedBox, setCopiedBox] = useState<number | null>(null);
+  const [copyErrorBox, setCopyErrorBox] = useState<number | null>(null);
   const threeBoxes = extractThreePromptBoxes(shot, scene);
 
   const handleCopy = async (boxNumber: number, content: string) => {
-    await copyPromptSafely(content);
+    setCopyErrorBox(null);
+    const copied = await copyPromptSafely(content);
+    if (!copied) {
+      setCopiedBox(null);
+      setCopyErrorBox(boxNumber);
+      return;
+    }
     setCopiedBox(boxNumber);
     setTimeout(() => setCopiedBox((cur) => (cur === boxNumber ? null : cur)), 1600);
   };
@@ -131,6 +114,11 @@ export const ShotThreeBoxCard: React.FC<ShotThreeBoxCardProps> = ({
                       <>
                         <Check className="w-3.5 h-3.5 text-[#4ADE80]" />
                         <span className="text-[#4ADE80]">Copied</span>
+                      </>
+                    ) : copyErrorBox === box.boxNumber ? (
+                      <>
+                        <AlertTriangle className="w-3.5 h-3.5 text-[#FCA5A5]" />
+                        <span className="text-[#FCA5A5]">Copy failed</span>
                       </>
                     ) : (
                       <>
