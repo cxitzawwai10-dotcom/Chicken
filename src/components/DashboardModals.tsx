@@ -23,7 +23,7 @@ import {
 } from '../core/dashboardMetrics';
 import {
   getProcessExecutionState,
-  validateApprovedNovelSnapshotForProcess02,
+  validateApprovedNovelSnapshotForProcess02Sync,
 } from '../core/twoStageProcess';
 import type { NovelProject, ProcessKind } from '../core/types';
 import { StudioButton, StudioInput, StudioModal } from './ui/StudioPrimitives';
@@ -317,7 +317,7 @@ export const ActivityHistoryModal: React.FC<ActivityHistoryModalProps> = ({
 
   const p1Run = getProcessExecutionState(project, 'process_01');
   const p2Run = getProcessExecutionState(project, 'process_02');
-  const p2Gate = validateApprovedNovelSnapshotForProcess02(project);
+  const p2Gate = validateApprovedNovelSnapshotForProcess02Sync(project);
 
   const taggedStages = [
     ...p1Run.stages.map((st) => ({ ...st, processKind: 'process_01' as const })),
