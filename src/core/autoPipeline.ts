@@ -2356,7 +2356,7 @@ export async function runCinematicProductionPipeline(
 
   // Engine-level gate: MUST validate Approved Novel Snapshot AND a single selected chapterId before executing Process 02!
   const snapshotValidation = await validateApprovedNovelSnapshotForProcess02(project);
-  if (snapshotValidation.valid && project.process_architecture?.process_02_source_snapshot) {
+  if (snapshotValidation.valid && snapshotValidation.snapshot.source_mode !== 'direct_blueprint' && project.process_architecture?.process_02_source_snapshot) {
     project.process_architecture.process_02_source_snapshot.content_digest = snapshotValidation.snapshot.content_digest;
   }
   if (!snapshotValidation.valid) {
