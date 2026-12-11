@@ -191,4 +191,27 @@ object ActiveSessionOwnerHolder {
       )
     }
   }
+
+  /**
+   * Serializes a short, already-authorized persistence commit against every native
+   * session transition. The captured owner and epoch are revalidated while holding
+   * transitionLock; the callback must contain storage commit work only (no AI or I/O).
+   *
+   * Lock order is always transitionLock -> SQLCipher dbLock. Session transitions
+   * acquire only transitionLock and notify listeners after releasing it. The SQLCipher
+   * repository never calls back into this holder while dbLock is held, so there is no
+   * reverse dbLock -> transitionLock acquisition path.
+   */
+  fun <T> withAuthorizedSessionCommit(
+    snapshot: SessionSnapshot,
+    commit: () -> T
+  ): T = synchronized(transitionLock) {
+    val activeOwner = activeOwnerUid.get()
+    if (activeOwner != snapshot.ownerUid || sessionEpoch.get() != snapshot.epoch) {
+      throw SecurityException(
+        "Active session changed or signed out before persistence commit."
+      )
+    }
+    commit()
+  }
 }

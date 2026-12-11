@@ -139,8 +139,9 @@ class NativeStoragePlugin : Plugin() {
         projectObj.optString("owner_uid", "")
       )
       val expectedUpdatedAt = call.getString("expectedUpdatedAt")
-      val saved = helper.saveProjectAtomic(session.ownerUid, projectObj, expectedUpdatedAt)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.saveProjectAtomic(session.ownerUid, projectObj, expectedUpdatedAt)
+      }
       call.resolve(JSObject().put("project", saved))
     }
   }

@@ -1,6 +1,12 @@
 package com.cinematicaistudio.novelengine.security
 
 import java.net.InetAddress
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -405,4 +411,123 @@ class SecurityPoliciesTest {
     SsrfGuard.ensureNoRedirectStatus(200)
     SsrfGuard.ensureNoRedirectStatus(401)
   }
+
+  @Test
+  fun sessionCommitFence_saveWinsTransitionAndTransitionWaitsForCommit() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val snapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_alice")
+    val saveEntered = CountDownLatch(1)
+    val allowCommit = CountDownLatch(1)
+    val transitionAttempted = CountDownLatch(1)
+    val events = Collections.synchronizedList(mutableListOf<String>())
+    val failure = AtomicReference<Throwable?>(null)
+
+    val saveThread = Thread {
+      try {
+        ActiveSessionOwnerHolder.withAuthorizedSessionCommit(snapshot) {
+          saveEntered.countDown()
+          check(allowCommit.await(5, TimeUnit.SECONDS)) { "Timed out waiting to finish commit" }
+          events.add("save-committed")
+        }
+      } catch (error: Throwable) {
+        failure.set(error)
+      }
+    }
+    val transitionThread = Thread {
+      try {
+        check(saveEntered.await(5, TimeUnit.SECONDS)) { "Save did not enter commit fence" }
+        transitionAttempted.countDown()
+        ActiveSessionOwnerHolder.setActiveOwner("uid_bob")
+        events.add("transition-effective")
+      } catch (error: Throwable) {
+        failure.set(error)
+      }
+    }
+
+    saveThread.start()
+    assertTrue(saveEntered.await(5, TimeUnit.SECONDS))
+    transitionThread.start()
+    assertTrue(transitionAttempted.await(5, TimeUnit.SECONDS))
+    allowCommit.countDown()
+    saveThread.join(5_000)
+    transitionThread.join(5_000)
+
+    assertFalse("Save thread deadlocked", saveThread.isAlive)
+    assertFalse("Transition thread deadlocked", transitionThread.isAlive)
+    failure.get()?.let { throw AssertionError("Concurrent fence operation failed", it) }
+    assertEquals(listOf("save-committed", "transition-effective"), events.toList())
+    assertEquals("uid_bob", ActiveSessionOwnerHolder.requireSessionOwner())
+  }
+
+  @Test
+  fun sessionCommitFence_transitionWinsAndRejectsStaleSaveBeforeWrite() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val staleSnapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_alice")
+    ActiveSessionOwnerHolder.setActiveOwner("uid_bob")
+    val writes = AtomicInteger(0)
+
+    try {
+      ActiveSessionOwnerHolder.withAuthorizedSessionCommit(staleSnapshot) {
+        writes.incrementAndGet()
+      }
+      fail("Expected stale session commit to be rejected")
+    } catch (_: SecurityException) {
+      // expected: transition won before commit fence acquisition
+    }
+
+    assertEquals(0, writes.get())
+    assertEquals("uid_bob", ActiveSessionOwnerHolder.requireSessionOwner())
+  }
+
+  @Test
+  fun sessionCommitFence_repeatedTransitionsAndSavesCompleteWithoutDeadlock() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val barrier = CyclicBarrier(2)
+    val writes = AtomicInteger(0)
+    val failure = AtomicReference<Throwable?>(null)
+
+    val saveThread = Thread {
+      try {
+        repeat(40) {
+          barrier.await(5, TimeUnit.SECONDS)
+          val owner = ActiveSessionOwnerHolder.getActiveOwner()
+          if (owner != null) {
+            try {
+              val snapshot = ActiveSessionOwnerHolder.requireAuthorizedSession(owner)
+              ActiveSessionOwnerHolder.withAuthorizedSessionCommit(snapshot) {
+                writes.incrementAndGet()
+              }
+            } catch (_: SecurityException) {
+              // A concurrent transition may invalidate the captured snapshot.
+            }
+          }
+        }
+      } catch (error: Throwable) {
+        failure.set(error)
+      }
+    }
+    val transitionThread = Thread {
+      try {
+        repeat(40) { index ->
+          barrier.await(5, TimeUnit.SECONDS)
+          ActiveSessionOwnerHolder.setActiveOwner(if (index % 2 == 0) "uid_bob" else "uid_alice")
+        }
+      } catch (error: Throwable) {
+        failure.set(error)
+      }
+    }
+
+    saveThread.start()
+    transitionThread.start()
+    saveThread.join(5_000)
+    transitionThread.join(5_000)
+
+    assertFalse("Repeated save thread deadlocked", saveThread.isAlive)
+    assertFalse("Repeated transition thread deadlocked", transitionThread.isAlive)
+    failure.get()?.let { throw AssertionError("Repeated fence operation failed", it) }
+    assertTrue("Expected at least one authorized save", writes.get() > 0)
+    assertTrue(ActiveSessionOwnerHolder.getActiveOwner() == "uid_alice" ||
+      ActiveSessionOwnerHolder.getActiveOwner() == "uid_bob")
+  }
+
 }

@@ -1,6 +1,8 @@
 package com.cinematicaistudio.novelengine.plugins
 
 import com.cinematicaistudio.novelengine.security.ActiveSessionOwnerHolder
+import com.cinematicaistudio.novelengine.storage.ProjectVersionConflictException
+import java.util.concurrent.atomic.AtomicInteger
 import java.io.IOException
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
@@ -357,4 +359,52 @@ class NativePluginsPolicyTest {
       assertEquals(1, partial.size)
     }
   }
+
+  @Test
+  fun nativeProjectCommitFence_ownerSwitchKeepsAAndBNamespacesIsolated() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val aliceSnapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_alice")
+    ActiveSessionOwnerHolder.setActiveOwner("uid_bob")
+    val writesByOwner = mutableMapOf<String, Int>()
+
+    try {
+      ActiveSessionOwnerHolder.withAuthorizedSessionCommit(aliceSnapshot) {
+        writesByOwner[aliceSnapshot.ownerUid] = 1
+      }
+      fail("Expected owner A's stale commit to be rejected after switch to B")
+    } catch (_: SecurityException) {
+      // expected
+    }
+
+    val bobSnapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_bob")
+    ActiveSessionOwnerHolder.withAuthorizedSessionCommit(bobSnapshot) {
+      writesByOwner[bobSnapshot.ownerUid] = (writesByOwner[bobSnapshot.ownerUid] ?: 0) + 1
+    }
+
+    assertFalse(writesByOwner.containsKey("uid_alice"))
+    assertEquals(1, writesByOwner["uid_bob"])
+    assertEquals("uid_bob", ActiveSessionOwnerHolder.requireAuthorizedOwner("uid_bob"))
+  }
+
+  @Test
+  fun nativeProjectCommitFence_preservesVersionConflictWithoutRetry() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val snapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_alice")
+    val attempts = AtomicInteger(0)
+    val conflict = ProjectVersionConflictException("project-1", "version-1", "version-2")
+
+    try {
+      ActiveSessionOwnerHolder.withAuthorizedSessionCommit(snapshot) {
+        attempts.incrementAndGet()
+        throw conflict
+      }
+      fail("Expected VERSION_CONFLICT to propagate")
+    } catch (actual: ProjectVersionConflictException) {
+      assertTrue(actual === conflict)
+    }
+
+    assertEquals("VERSION_CONFLICT path must not retry", 1, attempts.get())
+    assertTrue(ActiveSessionOwnerHolder.isSessionValid(snapshot))
+  }
+
 }
