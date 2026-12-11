@@ -553,17 +553,22 @@ export function normalizeTwoStageProcessRecord(
     !isLockedOrRevisingCompleteNovel
   ) {
     const liveChSnap = buildApprovedChaptersOnlySnapshot(project, 'process_01_approval');
-    if (
-      liveChSnap &&
-      (!sourceSnapshot ||
-        sourceSnapshot.chapters.map((c) => c.chapter_id).join(',') !==
-          liveChSnap.chapters.map((c) => c.chapter_id).join(',') ||
-        (sourceSnapshot.content_digest &&
-          sourceSnapshot.content_digest !== liveChSnap.content_digest))
-    ) {
-      sourceSnapshot = liveChSnap;
-      entryMode = 'linked_process_01';
-      unlockedAt = unlockedAt || liveChSnap.approved_at;
+    if (liveChSnap) {
+      const chapterIdsChanged =
+        !sourceSnapshot ||
+        sourceSnapshot.chapters.map((chapter) => chapter.chapter_id).join(',') !==
+          liveChSnap.chapters.map((chapter) => chapter.chapter_id).join(',');
+      const exactApprovedContentMatch =
+        Boolean(sourceSnapshot) &&
+        areNovelChaptersExactlyEqual(sourceSnapshot!.chapters, liveChSnap.chapters);
+      if (!sourceSnapshot || chapterIdsChanged || !exactApprovedContentMatch) {
+        sourceSnapshot = liveChSnap;
+        entryMode = 'linked_process_01';
+        unlockedAt = unlockedAt || liveChSnap.approved_at;
+      } else if (sourceSnapshot.content_digest !== liveChSnap.content_digest) {
+        // Migrate a verified legacy FNV snapshot without replacing its approval identity.
+        sourceSnapshot = { ...sourceSnapshot, content_digest: liveChSnap.content_digest };
+      }
     }
   }
 
