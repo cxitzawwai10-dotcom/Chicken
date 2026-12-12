@@ -61,12 +61,12 @@ import {
 import {
   DEFAULT_GENERATION_BUDGET_SETTINGS,
   normalizeGenerationBudgetSettings,
-} from './apiBudgetEngine';
+} from './generationBudgetSettings';
 import {
   buildApprovedChaptersOnlySnapshot,
   buildCompleteNovelAssemblyReport,
   deriveChapterLifecycleStatus,
-} from './chapterGenerationEngine';
+} from './chapterApprovalSnapshot';
 import { commitChapterToContinuityMemory } from './continuityMemoryEngine';
 import { isChatGptAnimationTypeId } from './chatgptAssistantPrompts';
 import {

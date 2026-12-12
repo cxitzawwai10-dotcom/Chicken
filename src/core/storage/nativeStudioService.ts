@@ -44,16 +44,8 @@ import {
   updateBlueprintSectionTransaction,
   updateSingleChapterOutlineInBlueprintTransaction,
 } from '../blueprintEngine';
-import {
-  applySingleChapterDraft,
-  approveSingleChapterTransaction,
-  buildCompleteNovelAssemblyReport,
-  rejectSingleChapterTransaction,
-  restoreChapterVersionTransaction,
-  upsertChapterCinematicJobRecord,
-  type CompleteNovelAssemblyReport,
-} from '../chapterGenerationEngine';
-import { normalizeGenerationBudgetSettings } from '../apiBudgetEngine';
+import { buildCompleteNovelAssemblyReport, type CompleteNovelAssemblyReport } from '../chapterApprovalSnapshot';
+import { normalizeGenerationBudgetSettings } from '../generationBudgetSettings';
 import type {
   BlueprintSectionKey,
   ChapterOutlineItem,
@@ -1328,14 +1320,15 @@ export async function nativeApplySingleChapterAction(
   const existing = await repo.getProject(uid, projectId);
   if (!existing) throw new Error('Project not found for active account.');
 
+  const chapterEngine = await import('../chapterGenerationEngine');
   let updated: NovelProject;
   if (params.action === 'APPROVE') {
-    updated = approveSingleChapterTransaction(existing, chapterId, params.summary);
+    updated = chapterEngine.approveSingleChapterTransaction(existing, chapterId, params.summary);
   } else if (params.action === 'REJECT') {
-    updated = rejectSingleChapterTransaction(existing, chapterId, params.reason);
+    updated = chapterEngine.rejectSingleChapterTransaction(existing, chapterId, params.reason);
   } else if (params.action === 'RESTORE_VERSION') {
     if (!params.versionId?.trim()) throw new Error('versionId is required.');
-    updated = restoreChapterVersionTransaction(existing, chapterId, params.versionId.trim());
+    updated = chapterEngine.restoreChapterVersionTransaction(existing, chapterId, params.versionId.trim());
   } else if (params.action === 'RESOLVE_ISSUE') {
     const next = structuredClone(existing);
     const ch = next.chapters.find((c) => c.chapter_id === chapterId);
@@ -1378,7 +1371,7 @@ export async function nativeApplySingleChapterAction(
     const ch = existing.chapters.find((c) => c.chapter_id === chapterId);
     const existingPart =
       (params.partId && ch?.parts.find((p) => p.part_id === params.partId)) || ch?.parts[0];
-    updated = applySingleChapterDraft(existing, {
+    updated = chapterEngine.applySingleChapterDraft(existing, {
       chapter_id: chapterId,
       title: params.editedTitle?.trim() || ch?.title,
       novel_text: params.editedText,
@@ -1439,6 +1432,7 @@ export async function nativeUpsertChapterCinematicJob(
   const uid = requireUid(ownerUid);
   const existing = await repo.getProject(uid, projectId);
   if (!existing) throw new Error('Project not found for active account.');
+  const { upsertChapterCinematicJobRecord } = await import('../chapterGenerationEngine');
   const updated = upsertChapterCinematicJobRecord(existing, params);
   return repo.saveProjectAtomic(uid, updated);
 }

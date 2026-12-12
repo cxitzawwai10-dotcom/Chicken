@@ -1,4 +1,4 @@
-import { normalizeGenerationBudgetSettings } from './apiBudgetEngine';
+import { normalizeGenerationBudgetSettings } from './generationBudgetSettings';
 import {
   approveStoryBlueprintTransaction,
   buildBlueprintFromProjectFields,

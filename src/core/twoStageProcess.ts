@@ -2,7 +2,7 @@ import { formatShotBox3CompleteCinematic } from './shotPromptFormatter';
 import {
   buildApprovedChaptersOnlySnapshot,
   buildCompleteNovelAssemblyReport,
-} from './chapterGenerationEngine';
+} from './chapterApprovalSnapshot';
 import type { DashboardTargetSection } from './dashboardMetrics';
 import {
   createDefaultProcessExecutionState,

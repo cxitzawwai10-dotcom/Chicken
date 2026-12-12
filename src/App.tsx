@@ -42,7 +42,7 @@ import {
 import {
   canGenerateSingleChapter,
   markChapterGenerationInterruptedOrFailed,
-} from './core/chapterGenerationEngine';
+} from './core/chapterGenerationState';
 import type {
   ProductionControlAction,
   ProductionControlSignal,
