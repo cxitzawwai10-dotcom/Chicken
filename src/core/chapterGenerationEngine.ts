@@ -783,27 +783,35 @@ export function approveSingleChapterTransaction(
     compiledText.trim().slice(-160);
 
   const approvedBpVersion = resolveApprovedBlueprintVersion(next.story_blueprint);
+  if (!approvedBpVersion) {
+    throw new Error('A verified approved Blueprint canon is required before approving a chapter.');
+  }
+  const sourceBlueprintVersionNumber =
+    latestVersion?.blueprint_version_number ?? chapter.source_blueprint_version ?? null;
+  const sourceBlueprintVersionId =
+    latestVersion?.blueprint_version_id ?? chapter.source_blueprint_version_id ?? null;
+  const sourceBlueprintHash =
+    latestVersion?.blueprint_content_hash ?? chapter.source_blueprint_hash ?? null;
+  if (
+    chapter.stale_against_blueprint ||
+    sourceBlueprintVersionNumber !== approvedBpVersion.version_number ||
+    sourceBlueprintVersionId !== approvedBpVersion.version_id ||
+    sourceBlueprintHash !== approvedBpVersion.content_hash
+  ) {
+    throw new Error(
+      `Chapter ${chapter.chapter_number} was generated from a stale or mismatched Blueprint version. Regenerate it against the currently approved Blueprint before approval.`
+    );
+  }
+
   chapter.status = 'completed';
   chapter.approval_status = 'approved';
   chapter.chapter_lifecycle_status = 'APPROVED';
   chapter.explicitly_approved_by_user = true;
   chapter.approved_version_id = approvedVersionId;
   chapter.approved_version_number = approvedVersionNumber;
-  chapter.source_blueprint_version =
-    latestVersion?.blueprint_version_number ??
-    chapter.source_blueprint_version ??
-    approvedBpVersion?.version_number ??
-    null;
-  chapter.source_blueprint_version_id =
-    latestVersion?.blueprint_version_id ??
-    chapter.source_blueprint_version_id ??
-    approvedBpVersion?.version_id ??
-    null;
-  chapter.source_blueprint_hash =
-    latestVersion?.blueprint_content_hash ??
-    chapter.source_blueprint_hash ??
-    approvedBpVersion?.content_hash ??
-    null;
+  chapter.source_blueprint_version = approvedBpVersion.version_number;
+  chapter.source_blueprint_version_id = approvedBpVersion.version_id;
+  chapter.source_blueprint_hash = approvedBpVersion.content_hash;
   chapter.approved_at = ts;
   chapter.chapter_summary = finalSummary;
   chapter.chapter_ending = finalEnding;
