@@ -188,7 +188,23 @@ export function extractCanonicalBlueprintPayload(
 
 export function computeBlueprintContentHash(payload: BlueprintCanonHashPayload): string {
   const serialized = canonicalJsonStringify(extractCanonicalBlueprintPayload(payload));
+  return `bph_${sha256HexSync(serialized)}`;
+}
+
+/** Verifies persisted v1 hashes without weakening newly generated full-length hashes. */
+export function computeLegacyBlueprintContentHash(payload: BlueprintCanonHashPayload): string {
+  const serialized = canonicalJsonStringify(extractCanonicalBlueprintPayload(payload));
   return `bph_${sha256HexSync(serialized).slice(0, 24)}`;
+}
+
+function isValidBlueprintContentHash(payload: BlueprintCanonHashPayload, storedHash: string): boolean {
+  if (/^bph_[0-9a-f]{64}$/.test(storedHash)) {
+    return storedHash === computeBlueprintContentHash(payload);
+  }
+  if (/^bph_[0-9a-f]{24}$/.test(storedHash)) {
+    return storedHash === computeLegacyBlueprintContentHash(payload);
+  }
+  return false;
 }
 
 export interface BlueprintPointerIntegrityResult {
