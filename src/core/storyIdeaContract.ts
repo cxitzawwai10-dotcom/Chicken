@@ -44,7 +44,7 @@ export function requireQualityCheckedStoryIdea<T extends object>(
   ideas: readonly T[] | null | undefined
 ): T {
   const idea = requireSingleStoryIdea(ideas);
-  const fields = idea as Record<string, unknown>;
+  const fields = idea as unknown as Record<string, unknown>;
   const missing = REQUIRED_STORY_IDEA_FIELDS.filter(
     (field) => typeof fields[field] !== 'string' || !(fields[field] as string).trim()
   );
