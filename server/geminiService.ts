@@ -5,7 +5,7 @@ import {
   createEmptyStyleProfile,
 } from '../src/core/animationReferenceClassifier';
 import { allocateId, getPreviousApprovedEnding, nowIso } from '../src/core/studioEngine';
-import { requireSingleStoryIdea } from '../src/core/storyIdeaContract';
+import { requireQualityCheckedStoryIdea, STORY_IDEA_QUALITY_RULES } from '../src/core/storyIdeaContract';
 import {
   applyVisualStyleToShotRecord,
   buildGlobalVisualDirectionPrompt,
@@ -382,6 +382,9 @@ export async function generateStoryIdeas(
             'main_character_concept',
             'central_conflict',
             'planned_ending',
+            'unique_hook',
+            'short_synopsis',
+            'cinematic_appeal',
           ],
         },
       },
@@ -389,10 +392,21 @@ export async function generateStoryIdeas(
     required: ['ideas'],
   };
 
-  const prompt = `Generate exactly ONE compelling, original Burmese novel concept for Cinematic AI Studio (request #${batchIndex + 1}). Do not provide alternatives or multiple concepts.
+  const prompt = `Generate exactly ONE compelling, original Burmese cinematic story concept for Cinematic AI Studio (request #${batchIndex + 1}). Do not provide alternatives or multiple concepts.
 Topic focus / hint from user: ${hint?.trim() || 'Original Myanmar literary cinema drama or mystery'}.
+QUALITY ACCEPTANCE RULES (all are mandatory):
+${STORY_IDEA_QUALITY_RULES}
+FIELD REQUIREMENTS:
+- core_premise: a specific, original central idea with clear cause and effect.
+- setting_and_era: a concrete, internally consistent world, place, and time.
+- main_character_concept: protagonist identity, goal, motivation, and agency.
+- central_conflict: the main obstacle, stakes, and opposing forces.
+- planned_ending: a plausible resolution direction consistent with the premise.
+- unique_hook: the distinctive element that makes this story unlike a generic genre template.
+- short_synopsis: beginning, development, climax direction, and ending in a concise arc.
+- cinematic_appeal: specific filmable environments, actions, visual moments, and atmosphere.
 Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
-Write every field in rich, literary Burmese.`;
+Write every field in the user's requested output language, using rich, natural literary Burmese when Myanmar is requested. All required fields must be meaningful and non-empty.`;
 
   const raw = await generateStructuredJson<{
     ideas: Array<{
@@ -415,7 +429,7 @@ Write every field in rich, literary Burmese.`;
   });
 
   const ts = nowIso();
-  return [requireSingleStoryIdea(raw.ideas)].map((item) => ({
+  return [requireQualityCheckedStoryIdea(raw.ideas)].map((item) => ({
     idea_id: allocateId(project, 'IDEA'),
     title: item.title || 'Burmese Story Idea',
     genre: item.genre || 'Drama',
