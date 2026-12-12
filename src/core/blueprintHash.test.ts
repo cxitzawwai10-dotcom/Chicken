@@ -151,6 +151,7 @@ test('computeBlueprintContentHash is deterministic, key-order-independent, and i
   const h1 = computeBlueprintContentHash(p1);
   const h2 = computeBlueprintContentHash(p2);
   assert.ok(h1.startsWith('bph_'));
+  assert.equal(h1.length, 68, 'new hashes must contain the full 64-character SHA-256 digest');
   assert.equal(h1, h2);
 
   // Changing a semantic field MUST produce a different hash
