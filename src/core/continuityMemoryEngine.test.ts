@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject, nowIso } from './studioEngine';
-import { initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
+import { commitChapterToContinuityMemory, initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
 import {
   applyGeneratedStoryBlueprint,
   approveStoryBlueprintTransaction,
@@ -275,4 +275,28 @@ test('initializeContinuityMemoryFromBlueprint merges additively while preserving
     (v) => v.version_id === merged.story_blueprint!.approved_version_id
   )!;
   assert.equal(canonVer.content_hash, computeBlueprintContentHash(canonVer));
+});
+
+
+test('unapproved Blueprint drafts cannot initialize Continuity Memory or commit chapter proposals', () => {
+  let project = createEmptyProject('PROJECT_DRAFT_MEMORY', 'Draft Isolation');
+  project = applyGeneratedStoryBlueprint(project, makeBlueprintPayload(), 'Unapproved draft');
+  project.story_memory.character_memory = [{
+    character_id: 'CHAR_RUNTIME', name: 'Runtime Character', status: 'alive',
+    current_location: 'Local Archive', emotional_state: 'Calm', physical_state: 'Healthy',
+    known_secrets_facts: [], possessions: [], relationships_state: [],
+    last_updated_chapter_id: null, last_updated_chapter_number: null,
+  }];
+
+  const initialized = initializeContinuityMemoryFromBlueprint(project);
+  assert.deepEqual(initialized.story_memory.character_memory, project.story_memory.character_memory);
+  assert.equal(initialized.story_memory.character_memory?.some((entry) => entry.character_id === 'CHAR_001'), false);
+
+  assert.throws(
+    () => commitChapterToContinuityMemory(project, 'CH_001', {
+      new_facts: [], character_changes: [], timeline_events: [],
+      plot_thread_changes: [], location_changes: [], object_changes: [],
+    }, 'Draft summary', 'Draft ending'),
+    /must be explicitly approved/i
+  );
 });
