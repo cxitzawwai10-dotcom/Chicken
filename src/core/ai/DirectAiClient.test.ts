@@ -799,13 +799,19 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     });
   };
 
-  // Ideas
-  await generateStoryIdeasDirect(project, 'mystery', 0, byok, client, {
+  // Ideas: even if a provider violates the schema and returns two, persist only one.
+  const generatedIdeas = await generateStoryIdeasDirect(project, 'mystery', 0, byok, client, {
     transportMode: 'web_gateway',
     fetchImpl: makeCapturingFetch({
-      ideas: [{ title: 'Idea 1', genre: 'Mystery', core_premise: 'Premise', setting_and_era: 'Yangon', main_theme: 'Truth', main_character_concept: 'Hero', central_conflict: 'Conflict', planned_ending: 'End' }],
+      ideas: [
+        { title: 'Idea 1', genre: 'Mystery', core_premise: 'Premise 1', setting_and_era: 'Yangon', main_theme: 'Truth', main_character_concept: 'Hero', central_conflict: 'Conflict', planned_ending: 'End' },
+        { title: 'Idea 2', genre: 'Mystery', core_premise: 'Premise 2', setting_and_era: 'Mandalay', main_theme: 'Justice', main_character_concept: 'Heroine', central_conflict: 'Conflict 2', planned_ending: 'End 2' },
+      ],
     }),
   });
+  assert.equal(generatedIdeas.length, 1);
+  assert.equal(generatedIdeas[0].title, 'Idea 1');
+  assert.match(String(seenContexts[0]?.prompt), /exactly ONE/);
 
   // Concept
   await generateStoryConceptDirect(project, null, byok, client, {
