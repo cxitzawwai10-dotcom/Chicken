@@ -628,30 +628,39 @@ class ActiveHttpCallRegistry {
   private val preCancelledIds = Collections.synchronizedSet(
     object : LinkedHashSet<String>() {}
   )
+  private val registrationLock = Any()
+  private var closed = false
 
   fun registerAndCheckPreCancelled(requestId: String, call: Call) {
-    val cleanId = requestId.trim()
-    require(cleanId.isNotEmpty()) { "requestId is required." }
-
-    synchronized(preCancelledIds) {
-      if (preCancelledIds.remove(cleanId)) {
+    synchronized(registrationLock) {
+      if (closed) {
         call.cancel()
-        throw IOException("Request $cleanId was cancelled before dispatch.")
+        throw IOException("Native HTTP call registry is closed.")
       }
-    }
 
-    val existing = activeCalls.putIfAbsent(cleanId, call)
-    if (existing != null) {
-      call.cancel()
-      throw IllegalStateException("Duplicate in-flight requestId: $cleanId")
-    }
+      val cleanId = requestId.trim()
+      require(cleanId.isNotEmpty()) { "requestId is required." }
 
-    // Re-check in case cancel() arrived concurrently right after putIfAbsent
-    val cancelledNow = synchronized(preCancelledIds) { preCancelledIds.remove(cleanId) }
-    if (cancelledNow) {
-      activeCalls.remove(cleanId, call)
-      call.cancel()
-      throw IOException("Request $cleanId was cancelled.")
+      synchronized(preCancelledIds) {
+        if (preCancelledIds.remove(cleanId)) {
+          call.cancel()
+          throw IOException("Request $cleanId was cancelled before dispatch.")
+        }
+      }
+
+      val existing = activeCalls.putIfAbsent(cleanId, call)
+      if (existing != null) {
+        call.cancel()
+        throw IllegalStateException("Duplicate in-flight requestId: $cleanId")
+      }
+
+      // Re-check in case cancel() arrived concurrently right after putIfAbsent.
+      val cancelledNow = synchronized(preCancelledIds) { preCancelledIds.remove(cleanId) }
+      if (cancelledNow) {
+        activeCalls.remove(cleanId, call)
+        call.cancel()
+        throw IOException("Request $cleanId was cancelled.")
+      }
     }
   }
 
@@ -698,6 +707,17 @@ class ActiveHttpCallRegistry {
     }
     synchronized(preCancelledIds) {
       preCancelledIds.clear()
+    }
+  }
+
+  /**
+   * Permanently closes this plugin-scoped registry. Registration and close share
+   * a lock so a request cannot be registered after teardown has cancelled all calls.
+   */
+  fun close() {
+    synchronized(registrationLock) {
+      closed = true
+      cancelAll()
     }
   }
 
