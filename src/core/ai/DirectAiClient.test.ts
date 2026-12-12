@@ -804,14 +804,16 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     transportMode: 'web_gateway',
     fetchImpl: makeCapturingFetch({
       ideas: [
-        { title: 'Idea 1', genre: 'Mystery', core_premise: 'Premise 1', setting_and_era: 'Yangon', main_theme: 'Truth', main_character_concept: 'Hero', central_conflict: 'Conflict', planned_ending: 'End' },
-        { title: 'Idea 2', genre: 'Mystery', core_premise: 'Premise 2', setting_and_era: 'Mandalay', main_theme: 'Justice', main_character_concept: 'Heroine', central_conflict: 'Conflict 2', planned_ending: 'End 2' },
+        { title: 'Idea 1', genre: 'Mystery', core_premise: 'A harbor inspector discovers a signal that predicts disappearances.', setting_and_era: 'Yangon during monsoon season', main_theme: 'Truth', main_character_concept: 'An inspector driven to find her missing brother', central_conflict: 'She must expose the signal source before the next storm', planned_ending: 'She reveals the source and accepts the cost of the truth', unique_hook: 'Every signal appears one day before a person vanishes', short_synopsis: 'Beginning: a signal appears. Development: the inspector follows its pattern. Climax: she discovers its human source. Ending: she exposes it.', cinematic_appeal: 'Rain-soaked harbor lights, signal flares, and tense night searches.' },
+        { title: 'Idea 2', genre: 'Mystery', core_premise: 'A clockmaker finds a second shadow that moves before its owner.', setting_and_era: 'Mandalay in an alternate present', main_theme: 'Justice', main_character_concept: 'A clockmaker seeking to save his sister', central_conflict: 'He must identify the source before the city loses time', planned_ending: 'He stops the mechanism but loses his own shadow', unique_hook: 'Shadows predict events twelve hours early', short_synopsis: 'Beginning: the shadow moves. Development: the clockmaker investigates. Climax: he reaches the hidden mechanism. Ending: he saves the city at personal cost.', cinematic_appeal: 'Clockwork interiors, shifting shadows, and atmospheric city streets.' },
       ],
     }),
   });
   assert.equal(generatedIdeas.length, 1);
   assert.equal(generatedIdeas[0].title, 'Idea 1');
   assert.match(String(seenContexts[0]?.prompt), /exactly ONE/);
+  assert.match(String(seenContexts[0]?.prompt), /QUALITY ACCEPTANCE RULES/);
+  assert.match(String(seenContexts[0]?.prompt), /beginning, development, climax direction, and ending/);
 
   // Concept
   await generateStoryConceptDirect(project, null, byok, client, {
