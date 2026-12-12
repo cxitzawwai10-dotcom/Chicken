@@ -152,8 +152,9 @@ class NativeStoragePlugin : Plugin() {
     runAsync(call) { helper ->
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projectId = call.getString("projectId")?.trim().orEmpty()
-      val deleted = helper.deleteProject(session.ownerUid, projectId)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val deleted = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.deleteProject(session.ownerUid, projectId)
+      }
       call.resolve(JSObject().put("deleted", deleted))
     }
   }
@@ -302,8 +303,9 @@ class NativeStoragePlugin : Plugin() {
       val envelopeJson = call.getString("envelopeJson")?.takeIf { it.isNotBlank() }
         ?: throw IllegalArgumentException("Backup envelopeJson is required.")
       val maxBackupsPerOwner = call.getInt("maxBackupsPerOwner") ?: 12
-      val saved = helper.saveBackupRecord(session.ownerUid, manifestObj, envelopeJson, maxBackupsPerOwner)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.saveBackupRecord(session.ownerUid, manifestObj, envelopeJson, maxBackupsPerOwner)
+      }
       call.resolve(JSObject().put("manifest", saved))
     }
   }
@@ -336,8 +338,9 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val payload = call.getObject("payload")
         ?: throw IllegalArgumentException("Portable Chicken backup payload is required.")
-      val (activeProjectId, count) = helper.restorePortableBackupAtomic(session.ownerUid, payload)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val (activeProjectId, count) = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.restorePortableBackupAtomic(session.ownerUid, payload)
+      }
       call.resolve(
         JSObject()
           .put("active_project_id", activeProjectId ?: JSONObject.NULL)
@@ -353,8 +356,9 @@ class NativeStoragePlugin : Plugin() {
       val projectsArr = call.getArray("projects")
         ?: throw IllegalArgumentException("Projects array is required for restore.")
       val activeProjectId = call.getString("activeProjectId")?.trim()?.takeIf { it.isNotEmpty() }
-      val (resolvedActive, count) = helper.restoreProjectsAtomic(session.ownerUid, projectsArr, activeProjectId)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
+      val (resolvedActive, count) = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.restoreProjectsAtomic(session.ownerUid, projectsArr, activeProjectId)
+      }
       call.resolve(
         JSObject()
           .put("active_project_id", resolvedActive ?: JSONObject.NULL)

@@ -499,6 +499,26 @@ class SecurityPoliciesTest {
   }
 
   @Test
+  fun sessionCommitFence_logoutWinsAndRejectsPendingStorageCommitBeforeWrite() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val staleSnapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_alice")
+    ActiveSessionOwnerHolder.clearActiveOwner()
+    val writes = AtomicInteger(0)
+
+    try {
+      ActiveSessionOwnerHolder.withAuthorizedSessionCommit(staleSnapshot) {
+        writes.incrementAndGet()
+      }
+      fail("Expected a pending storage commit to be rejected after logout")
+    } catch (_: SecurityException) {
+      // expected: logout invalidated the captured owner and epoch
+    }
+
+    assertEquals(0, writes.get())
+    assertNull(ActiveSessionOwnerHolder.getActiveOwner())
+  }
+
+  @Test
   fun sessionCommitFence_repeatedTransitionsAndSavesCompleteWithoutDeadlock() {
     ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
     val barrier = CyclicBarrier(2)
