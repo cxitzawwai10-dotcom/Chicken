@@ -257,12 +257,14 @@ class NativeAiHttpPlugin : Plugin() {
           val safeHeaders = NativeHttpSecurityPolicy.sanitizeResponseHeaders(response.headers, secrets)
 
           if (streamingMode && response.code in 200..299) {
-            emitStreamEvent(
-              requestId = requestId,
-              type = "headers",
-              status = response.code,
-              headers = safeHeaders
-            )
+            ActiveSessionOwnerHolder.withAuthorizedSessionDispatch(authorizedSession) {
+              emitStreamEvent(
+                requestId = requestId,
+                type = "headers",
+                status = response.code,
+                headers = safeHeaders
+              )
+            }
             NativeHttpSecurityPolicy.streamBoundedLines(
               body = response.body,
               secretsToScrub = secrets,
@@ -271,18 +273,22 @@ class NativeAiHttpPlugin : Plugin() {
                 preparedCall.isCanceled() || !ActiveSessionOwnerHolder.isSessionValid(authorizedSession)
               },
               onLine = { lineChunk ->
-                emitStreamEvent(
-                  requestId = requestId,
-                  type = "chunk",
-                  data = lineChunk
-                )
+                ActiveSessionOwnerHolder.withAuthorizedSessionDispatch(authorizedSession) {
+                  emitStreamEvent(
+                    requestId = requestId,
+                    type = "chunk",
+                    data = lineChunk
+                  )
+                }
               }
             )
-            emitStreamEvent(
-              requestId = requestId,
-              type = "done",
-              status = response.code
-            )
+            ActiveSessionOwnerHolder.withAuthorizedSessionDispatch(authorizedSession) {
+              emitStreamEvent(
+                requestId = requestId,
+                type = "done",
+                status = response.code
+              )
+            }
             Triple(response.code, safeHeaders, "")
           } else {
             val rawBody = NativeHttpSecurityPolicy.readBoundedBody(
@@ -299,12 +305,14 @@ class NativeAiHttpPlugin : Plugin() {
         val headersJs = JSObject()
         responseHeaders.forEach { (k, v) -> headersJs.put(k, v) }
 
-        call.resolve(
-          JSObject()
-            .put("status", statusCode)
-            .put("headers", headersJs)
-            .put("body", responseBody)
-        )
+        ActiveSessionOwnerHolder.withAuthorizedSessionDispatch(authorizedSession) {
+          call.resolve(
+            JSObject()
+              .put("status", statusCode)
+              .put("headers", headersJs)
+              .put("body", responseBody)
+          )
+        }
       } catch (sec: SecurityException) {
         val msg = NativeKeyVaultPolicy.scrubSecretPatterns(
           sec.message ?: "Unauthorized or blocked outbound AI request.",
