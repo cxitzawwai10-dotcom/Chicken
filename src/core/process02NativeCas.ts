@@ -1,6 +1,6 @@
 import type { NovelProject } from './types';
 import type { StorageRepository } from './storage/StorageRepository';
-export interface Process02ApprovalIdentity { version_id: string; content_digest: string; }
+export interface Process02ApprovalIdentity { readonly version_id: string; readonly content_digest: string; }
 export type Process02ApprovalValidation = { valid: true; snapshot: { version_id?: string; content_digest?: string; source_mode?: 'process_01_approval' | 'standalone_approved_import' | 'direct_blueprint' } } | { valid: false; reason: string };
 export type Process02ApprovalValidator = (project: NovelProject) => Process02ApprovalValidation | Promise<Process02ApprovalValidation>;
 export interface Process02CasBaseline { readonly ownerUid: string; readonly projectId: string; readonly approval: Process02ApprovalIdentity; expectedUpdatedAt: string; }
@@ -44,7 +44,7 @@ export async function captureProcess02CasBaseline(ownerUid: string, project: Nov
   const versionId = gate.snapshot.version_id;
   const contentDigest = gate.snapshot.content_digest;
   if (typeof versionId !== 'string' || !versionId.trim() || typeof contentDigest !== 'string' || !contentDigest.trim()) throw new Process02SaveConflictError('Process 02 approval snapshot is missing its version or content digest.');
-  return { ownerUid: owner, projectId: project.project.project_id, approval: { version_id: versionId, content_digest: contentDigest }, expectedUpdatedAt: updatedAt };
+  return { ownerUid: owner, projectId: project.project.project_id, approval: Object.freeze({ version_id: versionId, content_digest: contentDigest }), expectedUpdatedAt: updatedAt };
 }
 /** Persist a Process 02 progress or final snapshot using the SQLCipher transaction CAS. */
 export async function saveProcess02ProjectWithCas(repository: Pick<StorageRepository, 'getProject' | 'saveProjectAtomic'>, baseline: Process02CasBaseline, candidate: NovelProject, validateApproval: Process02ApprovalValidator, isCurrent: () => boolean = () => true): Promise<NovelProject> {
