@@ -31,6 +31,17 @@ class NativeStoragePlugin : Plugin() {
     return StudioSqlCipherOpenHelper.getInstance(context.applicationContext)
   }
 
+  /** Deliver storage results only while the captured owner and session epoch remain active. */
+  private fun resolveForSession(
+    call: PluginCall,
+    session: ActiveSessionOwnerHolder.SessionSnapshot,
+    result: JSObject? = null
+  ) {
+    ActiveSessionOwnerHolder.withAuthorizedSessionDispatch(session) {
+      if (result == null) call.resolve() else call.resolve(result)
+    }
+  }
+
   private fun runAsync(call: PluginCall, block: (StudioSqlCipherOpenHelper) -> Unit) {
     pluginScope.launch {
       try {
@@ -78,8 +89,7 @@ class NativeStoragePlugin : Plugin() {
       }
       val session = ActiveSessionOwnerHolder.requireAuthorizedSession(activeOwner)
       val owners = helper.inspectOwnerNamespaces()
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("owners", owners))
+      resolveForSession(call, session, JSObject().put("owners", owners))
     }
   }
 
@@ -88,8 +98,7 @@ class NativeStoragePlugin : Plugin() {
     runAsync(call) { helper ->
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val state = helper.getWorkspaceState(session.ownerUid)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("state", state ?: JSONObject.NULL))
+      resolveForSession(call, session, JSObject().put("state", state ?: JSONObject.NULL))
     }
   }
 
@@ -105,7 +114,7 @@ class NativeStoragePlugin : Plugin() {
       val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.saveWorkspaceState(stateObj)
       }
-      call.resolve(JSObject().put("state", saved))
+      resolveForSession(call, session, JSObject().put("state", saved))
     }
   }
 
@@ -114,8 +123,7 @@ class NativeStoragePlugin : Plugin() {
     runAsync(call) { helper ->
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projects = helper.listProjects(session.ownerUid)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("projects", projects))
+      resolveForSession(call, session, JSObject().put("projects", projects))
     }
   }
 
@@ -125,8 +133,7 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projectId = call.getString("projectId")?.trim().orEmpty()
       val project = helper.getProject(session.ownerUid, projectId)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("project", project ?: JSONObject.NULL))
+      resolveForSession(call, session, JSObject().put("project", project ?: JSONObject.NULL))
     }
   }
 
@@ -143,7 +150,7 @@ class NativeStoragePlugin : Plugin() {
       val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.saveProjectAtomic(session.ownerUid, projectObj, expectedUpdatedAt)
       }
-      call.resolve(JSObject().put("project", saved))
+      resolveForSession(call, session, JSObject().put("project", saved))
     }
   }
 
@@ -155,7 +162,7 @@ class NativeStoragePlugin : Plugin() {
       val deleted = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.deleteProject(session.ownerUid, projectId)
       }
-      call.resolve(JSObject().put("deleted", deleted))
+      resolveForSession(call, session, JSObject().put("deleted", deleted))
     }
   }
 
@@ -165,8 +172,7 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projectId = call.getString("projectId")?.trim().orEmpty()
       val chapters = helper.getProjectChapters(session.ownerUid, projectId)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("chapters", chapters))
+      resolveForSession(call, session, JSObject().put("chapters", chapters))
     }
   }
 
@@ -184,7 +190,7 @@ class NativeStoragePlugin : Plugin() {
       val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.saveChapterPartAtomic(session.ownerUid, projectId, chapterId, partObj)
       }
-      call.resolve(JSObject().put("part", saved))
+      resolveForSession(call, session, JSObject().put("part", saved))
     }
   }
 
@@ -194,8 +200,7 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projectId = call.getString("projectId")?.trim().orEmpty()
       val (scenes, shots) = helper.getProjectScenesAndShots(session.ownerUid, projectId)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("scenes", scenes).put("shots", shots))
+      resolveForSession(call, session, JSObject().put("scenes", scenes).put("shots", shots))
     }
   }
 
@@ -211,7 +216,7 @@ class NativeStoragePlugin : Plugin() {
       val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.saveCheckpoint(recordObj)
       }
-      call.resolve(JSObject().put("record", saved))
+      resolveForSession(call, session, JSObject().put("record", saved))
     }
   }
 
@@ -222,8 +227,7 @@ class NativeStoragePlugin : Plugin() {
       val projectId = call.getString("projectId")?.trim().orEmpty()
       val processKind = call.getString("processKind")?.trim().orEmpty()
       val record = helper.getLatestCheckpoint(session.ownerUid, projectId, processKind)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("record", record ?: JSONObject.NULL))
+      resolveForSession(call, session, JSObject().put("record", record ?: JSONObject.NULL))
     }
   }
 
@@ -233,8 +237,7 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projectId = call.getString("projectId")?.trim().orEmpty()
       val records = helper.listCheckpoints(session.ownerUid, projectId)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("records", records))
+      resolveForSession(call, session, JSObject().put("records", records))
     }
   }
 
@@ -260,7 +263,6 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projectId = call.getString("projectId")?.trim().orEmpty()
       val records = helper.listRevisionSnapshots(session.ownerUid, projectId)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
       call.resolve(JSObject().put("records", records))
     }
   }
@@ -270,8 +272,7 @@ class NativeStoragePlugin : Plugin() {
     runAsync(call) { helper ->
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val library = helper.getAnimationReferenceLibrary(session.ownerUid)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("library", library ?: JSONObject.NULL))
+      resolveForSession(call, session, JSObject().put("library", library ?: JSONObject.NULL))
     }
   }
 
@@ -306,7 +307,7 @@ class NativeStoragePlugin : Plugin() {
       val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.saveBackupRecord(session.ownerUid, manifestObj, envelopeJson, maxBackupsPerOwner)
       }
-      call.resolve(JSObject().put("manifest", saved))
+      resolveForSession(call, session, JSObject().put("manifest", saved))
     }
   }
 
@@ -315,8 +316,7 @@ class NativeStoragePlugin : Plugin() {
     runAsync(call) { helper ->
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val backups = helper.listBackups(session.ownerUid)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("backups", backups))
+      resolveForSession(call, session, JSObject().put("backups", backups))
     }
   }
 
@@ -326,8 +326,7 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val backupId = call.getString("backupId")?.trim().orEmpty()
       val row = helper.getBackupRecord(session.ownerUid, backupId)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("row", row ?: JSONObject.NULL))
+      resolveForSession(call, session, JSObject().put("row", row ?: JSONObject.NULL))
     }
   }
 
@@ -341,7 +340,9 @@ class NativeStoragePlugin : Plugin() {
       val (activeProjectId, count) = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.restorePortableBackupAtomic(session.ownerUid, payload)
       }
-      call.resolve(
+      resolveForSession(
+        call,
+        session,
         JSObject()
           .put("active_project_id", activeProjectId ?: JSONObject.NULL)
           .put("projects_count", count)
@@ -359,7 +360,9 @@ class NativeStoragePlugin : Plugin() {
       val (resolvedActive, count) = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.restoreProjectsAtomic(session.ownerUid, projectsArr, activeProjectId)
       }
-      call.resolve(
+      resolveForSession(
+        call,
+        session,
         JSObject()
           .put("active_project_id", resolvedActive ?: JSONObject.NULL)
           .put("projects_count", count)
@@ -379,7 +382,7 @@ class NativeStoragePlugin : Plugin() {
       ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.appendTelemetryEvent(eventObj)
       }
-      call.resolve()
+      resolveForSession(call, session)
     }
   }
 
@@ -389,8 +392,7 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val limit = call.getInt("limit") ?: 50
       val events = helper.listTelemetryEvents(session.ownerUid, limit)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("events", events))
+      resolveForSession(call, session, JSObject().put("events", events))
     }
   }
 
@@ -399,8 +401,7 @@ class NativeStoragePlugin : Plugin() {
     runAsync(call) { helper ->
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val stats = helper.getStorageStats(session.ownerUid)
-      ActiveSessionOwnerHolder.requireSessionStillValid(session)
-      call.resolve(JSObject().put("stats", stats))
+      resolveForSession(call, session, JSObject().put("stats", stats))
     }
   }
 
