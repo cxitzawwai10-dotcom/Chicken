@@ -12,7 +12,7 @@ export const STORY_IDEA_QUALITY_RULES = [
   'Ensure the premise can expand into an outline and blueprint while preserving character, world, and causal continuity.',
   'When the user has not specified a genre, use genre variety across refresh requests; when a genre is specified, follow it.',
   'Before returning, silently critique and revise the concept until every criterion passes. Do not output alternatives or the checklist.'
-].map((rule, index) => `${index + 1}. ${rule}`).join('\\n');
+].map((rule, index) => `${index + 1}. ${rule}`).join('\n');
 
 const REQUIRED_STORY_IDEA_FIELDS = [
   'title',
