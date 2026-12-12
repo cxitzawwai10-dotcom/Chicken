@@ -398,6 +398,15 @@ export function commitChapterToContinuityMemory(
   ) {
     throw new Error(`Chapter ${chapterId} must be explicitly approved before Continuity Memory can be committed.`);
   }
+  const approvedBlueprint = resolveApprovedBlueprintVersion(project.story_blueprint);
+  if (
+    !approvedBlueprint ||
+    approvalCandidate.source_blueprint_version !== approvedBlueprint.version_number ||
+    approvalCandidate.source_blueprint_version_id !== approvedBlueprint.version_id ||
+    approvalCandidate.source_blueprint_hash !== approvedBlueprint.content_hash
+  ) {
+    throw new Error(`Chapter ${chapterId} does not match the currently approved Blueprint canon; Continuity Memory commit was blocked.`);
+  }
   let next = initializeContinuityMemoryFromBlueprint(project);
   const timestamp = isoNow();
   const chapter = next.chapters.find((c) => c.chapter_id === chapterId)!;
