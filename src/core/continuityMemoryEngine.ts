@@ -32,7 +32,9 @@ function nextUniqueId(project: NovelProject, prefix: string): string {
 export function initializeContinuityMemoryFromBlueprint(project: NovelProject): NovelProject {
   const next = structuredClone(project);
   const verifiedCanon = resolveApprovedBlueprintVersion(next.story_blueprint);
-  const bpSource = verifiedCanon ?? next.story_blueprint;
+  // Draft Blueprint content is never a source for canonical Continuity Memory.
+  if (!verifiedCanon) return next;
+  const bpSource = verifiedCanon;
 
   const existingCharMem = next.story_memory.character_memory ?? [];
   const findExistingCharMem = (charId: string, name: string) =>
