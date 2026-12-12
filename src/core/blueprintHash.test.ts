@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   type BlueprintCanonHashPayload,
   computeBlueprintContentHash,
+  computeLegacyBlueprintContentHash,
   resolveApprovedBlueprintVersion,
   validateBlueprintPointerIntegrity,
 } from './blueprintHash';
