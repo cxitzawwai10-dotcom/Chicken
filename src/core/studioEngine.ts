@@ -68,6 +68,7 @@ import {
   deriveChapterLifecycleStatus,
 } from './chapterGenerationEngine';
 import { commitChapterToContinuityMemory } from './continuityMemoryEngine';
+import { resolveApprovedBlueprintVersion } from './blueprintHash';
 import { isChatGptAnimationTypeId } from './chatgptAssistantPrompts';
 import {
   buildBuiltinAnimationReferenceBinding,
@@ -2014,6 +2015,22 @@ export function approveChapterTransaction(
   const chapterSummary =
     customSummary?.trim() || approvedParts.map((p) => p.part_summary).join(' ');
   const chapterEnding = approvedParts[approvedParts.length - 1].ending_state;
+  const approvedBlueprint = resolveApprovedBlueprintVersion(next.story_blueprint);
+  if (!approvedBlueprint) {
+    throw new Error('A verified approved Blueprint canon is required before approving a chapter.');
+  }
+  const latestChapterVersion = chapter.versions?.[chapter.versions.length - 1] ?? null;
+  const sourceBlueprintVersion = latestChapterVersion?.blueprint_version_number ?? chapter.source_blueprint_version ?? null;
+  const sourceBlueprintVersionId = latestChapterVersion?.blueprint_version_id ?? chapter.source_blueprint_version_id ?? null;
+  const sourceBlueprintHash = latestChapterVersion?.blueprint_content_hash ?? chapter.source_blueprint_hash ?? null;
+  if (
+    chapter.stale_against_blueprint ||
+    sourceBlueprintVersion !== approvedBlueprint.version_number ||
+    sourceBlueprintVersionId !== approvedBlueprint.version_id ||
+    sourceBlueprintHash !== approvedBlueprint.content_hash
+  ) {
+    throw new Error('Chapter was generated from a stale or mismatched Blueprint version and cannot be approved.');
+  }
   const approvedVersionId = allocateId(next, 'CHVER');
   const approvedVersionNumber = Math.max(1, chapter.current_version_number ?? 1);
 
@@ -2025,6 +2042,9 @@ export function approveChapterTransaction(
   chapter.chapter_ending = chapterEnding;
   chapter.approved_version_id = approvedVersionId;
   chapter.approved_version_number = approvedVersionNumber;
+  chapter.source_blueprint_version = approvedBlueprint.version_number;
+  chapter.source_blueprint_version_id = approvedBlueprint.version_id;
+  chapter.source_blueprint_hash = approvedBlueprint.content_hash;
   chapter.approved_at = timestamp;
   chapter.stale_against_blueprint = false;
   chapter.stale_reason = null;
