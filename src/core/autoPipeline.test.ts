@@ -434,6 +434,22 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
     /approved chapter/i
   );
 
+  // Chapter approval must reject stale/mismatched Blueprint provenance before mutating the draft.
+  for (const mutateProvenance of [
+    (version: NonNullable<typeof ch1DraftRes.project.chapters[number]['versions']>[number]) => { version.blueprint_version_id = 'BVER_STALE'; },
+    (version: NonNullable<typeof ch1DraftRes.project.chapters[number]['versions']>[number]) => { version.blueprint_version_number = (version.blueprint_version_number ?? 0) + 1; },
+    (version: NonNullable<typeof ch1DraftRes.project.chapters[number]['versions']>[number]) => { version.blueprint_content_hash = 'bph_' + '0'.repeat(64); },
+  ]) {
+    const mismatchedDraft = structuredClone(ch1DraftRes.project);
+    const chapter = mismatchedDraft.chapters.find((entry) => entry.chapter_id === 'CH_001')!;
+    const latest = chapter.versions![chapter.versions!.length - 1];
+    mutateProvenance(latest);
+    assert.throws(
+      () => approveSingleChapterTransaction(mismatchedDraft, 'CH_001'),
+      /stale or mismatched Blueprint version/i
+    );
+  }
+
   // 5. Explicit Chapter 1 Approval commits Continuity Memory AND immediately unlocks Process 02 for CH_001 WITHOUT Complete Novel Approval!
   const ch1Approved = approveSingleChapterTransaction(
     ch1DraftRes.project,
