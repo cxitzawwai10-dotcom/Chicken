@@ -59,6 +59,7 @@ import {
   buildGlobalVisualDirectionPrompt,
   canonicalizeAnimationTypeId,
 } from '../visualStyleConfig';
+import { requireSingleStoryIdea } from '../storyIdeaContract';
 import {
   getActiveAiSelection,
   getCachedDiscoveredModelsForKey,
@@ -418,7 +419,7 @@ export async function generateStoryIdeasDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<StoryIdeaItem[]> {
-  const prompt = `Generate 2 compelling, original Burmese novel concepts for Cinematic AI Studio (batch #${batchIndex + 1}).
+  const prompt = `Generate exactly ONE compelling, original Burmese novel concept for Cinematic AI Studio (request #${batchIndex + 1}). Do not provide alternatives or multiple concepts.
 Topic focus / hint from user: ${hint?.trim() || 'Original Myanmar literary cinema drama or mystery'}.
 Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
 Write every field in rich, literary Burmese.`;
@@ -454,9 +455,9 @@ Write every field in rich, literary Burmese.`;
   );
 
   const ts = nowIso();
-  return (raw.ideas ?? []).slice(0, 2).map((item, idx) => ({
+  return [requireSingleStoryIdea(raw.ideas)].map((item) => ({
     idea_id: allocateId(project, 'IDEA'),
-    title: item.title || `Burmese Story Idea ${idx + 1}`,
+    title: item.title || 'Burmese Story Idea',
     genre: item.genre || 'Drama',
     core_premise: item.core_premise || '',
     setting_and_era: item.setting_and_era || '',
