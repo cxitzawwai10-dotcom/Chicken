@@ -174,18 +174,27 @@ const refineShotPromptsDirect: StudioAiModule['refineShotPromptsDirect'] = (...a
 const revalidateEditedPartDirect: StudioAiModule['revalidateEditedPartDirect'] = (...args) => loadStudioAiClient().then((m) => m.revalidateEditedPartDirect(...args));
 const createDirectClientPipelineGenerators = (...args: Parameters<StudioAiModule['createDirectClientPipelineGenerators']>) =>
   loadStudioAiClient().then((m) => m.createDirectClientPipelineGenerators(...args));
+
+type NovelOutlineEngineModule = typeof import('./core/novelOutlineEngine');
+const loadNovelOutlineEngine = () => import('./core/novelOutlineEngine');
+const applyNovelOutlineDraftToProject = (
+  ...args: Parameters<NovelOutlineEngineModule['applyNovelOutlineDraftToProject']>
+) => loadNovelOutlineEngine().then((m) => m.applyNovelOutlineDraftToProject(...args));
+const mergePage01OptionsIntoProject = (
+  ...args: Parameters<NovelOutlineEngineModule['mergePage01OptionsIntoProject']>
+) => loadNovelOutlineEngine().then((m) => m.mergePage01OptionsIntoProject(...args));
+
+type StoryBlueprintDraftModule = typeof import('./core/storyBlueprintDraft');
+const loadStoryBlueprintDraft = () => import('./core/storyBlueprintDraft');
+const applyStoryBlueprintDraftToProject = (
+  ...args: Parameters<StoryBlueprintDraftModule['applyStoryBlueprintDraftToProject']>
+) => loadStoryBlueprintDraft().then((m) => m.applyStoryBlueprintDraftToProject(...args));
 import { applyGeneratedStoryBlueprint } from './core/blueprintEngine';
-import {
-  applyNovelOutlineDraftToProject,
-  finalizeApprovedOutlineForPage02,
-  mergePage01OptionsIntoProject,
-  type NovelOutlineDraft,
-  type Page01ToOutlineOptions,
+import type {
+  NovelOutlineDraft,
+  Page01ToOutlineOptions,
 } from './core/novelOutlineEngine';
-import {
-  applyStoryBlueprintDraftToProject,
-  type StoryBlueprintDraft,
-} from './core/storyBlueprintDraft';
+import type { StoryBlueprintDraft } from './core/storyBlueprintDraft';
 import { extractWritingPreferences } from './core/storyStudioConfig';
 import type { ActiveAiSelection, WorkflowErrorDetails } from './core/ai/types';
 import type { PublicApiKeyMetadata } from './core/apiManager';
@@ -2249,7 +2258,7 @@ export default function App() {
     await runAction(async () => {
       const currentProj = activeProjectRef.current ?? activeProject;
       const baseUpdatedAt = currentProj.project.updated_at ?? undefined;
-      const merged = mergePage01OptionsIntoProject(currentProj, options);
+      const merged = await mergePage01OptionsIntoProject(currentProj, options);
       await persistFullProjectForOutline(
         merged,
         { uid: reqUid, epoch: reqEpoch },
@@ -2268,7 +2277,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     const result = await runAction(async () => {
-      const updated = applyNovelOutlineDraftToProject(activeProject, draft, {
+      const updated = await applyNovelOutlineDraftToProject(activeProject, draft, {
         approve: false,
         sourceTag: 'USER INPUT',
       });
@@ -2294,7 +2303,7 @@ export default function App() {
       setIsGeneratingOutline(true);
       const signal = createSingleStepSignal();
       try {
-        const working = applyNovelOutlineDraftToProject(activeProject, currentDraft, {
+        const working = await applyNovelOutlineDraftToProject(activeProject, currentDraft, {
           approve: false,
           sourceTag: 'USER INPUT',
         });
@@ -2325,7 +2334,7 @@ export default function App() {
           if (!isCurrentSingleStepSignal(signal) || !isAuthSessionActive(reqUid, reqEpoch)) {
             throw createAbortedRequestError(byok?.providerId);
           }
-          const updated = applyNovelOutlineDraftToProject(working, macroDraft, {
+          const updated = await applyNovelOutlineDraftToProject(working, macroDraft, {
             approve: false,
             sourceTag: 'AI GENERATED',
             aiGenerated: true,
@@ -2357,7 +2366,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     const result = await runAction(async () => {
-      const updated = applyNovelOutlineDraftToProject(activeProject, draft, {
+      const updated = await applyNovelOutlineDraftToProject(activeProject, draft, {
         approve: false,
         sourceTag: 'USER INPUT',
       });
@@ -2380,7 +2389,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     const result = await runAction(async () => {
-      const updated = applyStoryBlueprintDraftToProject(activeProject, draft, {
+      const updated = await applyStoryBlueprintDraftToProject(activeProject, draft, {
         approve: false,
         sourceTag: 'USER INPUT',
       });
@@ -2404,7 +2413,7 @@ export default function App() {
       setIsGeneratingBlueprint(true);
       const signal = createSingleStepSignal();
       try {
-        const working = applyStoryBlueprintDraftToProject(activeProject, currentDraft, {
+        const working = await applyStoryBlueprintDraftToProject(activeProject, currentDraft, {
           approve: false,
           sourceTag: 'USER INPUT',
         });
@@ -2470,7 +2479,7 @@ export default function App() {
     const reqEpoch = getAuthSessionEpoch();
     const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
     const result = await runAction(async () => {
-      const approved = applyStoryBlueprintDraftToProject(activeProject, draft, {
+      const approved = await applyStoryBlueprintDraftToProject(activeProject, draft, {
         approve: true,
         sourceTag: 'USER INPUT',
       });
@@ -2496,7 +2505,7 @@ export default function App() {
       const reqEpoch = getAuthSessionEpoch();
       const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
       const result = await runAction(async () => {
-        const updated = applyStoryBlueprintDraftToProject(activeProject, draft, {
+        const updated = await applyStoryBlueprintDraftToProject(activeProject, draft, {
           approve: false,
           sourceTag: 'USER INPUT',
         });
@@ -2521,7 +2530,7 @@ export default function App() {
     let targetProject = activeProject;
     if (dirtySectionsRef.current.has('story_outline')) {
       const savedDraft = await runAction(async () => {
-        const updated = applyNovelOutlineDraftToProject(activeProject, draft, {
+        const updated = await applyNovelOutlineDraftToProject(activeProject, draft, {
           approve: false,
           sourceTag: 'USER INPUT',
         });
@@ -2547,7 +2556,7 @@ export default function App() {
       const reqEpoch = getAuthSessionEpoch();
       const baseUpdatedAt = activeProject.project.updated_at ?? undefined;
       const result = await runAction(async () => {
-        const updated = applyNovelOutlineDraftToProject(activeProject, draft, {
+        const updated = await applyNovelOutlineDraftToProject(activeProject, draft, {
           approve: false,
           sourceTag: 'USER INPUT',
         });
