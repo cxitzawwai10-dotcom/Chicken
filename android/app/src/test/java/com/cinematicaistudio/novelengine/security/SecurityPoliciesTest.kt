@@ -29,6 +29,26 @@ class SecurityPoliciesTest {
   }
 
   @Test
+  fun secretBufferTransfer_clearsOnFailureAndTransfersOnlyOnSuccess() {
+    val failedBuffer = byteArrayOf(11, 22, 33, 44)
+    try {
+      withSecretBufferTransferOnSuccess(failedBuffer) {
+        throw IllegalStateException("simulated DataStore persistence failure")
+      }
+      fail("Expected operation failure")
+    } catch (_: IllegalStateException) {
+      // expected
+    }
+    assertTrue(failedBuffer.all { it == 0.toByte() })
+
+    val successfulBuffer = byteArrayOf(55, 66, 77)
+    val transferred = withSecretBufferTransferOnSuccess(successfulBuffer) { it }
+    assertTrue(transferred === successfulBuffer)
+    assertTrue(successfulBuffer.contentEquals(byteArrayOf(55, 66, 77)))
+    java.util.Arrays.fill(transferred, 0.toByte())
+  }
+
+  @Test
   fun activeSessionOwnerHolder_failsClosedWhenUninitializedOrSignedOut() {
     assertNull(ActiveSessionOwnerHolder.getActiveOwner())
 
