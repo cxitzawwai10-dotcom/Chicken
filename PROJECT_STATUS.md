@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-11T17:31:25.657Z
-- **Current main commit:** [2e2dc9b9a689](https://github.com/cxitzawwai10-dotcom/Chicken/commit/2e2dc9b9a689c59a18c8c73779009b43200317c2)
+- **Last updated (UTC):** 2026-12-12T13:10:27.954Z
+- **Current main commit:** [849e858f99ca](https://github.com/cxitzawwai10-dotcom/Chicken/commit/849e858f99ca8ae755c45825292bc72c9ec79b0a)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#143](https://github.com/cxitzawwai10-dotcom/Chicken/pull/143) | fix(android): fence native storage commits against session transitions | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48978144187) |
 
 ## Latest successful main Android build
 
