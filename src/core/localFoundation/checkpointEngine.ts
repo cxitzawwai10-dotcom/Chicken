@@ -1,7 +1,3 @@
-import {
-  cancelProcessRunInProject,
-  pauseProcessRunInProject,
-} from '../autoPipeline';
 import { getStageDefinitionsForProcess } from '../notificationStages';
 import { getProcessExecutionState, normalizeTwoStageProcessRecord } from '../twoStageProcess';
 import type {
@@ -118,11 +114,12 @@ export class CheckpointRecoveryEngine {
     return { valid: true, reason: 'Checkpoint validated cleanly.' };
   }
 
-  pauseWithCheckpoint(
+  async pauseWithCheckpoint(
     project: NovelProject,
     processKind: ProcessKind,
     reasonTask?: string
-  ): NovelProject {
+  ): Promise<NovelProject> {
+    const { pauseProcessRunInProject } = await import('../autoPipeline');
     return pauseProcessRunInProject(
       project,
       processKind,
@@ -130,11 +127,12 @@ export class CheckpointRecoveryEngine {
     );
   }
 
-  cancelPreservingProgress(
+  async cancelPreservingProgress(
     project: NovelProject,
     processKind: ProcessKind,
     reasonTask?: string
-  ): NovelProject {
+  ): Promise<NovelProject> {
+    const { cancelProcessRunInProject } = await import('../autoPipeline');
     return cancelProcessRunInProject(
       project,
       processKind,

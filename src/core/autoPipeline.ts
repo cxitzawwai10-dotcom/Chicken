@@ -93,7 +93,14 @@ import {
   normalizeTwoStageProcessRecord,
   validateApprovedNovelSnapshotForProcess02,
 } from './twoStageProcess';
-import { formatShotBox3CompleteCinematic } from './shotPromptFormatter';
+import { formatShotThreeBoxes } from './shotPromptFormatter';
+export {
+  formatShotBox1FirstFrame,
+  formatShotBox2LastFrame,
+  formatShotBox3CompleteCinematic,
+  formatShotThreeBoxes,
+  type ThreeBoxShotOutput,
+} from './shotPromptFormatter';
 
 export {
   NOTIFICATION_STAGES,
@@ -102,37 +109,6 @@ export {
   createDefaultAutomationRun,
   type NotificationStageDefinition,
 };
-
-// ============================================================================
-// STRICT 3-BOX SHOT OUTPUT FORMATTERS
-// ============================================================================
-
-export function formatShotBox1FirstFrame(shot: ShotRecord): string {
-  return (shot.first_frame_prompt || '').trim();
-}
-
-export function formatShotBox2LastFrame(shot: ShotRecord): string {
-  return (shot.last_frame_prompt || '').trim();
-}
-
-export { formatShotBox3CompleteCinematic };
-
-export interface ThreeBoxShotOutput {
-  box1FirstFrame: string;
-  box2LastFrame: string;
-  box3CompleteMotionAndCinematic: string;
-}
-
-export function formatShotThreeBoxes(
-  shot: ShotRecord,
-  scene?: SceneRecord
-): ThreeBoxShotOutput {
-  return {
-    box1FirstFrame: formatShotBox1FirstFrame(shot),
-    box2LastFrame: formatShotBox2LastFrame(shot),
-    box3CompleteMotionAndCinematic: formatShotBox3CompleteCinematic(shot, scene),
-  };
-}
 
 // ============================================================================
 // INTERNAL VALIDATION & AUTO-REPAIR RULES

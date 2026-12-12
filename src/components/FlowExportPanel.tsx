@@ -13,7 +13,7 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-react';
-import { formatShotThreeBoxes } from '../core/autoPipeline';
+import { formatShotThreeBoxes } from '../core/shotPromptFormatter';
 import {
   deriveProcess02State,
   isFinalOutputAvailable,

@@ -1,6 +1,14 @@
 import { formatShotTransitionSectionText } from './shotTransitionEngine';
 import type { SceneRecord, ShotRecord } from './types';
 
+export function formatShotBox1FirstFrame(shot: ShotRecord): string {
+  return (shot.first_frame_prompt || '').trim();
+}
+
+export function formatShotBox2LastFrame(shot: ShotRecord): string {
+  return (shot.last_frame_prompt || '').trim();
+}
+
 export function formatShotBox3CompleteCinematic(
   shot: ShotRecord,
   scene?: SceneRecord
@@ -50,4 +58,21 @@ export function formatShotBox3CompleteCinematic(
     '8. Negative Prompt',
     shot.negative_prompt?.trim() || 'blurry, distorted anatomy, extra fingers, modern anachronisms, watermark, text overlay',
   ].join('\n');
+}
+
+export interface ThreeBoxShotOutput {
+  box1FirstFrame: string;
+  box2LastFrame: string;
+  box3CompleteMotionAndCinematic: string;
+}
+
+export function formatShotThreeBoxes(
+  shot: ShotRecord,
+  scene?: SceneRecord
+): ThreeBoxShotOutput {
+  return {
+    box1FirstFrame: formatShotBox1FirstFrame(shot),
+    box2LastFrame: formatShotBox2LastFrame(shot),
+    box3CompleteMotionAndCinematic: formatShotBox3CompleteCinematic(shot, scene),
+  };
 }

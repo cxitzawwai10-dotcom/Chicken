@@ -1,7 +1,3 @@
-import {
-  runCinematicProductionPipeline,
-  runNovelCreationPipeline,
-} from '../autoPipeline';
 import { isValidProcessStatusTransition } from '../notificationStages';
 import {
   approveCompleteNovelTransaction,
@@ -131,6 +127,7 @@ export class WorkflowEngine {
       recoverable: true,
       checkpointTag: 'process_01',
       execute: async (ctx) => {
+        const { runNovelCreationPipeline } = await import('../autoPipeline');
         const result = await runNovelCreationPipeline(project, {
           ...options,
           onProgress: async (event, snapshot) => {
@@ -205,6 +202,7 @@ export class WorkflowEngine {
         if (!latestGate.allowed) {
           throw new Error(latestGate.reason);
         }
+        const { runCinematicProductionPipeline } = await import('../autoPipeline');
         const result = await runCinematicProductionPipeline(latestProject, {
           ...options,
           onProgress: async (event, snapshot) => {
@@ -227,7 +225,7 @@ export class WorkflowEngine {
     processKind: ProcessKind,
     reasonTask?: string
   ): Promise<NovelProject> {
-    const updated = this.checkpointEngine.pauseWithCheckpoint(project, processKind, reasonTask);
+    const updated = await this.checkpointEngine.pauseWithCheckpoint(project, processKind, reasonTask);
     return this.dataManager.saveProject(updated);
   }
 
@@ -236,7 +234,7 @@ export class WorkflowEngine {
     processKind: ProcessKind,
     reasonTask?: string
   ): Promise<NovelProject> {
-    const updated = this.checkpointEngine.cancelPreservingProgress(project, processKind, reasonTask);
+    const updated = await this.checkpointEngine.cancelPreservingProgress(project, processKind, reasonTask);
     this.taskScheduler.cancelProjectTasks(project.project.project_id);
     return this.dataManager.saveProject(updated);
   }
