@@ -53,7 +53,7 @@ class NativeAiHttpPlugin : Plugin() {
 
   override fun handleOnDestroy() {
     ActiveSessionOwnerHolder.unregisterTransitionListener(ownerTransitionListener)
-    callRegistry.cancelAll()
+    callRegistry.close()
     pluginScope.cancel()
     super.handleOnDestroy()
   }
