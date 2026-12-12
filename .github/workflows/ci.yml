@@ -312,9 +312,53 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+
+  android-instrumented-tests:
+    needs: [detect-dispatch-scope]
+    if: >-
+      ${{ github.event_name != 'workflow_dispatch' || needs.detect-dispatch-scope.outputs.status_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build web assets
+        run: bun run build
+
+      - name: Generate Capacitor Android project files
+        run: bunx cap sync android
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: android/**/*.gradle*
+
+      - name: Run Android instrumentation tests on API 36 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: cd android && bash ./gradlew --no-daemon connectedDebugAndroidTest
+
   notify-main-success:
     name: Notify Telegram after successful main CI
-    needs: [verify, android-build]
+    needs: [verify, android-build, android-instrumented-tests]
     if: success() && (github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
@@ -385,7 +429,7 @@ jobs:
 
   notify-failure:
     name: Send detailed PR and Telegram failure report
-    needs: [detect-dispatch-scope, verify, android-build, notify-main-success]
+    needs: [detect-dispatch-scope, verify, android-build, android-instrumented-tests, notify-main-success]
     if: ${{ failure() }}
     runs-on: ubuntu-latest
     permissions:
