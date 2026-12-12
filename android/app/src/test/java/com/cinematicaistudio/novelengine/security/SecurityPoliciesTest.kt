@@ -519,6 +519,88 @@ class SecurityPoliciesTest {
   }
 
   @Test
+  fun sessionDispatchFence_logoutWinsAndRejectsPendingResultDelivery() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val staleSnapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_alice")
+    ActiveSessionOwnerHolder.clearActiveOwner()
+    val deliveries = AtomicInteger(0)
+
+    try {
+      ActiveSessionOwnerHolder.withAuthorizedSessionDispatch(staleSnapshot) {
+        deliveries.incrementAndGet()
+      }
+      fail("Expected result delivery to be rejected after logout")
+    } catch (_: SecurityException) {
+      // expected: logout invalidated the captured owner and epoch
+    }
+
+    assertEquals(0, deliveries.get())
+    assertNull(ActiveSessionOwnerHolder.getActiveOwner())
+  }
+
+  @Test
+  fun sessionDispatchFence_logoutWaitsForAlreadyStartedResultDelivery() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val snapshot = ActiveSessionOwnerHolder.requireAuthorizedSession("uid_alice")
+    val dispatchEntered = CountDownLatch(1)
+    val allowDispatch = CountDownLatch(1)
+    val logoutAttempted = CountDownLatch(1)
+    val delivered = AtomicInteger(0)
+    val failure = AtomicReference<Throwable?>(null)
+
+    val dispatchThread = Thread {
+      try {
+        ActiveSessionOwnerHolder.withAuthorizedSessionDispatch(snapshot) {
+          dispatchEntered.countDown()
+          check(allowDispatch.await(5, TimeUnit.SECONDS)) { "Timed out waiting to dispatch result" }
+          delivered.incrementAndGet()
+        }
+      } catch (error: Throwable) {
+        failure.set(error)
+      }
+    }
+    val logoutThread = Thread {
+      try {
+        check(dispatchEntered.await(5, TimeUnit.SECONDS)) { "Result dispatch did not start" }
+        logoutAttempted.countDown()
+        ActiveSessionOwnerHolder.clearActiveOwner()
+      } catch (error: Throwable) {
+        failure.set(error)
+      }
+    }
+
+    dispatchThread.start()
+    assertTrue(dispatchEntered.await(5, TimeUnit.SECONDS))
+    logoutThread.start()
+    assertTrue(logoutAttempted.await(5, TimeUnit.SECONDS))
+
+    try {
+      val blockedDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+      while (logoutThread.isAlive &&
+        logoutThread.state != Thread.State.BLOCKED &&
+        System.nanoTime() < blockedDeadline
+      ) {
+        Thread.yield()
+      }
+      assertEquals(
+        "Logout must wait until an in-progress bridge result dispatch finishes.",
+        Thread.State.BLOCKED,
+        logoutThread.state
+      )
+    } finally {
+      allowDispatch.countDown()
+    }
+
+    dispatchThread.join(5_000)
+    logoutThread.join(5_000)
+    assertFalse("Result dispatch thread deadlocked", dispatchThread.isAlive)
+    assertFalse("Logout thread deadlocked", logoutThread.isAlive)
+    failure.get()?.let { throw AssertionError("Session dispatch fence failed", it) }
+    assertEquals(1, delivered.get())
+    assertNull(ActiveSessionOwnerHolder.getActiveOwner())
+  }
+
+  @Test
   fun sessionCommitFence_repeatedTransitionsAndSavesCompleteWithoutDeadlock() {
     ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
     val barrier = CyclicBarrier(2)
