@@ -214,4 +214,22 @@ object ActiveSessionOwnerHolder {
     }
     commit()
   }
+
+  /**
+   * Serializes delivery of a short session-bound native result/event against logout
+   * and account transitions. The callback must only dispatch an already-computed
+   * result to the Capacitor bridge; it must not perform network or storage I/O.
+   */
+  fun <T> withAuthorizedSessionDispatch(
+    snapshot: SessionSnapshot,
+    dispatch: () -> T
+  ): T = synchronized(transitionLock) {
+    val activeOwner = activeOwnerUid.get()
+    if (activeOwner != snapshot.ownerUid || sessionEpoch.get() != snapshot.epoch) {
+      throw SecurityException(
+        "Active session changed or signed out before result delivery."
+      )
+    }
+    dispatch()
+  }
 }
