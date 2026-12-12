@@ -2,8 +2,14 @@ package com.cinematicaistudio.novelengine.plugins
 
 import com.cinematicaistudio.novelengine.security.ActiveSessionOwnerHolder
 import com.cinematicaistudio.novelengine.storage.ProjectVersionConflictException
-import java.util.concurrent.atomic.AtomicInteger
 import java.io.IOException
+import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -277,6 +283,75 @@ class NativePluginsPolicyTest {
       fail("Expected IOException for pre-cancelled requestId")
     } catch (_: IOException) {
       assertTrue(earlyCall.isCanceled())
+    }
+  }
+
+  @Test
+  fun activeHttpCallRegistry_logoutCancelsAnInFlightHttpRequest() {
+    ActiveSessionOwnerHolder.setActiveOwner("uid_alice")
+    val registry = ActiveHttpCallRegistry()
+    val requestReceived = CountDownLatch(1)
+    val allowServerResponse = CountDownLatch(1)
+    val requestFinished = CountDownLatch(1)
+    val requestFailure = AtomicReference<Throwable?>(null)
+    val server = ServerSocket(0)
+    val serverThread = Thread {
+      try {
+        server.accept().use { socket ->
+          socket.soTimeout = 5_000
+          val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+          while (reader.readLine()?.isNotEmpty() == true) {
+            // Consume request headers before holding the response open.
+          }
+          requestReceived.countDown()
+          allowServerResponse.await(5, TimeUnit.SECONDS)
+          socket.getOutputStream().write(
+            "HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nok".toByteArray()
+          )
+          socket.getOutputStream().flush()
+        }
+      } catch (_: Exception) {
+        // Client cancellation closes the accepted socket before a response is released.
+      }
+    }
+    val listener = ActiveSessionOwnerHolder.TransitionListener { _, _, _ ->
+      registry.cancelAll()
+    }
+    ActiveSessionOwnerHolder.registerTransitionListener(listener)
+
+    val httpCall = OkHttpClient().newCall(
+      Request.Builder().url("http://127.0.0.1:${server.localPort}/active").build()
+    )
+    try {
+      registry.registerAndCheckPreCancelled("logout-active-request", httpCall)
+      serverThread.start()
+      val requestThread = Thread {
+        try {
+          httpCall.execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Unexpected HTTP status ${response.code}")
+          }
+        } catch (error: Throwable) {
+          requestFailure.set(error)
+        } finally {
+          requestFinished.countDown()
+        }
+      }
+      requestThread.start()
+
+      assertTrue("HTTP request never reached the local test server.", requestReceived.await(5, TimeUnit.SECONDS))
+      ActiveSessionOwnerHolder.clearActiveOwner()
+
+      assertTrue("Logout must cancel the registered OkHttp call.", httpCall.isCanceled())
+      assertTrue("Cancelled HTTP request did not finish.", requestFinished.await(5, TimeUnit.SECONDS))
+      assertTrue("Cancelled HTTP request must fail with IOException.", requestFailure.get() is IOException)
+      assertEquals(0, registry.activeCount())
+      requestThread.join(5_000)
+      assertFalse("HTTP request thread did not terminate.", requestThread.isAlive)
+    } finally {
+      allowServerResponse.countDown()
+      ActiveSessionOwnerHolder.unregisterTransitionListener(listener)
+      server.close()
+      if (serverThread.isAlive) serverThread.join(5_000)
     }
   }
 
