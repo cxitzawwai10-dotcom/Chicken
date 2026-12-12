@@ -287,8 +287,8 @@ export function validateBlueprintPointerIntegrity(
     };
   }
 
-  const recomputedHash = computeBlueprintContentHash(targetVersion);
-  if (!targetVersion.content_hash || targetVersion.content_hash !== recomputedHash) {
+  const storedHash = targetVersion.content_hash ?? '';
+  if (!storedHash || !isValidBlueprintContentHash(targetVersion, storedHash)) {
     return {
       ok: false,
       hasApprovedCanon: false,
