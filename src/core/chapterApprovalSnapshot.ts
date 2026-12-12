@@ -7,6 +7,10 @@ import type {
   NovelProject,
 } from './types';
 
+function isoNow(): string {
+  return new Date().toISOString();
+}
+
 function countWords(text: string): number {
   const cleaned = text.trim();
   if (!cleaned) return 0;
