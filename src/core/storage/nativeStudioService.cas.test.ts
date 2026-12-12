@@ -38,7 +38,7 @@ test('Blueprint mutation uses the loaded project version as an optimistic concur
   const { repository, saves } = conflictRepository(project);
 
   await assert.rejects(
-    () => nativeRejectBlueprint('uid_bp_cas', project.project.project_id, 'Reject draft', repository),
+    () => nativeRejectBlueprint('uid_bp_cas', project.project.project_id, repository, 'Reject draft'),
     /modified concurrently/i
   );
   assert.deepEqual(saves, [{
