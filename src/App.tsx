@@ -1846,6 +1846,7 @@ export default function App() {
             generated,
             nextProject.novel_ideas
           );
+          nextProject.selected_idea_id = null;
           if (nextProject.workflow.current_stage === 'story_input') {
             nextProject.workflow.current_stage = 'story_idea';
           }
