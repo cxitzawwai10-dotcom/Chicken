@@ -31,6 +31,24 @@ data class SealedSecret(
 )
 
 /**
+ * Transfers ownership of a mutable secret buffer only when the operation succeeds.
+ * Any exception before ownership transfer clears the buffer before it escapes.
+ */
+internal fun <T> withSecretBufferTransferOnSuccess(
+  secret: ByteArray,
+  operation: (ByteArray) -> T
+): T {
+  var transferred = false
+  try {
+    val result = operation(secret)
+    transferred = true
+    return result
+  } finally {
+    if (!transferred) Arrays.fill(secret, 0.toByte())
+  }
+}
+
+/**
  * Distinguishes an absent database-key record from a damaged partial record.
  * A partial record must never be treated as first-install state: doing so could
  * replace the key needed to decrypt an existing SQLCipher database.
@@ -168,15 +186,17 @@ object KeystoreMasterKeyManager {
     }
 
     val rawKey = ByteArray(DB_KEY_BYTES)
-    secureRandom.nextBytes(rawKey)
-    val sealed = encryptWithAad(rawKey, aad)
-    runBlocking {
-      appContext.studioSecureKeyDataStore.edit { mutablePrefs ->
-        mutablePrefs[PREF_DB_KEY_SEALED] = sealed.ciphertextB64
-        mutablePrefs[PREF_DB_KEY_IV] = sealed.ivB64
+    return@synchronized withSecretBufferTransferOnSuccess(rawKey) { key ->
+      secureRandom.nextBytes(key)
+      val sealed = encryptWithAad(key, aad)
+      runBlocking {
+        appContext.studioSecureKeyDataStore.edit { mutablePrefs ->
+          mutablePrefs[PREF_DB_KEY_SEALED] = sealed.ciphertextB64
+          mutablePrefs[PREF_DB_KEY_IV] = sealed.ivB64
+        }
       }
+      key
     }
-    return@synchronized rawKey
   }
 
   /**
