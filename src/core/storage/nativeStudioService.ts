@@ -1,9 +1,5 @@
 import { syncVisualStyleWithReferenceLibrary } from '../animationReferenceClassifier';
 import {
-  cancelProcessRunInProject,
-  pauseProcessRunInProject,
-} from '../autoPipeline';
-import {
   buildApprovedNovelSnapshotFromProject,
   getProcessExecutionState,
   normalizeTwoStageProcessRecord,
@@ -961,6 +957,7 @@ export async function nativePauseProcess(
     }
     working.process_architecture = arch;
   }
+  const { pauseProcessRunInProject } = await import('../autoPipeline');
   const paused = pauseProcessRunInProject(working, processKind, {
     currentTask: 'Paused safely at user checkpoint on device',
   });
@@ -988,6 +985,7 @@ export async function nativeCancelProcess(
     }
     working.process_architecture = arch;
   }
+  const { cancelProcessRunInProject } = await import('../autoPipeline');
   const cancelled = cancelProcessRunInProject(working, processKind, {
     currentTask: 'Cancelled safely on device — completed progress preserved',
   });

@@ -1,4 +1,4 @@
-import { formatShotBox3CompleteCinematic } from './autoPipeline';
+import { formatShotBox3CompleteCinematic } from './shotPromptFormatter';
 import {
   buildApprovedChaptersOnlySnapshot,
   buildCompleteNovelAssemblyReport,

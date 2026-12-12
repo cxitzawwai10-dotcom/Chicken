@@ -43,15 +43,10 @@ import {
   canGenerateSingleChapter,
   markChapterGenerationInterruptedOrFailed,
 } from './core/chapterGenerationEngine';
-import {
-  cancelProcessRunInProject,
-  pauseProcessRunInProject,
-  runCinematicProductionPipeline,
-  runNovelCreationPipeline,
-  runSingleChapterPipeline,
-  type ProductionControlAction,
-  type ProductionControlSignal,
-  type SingleChapterStreamProgress,
+import type {
+  ProductionControlAction,
+  ProductionControlSignal,
+  SingleChapterStreamProgress,
 } from './core/autoPipeline';
 import { applyShotSequenceTransitionsToTargets } from './core/shotTransitionEngine';
 import {
@@ -226,12 +221,12 @@ import type {
   WorkflowNotificationEvent,
 } from './core/types';
 import { normalizeVisualStyleConfig } from './core/visualStyleConfig';
-import {
-  evaluateDownstreamEditImpact,
-  type ContinuityNavigationSection,
-  type DownstreamEditImpact,
-  type InternalWorkspaceId,
-} from './core/localFoundation';
+import { evaluateDownstreamEditImpact } from './core/localFoundation/workspaceInspector';
+import type {
+  ContinuityNavigationSection,
+  DownstreamEditImpact,
+  InternalWorkspaceId,
+} from './core/localFoundation/types';
 import {
   recordProductionApiProcessResult,
   upsertProductionStreamingResult,
@@ -286,6 +281,21 @@ import { captureProcess02CasBaseline, saveProcess02ProjectWithCas, type Process0
 type ApiFetch = typeof import('./lib/apiClient').apiFetch;
 const apiFetch: ApiFetch = (...args) =>
   import('./lib/apiClient').then(({ apiFetch: fetchApi }) => fetchApi(...args));
+
+type AutoPipelineModule = typeof import('./core/autoPipeline');
+const loadAutoPipeline = () => import('./core/autoPipeline');
+const pauseProcessRunInProject = (
+  ...args: Parameters<AutoPipelineModule['pauseProcessRunInProject']>
+) => loadAutoPipeline().then((module) => module.pauseProcessRunInProject(...args));
+const cancelProcessRunInProject = (
+  ...args: Parameters<AutoPipelineModule['cancelProcessRunInProject']>
+) => loadAutoPipeline().then((module) => module.cancelProcessRunInProject(...args));
+const runNovelCreationPipeline: AutoPipelineModule['runNovelCreationPipeline'] = (...args) =>
+  loadAutoPipeline().then((module) => module.runNovelCreationPipeline(...args));
+const runCinematicProductionPipeline: AutoPipelineModule['runCinematicProductionPipeline'] = (...args) =>
+  loadAutoPipeline().then((module) => module.runCinematicProductionPipeline(...args));
+const runSingleChapterPipeline: AutoPipelineModule['runSingleChapterPipeline'] = (...args) =>
+  loadAutoPipeline().then((module) => module.runSingleChapterPipeline(...args));
 
 const LOCAL_STORAGE_KEY = 'cinematic_ai_studio_projects_v1';
 const CHECKPOINT_STORAGE_KEY = 'cinematic_ai_studio_checkpoint_v1';
@@ -4738,7 +4748,7 @@ const executeNativePipeline = async (
         return;
       }
       if (isNativeAiHttpAvailable()) {
-        const pausedProj = pauseProcessRunInProject(activeProject, kind);
+        const pausedProj = await pauseProcessRunInProject(activeProject, kind);
         await persistNativeProjectUpdate(pausedProj, false, { uid: reqUid, epoch: reqEpoch });
         return;
       }
@@ -4899,7 +4909,7 @@ const executeNativePipeline = async (
       }
       const latest = activeProjectRef.current ?? activeProject;
       if (latest && isAuthSessionActive(reqUid, reqEpoch) && streamGenRef.current[kind] === cancelStreamGen) {
-        const cancelledProject = cancelProcessRunInProject(latest, kind);
+        const cancelledProject = await cancelProcessRunInProject(latest, kind);
         await persistNativeProjectUpdate(cancelledProject, false, {
           uid: reqUid,
           epoch: reqEpoch,
@@ -4925,7 +4935,7 @@ const executeNativePipeline = async (
         return;
       }
       if (isNativeAiHttpAvailable()) {
-        const cancelledProj = cancelProcessRunInProject(activeProject, kind);
+        const cancelledProj = await cancelProcessRunInProject(activeProject, kind);
         await persistNativeProjectUpdate(cancelledProj, false, { uid: reqUid, epoch: reqEpoch });
         return;
       }
