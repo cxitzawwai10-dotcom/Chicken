@@ -68,7 +68,6 @@ import {
   deriveChapterLifecycleStatus,
 } from './chapterGenerationEngine';
 import { commitChapterToContinuityMemory } from './continuityMemoryEngine';
-import { resolveApprovedBlueprintVersion } from './blueprintHash';
 import { isChatGptAnimationTypeId } from './chatgptAssistantPrompts';
 import {
   buildBuiltinAnimationReferenceBinding,
