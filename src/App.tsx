@@ -78,6 +78,7 @@ import {
 } from './core/ai/studioAiSession';
 import { isNativeAiHttpAvailable } from './core/ai/NativeAiHttpPlugin';
 import { isNativeKeyVaultAvailable } from './core/ai/NativeKeyVaultPlugin';
+import { mergeStoryIdeaHistory } from './core/storyIdeaContract';
 import { SessionEpochGuard } from './core/sessionEpochGuard';
 import {
   getAuthSessionEpoch,
@@ -1841,17 +1842,10 @@ export default function App() {
           }
 
           const nextProject = structuredClone(workingProject);
-          const preserveIdeaId = selectedIdeaId ?? nextProject.selected_idea_id ?? null;
-          const preservedFavorites = nextProject.novel_ideas.filter(
-            (idea) =>
-              idea.is_favorite ||
-              idea.approval_status === 'approved' ||
-              (preserveIdeaId !== null && idea.idea_id === preserveIdeaId)
+          nextProject.novel_ideas = mergeStoryIdeaHistory(
+            generated,
+            nextProject.novel_ideas
           );
-          nextProject.novel_ideas = [
-            ...generated,
-            ...preservedFavorites.filter((fav) => !generated.some((g) => g.title === fav.title)),
-          ];
           if (nextProject.workflow.current_stage === 'story_input') {
             nextProject.workflow.current_stage = 'story_idea';
           }
