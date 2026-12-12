@@ -617,6 +617,9 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
         ? `Desired novel scale: approximately ${form.target_chapters} chapters; make the premise expandable to this scale without padding.`
         : '',
       `Requested output language: ${languageLabel}`,
+      incrementBatch && project.novel_ideas.length > 0
+        ? `Previously generated ideas — do not repeat, paraphrase, or reuse these premises; create a materially different concept while respecting the user's explicit constraints: ${JSON.stringify(project.novel_ideas.slice(0, 5).map((idea) => ({ title: idea.title, genre: idea.genre, premise: idea.core_premise, hook: idea.unique_hook })), null, 2)}`
+        : '',
       `Advanced author preferences and constraints (respect these details): ${JSON.stringify(
         {
           writing_preferences: extractWritingPreferences(studioConfig, form),
