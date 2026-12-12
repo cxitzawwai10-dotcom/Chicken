@@ -306,7 +306,7 @@ class NativePluginsPolicyTest {
           requestReceived.countDown()
           allowServerResponse.await(5, TimeUnit.SECONDS)
           socket.getOutputStream().write(
-            "HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nok".toByteArray()
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray()
           )
           socket.getOutputStream().flush()
         }
