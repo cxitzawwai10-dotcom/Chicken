@@ -90,6 +90,17 @@ function requireUid(ownerUid: string): string {
   return clean;
 }
 
+async function saveProjectAgainstSnapshot(
+  repo: StorageRepository,
+  ownerUid: string,
+  baseline: NovelProject,
+  updated: NovelProject
+): Promise<NovelProject> {
+  return repo.saveProjectAtomic(ownerUid, updated, {
+    expectedUpdatedAt: baseline.project.updated_at ?? undefined,
+  });
+}
+
 export function seedConceptFromIdeaLocal(
   project: NovelProject,
   idea: StoryIdeaItem
@@ -653,16 +664,16 @@ export async function nativeApplyPartNonAiAction(
       pt.continuity_report.status = 'passed';
       pt.approval_status = 'pending_user_approval';
     }
-    return repo.saveProjectAtomic(uid, next);
+    return saveProjectAgainstSnapshot(repo, uid, project, next);
   }
 
   if (payload.action === 'REJECT') {
     const updated = rejectPartTransaction(project, chapterId, partId, payload.reason);
-    return repo.saveProjectAtomic(uid, updated);
+    return saveProjectAgainstSnapshot(repo, uid, project, updated);
   }
 
   const updated = approvePartTransaction(project, chapterId, partId);
-  return repo.saveProjectAtomic(uid, updated);
+  return saveProjectAgainstSnapshot(repo, uid, project, updated);
 }
 
 export async function nativeApproveChapter(
@@ -676,7 +687,7 @@ export async function nativeApproveChapter(
   const project = await repo.getProject(uid, projectId);
   if (!project) throw new Error('Project not found.');
   const updated = approveChapterTransaction(project, chapterId, summary);
-  return repo.saveProjectAtomic(uid, updated);
+  return saveProjectAgainstSnapshot(repo, uid, project, updated);
 }
 
 export async function nativeRejectChapter(
@@ -690,7 +701,7 @@ export async function nativeRejectChapter(
   const project = await repo.getProject(uid, projectId);
   if (!project) throw new Error('Project not found.');
   const updated = rejectChapterTransaction(project, chapterId, reason);
-  return repo.saveProjectAtomic(uid, updated);
+  return saveProjectAgainstSnapshot(repo, uid, project, updated);
 }
 
 export async function nativeCompleteNovelAction(
@@ -1211,7 +1222,7 @@ export async function nativeUpdateBlueprintSection<K extends BlueprintSectionKey
     reason: options?.reason,
     targetChapterId: options?.targetChapterId,
   });
-  return repo.saveProjectAtomic(uid, updated);
+  return saveProjectAgainstSnapshot(repo, uid, existing, updated);
 }
 
 export async function nativeUpdateBlueprintChapterOutline(
@@ -1232,7 +1243,7 @@ export async function nativeUpdateBlueprintChapterOutline(
     options?.action ?? 'edited',
     options?.reason
   );
-  return repo.saveProjectAtomic(uid, updated);
+  return saveProjectAgainstSnapshot(repo, uid, existing, updated);
 }
 
 export async function nativeApproveBlueprint(
@@ -1260,7 +1271,7 @@ export async function nativeRejectBlueprint(
   const existing = await repo.getProject(uid, projectId);
   if (!existing) throw new Error('Project not found for active account.');
   const updated = rejectStoryBlueprintTransaction(existing, reason);
-  return repo.saveProjectAtomic(uid, updated);
+  return saveProjectAgainstSnapshot(repo, uid, existing, updated);
 }
 
 export async function nativeRestoreBlueprintVersion(
@@ -1273,7 +1284,7 @@ export async function nativeRestoreBlueprintVersion(
   const existing = await repo.getProject(uid, projectId);
   if (!existing) throw new Error('Project not found for active account.');
   const updated = restoreBlueprintVersionTransaction(existing, versionId);
-  return repo.saveProjectAtomic(uid, updated);
+  return saveProjectAgainstSnapshot(repo, uid, existing, updated);
 }
 
 export async function nativeSaveBudgetSettings(
@@ -1388,7 +1399,7 @@ export async function nativeApplySingleChapterAction(
     throw new Error(`Unsupported chapter action: ${String(params.action)}`);
   }
 
-  return repo.saveProjectAtomic(uid, updated);
+  return saveProjectAgainstSnapshot(repo, uid, existing, updated);
 }
 
 export async function nativeAuditNovelAssembly(
