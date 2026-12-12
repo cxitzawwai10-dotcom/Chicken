@@ -356,6 +356,30 @@ class NativePluginsPolicyTest {
   }
 
   @Test
+  fun activeHttpCallRegistry_closeCancelsExistingCallsAndRejectsLateRegistration() {
+    val registry = ActiveHttpCallRegistry()
+    val client = OkHttpClient()
+    val request = Request.Builder().url("https://api.openai.com/v1/models").build()
+    val activeCall = client.newCall(request)
+
+    registry.registerAndCheckPreCancelled("teardown-active", activeCall)
+    assertEquals(1, registry.activeCount())
+
+    registry.close()
+    assertTrue(activeCall.isCanceled())
+    assertEquals(0, registry.activeCount())
+
+    val lateCall = client.newCall(request)
+    try {
+      registry.registerAndCheckPreCancelled("teardown-late", lateCall)
+      fail("Expected closed registry to reject a late request registration")
+    } catch (_: IOException) {
+      assertTrue(lateCall.isCanceled())
+    }
+    assertEquals(0, registry.activeCount())
+  }
+
+  @Test
   fun storageAuthorizationPolicy_enforcesActiveOwnerAndPayloadOwnership() {
     try {
       NativeStorageAuthorizationPolicy.requireAuthorizedObjectOwner("uid_alpha")
