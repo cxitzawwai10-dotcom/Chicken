@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   type BlueprintCanonHashPayload,
   computeBlueprintContentHash,
+  computeLegacyBlueprintContentHash,
   resolveApprovedBlueprintVersion,
   validateBlueprintPointerIntegrity,
 } from './blueprintHash';
@@ -150,12 +151,25 @@ test('computeBlueprintContentHash is deterministic, key-order-independent, and i
   const h1 = computeBlueprintContentHash(p1);
   const h2 = computeBlueprintContentHash(p2);
   assert.ok(h1.startsWith('bph_'));
+  assert.equal(h1.length, 68, 'new hashes must contain the full 64-character SHA-256 digest');
   assert.equal(h1, h2);
 
   // Changing a semantic field MUST produce a different hash
   const p3 = makeBasePayload();
   p3.main_story_info.premise = 'Different premise entirely';
   assert.notEqual(computeBlueprintContentHash(p3), h1);
+});
+
+test('legacy 24-character persisted hashes remain verifiable without rewriting records', () => {
+  const legacyBlueprint = makeApprovedBlueprint();
+  const legacyHash = computeLegacyBlueprintContentHash(legacyBlueprint.versions[0]);
+  legacyBlueprint.versions[0].content_hash = legacyHash;
+  legacyBlueprint.approved_content_hash = legacyHash;
+
+  const result = validateBlueprintPointerIntegrity(legacyBlueprint);
+  assert.equal(result.ok, true);
+  assert.equal(resolveApprovedBlueprintVersion(legacyBlueprint)?.content_hash, legacyHash);
+  assert.equal(legacyBlueprint.versions[0].content_hash, legacyHash, 'verification must not migrate persisted data in place');
 });
 
 test('validateBlueprintPointerIntegrity enforces all 5 pointer invariants and fails closed', () => {

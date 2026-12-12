@@ -32,7 +32,9 @@ function nextUniqueId(project: NovelProject, prefix: string): string {
 export function initializeContinuityMemoryFromBlueprint(project: NovelProject): NovelProject {
   const next = structuredClone(project);
   const verifiedCanon = resolveApprovedBlueprintVersion(next.story_blueprint);
-  const bpSource = verifiedCanon ?? next.story_blueprint;
+  // Draft Blueprint content is never a source for canonical Continuity Memory.
+  if (!verifiedCanon) return next;
+  const bpSource = verifiedCanon;
 
   const existingCharMem = next.story_memory.character_memory ?? [];
   const findExistingCharMem = (charId: string, name: string) =>
@@ -384,12 +386,30 @@ export function commitChapterToContinuityMemory(
   chapterSummary: string,
   chapterEnding: string
 ): NovelProject {
-  let next = initializeContinuityMemoryFromBlueprint(project);
-  const timestamp = isoNow();
-  const chapter = next.chapters.find((c) => c.chapter_id === chapterId);
-  if (!chapter) {
+  const approvalCandidate = project.chapters.find((c) => c.chapter_id === chapterId);
+  if (!approvalCandidate) {
     throw new Error(`Chapter ${chapterId} not found for Continuity Memory commit.`);
   }
+  if (
+    approvalCandidate.approval_status !== 'approved' ||
+    approvalCandidate.chapter_lifecycle_status !== 'APPROVED' ||
+    approvalCandidate.explicitly_approved_by_user !== true ||
+    !approvalCandidate.approved_version_id
+  ) {
+    throw new Error(`Chapter ${chapterId} must be explicitly approved before Continuity Memory can be committed.`);
+  }
+  const approvedBlueprint = resolveApprovedBlueprintVersion(project.story_blueprint);
+  if (
+    !approvedBlueprint ||
+    approvalCandidate.source_blueprint_version !== approvedBlueprint.version_number ||
+    approvalCandidate.source_blueprint_version_id !== approvedBlueprint.version_id ||
+    approvalCandidate.source_blueprint_hash !== approvedBlueprint.content_hash
+  ) {
+    throw new Error(`Chapter ${chapterId} does not match the currently approved Blueprint canon; Continuity Memory commit was blocked.`);
+  }
+  let next = initializeContinuityMemoryFromBlueprint(project);
+  const timestamp = isoNow();
+  const chapter = next.chapters.find((c) => c.chapter_id === chapterId)!;
 
   const charMem = [...(next.story_memory.character_memory ?? [])];
   const timelineMem = [...(next.story_memory.timeline_memory ?? [])];
