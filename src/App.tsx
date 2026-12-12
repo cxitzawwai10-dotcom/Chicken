@@ -280,8 +280,12 @@ const StoryBlueprintPanel = lazy(() => import('./components/StoryBlueprintPanel'
 const StoryInputPanel = lazy(() => import('./components/StoryInputPanel').then((module) => ({ default: module.StoryInputPanel })));
 const WritingStudioPanel = lazy(() => import('./components/WritingStudioPanel').then((module) => ({ default: module.WritingStudioPanel })));
 import { useLocalSession } from './contexts/LocalSessionContext';
-import { apiFetch } from './lib/apiClient';
+
 import { captureProcess02CasBaseline, saveProcess02ProjectWithCas, type Process02CasBaseline } from './core/process02NativeCas';
+
+type ApiFetch = typeof import('./lib/apiClient').apiFetch;
+const apiFetch: ApiFetch = (...args) =>
+  import('./lib/apiClient').then(({ apiFetch: fetchApi }) => fetchApi(...args));
 
 const LOCAL_STORAGE_KEY = 'cinematic_ai_studio_projects_v1';
 const CHECKPOINT_STORAGE_KEY = 'cinematic_ai_studio_checkpoint_v1';
