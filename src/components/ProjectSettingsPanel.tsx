@@ -73,9 +73,13 @@ import {
 } from '../core/storage/nativeStudioService';
 import type { NovelProject } from '../core/types';
 import type { AppUpdaterCheckResult, InstalledAndroidVersion } from '../core/updater/AppUpdaterPlugin';
-import { apiFetch } from '../lib/apiClient';
+
 import type { StudioSection } from './DashboardPanel';
 import { StudioCollapsible, StudioSelect } from './ui/StudioPrimitives';
+
+type ApiFetch = typeof import('../lib/apiClient').apiFetch;
+const apiFetch: ApiFetch = (...args) =>
+  import('../lib/apiClient').then(({ apiFetch: fetchApi }) => fetchApi(...args));
 
 export interface BackupCheckpointItem {
   backup_id: string;
