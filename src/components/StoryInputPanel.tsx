@@ -385,6 +385,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
       setStudioConfig(hydrateStudioConfigForProject(project));
     }
 
+    const hadPendingAutoSelect = Boolean(pendingAutoSelectRef.current);
     if (pendingAutoSelectRef.current && ideasListChanged) {
       const newlyGeneratedIdea = project.novel_ideas.find(
         (idea) => !pendingAutoSelectRef.current?.previousIdeaIds.has(idea.idea_id)
@@ -394,6 +395,11 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
         setSelectedIdeaId(newlyGeneratedIdea.idea_id);
         applyIdeaToForm(newlyGeneratedIdea);
       }
+    }
+
+    // A refreshed idea must be explicitly selected; never silently keep the previous selection.
+    if (!projectChanged && ideasListChanged && !hadPendingAutoSelect) {
+      setSelectedIdeaId(null);
     }
 
     if (!projectChanged && ideasListChanged) {
