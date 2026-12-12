@@ -435,20 +435,21 @@ test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 
   );
 
   // Chapter approval must reject stale/mismatched Blueprint provenance before mutating the draft.
-  for (const mutateProvenance of [
-    (version: NonNullable<typeof ch1DraftRes.project.chapters[number]['versions']>[number]) => { version.blueprint_version_id = 'BVER_STALE'; },
-    (version: NonNullable<typeof ch1DraftRes.project.chapters[number]['versions']>[number]) => { version.blueprint_version_number = (version.blueprint_version_number ?? 0) + 1; },
-    (version: NonNullable<typeof ch1DraftRes.project.chapters[number]['versions']>[number]) => { version.blueprint_content_hash = 'bph_' + '0'.repeat(64); },
-  ]) {
-    const mismatchedDraft = structuredClone(ch1DraftRes.project);
-    const chapter = mismatchedDraft.chapters.find((entry) => entry.chapter_id === 'CH_001')!;
-    const latest = chapter.versions![chapter.versions!.length - 1];
-    mutateProvenance(latest);
-    assert.throws(
-      () => approveSingleChapterTransaction(mismatchedDraft, 'CH_001'),
-      /stale or mismatched Blueprint version/i
-    );
-  }
+  const wrongBlueprintId = structuredClone(ch1DraftRes.project);
+  const wrongIdChapter = wrongBlueprintId.chapters.find((entry) => entry.chapter_id === 'CH_001')!;
+  wrongIdChapter.versions![wrongIdChapter.versions!.length - 1].blueprint_version_id = 'BVER_STALE';
+  assert.throws(() => approveSingleChapterTransaction(wrongBlueprintId, 'CH_001'), /stale or mismatched Blueprint version/i);
+
+  const wrongBlueprintNumber = structuredClone(ch1DraftRes.project);
+  const wrongNumberChapter = wrongBlueprintNumber.chapters.find((entry) => entry.chapter_id === 'CH_001')!;
+  const latestWrongNumber = wrongNumberChapter.versions![wrongNumberChapter.versions!.length - 1];
+  latestWrongNumber.blueprint_version_number = (latestWrongNumber.blueprint_version_number ?? 0) + 1;
+  assert.throws(() => approveSingleChapterTransaction(wrongBlueprintNumber, 'CH_001'), /stale or mismatched Blueprint version/i);
+
+  const wrongBlueprintHash = structuredClone(ch1DraftRes.project);
+  const wrongHashChapter = wrongBlueprintHash.chapters.find((entry) => entry.chapter_id === 'CH_001')!;
+  wrongHashChapter.versions![wrongHashChapter.versions!.length - 1].blueprint_content_hash = 'bph_' + '0'.repeat(64);
+  assert.throws(() => approveSingleChapterTransaction(wrongBlueprintHash, 'CH_001'), /stale or mismatched Blueprint version/i);
 
   // 5. Explicit Chapter 1 Approval commits Continuity Memory AND immediately unlocks Process 02 for CH_001 WITHOUT Complete Novel Approval!
   const ch1Approved = approveSingleChapterTransaction(
