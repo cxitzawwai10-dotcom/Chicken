@@ -386,23 +386,21 @@ export function commitChapterToContinuityMemory(
   chapterSummary: string,
   chapterEnding: string
 ): NovelProject {
-  const next = structuredClone(project);
-  const chapter = next.chapters.find((c) => c.chapter_id === chapterId);
-  if (!chapter) {
+  const approvalCandidate = project.chapters.find((c) => c.chapter_id === chapterId);
+  if (!approvalCandidate) {
     throw new Error(`Chapter ${chapterId} not found for Continuity Memory commit.`);
   }
   if (
-    chapter.approval_status !== 'approved' ||
-    chapter.chapter_lifecycle_status !== 'APPROVED' ||
-    chapter.explicitly_approved_by_user !== true ||
-    !chapter.approved_version_id
+    approvalCandidate.approval_status !== 'approved' ||
+    approvalCandidate.chapter_lifecycle_status !== 'APPROVED' ||
+    approvalCandidate.explicitly_approved_by_user !== true ||
+    !approvalCandidate.approved_version_id
   ) {
     throw new Error(`Chapter ${chapterId} must be explicitly approved before Continuity Memory can be committed.`);
   }
-  const initialized = initializeContinuityMemoryFromBlueprint(next);
+  let next = initializeContinuityMemoryFromBlueprint(project);
   const timestamp = isoNow();
-  // Continue from the canon-initialized clone while retaining the approval guard above.
-  const memoryProject = initialized;
+  const chapter = next.chapters.find((c) => c.chapter_id === chapterId)!;
 
   const charMem = [...(next.story_memory.character_memory ?? [])];
   const timelineMem = [...(next.story_memory.timeline_memory ?? [])];
