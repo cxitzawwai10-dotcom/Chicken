@@ -48,6 +48,23 @@ function makeRepository(initial: Fixture) {
 }
 const baselineFor = (value: Fixture) => captureProcess02CasBaseline('owner-A', value, validate);
 
+test('captured approval identity is immutable after baseline creation', async () => {
+  const baseline = await baselineFor(makeProject());
+  assert.equal(Object.isFrozen(baseline.approval), true);
+  assert.equal(Reflect.set(baseline.approval, 'content_digest', 'attacker-digest'), false);
+  assert.equal(baseline.approval.content_digest, 'digest-v1');
+
+  const state = makeRepository(makeProject());
+  const candidate = makeProject({
+    testApproval: { approved: true, version_id: 'approval-v1', content_digest: 'attacker-digest' },
+  });
+  await assert.rejects(
+    () => saveProcess02ProjectWithCas(state.repo, baseline, candidate, validate),
+    Process02SaveConflictError
+  );
+  assert.equal(state.calls.length, 0);
+});
+
 test('1 valid progress save uses expectedUpdatedAt CAS', async () => {
   const state = makeRepository(makeProject()), baseline = await baselineFor(state.getLatest());
   const saved = await saveProcess02ProjectWithCas(state.repo, baseline, makeProject({ generatedOutput: 'stage-1' }), validate);

@@ -207,7 +207,9 @@ test('Stage 3 Step 5: Kotlin security, SSRF, SQLCipher, and ProGuard hardening i
   );
   assert.ok(storageKt.includes('NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner'));
   assert.ok(storageKt.includes('NativeStorageAuthorizationPolicy.requireAuthorizedSessionPayload'));
-  assert.ok(storageKt.includes('ActiveSessionOwnerHolder.requireSessionStillValid(session)'));
+  assert.ok(storageKt.includes('fun resolveForSession('));
+  assert.ok(storageKt.includes('ActiveSessionOwnerHolder.withAuthorizedSessionDispatch(session)'));
+  assert.ok(storageKt.includes('resolveForSession(call, session'));
 
   const sqlCipherKt = readRepoFile(
     'android/app/src/main/java/com/cinematicaistudio/novelengine/storage/StudioSqlCipherOpenHelper.kt'
