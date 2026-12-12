@@ -160,6 +160,18 @@ test('computeBlueprintContentHash is deterministic, key-order-independent, and i
   assert.notEqual(computeBlueprintContentHash(p3), h1);
 });
 
+test('legacy 24-character persisted hashes remain verifiable without rewriting records', () => {
+  const legacyBlueprint = makeApprovedBlueprint();
+  const legacyHash = computeLegacyBlueprintContentHash(legacyBlueprint.versions[0]);
+  legacyBlueprint.versions[0].content_hash = legacyHash;
+  legacyBlueprint.approved_content_hash = legacyHash;
+
+  const result = validateBlueprintPointerIntegrity(legacyBlueprint);
+  assert.equal(result.ok, true);
+  assert.equal(resolveApprovedBlueprintVersion(legacyBlueprint)?.content_hash, legacyHash);
+  assert.equal(legacyBlueprint.versions[0].content_hash, legacyHash, 'verification must not migrate persisted data in place');
+});
+
 test('validateBlueprintPointerIntegrity enforces all 5 pointer invariants and fails closed', () => {
   const validBp = makeApprovedBlueprint();
   const okCheck = validateBlueprintPointerIntegrity(validBp);
