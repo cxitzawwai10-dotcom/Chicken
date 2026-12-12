@@ -253,7 +253,7 @@ class NativeStoragePlugin : Plugin() {
       val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.saveRevisionSnapshot(recordObj)
       }
-      call.resolve(JSObject().put("record", saved))
+      resolveForSession(call, session, JSObject().put("record", saved))
     }
   }
 
@@ -263,7 +263,7 @@ class NativeStoragePlugin : Plugin() {
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
       val projectId = call.getString("projectId")?.trim().orEmpty()
       val records = helper.listRevisionSnapshots(session.ownerUid, projectId)
-      call.resolve(JSObject().put("records", records))
+      resolveForSession(call, session, JSObject().put("records", records))
     }
   }
 
@@ -288,7 +288,7 @@ class NativeStoragePlugin : Plugin() {
       val record = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.saveAnimationReferenceLibrary(session.ownerUid, libraryObj)
       }
-      call.resolve(JSObject().put("record", record))
+      resolveForSession(call, session, JSObject().put("record", record))
     }
   }
 
