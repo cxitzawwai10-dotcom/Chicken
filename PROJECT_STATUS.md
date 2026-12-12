@@ -1,23 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-12T13:35:29.400Z
-- **Current main commit:** [52e3ee703389](https://github.com/cxitzawwai10-dotcom/Chicken/commit/52e3ee703389b48ed6121d4223de5bf1710e74dd)
+- **Last updated (UTC):** 2026-12-12T13:35:45.347Z
+- **Current main commit:** [2840e2212607](https://github.com/cxitzawwai10-dotcom/Chicken/commit/2840e221260784da6f51407229aef42f4eda563e)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#145](https://github.com/cxitzawwai10-dotcom/Chicken/pull/145) | fix(android): clear SQLCipher key buffer on persistence failure |
 | [#144](https://github.com/cxitzawwai10-dotcom/Chicken/pull/144) | fix(android): fence native AI result delivery against logout |
 | [#143](https://github.com/cxitzawwai10-dotcom/Chicken/pull/143) | fix(android): fence native storage commits against session transitions |
 | [#142](https://github.com/cxitzawwai10-dotcom/Chicken/pull/142) | fix(shots): reliable clipboard copy and fully offline continuity audit |
 | [#140](https://github.com/cxitzawwai10-dotcom/Chicken/pull/140) | Hardening: SHA-256 Approval Snapshots, Monotonic SQLCipher CAS & Action Supersede Guards |
-| [#139](https://github.com/cxitzawwai10-dotcom/Chicken/pull/139) | fix(workflows): stabilize helper automation and audit snapshot |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#145](https://github.com/cxitzawwai10-dotcom/Chicken/pull/145) | fix(android): clear SQLCipher key buffer on persistence failure | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/48980280218) |
+| — | No open PRs | — | — | — |
 
 ## Latest successful main Android build
 
