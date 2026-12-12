@@ -418,9 +418,9 @@ Write every field in the user's requested output language, using rich, natural l
       main_character_concept: string;
       central_conflict: string;
       planned_ending: string;
-      unique_hook?: string;
-      short_synopsis?: string;
-      cinematic_appeal?: string;
+      unique_hook: string;
+      short_synopsis: string;
+      cinematic_appeal: string;
     }>;
   }>(CORE_SYSTEM_IDENTITY, prompt, schema, {
     timeoutMs: 25000,
