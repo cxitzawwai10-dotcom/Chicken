@@ -309,7 +309,16 @@ function createApprovedMultiChapterContinuityProject(
   const project = createEmptyProject('PROJECT_CONTINUITY_CHRONOLOGY', 'Continuity Chronology');
   const payload = makeBlueprintPayload();
   if (options.duplicateCharacterNames && payload.character_architecture.length > 1) {
-    payload.character_architecture[1].name = payload.character_architecture[0].name;
+    const duplicateName = payload.character_architecture[0].name;
+    const duplicateCharacterId = payload.character_architecture[1].character_id;
+    payload.character_architecture[1].name = duplicateName;
+    for (const character of payload.character_architecture) {
+      for (const relationship of character.relationships) {
+        if (relationship.target_character_id === duplicateCharacterId) {
+          relationship.target_name = duplicateName;
+        }
+      }
+    }
   }
   const first = payload.chapter_outlines[0];
   payload.chapter_outlines = [
@@ -412,6 +421,91 @@ test('Blueprint memory initialization never maps ambiguous duplicate names acros
   assert.equal(secondMemory.current_location, 'Location for CHAR_002');
   assert.notEqual(firstMemory.current_location, 'Ambiguous legacy location');
   assert.notEqual(secondMemory.current_location, 'Ambiguous legacy location');
+});
+
+test('Blueprint initialization migrates unique legacy relationships to the approved target Character ID', () => {
+  const project = createApprovedMultiChapterContinuityProject();
+  const [sourceCharacter, targetCharacter] = project.story_blueprint!.character_architecture;
+  project.story_memory.character_memory = [{
+    character_id: sourceCharacter.character_id,
+    name: sourceCharacter.name,
+    status: 'alive',
+    current_location: 'Baseline location',
+    emotional_state: 'Calm',
+    physical_state: 'Healthy',
+    known_secrets_facts: [],
+    possessions: [],
+    relationships_state: [{
+      target_character_id: 'LEGACY_TARGET_ID',
+      target_character_name: targetCharacter.name,
+      relation_type: 'Runtime trust',
+      dynamic_notes: 'Preserve approved legacy relationship detail',
+    }],
+    last_updated_chapter_id: null,
+    last_updated_chapter_number: null,
+  }];
+
+  const initialized = initializeContinuityMemoryFromBlueprint(project);
+  const sourceMemory = initialized.story_memory.character_memory?.find(
+    (entry) => entry.character_id === sourceCharacter.character_id
+  );
+  assert.ok(sourceMemory);
+  const migratedRelationship = sourceMemory.relationships_state.find(
+    (relationship) => relationship.target_character_id === targetCharacter.character_id
+  );
+  assert.ok(migratedRelationship);
+  assert.equal(migratedRelationship.relation_type, 'Runtime trust');
+  assert.equal(migratedRelationship.dynamic_notes, 'Preserve approved legacy relationship detail');
+  assert.equal(
+    sourceMemory.relationships_state.some(
+      (relationship) => relationship.target_character_id === 'LEGACY_TARGET_ID'
+    ),
+    false
+  );
+});
+
+test('Blueprint initialization does not merge duplicate relationship names across different Character IDs', () => {
+  const project = createApprovedMultiChapterContinuityProject({ duplicateCharacterNames: true });
+  const [sourceCharacter, targetCharacter] = project.story_blueprint!.character_architecture;
+  const duplicateName = sourceCharacter.name;
+  project.story_memory.character_memory = [{
+    character_id: sourceCharacter.character_id,
+    name: sourceCharacter.name,
+    status: 'alive',
+    current_location: 'Baseline location',
+    emotional_state: 'Calm',
+    physical_state: 'Healthy',
+    known_secrets_facts: [],
+    possessions: [],
+    relationships_state: [{
+      target_character_id: 'CHAR_OTHER',
+      target_character_name: duplicateName,
+      relation_type: 'Existing distinct relationship',
+      dynamic_notes: 'Do not redirect this relationship by duplicate name',
+    }],
+    last_updated_chapter_id: null,
+    last_updated_chapter_number: null,
+  }];
+
+  const initialized = initializeContinuityMemoryFromBlueprint(project);
+  const sourceMemory = initialized.story_memory.character_memory?.find(
+    (entry) => entry.character_id === sourceCharacter.character_id
+  );
+  assert.ok(sourceMemory);
+  assert.ok(
+    sourceMemory.relationships_state.some(
+      (relationship) =>
+        relationship.target_character_id === 'CHAR_OTHER' &&
+        relationship.relation_type === 'Existing distinct relationship'
+    )
+  );
+  assert.ok(
+    sourceMemory.relationships_state.some(
+      (relationship) =>
+        relationship.target_character_id === targetCharacter.character_id
+    ),
+    'The approved target relationship must be added by stable ID even when its name is duplicated.'
+  );
 });
 
 test('continuity audit uses only prior explicitly approved character state for the target chapter', () => {
