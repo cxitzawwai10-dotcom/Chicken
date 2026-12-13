@@ -818,7 +818,7 @@ export function buildSelectiveChapterContext(
       sourceChapterId: string | null | undefined,
       sourcePartId: string | null | undefined
     ) => {
-      if (!sourceChapterId) return false;
+      if (!sourceChapterId) return !sourcePartId;
       return sourcePartId
         ? isPriorApprovedPart(sourceChapterId, sourcePartId)
         : isPriorApprovedChapter(sourceChapterId);
