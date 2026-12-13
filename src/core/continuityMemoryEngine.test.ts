@@ -8,6 +8,7 @@ import {
   type BlueprintPayloadInput,
 } from './blueprintEngine';
 import { computeBlueprintContentHash } from './blueprintHash';
+import type { MemoryUpdateProposal } from './types';
 
 function makeBlueprintPayload(): BlueprintPayloadInput {
   return {
