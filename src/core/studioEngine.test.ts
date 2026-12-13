@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canApproveShot, createBlankScene, createBlankShot, createEmptyProject, normalizeProject } from './studioEngine';
+import {
+  approvePartTransaction,
+  applyPartDraft,
+  canApproveShot,
+  createBlankScene,
+  createBlankShot,
+  createEmptyProject,
+  normalizeProject,
+  type PartPayload,
+} from './studioEngine';
 
 test('new workflow projects start as production local workspaces', () => {
   const project = createEmptyProject('LOCAL_001', 'Local Workspace');
@@ -78,4 +87,95 @@ test('shot approval fails closed for stale canon, stale parent scenes, and unres
 
   project.cinematic_intelligence.continuity_findings[0].resolved = true;
   assert.equal(canApproveShot(project, shot.shot_id).allowed, true);
+});
+
+
+test('approved part commits stamp plot-thread introduction and updates with chapter and part provenance', () => {
+  const project = createEmptyProject('PART_THREAD_PROVENANCE', 'Part Thread Provenance');
+  project.chapters = [{
+    chapter_id: 'CH_001',
+    chapter_number: 1,
+    title: 'Chapter 1',
+    objective: 'Establish the old photograph mystery.',
+    status: 'in_progress',
+    approval_status: 'pending_user_approval',
+    parts: [],
+    chapter_summary: '',
+    chapter_ending: '',
+    approved_version_id: null,
+    approved_at: null,
+  } as unknown as (typeof project.chapters)[number]];
+
+  const makePartPayload = (
+    partNumber: number,
+    plotThreadChange: PartPayload['memory_update_proposal']['plot_thread_changes'][number]
+  ): PartPayload => ({
+    part_number: partNumber,
+    title: `Part ${partNumber}`,
+    narrative_objective: `Approved objective for Part ${partNumber}`,
+    estimated_length: 'Short',
+    novel_text: 'မိုးရွာသောညတွင် ဓာတ်ပုံဟောင်းတစ်ပုံကို တွေ့ရှိခဲ့သည်။ '.repeat(5),
+    opening_state: 'The archive is quiet.',
+    ending_state: `Part ${partNumber} ends with a new clue.`,
+    part_summary: `Part ${partNumber} summary.`,
+    continuity_report: { status: 'passed', checked_at: null, issues: [] },
+    quality_report: {
+      score: 90,
+      status: 'evaluated',
+      overall_result: 'GOOD',
+      strengths: [],
+      weaknesses: [],
+      required_corrections: [],
+      optional_improvements: [],
+    },
+    memory_update_proposal: {
+      new_facts: [],
+      character_changes: [],
+      timeline_events: [],
+      plot_thread_changes: [plotThreadChange],
+      location_changes: [],
+      object_changes: [],
+    },
+  });
+
+  const partOneDraft = applyPartDraft(
+    project,
+    'CH_001',
+    makePartPayload(1, {
+      action: 'introduce',
+      thread_id: 'THREAD_001',
+      title: 'The old photograph',
+      description: 'A third person appears behind the family.',
+      planned_resolution: 'Reveal the identity of the third person.',
+    }),
+    'generated'
+  );
+  const partOneApproved = approvePartTransaction(partOneDraft, 'CH_001', 'CH_001_PART_001');
+  const introduced = partOneApproved.story_memory.active_plot_threads.find(
+    (thread) => thread.thread_id === 'THREAD_001'
+  );
+  assert.ok(introduced);
+  assert.equal(introduced.last_updated_chapter_id, 'CH_001');
+  assert.equal(introduced.last_updated_part_id, 'CH_001_PART_001');
+
+  const partTwoDraft = applyPartDraft(
+    partOneApproved,
+    'CH_001',
+    makePartPayload(2, {
+      action: 'advance',
+      thread_id: 'THREAD_001',
+      title: 'The old photograph',
+      description: 'The date is written on the back of the photograph.',
+      planned_resolution: 'Reveal the identity of the third person.',
+    }),
+    'generated'
+  );
+  const partTwoApproved = approvePartTransaction(partTwoDraft, 'CH_001', 'CH_001_PART_002');
+  const advanced = partTwoApproved.story_memory.active_plot_threads.find(
+    (thread) => thread.thread_id === 'THREAD_001'
+  );
+  assert.ok(advanced);
+  assert.equal(advanced.last_updated_chapter_id, 'CH_001');
+  assert.equal(advanced.last_updated_part_id, 'CH_001_PART_002');
+  assert.ok(advanced.description.includes('The date is written on the back'));
 });
