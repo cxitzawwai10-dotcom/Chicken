@@ -279,14 +279,24 @@ export function validateChapterContinuityAgainstMemory(
   const charMemory = allCharacterMemory.filter((memory) => {
     if (!approvedBlueprint) return !project.story_blueprint; // Only legacy projects without a Blueprint may use legacy memory.
     const hasUpdateReference =
-      Boolean(memory.last_updated_chapter_id) || memory.last_updated_chapter_number !== null;
+      Boolean(memory.last_updated_chapter_id) ||
+      (memory.last_updated_chapter_number !== null &&
+        memory.last_updated_chapter_number !== undefined);
     if (!hasUpdateReference) return true;
-    const updatedChapterNumber = memory.last_updated_chapter_id
-      ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
-      : memory.last_updated_chapter_number;
+
+    // Chapter numbers are descriptive metadata, not provenance. Require the source
+    // Chapter ID to resolve to an explicitly approved chapter in the active Blueprint.
+    if (!memory.last_updated_chapter_id) return false;
+    const updatedChapterNumber = approvedChapterNumbers.get(memory.last_updated_chapter_id);
+    if (updatedChapterNumber === undefined) return false;
+    if (
+      memory.last_updated_chapter_number !== null &&
+      memory.last_updated_chapter_number !== undefined &&
+      memory.last_updated_chapter_number !== updatedChapterNumber
+    ) {
+      return false;
+    }
     return (
-      updatedChapterNumber !== undefined &&
-      updatedChapterNumber !== null &&
       approvedChapterNumberSet.has(updatedChapterNumber) &&
       updatedChapterNumber < targetChapterNumber
     );
