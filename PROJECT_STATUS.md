@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-13T14:28:27.615Z
-- **Current main commit:** [ee27f8c2d1be](https://github.com/cxitzawwai10-dotcom/Chicken/commit/ee27f8c2d1be3706a49ee578f529452b1bf6d651)
+- **Last updated (UTC):** 2026-12-13T14:30:44.385Z
+- **Current main commit:** [909687b11c93](https://github.com/cxitzawwai10-dotcom/Chicken/commit/909687b11c93cdf798aede096ae453c08b734c25)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#155](https://github.com/cxitzawwai10-dotcom/Chicken/pull/155) | fix(cinematic): carry approved chapter context into Direct Video scenes | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49121600742) |
+| [#155](https://github.com/cxitzawwai10-dotcom/Chicken/pull/155) | fix(cinematic): carry approved chapter context into Direct Video scenes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49121600742) |
 
 ## Latest successful main Android build
 
