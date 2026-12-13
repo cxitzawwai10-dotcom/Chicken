@@ -479,10 +479,10 @@ test('chapter continuity audit and commit resolve character changes by stable ID
     identity: {
       age: character.age ?? null,
       role: character.role,
-      appearance: character.appearance,
+      appearance: character.appearance ?? '',
       personality: character.personality,
-      backstory: character.background,
-      speech_pattern: character.speech_pattern,
+      backstory: character.background ?? '',
+      speech_pattern: character.speech_pattern ?? '',
       arc_goal: character.character_arc,
     },
     current_state: {
@@ -493,7 +493,7 @@ test('chapter continuity audit and commit resolve character changes by stable ID
       knowledge: [],
       relationships: [],
       possessions: [],
-      clothing: character.clothing,
+      clothing: character.clothing ?? '',
     },
     state_history: [],
   }));
