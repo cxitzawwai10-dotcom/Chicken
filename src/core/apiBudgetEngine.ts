@@ -664,18 +664,18 @@ export function buildSelectiveChapterContext(
       thread.last_updated_chapter_id ??
       snapshotChapterId ??
       revisionChapterId ??
-      thread.introduced_in.chapter_id;
+      (thread.last_updated_at ? null : thread.introduced_in.chapter_id);
     const introducedBeforeTarget =
       !thread.introduced_in.chapter_id ||
       getPriorApprovedChapterNumber(thread.introduced_in.chapter_id) !== null;
-    const lastUpdatedBeforeTarget =
-      !lastUpdatedChapterId ||
-      getPriorApprovedChapterNumber(lastUpdatedChapterId) !== null;
+    const lastUpdatedBeforeTarget = lastUpdatedChapterId
+      ? getPriorApprovedChapterNumber(lastUpdatedChapterId) !== null
+      : !thread.introduced_in.chapter_id;
     return introducedBeforeTarget && lastUpdatedBeforeTarget;
   });
   if (priorApprovedThreads.length < allActiveThreads.length) {
     referenceWarnings.push(
-      `${allActiveThreads.length - priorApprovedThreads.length} plot thread(s) introduced in the current, future, or unapproved chapters were excluded from Chapter ${chapterNum} context.`
+      `${allActiveThreads.length - priorApprovedThreads.length} plot thread(s) introduced in the current, future, or unapproved chapters were excluded from Chapter ${chapterNum} context because their introduction/update provenance is not prior-approved.`
     );
   }
   const activeThreads = priorApprovedThreads
