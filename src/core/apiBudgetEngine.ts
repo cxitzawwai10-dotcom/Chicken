@@ -251,6 +251,28 @@ export interface SelectiveChapterContext {
     elapsed_duration: string;
     event_summary: string;
   }>;
+  priorApprovedParts: Array<{
+    chapter_id: string;
+    chapter_number: number;
+    part_id: string;
+    part_number: number;
+    title: string;
+    summary: string;
+    ending_state: string;
+    location_changes: Array<{
+      location_id: string | null;
+      name: string;
+      atmosphere: string;
+      visual_details: string;
+    }>;
+    object_changes: Array<{
+      object_id: string | null;
+      name: string;
+      new_owner_id: string | null;
+      new_location_id: string | null;
+      note: string;
+    }>;
+  }>;
   activePlotThreads: Array<{
     thread_id: string;
     title: string;
@@ -272,7 +294,7 @@ export function buildSelectiveChapterContext(
   project: NovelProject,
   chapterId: string,
   maxContextTokens = 16000,
-  options?: { requireApprovedCanon?: boolean }
+  options?: { requireApprovedCanon?: boolean; targetPartNumber?: number }
 ): SelectiveChapterContext {
   const bp = project.story_blueprint;
   if (bp?.migration_review_required) {
@@ -312,13 +334,77 @@ export function buildSelectiveChapterContext(
       })
       .map((chapter) => [chapter.chapter_id, chapter.chapter_number] as const)
   );
+
+  type ApprovedPartSource = {
+    chapter_id: string;
+    chapter_number: number;
+    part_id: string;
+    part_number: number;
+    title: string;
+    summary: string;
+    ending_state: string;
+    part: NovelProject['chapters'][number]['parts'][number];
+  };
+  const approvedPartByKey = new Map<string, ApprovedPartSource>();
+  const approvedPartById = new Map<string, ApprovedPartSource>();
+  for (const chapter of project.chapters) {
+    const hasMatchingBlueprintProvenance =
+      !approvedVer ||
+      (chapter.source_blueprint_version === approvedVer.version_number &&
+        chapter.source_blueprint_version_id === approvedVer.version_id &&
+        chapter.source_blueprint_hash === approvedVer.content_hash);
+    if (!hasMatchingBlueprintProvenance) continue;
+    for (const part of chapter.parts ?? []) {
+      if (part.approval_status !== 'approved' || part.status !== 'approved') continue;
+      const currentVersionApproved =
+        !part.versions ||
+        part.versions.length === 0 ||
+        part.versions.some(
+          (version) => version.version_id === part.version_id && version.status === 'approved'
+        );
+      if (!currentVersionApproved) continue;
+      const source: ApprovedPartSource = {
+        chapter_id: chapter.chapter_id,
+        chapter_number: chapter.chapter_number,
+        part_id: part.part_id,
+        part_number: part.part_number,
+        title: part.title,
+        summary: part.part_summary,
+        ending_state: part.ending_state,
+        part,
+      };
+      approvedPartByKey.set(`${chapter.chapter_id}::${part.part_id}`, source);
+      approvedPartById.set(part.part_id, source);
+    }
+  }
+
+  const targetPartNumber =
+    Number.isInteger(options?.targetPartNumber) && (options?.targetPartNumber ?? 0) > 0
+      ? options!.targetPartNumber!
+      : null;
+  const isPriorApprovedPart = (
+    sourceChapterId: string | null | undefined,
+    sourcePartId: string | null | undefined
+  ) => {
+    if (!sourceChapterId || !sourcePartId) return false;
+    const source = approvedPartByKey.get(`${sourceChapterId}::${sourcePartId}`);
+    if (!source) return false;
+    return (
+      source.chapter_number < chapterNum ||
+      (source.chapter_number === chapterNum &&
+        targetPartNumber !== null &&
+        source.part_number < targetPartNumber)
+    );
+  };
   const getPriorApprovedChapterNumber = (sourceChapterId: string | null | undefined) => {
     if (!sourceChapterId) return null;
     const sourceNumber = approvedChapterNumbers.get(sourceChapterId);
     return sourceNumber !== undefined && sourceNumber < chapterNum ? sourceNumber : null;
   };
+  const isPriorApprovedChapter = (sourceChapterId: string | null | undefined) =>
+    getPriorApprovedChapterNumber(sourceChapterId) !== null;
   const isBaselineOrPriorApproved = (sourceChapterId: string | null | undefined) =>
-    !sourceChapterId || getPriorApprovedChapterNumber(sourceChapterId) !== null;
+    !sourceChapterId || isPriorApprovedChapter(sourceChapterId);
 
   const prevApprovedChapter = project.chapters
     .filter((chapter) => getPriorApprovedChapterNumber(chapter.chapter_id) !== null)
