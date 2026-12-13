@@ -13,7 +13,7 @@ import { createEmptyProject } from './studioEngine';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 
-function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number; useCanonicalLabels?: boolean; targetChapters?: number; targetChapterNumber?: number }) {
+function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number; extraObjects?: number; useCanonicalLabels?: boolean; targetChapters?: number; targetChapterNumber?: number }) {
   const project = createEmptyProject('PROJECT_CONTEXT_CANON', 'Approved Context');
   project.story_input.title = 'Approved Context';
   project.story_input.genre = 'Mystery, Drama';
@@ -48,6 +48,14 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
     extra.location_id = `LOC_EXTRA_${index + 1}`;
     extra.name = `Extra Location ${index + 1}`;
     blueprintDraft.locations.push(extra);
+  }
+  for (let index = 0; index < (labels?.extraObjects ?? 0); index += 1) {
+    blueprintDraft.important_objects.push({
+      object_id: `OBJ_EXTRA_${index + 1}`,
+      name: index === 0 ? 'Old Film Canister' : 'Archive Key',
+      description: index === 0 ? 'A brass canister holding the original film reel.' : 'An iron key for the archive room.',
+      significance: index === 0 ? 'Contains evidence central to the mystery.' : 'Opens the locked archive room.',
+    });
   }
   blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
   return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
@@ -443,4 +451,274 @@ test('12-chapter Long Novel keeps approved canon and the immediately preceding c
   assert.equal(context.previousChapterSummary, 'Chapter 11 approved event: the archive key is recovered.');
   assert.equal(context.previousChapterEnding, 'Chapter 11 approved ending: the locked archive door opens.');
   assert.deepEqual(context.referenceWarnings, []);
+});
+
+
+test('chapter context includes approved facts, objects, locations and prior chronology but excludes current/future or unapproved memory', () => {
+  const project = createApprovedContextProject({
+    targetChapters: 4,
+    targetChapterNumber: 3,
+    characters: ['Extra Character 1'],
+    locations: ['Extra Location 1', 'Extra Location 2'],
+    extraCharacters: 1,
+    extraLocations: 1,
+    extraObjects: 2,
+  });
+  const blueprint = project.story_blueprint!;
+  const target = blueprint.chapter_outlines.find((chapter) => chapter.chapter_number === 3)!;
+  const approvedPreviousIds = ['CH_001', 'CH_002'];
+  const approvedFutureId = 'CH_004';
+  project.chapters = [
+    ...approvedPreviousIds.map((chapterId, index) => ({
+      chapter_id: chapterId,
+      chapter_number: index + 1,
+      title: `Approved ${chapterId}`,
+      objective: 'Approved chapter fixture',
+      status: 'completed',
+      approval_status: 'approved',
+      parts: [],
+    } as unknown as (typeof project.chapters)[number])),
+    {
+      chapter_id: approvedFutureId,
+      chapter_number: 4,
+      title: 'Approved future chapter',
+      objective: 'Future fixture',
+      status: 'completed',
+      approval_status: 'approved',
+      parts: [],
+    } as unknown as (typeof project.chapters)[number],
+  ];
+
+  const canonicalCharacters = blueprint.character_architecture;
+  const canonicalLocations = blueprint.world_building.locations;
+  const canonicalObjects = blueprint.world_building.important_objects;
+  const [firstLocation, secondLocation] = canonicalLocations;
+  const [firstObject, secondObject] = canonicalObjects;
+  const firstCharacter = canonicalCharacters[0];
+
+  project.story_memory.permanent_facts = [
+    {
+      fact_id: 'FACT_GLOBAL_ARCH',
+      fact: 'The Yangon archive was founded in 1920.',
+      source_stage: 'STORY_BIBLE_APPROVAL',
+      confirmed_at: '2026-01-01T00:00:00.000Z',
+      provenance: 'approved_architecture',
+    },
+    {
+      fact_id: 'FACT_GLOBAL_USER',
+      fact: 'Ko Thet Naing inherited the family ledger.',
+      source_stage: 'USER_INPUT',
+      confirmed_at: '2026-01-01T00:00:00.000Z',
+      provenance: 'user_defined',
+    },
+    {
+      fact_id: 'FACT_PRIOR',
+      fact: 'Chapter 2 revealed the archive key was hidden.',
+      source_stage: 'CH_002:PART_001',
+      confirmed_at: '2026-01-02T00:00:00.000Z',
+      provenance: 'approved_part',
+    },
+    {
+      fact_id: 'FACT_CURRENT',
+      fact: 'Chapter 3 current-chapter discovery must not leak into its own prompt.',
+      source_stage: 'CH_003:PART_001',
+      confirmed_at: '2026-01-03T00:00:00.000Z',
+      provenance: 'approved_part',
+    },
+    {
+      fact_id: 'FACT_FUTURE',
+      fact: 'Chapter 4 future revelation must not leak backward.',
+      source_stage: 'CH_004:PART_001',
+      confirmed_at: '2026-01-04T00:00:00.000Z',
+      provenance: 'approved_part',
+    },
+    {
+      fact_id: 'FACT_UNMAPPED',
+      fact: 'Unmapped chapter fact is not trusted for this context.',
+      source_stage: 'CH_999:PART_001',
+      confirmed_at: '2026-01-05T00:00:00.000Z',
+      provenance: 'approved_part',
+    },
+  ];
+
+  project.story_memory.timeline = [
+    {
+      event_id: 'EVENT_GLOBAL',
+      event_description: 'The archive opened to the public.',
+      story_time: '1920',
+      location_id: firstLocation.location_id,
+      involved_characters: [],
+      chapter_id: null,
+      part_id: null,
+      event_status: 'confirmed',
+    },
+    {
+      event_id: 'EVENT_PRIOR',
+      event_description: 'The key was recovered in Chapter 2.',
+      story_time: 'Night 2',
+      location_id: firstLocation.location_id,
+      involved_characters: [firstCharacter.character_id],
+      chapter_id: 'CH_002',
+      part_id: 'CH_002_PART_001',
+      event_status: 'confirmed',
+    },
+    {
+      event_id: 'EVENT_PROPOSED',
+      event_description: 'A proposed event is not yet canon.',
+      story_time: 'Night 2',
+      location_id: firstLocation.location_id,
+      involved_characters: [],
+      chapter_id: 'CH_002',
+      part_id: null,
+      event_status: 'proposed',
+    },
+    {
+      event_id: 'EVENT_CURRENT',
+      event_description: 'Current Chapter 3 unapproved event.',
+      story_time: 'Night 3',
+      location_id: firstLocation.location_id,
+      involved_characters: [],
+      chapter_id: 'CH_003',
+      part_id: null,
+      event_status: 'confirmed',
+    },
+    {
+      event_id: 'EVENT_FUTURE',
+      event_description: 'Future Chapter 4 revelation.',
+      story_time: 'Night 4',
+      location_id: secondLocation.location_id,
+      involved_characters: [],
+      chapter_id: 'CH_004',
+      part_id: null,
+      event_status: 'confirmed',
+    },
+  ];
+
+  project.story_memory.timeline_memory = [
+    {
+      timeline_id: 'TM_PRIOR',
+      chapter_id: 'CH_002',
+      chapter_number: 2,
+      day_time_marker: 'Night 2',
+      elapsed_duration: 'One day later',
+      event_summary: 'The archive key was recovered.',
+      recorded_at: '2026-01-02T00:00:00.000Z',
+    },
+    {
+      timeline_id: 'TM_CURRENT',
+      chapter_id: 'CH_003',
+      chapter_number: 3,
+      day_time_marker: 'Night 3',
+      elapsed_duration: 'Current chapter',
+      event_summary: 'Current chapter memory must not leak.',
+      recorded_at: '2026-01-03T00:00:00.000Z',
+    },
+    {
+      timeline_id: 'TM_FUTURE',
+      chapter_id: 'CH_004',
+      chapter_number: 4,
+      day_time_marker: 'Night 4',
+      elapsed_duration: 'Future chapter',
+      event_summary: 'Future chapter memory must not leak.',
+      recorded_at: '2026-01-04T00:00:00.000Z',
+    },
+  ];
+
+  project.story_memory.location_memory = [
+    {
+      location_id: firstLocation.location_id,
+      name: firstLocation.name,
+      current_condition: 'Prior-approved rainwater covers the archive floor.',
+      discovered_clues: ['A wet footprint leads to the vault.'],
+      last_visited_chapter_id: 'CH_002',
+    },
+    {
+      location_id: secondLocation.location_id,
+      name: secondLocation.name,
+      current_condition: 'FUTURE STATE: the archive is burning.',
+      discovered_clues: ['FUTURE CLUE'],
+      last_visited_chapter_id: 'CH_004',
+    },
+  ];
+
+  project.story_memory.object_memory = [
+    {
+      object_id: firstObject.object_id,
+      name: firstObject.name,
+      current_owner: firstCharacter.character_id,
+      current_location: firstLocation.location_id,
+      status: 'transferred',
+      last_updated_chapter_id: 'CH_002',
+    },
+    {
+      object_id: secondObject.object_id,
+      name: secondObject.name,
+      current_owner: firstCharacter.character_id,
+      current_location: secondLocation.location_id,
+      status: 'destroyed',
+      last_updated_chapter_id: 'CH_004',
+    },
+  ];
+
+  const futureCharacterState = structuredClone(project.characters[0]);
+  futureCharacterState.current_state.emotional_condition = 'FUTURE EMOTIONAL STATE';
+  futureCharacterState.current_state.location_name = 'FUTURE LOCATION';
+  project.story_memory.character_states = [futureCharacterState];
+  project.story_memory.character_memory = [{
+    character_id: firstCharacter.character_id,
+    name: firstCharacter.name,
+    status: 'deceased',
+    current_location: 'FUTURE LOCATION',
+    emotional_state: 'FUTURE EMOTIONAL STATE',
+    physical_state: 'FUTURE PHYSICAL STATE',
+    known_secrets_facts: ['FUTURE SECRET'],
+    possessions: ['FUTURE POSSESSION'],
+    relationships_state: [],
+    last_updated_chapter_id: 'CH_004',
+    last_updated_chapter_number: 4,
+  }];
+
+  const context = buildSelectiveChapterContext(project, target.chapter_id, 16000, { requireApprovedCanon: true });
+
+  assert.deepEqual(
+    context.confirmedFacts.map((fact) => fact.fact_id),
+    ['FACT_GLOBAL_ARCH', 'FACT_GLOBAL_USER', 'FACT_PRIOR']
+  );
+  assert.deepEqual(
+    context.confirmedTimelineEvents.map((event) => event.event_id),
+    ['EVENT_GLOBAL', 'EVENT_PRIOR']
+  );
+  assert.deepEqual(
+    context.priorTimelineMemory.map((entry) => entry.timeline_id),
+    ['TM_PRIOR']
+  );
+  assert.equal(
+    context.relevantLocations.find((location) => location.location_id === firstLocation.location_id)?.current_condition,
+    'Prior-approved rainwater covers the archive floor.'
+  );
+  assert.deepEqual(
+    context.relevantLocations.find((location) => location.location_id === firstLocation.location_id)?.discovered_clues,
+    ['A wet footprint leads to the vault.']
+  );
+  const futureLocation = context.relevantLocations.find((location) => location.location_id === secondLocation.location_id)!;
+  assert.equal(futureLocation.current_condition, secondLocation.atmosphere || secondLocation.visual_details);
+  assert.deepEqual(futureLocation.discovered_clues, []);
+  const priorObject = context.relevantObjects.find((object) => object.object_id === firstObject.object_id)!;
+  assert.equal(priorObject.current_owner_id, firstCharacter.character_id);
+  assert.equal(priorObject.current_owner_name, firstCharacter.name);
+  assert.equal(priorObject.current_location_id, firstLocation.location_id);
+  assert.equal(priorObject.status, 'transferred');
+  const futureObject = context.relevantObjects.find((object) => object.object_id === secondObject.object_id)!;
+  assert.equal(futureObject.current_owner_id, secondObject.current_owner_id);
+  assert.equal(futureObject.current_location_id, secondObject.current_location_id);
+  assert.equal(futureObject.status, 'intact');
+  const selectedCharacter = context.relevantCharacters.find((character) => character.character_id === firstCharacter.character_id)!;
+  assert.equal(selectedCharacter.status, firstCharacter.status ?? 'alive');
+  assert.equal(selectedCharacter.current_location, '');
+  assert.equal(selectedCharacter.emotional_state, '');
+  assert.deepEqual(selectedCharacter.known_secrets_facts, []);
+  assert.deepEqual(selectedCharacter.possessions, []);
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('FACT_UNMAPPED')));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('location state')));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('object state')));
 });
