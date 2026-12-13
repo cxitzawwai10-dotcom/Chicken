@@ -305,6 +305,43 @@ test('approved Blueprint identity is retained while latest dynamic state overlay
 });
 
 
+test('approved Blueprint context excludes dynamic character state with missing snapshot provenance', () => {
+  const project = createApprovedContextProject();
+  const canonical = project.story_blueprint!.character_architecture[0];
+  const dynamicState = structuredClone(
+    project.characters.find((character) => character.character_id === canonical.character_id)!
+  );
+  dynamicState.current_state.location_name = 'UNVERIFIED SNAPSHOT LOCATION';
+  dynamicState.current_state.emotional_condition = 'UNVERIFIED SNAPSHOT EMOTION';
+  dynamicState.state_history = [{
+    snapshot_id: 'SNAP_MISSING_CHAPTER_PROVENANCE',
+    chapter_id: null,
+    part_id: null,
+    recorded_at: '2026-01-01T00:00:00.000Z',
+    reason: 'Legacy snapshot without a resolvable approved source',
+    state: structuredClone(dynamicState.current_state),
+  }];
+  project.story_memory.character_states = [dynamicState];
+
+  const context = buildSelectiveChapterContext(
+    project,
+    project.story_blueprint!.chapter_outlines[0].chapter_id,
+    16000,
+    { requireApprovedCanon: true }
+  );
+  const selected = context.relevantCharacters.find(
+    (character) => character.character_id === canonical.character_id
+  );
+  assert.ok(selected);
+  assert.equal(selected.current_location, '');
+  assert.equal(selected.emotional_state, '');
+  assert.ok(
+    context.referenceWarnings.some((warning) =>
+      warning.includes('missing, unapproved, or conflicting provenance')
+    )
+  );
+});
+
 test('unresolved chapter character and location labels are surfaced and fall back to approved canon context', () => {
   const project = createApprovedContextProject({
     characters: ['Unknown character alias'],
