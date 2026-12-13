@@ -341,8 +341,15 @@ export function buildSelectiveChapterContext(
   const charMemoryMap = new Map(
     allCharacterMemory
       .filter((memory) => {
-        if (!approvedVer || !memory.last_updated_chapter_id) return true;
-        return getPriorApprovedChapterNumber(memory.last_updated_chapter_id) !== null;
+        if (!approvedVer) return true;
+        const updatedNumber =
+          memory.last_updated_chapter_number ??
+          (memory.last_updated_chapter_id
+            ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
+            : undefined);
+        const hasUpdateReference =
+          Boolean(memory.last_updated_chapter_id) || memory.last_updated_chapter_number !== null;
+        return !hasUpdateReference || (updatedNumber !== undefined && updatedNumber < chapterNum);
       })
       .map((memory) => [memory.character_id, memory])
   );
@@ -351,31 +358,42 @@ export function buildSelectiveChapterContext(
   );
 
   const dynamicCharacterStates = project.story_memory.character_states ?? [];
-  const dynamicCharStateMap = new Map(
-    dynamicCharacterStates.map((character) => {
-      if (!approvedVer) return [character.character_id, character] as const;
-      const memory = allCharacterMemory.find((entry) => entry.character_id === character.character_id);
-      const lastUpdatedNumber = memory?.last_updated_chapter_number ??
-        (memory?.last_updated_chapter_id
-          ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
-          : undefined);
-      if (lastUpdatedNumber === undefined || lastUpdatedNumber === null || lastUpdatedNumber >= chapterNum) {
-        const priorSnapshot = character.state_history
-          .filter((snapshot) => {
-            const snapshotNumber = approvedChapterNumbers.get(snapshot.chapter_id);
-            return snapshotNumber !== undefined && snapshotNumber <= chapterNum;
-          })
-          .sort((a, b) =>
-            (approvedChapterNumbers.get(b.chapter_id) ?? 0) -
-            (approvedChapterNumbers.get(a.chapter_id) ?? 0)
-          )[0];
-        return priorSnapshot
-          ? [character.character_id, { ...character, current_state: priorSnapshot.state }] as const
-          : [character.character_id, { ...character, current_state: null }] as const;
-      }
-      return [character.character_id, character] as const;
-    }).filter((entry) => entry[1].current_state !== null)
-  );
+  const dynamicCharStateMap = new Map<string, (typeof dynamicCharacterStates)[number]>();
+  for (const character of dynamicCharacterStates) {
+    if (!approvedVer) {
+      dynamicCharStateMap.set(character.character_id, character);
+      continue;
+    }
+    const memory = allCharacterMemory.find((entry) => entry.character_id === character.character_id);
+    const lastUpdatedNumber =
+      memory?.last_updated_chapter_number ??
+      (memory?.last_updated_chapter_id
+        ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
+        : undefined);
+    const hasUpdateReference =
+      Boolean(memory?.last_updated_chapter_id) ||
+      (memory?.last_updated_chapter_number !== null && memory?.last_updated_chapter_number !== undefined);
+    if (!hasUpdateReference || (lastUpdatedNumber !== undefined && lastUpdatedNumber < chapterNum)) {
+      dynamicCharStateMap.set(character.character_id, character);
+      continue;
+    }
+    const priorSnapshot = character.state_history
+      .filter((snapshot) => {
+        if (!snapshot.chapter_id) return false;
+        const snapshotNumber = approvedChapterNumbers.get(snapshot.chapter_id);
+        return snapshotNumber !== undefined && snapshotNumber <= chapterNum;
+      })
+      .sort((a, b) =>
+        (approvedChapterNumbers.get(b.chapter_id as string) ?? 0) -
+        (approvedChapterNumbers.get(a.chapter_id as string) ?? 0)
+      )[0];
+    if (priorSnapshot) {
+      dynamicCharStateMap.set(character.character_id, {
+        ...character,
+        current_state: priorSnapshot.state,
+      });
+    }
+  }
   const characterCandidateCount = approvedVer
     ? canonicalCharacters.filter(
         (character) =>
