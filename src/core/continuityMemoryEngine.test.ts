@@ -380,6 +380,55 @@ test('continuity audit uses only prior explicitly approved character state for t
   assert.equal(result.continuityReport.status, 'blocked_critical');
 });
 
+test('continuity audit rejects number-only and mismatched Chapter provenance for approved Blueprint memory', () => {
+  const project = createApprovedMultiChapterContinuityProject();
+  const makeMemory = (
+    characterId: string,
+    name: string,
+    chapterId: string | null,
+    chapterNumber: number | null
+  ) => ({
+    character_id: characterId,
+    name,
+    status: 'deceased' as const,
+    current_location: 'ဘူတာကြီးဟောင်း',
+    emotional_state: 'unknown',
+    physical_state: 'deceased',
+    known_secrets_facts: [],
+    possessions: [],
+    relationships_state: [],
+    last_updated_chapter_id: chapterId,
+    last_updated_chapter_number: chapterNumber,
+  });
+  const prose = 'မေသူ ပြောသည်။ ဦးသိန်း ပြောသည်။ '.repeat(5);
+
+  project.story_memory.character_memory = [
+    makeMemory('CHAR_001', 'မေသူ', null, 2),
+    makeMemory('CHAR_002', 'ဦးသိန်း', 'CH_002', 1),
+  ];
+  const unverifiedResult = validateChapterContinuityAgainstMemory(project, 'CH_003', prose);
+  assert.equal(
+    unverifiedResult.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_DEAD_CHAR_001_CH_003'),
+    false,
+    'A chapter number without a source Chapter ID is not verified provenance.'
+  );
+  assert.equal(
+    unverifiedResult.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_DEAD_CHAR_002_CH_003'),
+    false,
+    'A source Chapter ID and Chapter Number mismatch must be excluded.'
+  );
+
+  project.story_memory.character_memory = [
+    makeMemory('CHAR_002', 'ဦးသိန်း', 'CH_002', 2),
+  ];
+  const verifiedResult = validateChapterContinuityAgainstMemory(project, 'CH_003', prose);
+  assert.equal(
+    verifiedResult.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_DEAD_CHAR_002_CH_003'),
+    true,
+    'A prior explicitly approved chapter with matching provenance remains eligible.'
+  );
+});
+
 test('continuity audit reads era and world rules from approved Blueprint, not mutable unapproved draft fields', () => {
   const project = createApprovedMultiChapterContinuityProject();
   project.story_blueprint!.world_building.setting_and_era = '2026 modern Yangon';
