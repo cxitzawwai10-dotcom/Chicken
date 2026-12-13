@@ -349,6 +349,25 @@ test('NOTIFICATION_STAGES defines all 16 required stages partitioned into Proces
   );
 });
 
+test('AI Novel Creation accepts empty preferences and reaches Blueprint approval through its own pipeline mode', async () => {
+  const project = createEmptyProject('PROJECT_AI_NOVEL_EMPTY_INPUT', 'Untitled Story');
+  const result = await runNovelCreationPipeline(project, {
+    inputMode: 'ai_novel_creation',
+    stepDelayMs: 0,
+  });
+
+  assert.equal(result.completed, false);
+  assert.equal(result.awaitingUserApproval, true);
+  assert.equal(result.awaitingBlueprintApproval, true);
+  assert.equal(result.project.novel_ideas.length, 2, 'AI Novel Creation retains its idea-choice candidates');
+  assert.equal(result.project.selected_idea_id, result.project.novel_ideas[0]?.idea_id);
+  assert.ok(result.project.story_input.raw_idea.trim().length > 0);
+  assert.equal(result.project.story_blueprint?.status, 'under_review');
+  assert.ok(result.project.chapters.every((chapter) => chapter.parts.length === 0));
+  assert.equal(getProcessExecutionState(result.project, 'process_01').status, 'AWAITING_USER_APPROVAL');
+  assert.equal(getProcessExecutionState(result.project, 'process_02').status, 'IDLE');
+});
+
 test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 prose, enforces single-chapter gate, and unlocks Process 02 immediately per approved chapter', async () => {
   const empty = createEmptyProject('PROJECT_TWO_STAGE_1', 'Untitled Story');
   const p1Events: WorkflowNotificationEvent[] = [];
