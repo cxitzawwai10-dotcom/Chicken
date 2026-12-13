@@ -461,40 +461,70 @@ export function buildSelectiveChapterContext(
 
   const dynamicCharacterStates = project.story_memory.character_states ?? [];
   const dynamicCharStateMap = new Map<string, (typeof dynamicCharacterStates)[number]>();
+  const targetPartOrder = targetPartNumber ?? 0;
+  const resolveSnapshotOrder = (snapshot: (typeof dynamicCharacterStates)[number]['state_history'][number]) => {
+    if (!snapshot.chapter_id) return null;
+    if (snapshot.part_id) {
+      const source = approvedPartByKey.get(`${snapshot.chapter_id}::${snapshot.part_id}`);
+      return source
+        ? { chapter_number: source.chapter_number, part_number: source.part_number }
+        : null;
+    }
+    const sourceChapterNumber = approvedChapterNumbers.get(snapshot.chapter_id);
+    return sourceChapterNumber !== undefined
+      ? { chapter_number: sourceChapterNumber, part_number: Number.MAX_SAFE_INTEGER }
+      : null;
+  };
+  const compareStoryOrder = (
+    left: { chapter_number: number; part_number: number },
+    right: { chapter_number: number; part_number: number }
+  ) =>
+    left.chapter_number === right.chapter_number
+      ? left.part_number - right.part_number
+      : left.chapter_number - right.chapter_number;
+
   for (const character of dynamicCharacterStates) {
     if (!approvedVer) {
       dynamicCharStateMap.set(character.character_id, character);
       continue;
     }
     const memory = allCharacterMemory.find((entry) => entry.character_id === character.character_id);
+    const snapshots = character.state_history ?? [];
+    const orderedSnapshots = snapshots
+      .map((snapshot) => ({ snapshot, order: resolveSnapshotOrder(snapshot) }))
+      .filter((entry): entry is { snapshot: typeof snapshots[number]; order: { chapter_number: number; part_number: number } } => Boolean(entry.order))
+      .sort((a, b) => compareStoryOrder(a.order, b.order));
+    const hasUnresolvedSnapshotProvenance = snapshots.some(
+      (snapshot) => Boolean(snapshot.chapter_id) && !resolveSnapshotOrder(snapshot)
+    );
+    const targetOrder = { chapter_number: chapterNum, part_number: targetPartOrder };
+    const firstSnapshotAtOrAfterTarget = orderedSnapshots.find(
+      (entry) => compareStoryOrder(entry.order, targetOrder) >= 0
+    );
+    if (firstSnapshotAtOrAfterTarget) {
+      dynamicCharStateMap.set(character.character_id, {
+        ...character,
+        current_state: firstSnapshotAtOrAfterTarget.snapshot.state,
+      });
+      continue;
+    }
+
+    const lastSnapshot = orderedSnapshots[orderedSnapshots.length - 1];
     const lastUpdatedNumber =
       memory?.last_updated_chapter_number ??
       (memory?.last_updated_chapter_id
         ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
         : undefined);
-    const hasUpdateReference =
-      Boolean(memory?.last_updated_chapter_id) ||
-      (memory?.last_updated_chapter_number !== null && memory?.last_updated_chapter_number !== undefined);
-    if (!hasUpdateReference || (lastUpdatedNumber !== undefined && lastUpdatedNumber < chapterNum)) {
+    const memoryHasFutureOrUnverifiedUpdate =
+      Boolean(memory?.last_updated_chapter_id) &&
+      (lastUpdatedNumber === undefined || lastUpdatedNumber >= chapterNum);
+    if (!hasUnresolvedSnapshotProvenance && !memoryHasFutureOrUnverifiedUpdate) {
+      // Every known state mutation is from a prior approved part/chapter (or this is baseline state).
       dynamicCharStateMap.set(character.character_id, character);
-      continue;
+    } else if (lastSnapshot && compareStoryOrder(lastSnapshot.order, targetOrder) < 0 && !memoryHasFutureOrUnverifiedUpdate) {
+      dynamicCharStateMap.set(character.character_id, character);
     }
-    const priorSnapshot = character.state_history
-      .filter((snapshot) => {
-        if (!snapshot.chapter_id) return false;
-        const snapshotNumber = approvedChapterNumbers.get(snapshot.chapter_id);
-        return snapshotNumber !== undefined && snapshotNumber <= chapterNum;
-      })
-      .sort((a, b) =>
-        (approvedChapterNumbers.get(b.chapter_id as string) ?? 0) -
-        (approvedChapterNumbers.get(a.chapter_id as string) ?? 0)
-      )[0];
-    if (priorSnapshot) {
-      dynamicCharStateMap.set(character.character_id, {
-        ...character,
-        current_state: priorSnapshot.state,
-      });
-    }
+    // Unknown/future state without an earlier checkpoint is omitted rather than leaked into the prompt.
   }
   const characterCandidateCount = approvedVer
     ? canonicalCharacters.filter(
