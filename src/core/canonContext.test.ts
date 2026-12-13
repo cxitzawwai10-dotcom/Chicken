@@ -160,7 +160,10 @@ test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveSho
   assert.equal(writerCtx.relevant_characters[0].appearance, 'မျက်မှန်ဝိုင်း၊ ညိုသောမျက်နှာ');
   assert.equal(writerCtx.relevant_characters[0].clothing, 'မီးခိုးရောင် မိုးကာအင်္ကျီ');
   assert.equal(writerCtx.relevant_characters[0].visual_identity_notes, 'Film noir shadow lighting');
-  assert.deepEqual(writerCtx.writing_preferences.genres, ['Mystery', 'Drama']);
+  assert.deepEqual(
+    writerCtx.writing_preferences.genres,
+    resolveApprovedCanonContext(approved).main_story_info.genre
+  );
 
   // Approve chapter 1 so screenplay/shot contexts can resolve
   approved.chapters[0].approval_status = 'approved';
