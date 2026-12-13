@@ -669,6 +669,7 @@ export function commitChapterToContinuityMemory(
         introduced_in: { chapter_id: chapterId, part_id: null },
         status: 'active',
         last_updated_at: timestamp,
+        last_updated_chapter_id: chapterId,
         planned_resolution: ptc.planned_resolution ?? '',
         resolution_reference: null,
       });
@@ -679,6 +680,7 @@ export function commitChapterToContinuityMemory(
       if (existing) {
         existing.description = `${existing.description} → ${ptc.description}`;
         existing.last_updated_at = timestamp;
+        existing.last_updated_chapter_id = chapterId;
       }
     } else if (ptc.action === 'resolve') {
       const idx = next.story_memory.active_plot_threads.findIndex(
@@ -688,6 +690,7 @@ export function commitChapterToContinuityMemory(
         const [resolved] = next.story_memory.active_plot_threads.splice(idx, 1);
         resolved.status = 'resolved';
         resolved.last_updated_at = timestamp;
+        resolved.last_updated_chapter_id = chapterId;
         resolved.resolution_reference = { chapter_id: chapterId, part_id: null };
         next.story_memory.resolved_plot_threads.push(resolved);
       }
