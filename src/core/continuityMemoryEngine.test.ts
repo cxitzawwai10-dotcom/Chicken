@@ -8,6 +8,7 @@ import {
   type BlueprintPayloadInput,
 } from './blueprintEngine';
 import { computeBlueprintContentHash } from './blueprintHash';
+import type { MemoryUpdateProposal } from './types';
 
 function makeBlueprintPayload(): BlueprintPayloadInput {
   return {
@@ -302,9 +303,14 @@ test('unapproved Blueprint drafts cannot initialize Continuity Memory or commit 
 });
 
 
-function createApprovedMultiChapterContinuityProject() {
+function createApprovedMultiChapterContinuityProject(
+  options: { duplicateCharacterNames?: boolean } = {}
+) {
   const project = createEmptyProject('PROJECT_CONTINUITY_CHRONOLOGY', 'Continuity Chronology');
   const payload = makeBlueprintPayload();
+  if (options.duplicateCharacterNames && payload.character_architecture.length > 1) {
+    payload.character_architecture[1].name = payload.character_architecture[0].name;
+  }
   const first = payload.chapter_outlines[0];
   payload.chapter_outlines = [
     first,
@@ -340,6 +346,73 @@ function createApprovedMultiChapterContinuityProject() {
   ];
   return approved;
 }
+
+test('Blueprint memory initialization never maps ambiguous duplicate names across stable Character IDs', () => {
+  const project = createApprovedMultiChapterContinuityProject({ duplicateCharacterNames: true });
+  const canonicalCharacters = project.story_blueprint!.character_architecture;
+  const duplicateName = canonicalCharacters[0].name;
+
+  const makeCharacter = (
+    characterId: string,
+    characterName: string,
+    locationName: string
+  ): (typeof project.characters)[number] => ({
+    character_id: characterId,
+    character_name: characterName,
+    identity: {
+      age: null,
+      role: '',
+      appearance: '',
+      personality: '',
+      backstory: '',
+      speech_pattern: '',
+      arc_goal: '',
+    },
+    current_state: {
+      location_id: null,
+      location_name: locationName,
+      physical_condition: 'Healthy',
+      emotional_condition: 'Calm',
+      knowledge: [],
+      relationships: [],
+      possessions: [],
+      clothing: '',
+    },
+    state_history: [],
+  });
+
+  project.characters = [
+    makeCharacter('CHAR_001', duplicateName, 'Location for CHAR_001'),
+    makeCharacter('CHAR_002', duplicateName, 'Location for CHAR_002'),
+  ];
+  project.story_memory.character_memory = [{
+    character_id: 'LEGACY_CHAR_001',
+    name: duplicateName,
+    status: 'alive',
+    current_location: 'Ambiguous legacy location',
+    emotional_state: 'Ambiguous legacy emotion',
+    physical_state: 'Healthy',
+    known_secrets_facts: [],
+    possessions: [],
+    relationships_state: [],
+    last_updated_chapter_id: 'CH_001',
+    last_updated_chapter_number: 1,
+  }];
+
+  const initialized = initializeContinuityMemoryFromBlueprint(project);
+  const firstMemory = initialized.story_memory.character_memory?.find(
+    (entry) => entry.character_id === 'CHAR_001'
+  );
+  const secondMemory = initialized.story_memory.character_memory?.find(
+    (entry) => entry.character_id === 'CHAR_002'
+  );
+  assert.ok(firstMemory);
+  assert.ok(secondMemory);
+  assert.equal(firstMemory.current_location, 'Location for CHAR_001');
+  assert.equal(secondMemory.current_location, 'Location for CHAR_002');
+  assert.notEqual(firstMemory.current_location, 'Ambiguous legacy location');
+  assert.notEqual(secondMemory.current_location, 'Ambiguous legacy location');
+});
 
 test('continuity audit uses only prior explicitly approved character state for the target chapter', () => {
   const project = createApprovedMultiChapterContinuityProject();
@@ -465,6 +538,131 @@ test('continuity audit ignores unapproved Blueprint drafts and their unapproved 
 
   assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_ERA_CH_001'), false);
   assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_DEAD_CHAR_001_CH_001'), false);
+});
+
+test('chapter continuity audit and commit resolve character changes by stable ID when names conflict', () => {
+  const project = createApprovedMultiChapterContinuityProject();
+  const blueprintCharacters = project.story_blueprint!.character_architecture;
+  const firstCanon = blueprintCharacters.find((character) => character.character_id === 'CHAR_001')!;
+  const secondCanon = blueprintCharacters.find((character) => character.character_id === 'CHAR_002')!;
+  project.story_memory.character_states = [firstCanon, secondCanon].map((character) => ({
+    character_id: character.character_id,
+    character_name: character.name,
+    identity: {
+      age: character.age ?? null,
+      role: character.role,
+      appearance: character.appearance ?? '',
+      personality: character.personality,
+      backstory: character.background ?? '',
+      speech_pattern: character.speech_pattern ?? '',
+      arc_goal: character.character_arc,
+    },
+    current_state: {
+      location_id: null,
+      location_name: `${character.name} baseline location`,
+      physical_condition: 'Healthy',
+      emotional_condition: 'Calm',
+      knowledge: [],
+      relationships: [],
+      possessions: [],
+      clothing: character.clothing ?? '',
+    },
+    state_history: [],
+  }));
+  project.story_memory.character_memory = [
+    {
+      character_id: 'CHAR_001',
+      name: firstCanon.name,
+      status: 'deceased',
+      current_location: 'First character baseline location',
+      emotional_state: 'Grieving',
+      physical_state: 'deceased',
+      known_secrets_facts: [],
+      possessions: [],
+      relationships_state: [],
+      last_updated_chapter_id: 'CH_001',
+      last_updated_chapter_number: 1,
+    },
+    {
+      character_id: 'CHAR_002',
+      name: secondCanon.name,
+      status: 'alive',
+      current_location: 'Second character baseline location',
+      emotional_state: 'Calm',
+      physical_state: 'Healthy',
+      known_secrets_facts: [],
+      possessions: [],
+      relationships_state: [],
+      last_updated_chapter_id: 'CH_001',
+      last_updated_chapter_number: 1,
+    },
+  ];
+
+  const proposal: MemoryUpdateProposal = {
+    new_facts: [],
+    character_changes: [{
+      character_id: 'CHAR_002',
+      character_name: firstCanon.name,
+      location_id: null,
+      location_name: 'Updated by CHAR_002',
+      physical_condition: 'Healthy',
+      emotional_condition: 'Steady',
+      new_knowledge: [],
+      new_possessions: [],
+      removed_possessions: [],
+      clothing: null,
+      relationship_updates: [],
+      visual_change_note: null,
+    }],
+    timeline_events: [],
+    plot_thread_changes: [],
+    location_changes: [],
+    object_changes: [],
+  };
+
+  const audit = validateChapterContinuityAgainstMemory(
+    project,
+    'CH_003',
+    'မေသူသည် စာအုပ်ကို ဖတ်နေသည်။ '.repeat(5),
+    proposal
+  );
+  assert.equal(
+    audit.warnings.some((warning) => warning.includes('marked deceased in Continuity Memory')),
+    false,
+    'The proposal targets CHAR_002; CHAR_001 being deceased must not cause a false warning.'
+  );
+
+  const committed = commitChapterToContinuityMemory(
+    project,
+    'CH_002',
+    proposal,
+    'Chapter 2 summary',
+    'Chapter 2 ending'
+  );
+  const firstState = committed.story_memory.character_states.find(
+    (character) => character.character_id === 'CHAR_001'
+  );
+  const secondState = committed.story_memory.character_states.find(
+    (character) => character.character_id === 'CHAR_002'
+  );
+  const firstMemory = committed.story_memory.character_memory?.find(
+    (character) => character.character_id === 'CHAR_001'
+  );
+  const secondMemory = committed.story_memory.character_memory?.find(
+    (character) => character.character_id === 'CHAR_002'
+  );
+  assert.ok(firstState);
+  assert.ok(secondState);
+  assert.ok(firstMemory);
+  assert.ok(secondMemory);
+  assert.equal(firstState.current_state.location_name, 'First character baseline location');
+  assert.equal(firstState.current_state.emotional_condition, 'Calm');
+  assert.equal(secondState.current_state.location_name, 'Updated by CHAR_002');
+  assert.equal(secondState.current_state.emotional_condition, 'Steady');
+  assert.equal(firstMemory.status, 'deceased');
+  assert.equal(firstMemory.current_location, 'First character baseline location');
+  assert.equal(secondMemory.current_location, 'Updated by CHAR_002');
+  assert.equal(secondMemory.emotional_state, 'Steady');
 });
 
 test('approved continuity commit stamps the chapter that advances a plot thread', () => {

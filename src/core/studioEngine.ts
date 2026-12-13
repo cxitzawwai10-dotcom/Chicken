@@ -1751,11 +1751,20 @@ export function approvePartTransaction(
   }
 
   for (const charChange of proposal.character_changes) {
-    const targetChar = next.story_memory.character_states.find(
-      (c) =>
-        c.character_id === charChange.character_id ||
-        c.character_name === charChange.character_name
-    );
+    const normalizedCharacterName =
+      typeof charChange.character_name === 'string' ? charChange.character_name.trim() : '';
+    const targetChar = charChange.character_id
+      ? next.story_memory.character_states.find(
+          (c) => c.character_id === charChange.character_id
+        )
+      : normalizedCharacterName
+      ? (() => {
+          const nameMatches = next.story_memory.character_states.filter(
+            (c) => c.character_name.trim() === normalizedCharacterName
+          );
+          return nameMatches.length === 1 ? nameMatches[0] : undefined;
+        })()
+      : undefined;
 
     if (targetChar) {
       targetChar.state_history.push({
