@@ -10,6 +10,48 @@ import {
 } from './apiBudgetEngine';
 import { AiClientError } from './ai/errors';
 import { createEmptyProject } from './studioEngine';
+import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
+import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
+
+function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number; useCanonicalLabels?: boolean }) {
+  const project = createEmptyProject('PROJECT_CONTEXT_CANON', 'Approved Context');
+  project.story_input.title = 'Approved Context';
+  project.story_input.genre = 'Mystery, Drama';
+  project.story_input.raw_idea = 'A mystery involving two canonical characters.';
+  project.story_input.central_conflict = 'Truth versus secrecy';
+  project.story_input.planned_ending = 'The truth is revealed.';
+  project.story_input.main_characters = 'ကိုသက်နိုင်, မေသူဇာ';
+  project.story_input.setting_and_era = '1998 Yangon';
+  project.story_input.target_chapters = 2;
+  const outlineDraft = buildInitialNovelOutlineDraft(project);
+  const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
+  const targetOutline = outlined.story_blueprint!.chapter_outlines[0];
+  if (labels?.useCanonicalLabels) {
+    targetOutline.characters_involved = outlined.characters.map((character) => character.character_name);
+    targetOutline.locations_used = outlined.world.locations.map((location) => location.name);
+    targetOutline.location = outlined.world.locations[0]?.name ?? '';
+  }
+  if (labels?.characters) targetOutline.characters_involved = labels.characters;
+  if (labels?.locations) {
+    targetOutline.locations_used = labels.locations;
+    targetOutline.location = labels.locations[0] ?? '';
+  }
+  const blueprintDraft = buildStoryBlueprintDraft(outlined);
+  for (let index = 0; index < (labels?.extraCharacters ?? 0); index += 1) {
+    const extra = structuredClone(blueprintDraft.characters[0]);
+    extra.character_id = `CHAR_EXTRA_${index + 1}`;
+    extra.name = `Extra Character ${index + 1}`;
+    blueprintDraft.characters.push(extra);
+  }
+  for (let index = 0; index < (labels?.extraLocations ?? 0); index += 1) {
+    const extra = structuredClone(blueprintDraft.locations[0]);
+    extra.location_id = `LOC_EXTRA_${index + 1}`;
+    extra.name = `Extra Location ${index + 1}`;
+    blueprintDraft.locations.push(extra);
+  }
+  blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
+  return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
+}
 
 test('estimateTokensForText weights Burmese Unicode script more conservatively than ASCII', () => {
   const asciiTokens = estimateTokensForText('a'.repeat(100));
@@ -212,4 +254,80 @@ test('buildSelectiveChapterContext passes only preceding approved chapter summar
   assert.equal(ctx.previousChapterSummary, 'Compact Ch1 approved summary');
   assert.equal(ctx.previousChapterEnding, 'Compact Ch1 ending hook');
   assert.equal(JSON.stringify(ctx).includes('UNIQUE_FULL_PROSE_SHOULD_NOT_BE_DUMPED'), false);
+});
+
+
+test('approved Blueprint characters remain in selective context when dynamic character state is empty', () => {
+  const project = createApprovedContextProject();
+  project.story_memory.character_states = [];
+  const expectedIds = project.story_blueprint!.character_architecture.map((character) => character.character_id);
+  const context = buildSelectiveChapterContext(project, project.story_blueprint!.chapter_outlines[0].chapter_id, 16000, { requireApprovedCanon: true });
+  assert.ok(expectedIds.length > 0);
+  assert.deepEqual(context.relevantCharacters.map((character) => character.character_id), expectedIds.slice(0, 8));
+});
+
+test('approved Blueprint identity is retained while latest dynamic state overlays by stable ID', () => {
+  const project = createApprovedContextProject();
+  const canonical = project.story_blueprint!.character_architecture[0];
+  const dynamicState = project.characters.find((character) => character.character_id === canonical.character_id)!;
+  dynamicState.current_state.emotional_condition = 'Afraid after discovering the clue';
+  dynamicState.current_state.location_name = 'Old theatre archive';
+  dynamicState.identity.appearance = 'UNAPPROVED DYNAMIC APPEARANCE OVERRIDE';
+  project.story_memory.character_states = [structuredClone(dynamicState)];
+  project.story_memory.character_memory = [{
+    character_id: canonical.character_id,
+    name: canonical.name,
+    status: 'alive',
+    current_location: 'Stale memory location',
+    emotional_state: 'Focused',
+    physical_state: 'Healthy',
+    known_secrets_facts: [],
+    possessions: [],
+    relationships_state: [],
+    last_updated_chapter_id: null,
+    last_updated_chapter_number: null,
+  }];
+  const context = buildSelectiveChapterContext(project, project.story_blueprint!.chapter_outlines[0].chapter_id, 16000, { requireApprovedCanon: true });
+  const selected = context.relevantCharacters.find((character) => character.character_id === canonical.character_id);
+  assert.ok(selected);
+  assert.equal(selected.name, canonical.name);
+  assert.equal(selected.appearance, canonical.appearance);
+  assert.equal(selected.emotional_state, 'Afraid after discovering the clue');
+  assert.equal(selected.current_location, 'Old theatre archive');
+});
+
+
+test('unresolved chapter character and location labels are surfaced and fall back to approved canon context', () => {
+  const project = createApprovedContextProject({
+    characters: ['Unknown character alias'],
+    locations: ['Unmapped story location'],
+  });
+  const chapterId = project.story_blueprint!.chapter_outlines[0].chapter_id;
+  const context = buildSelectiveChapterContext(project, chapterId, 16000, { requireApprovedCanon: true });
+  const canonicalCharacterIds = project.story_blueprint!.character_architecture.map((character) => character.character_id);
+  const canonicalLocationIds = project.story_blueprint!.world_building.locations.map((location) => location.location_id);
+  assert.deepEqual(context.relevantCharacters.map((character) => character.character_id), canonicalCharacterIds.slice(0, 8));
+  assert.deepEqual(context.relevantLocations.map((location) => location.location_id), canonicalLocationIds.slice(0, 5));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('Unknown character alias')));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('Unmapped story location')));
+});
+
+
+test('selective context reports character and location truncation instead of silently hiding canonical entries', () => {
+  const project = createApprovedContextProject({ characters: ['unmapped cast label'], locations: ['unmapped location label'], extraCharacters: 8, extraLocations: 5 });
+  const chapterId = project.story_blueprint!.chapter_outlines[0].chapter_id;
+  const context = buildSelectiveChapterContext(project, chapterId, 16000, { requireApprovedCanon: true });
+  assert.equal(context.relevantCharacters.length, 8);
+  assert.equal(context.relevantLocations.length, 5);
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('characters') && warning.includes('limit is 8')));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('locations') && warning.includes('limit is 5')));
+});
+
+
+test('exact approved character and location names resolve without reference warnings', () => {
+  const project = createApprovedContextProject({ useCanonicalLabels: true });
+  const chapterId = project.story_blueprint!.chapter_outlines[0].chapter_id;
+  const context = buildSelectiveChapterContext(project, chapterId, 16000, { requireApprovedCanon: true });
+  assert.deepEqual(context.referenceWarnings, []);
+  assert.ok(context.relevantCharacters.length > 0);
 });
