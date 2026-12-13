@@ -13,7 +13,7 @@ import { createEmptyProject } from './studioEngine';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 
-function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number }) {
+function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number; useCanonicalLabels?: boolean }) {
   const project = createEmptyProject('PROJECT_CONTEXT_CANON', 'Approved Context');
   project.story_input.title = 'Approved Context';
   project.story_input.genre = 'Mystery, Drama';
@@ -26,6 +26,11 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
   const blueprintDraft = buildStoryBlueprintDraft(outlined);
+  if (labels?.useCanonicalLabels) {
+    blueprintDraft.chapter_outlines[0].characters_involved = blueprintDraft.characters.map((character) => character.name);
+    blueprintDraft.chapter_outlines[0].locations_used = blueprintDraft.world_building.locations.map((location) => location.name);
+    blueprintDraft.chapter_outlines[0].location = blueprintDraft.world_building.locations[0]?.name ?? '';
+  }
   if (labels?.characters) blueprintDraft.chapter_outlines[0].characters_involved = labels.characters;
   if (labels?.locations) {
     blueprintDraft.chapter_outlines[0].locations_used = labels.locations;
@@ -316,4 +321,13 @@ test('selective context reports character and location truncation instead of sil
   assert.equal(context.relevantLocations.length, 5);
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('characters') && warning.includes('limit is 8')));
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('locations') && warning.includes('limit is 5')));
+});
+
+
+test('exact approved character and location names resolve without reference warnings', () => {
+  const project = createApprovedContextProject({ useCanonicalLabels: true });
+  const chapterId = project.story_blueprint!.chapter_outlines[0].chapter_id;
+  const context = buildSelectiveChapterContext(project, chapterId, 16000, { requireApprovedCanon: true });
+  assert.deepEqual(context.referenceWarnings, []);
+  assert.ok(context.relevantCharacters.length > 0);
 });
