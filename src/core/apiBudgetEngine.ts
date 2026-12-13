@@ -522,7 +522,7 @@ export function buildSelectiveChapterContext(
       .filter((entry): entry is { snapshot: typeof snapshots[number]; order: { chapter_number: number; part_number: number } } => Boolean(entry.order))
       .sort((a, b) => compareStoryOrder(a.order, b.order));
     const hasUnresolvedSnapshotProvenance = snapshots.some(
-      (snapshot) => Boolean(snapshot.chapter_id) && !resolveSnapshotOrder(snapshot)
+      (snapshot) => !resolveSnapshotOrder(snapshot)
     );
     const targetOrder = { chapter_number: chapterNum, part_number: targetPartBoundary };
     // Part snapshots are recorded immediately BEFORE that part's approval commit.
