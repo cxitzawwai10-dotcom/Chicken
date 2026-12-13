@@ -16,6 +16,7 @@ import type {
   ChapterOutlineItem,
   GenerationBudgetSettings,
   NovelProject,
+  RelationshipRecord,
 } from './types';
 
 /**
@@ -200,6 +201,8 @@ export interface SelectiveChapterContext {
     current_location: string;
     emotional_state: string;
     physical_state: string;
+    clothing: string;
+    relationships: RelationshipRecord[];
     known_secrets_facts: string[];
     possessions: string[];
     appearance: string;
@@ -588,6 +591,8 @@ export function buildSelectiveChapterContext(
             current_location: dynamicState?.current_state.location_name || memory?.current_location || '',
             emotional_state: dynamicState?.current_state.emotional_condition || memory?.emotional_state || '',
             physical_state: dynamicState?.current_state.physical_condition || memory?.physical_state || '',
+            clothing: dynamicState?.current_state.clothing || character.clothing || '',
+            relationships: dynamicState?.current_state.relationships ?? memory?.relationships_state ?? [],
             known_secrets_facts: (dynamicState?.current_state.knowledge ?? memory?.known_secrets_facts ?? []).slice(-6),
             possessions: (dynamicState?.current_state.possessions ?? memory?.possessions ?? []).slice(0, 6),
             appearance: character.appearance || '',
@@ -612,6 +617,8 @@ export function buildSelectiveChapterContext(
             current_location: character.current_state.location_name || memory?.current_location || '',
             emotional_state: character.current_state.emotional_condition || memory?.emotional_state || '',
             physical_state: character.current_state.physical_condition || memory?.physical_state || '',
+            clothing: character.current_state.clothing || canonCharacter?.clothing || '',
+            relationships: character.current_state.relationships ?? memory?.relationships_state ?? [],
             known_secrets_facts: (character.current_state.knowledge ?? memory?.known_secrets_facts ?? []).slice(-6),
             possessions: (character.current_state.possessions ?? memory?.possessions ?? []).slice(0, 6),
             appearance: canonCharacter?.appearance || character.identity.appearance,
