@@ -37,6 +37,7 @@ import {
   runNovelCreationPipeline as runNovelCreationPipelineWithGenerators,
   runSingleChapterPipeline as runSingleChapterPipelineWithGenerators,
   validateShotForAutomation,
+  buildVisualContinuityDescriptor,
   type AutomatedPipelineOptions,
   type PipelineAiGenerators,
 } from './autoPipeline';
@@ -1169,4 +1170,62 @@ test('Process 01 fails closed with MISSING_API_KEY when no live generator is con
       Boolean(error && typeof error === 'object' && 'code' in error &&
         (error as { code?: unknown }).code === 'MISSING_API_KEY')
   );
+});
+
+
+test('visual continuity descriptor resolves only verified scene characters', () => {
+  const project = createProductionSampleStudioProject('PROJECT_CHARACTER_IDENTITY');
+  const character = (id: string, name: string, appearance: string, clothing: string) => ({
+    character_id: id,
+    character_name: name,
+    identity: { appearance },
+    current_state: { clothing },
+  }) as unknown as NovelProject['characters'][number];
+
+  project.characters = [
+    character('CHAR_001', 'Ann', 'short hair and round glasses', 'blue longyi'),
+    character('CHAR_002', 'Annette', 'long braided hair', 'red jacket'),
+    character('CHAR_003', 'Ko Min', 'scar over left eyebrow', 'brown shirt'),
+  ];
+
+  const canonicalScene: SceneRecord = {
+    ...project.scenes[0],
+    characters: ['Ann'],
+    character_ids: ['CHAR_002'],
+  };
+  assert.equal(
+    buildVisualContinuityDescriptor(project, canonicalScene),
+    'Annette (long braided hair; wearing red jacket)',
+    'canonical IDs take precedence over legacy display names and substring matches'
+  );
+
+  const legacyScene: SceneRecord = {
+    ...project.scenes[0],
+    characters: ['Annette'],
+    character_ids: undefined,
+  };
+  assert.equal(
+    buildVisualContinuityDescriptor(project, legacyScene),
+    'Annette (long braided hair; wearing red jacket)',
+    'legacy scenes use exact, unique character-name matching'
+  );
+
+  const unmatchedScene: SceneRecord = {
+    ...project.scenes[0],
+    characters: ['Unknown Character'],
+    character_ids: ['MISSING_ID'],
+  };
+  const unmatchedDescriptor = buildVisualContinuityDescriptor(project, unmatchedScene);
+  assert.match(unmatchedDescriptor, /No verified scene character profile/);
+  assert.doesNotMatch(unmatchedDescriptor, /Annette|Ko Min|blue longyi|red jacket/);
+
+  project.characters.push(character('CHAR_004', 'Annette', 'duplicate identity', 'green coat'));
+  assert.equal(
+    buildVisualContinuityDescriptor(project, legacyScene),
+    'No verified scene character profile; preserve identity only from explicit scene and shot details',
+    'ambiguous duplicate names are excluded instead of guessing'
+  );
+
+  assert.match(buildVisualContinuityDescriptor(project), /Ann \(/);
+  assert.match(buildVisualContinuityDescriptor(project), /Ko Min \(/);
 });
