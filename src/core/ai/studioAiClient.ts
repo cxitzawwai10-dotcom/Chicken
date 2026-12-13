@@ -2044,7 +2044,7 @@ export async function generateSingleChapterStreamedDirect(
     project,
     chapterId,
     settings.context_budget_tokens,
-    { requireApprovedCanon: Boolean(project.story_blueprint) }
+    { requireApprovedCanon: Boolean(project.story_blueprint), targetPartNumber: partNumber }
   );
   const budget = evaluateChapterBudget({
     promptText: JSON.stringify(selectiveContext),
