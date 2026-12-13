@@ -650,8 +650,28 @@ export function buildSelectiveChapterContext(
 
   const allActiveThreads = project.story_memory.active_plot_threads;
   const priorApprovedThreads = allActiveThreads.filter((thread) => {
-    if (!approvedVer || !thread.introduced_in.chapter_id) return true;
-    return getPriorApprovedChapterNumber(thread.introduced_in.chapter_id) !== null;
+    if (!approvedVer) return true;
+    const snapshotChapterId = project.story_memory.continuity_snapshots?.find(
+      (snapshot) => snapshot.committed_at === thread.last_updated_at
+    )?.source_chapter_id;
+    const revisionChapterId = project.revision_history?.find(
+      (entry) =>
+        entry.target_type === 'continuity_memory' &&
+        entry.timestamp === thread.last_updated_at &&
+        entry.action === 'CONTINUITY_MEMORY_COMMITTED'
+    )?.target_id;
+    const lastUpdatedChapterId =
+      thread.last_updated_chapter_id ??
+      snapshotChapterId ??
+      revisionChapterId ??
+      thread.introduced_in.chapter_id;
+    const introducedBeforeTarget =
+      !thread.introduced_in.chapter_id ||
+      getPriorApprovedChapterNumber(thread.introduced_in.chapter_id) !== null;
+    const lastUpdatedBeforeTarget =
+      !lastUpdatedChapterId ||
+      getPriorApprovedChapterNumber(lastUpdatedChapterId) !== null;
+    return introducedBeforeTarget && lastUpdatedBeforeTarget;
   });
   if (priorApprovedThreads.length < allActiveThreads.length) {
     referenceWarnings.push(
