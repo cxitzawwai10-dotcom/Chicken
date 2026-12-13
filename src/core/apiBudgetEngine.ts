@@ -814,6 +814,30 @@ export function buildSelectiveChapterContext(
   const allActiveThreads = project.story_memory.active_plot_threads;
   const priorApprovedThreads = allActiveThreads.filter((thread) => {
     if (!approvedVer) return true;
+    const resolveThreadOriginIsPrior = (
+      sourceChapterId: string | null | undefined,
+      sourcePartId: string | null | undefined
+    ) => {
+      if (!sourceChapterId) return false;
+      return sourcePartId
+        ? isPriorApprovedPart(sourceChapterId, sourcePartId)
+        : isPriorApprovedChapter(sourceChapterId);
+    };
+
+    const introducedBeforeTarget = resolveThreadOriginIsPrior(
+      thread.introduced_in.chapter_id,
+      thread.introduced_in.part_id
+    );
+
+    const legacyPartCommit = thread.last_updated_at
+      ? project.revision_history?.find(
+          (entry) =>
+            entry.target_type === 'part' &&
+            entry.timestamp === thread.last_updated_at &&
+            entry.action === 'APPROVED_AND_COMMITTED'
+        )
+      : undefined;
+    const lastUpdatedPartId = thread.last_updated_part_id ?? legacyPartCommit?.target_id ?? null;
     const snapshotChapterId = project.story_memory.continuity_snapshots?.find(
       (snapshot) => snapshot.committed_at === thread.last_updated_at
     )?.source_chapter_id;
@@ -827,13 +851,12 @@ export function buildSelectiveChapterContext(
       thread.last_updated_chapter_id ??
       snapshotChapterId ??
       revisionChapterId ??
-      (thread.last_updated_at ? null : thread.introduced_in.chapter_id);
-    const introducedBeforeTarget =
-      !thread.introduced_in.chapter_id ||
-      getPriorApprovedChapterNumber(thread.introduced_in.chapter_id) !== null;
-    const lastUpdatedBeforeTarget = lastUpdatedChapterId
-      ? getPriorApprovedChapterNumber(lastUpdatedChapterId) !== null
-      : !thread.introduced_in.chapter_id;
+      (lastUpdatedPartId ? approvedPartById.get(lastUpdatedPartId)?.chapter_id : null) ??
+      (!thread.last_updated_at ? thread.introduced_in.chapter_id : null);
+    const lastUpdatedBeforeTarget = resolveThreadOriginIsPrior(
+      lastUpdatedChapterId,
+      lastUpdatedPartId
+    );
     return introducedBeforeTarget && lastUpdatedBeforeTarget;
   });
   if (priorApprovedThreads.length < allActiveThreads.length) {
