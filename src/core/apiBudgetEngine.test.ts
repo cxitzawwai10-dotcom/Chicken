@@ -13,7 +13,6 @@ import { createEmptyProject } from './studioEngine';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 
-
 function createApprovedContextProject() {
   const project = createEmptyProject('PROJECT_CONTEXT_CANON', 'Approved Context');
   project.story_input.title = 'Approved Context';
@@ -196,7 +195,8 @@ test('buildSelectiveChapterContext passes only preceding approved chapter summar
           versions: [],
         },
       ],
-      chapter_summary: 'Compact Ch1 approved summary',      chapter_ending: 'Compact Ch1 ending hook',
+      chapter_summary: 'Compact Ch1 approved summary',
+      chapter_ending: 'Compact Ch1 ending hook',
       approved_version_id: 'V1',
       approved_at: '2026-11-28T00:00:00.000Z',
     },
