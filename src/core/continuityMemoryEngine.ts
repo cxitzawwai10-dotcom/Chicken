@@ -64,6 +64,10 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
     if (byId) return byId;
     const normalizedName = name.trim().toLowerCase();
     if (!normalizedName) return undefined;
+    const canonicalNameMatches = (bpSource.character_architecture ?? []).filter(
+      (character) => character.name.trim().toLowerCase() === normalizedName
+    );
+    if (canonicalNameMatches.length !== 1) return undefined;
     const nameMatches = existingCharMem.filter(
       (memory) => memory.name.trim().toLowerCase() === normalizedName
     );
@@ -77,7 +81,10 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
           const baseCharById = next.characters.find(
             (character) => character.character_id === ca.character_id
           );
-          const baseCharNameMatches = baseCharById
+          const canonicalNameMatchCount = (bpSource.character_architecture ?? []).filter(
+            (character) => character.name.trim().toLowerCase() === ca.name.trim().toLowerCase()
+          ).length;
+          const baseCharNameMatches = baseCharById || canonicalNameMatchCount !== 1
             ? []
             : next.characters.filter(
                 (character) =>
