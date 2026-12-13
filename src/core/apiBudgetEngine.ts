@@ -278,34 +278,59 @@ export function buildSelectiveChapterContext(
     (canonSource?.character_architecture ?? []).map((c) => [c.character_id, c])
   );
 
-  const selectedChars = (
-    project.story_memory.character_states.length > 0
-      ? project.story_memory.character_states
-      : project.characters
-  )
-    .filter(
-      (c) =>
-        charFilterNames.size === 0 ||
-        charFilterNames.has(c.character_name.trim().toLowerCase()) ||
-        charFilterNames.has(c.character_id.trim().toLowerCase())
-    )
-    .slice(0, 8)
-    .map((c) => {
-      const mem = charMemoryMap.get(c.character_id);
-      const canonChar = canonCharArchMap.get(c.character_id);
-      return {
-        character_id: c.character_id,
-        name: canonChar?.name || c.character_name,
-        status: mem?.status ?? canonChar?.status ?? 'alive',
-        current_location: mem?.current_location || c.current_state.location_name,
-        emotional_state: mem?.emotional_state || c.current_state.emotional_condition,
-        physical_state: mem?.physical_state || c.current_state.physical_condition,
-        known_secrets_facts: (mem?.known_secrets_facts ?? c.current_state.knowledge).slice(-6),
-        possessions: (mem?.possessions ?? c.current_state.possessions).slice(0, 6),
-        appearance: canonChar?.appearance || c.identity.appearance,
-        speech_pattern: canonChar?.speech_pattern || c.identity.speech_pattern,
-      };
-    });
+  const dynamicCharacterStates = project.story_memory.character_states ?? [];
+  const dynamicCharStateMap = new Map(
+    dynamicCharacterStates.map((character) => [character.character_id, character])
+  );
+  const selectedChars = approvedVer
+    ? (canonSource?.character_architecture ?? [])
+        .filter(
+          (character) =>
+            charFilterNames.size === 0 ||
+            charFilterNames.has(character.name.trim().toLowerCase()) ||
+            charFilterNames.has(character.character_id.trim().toLowerCase())
+        )
+        .slice(0, 8)
+        .map((character) => {
+          const dynamicState = dynamicCharStateMap.get(character.character_id);
+          const memory = charMemoryMap.get(character.character_id);
+          return {
+            character_id: character.character_id,
+            name: character.name,
+            status: memory?.status ?? character.status ?? 'alive',
+            current_location: memory?.current_location || dynamicState?.current_state.location_name || '',
+            emotional_state: memory?.emotional_state || dynamicState?.current_state.emotional_condition || '',
+            physical_state: memory?.physical_state || dynamicState?.current_state.physical_condition || '',
+            known_secrets_facts: (memory?.known_secrets_facts ?? dynamicState?.current_state.knowledge ?? []).slice(-6),
+            possessions: (memory?.possessions ?? dynamicState?.current_state.possessions ?? []).slice(0, 6),
+            appearance: character.appearance || dynamicState?.identity.appearance || '',
+            speech_pattern: character.speech_pattern || dynamicState?.identity.speech_pattern || '',
+          };
+        })
+    : (dynamicCharacterStates.length > 0 ? dynamicCharacterStates : project.characters)
+        .filter(
+          (character) =>
+            charFilterNames.size === 0 ||
+            charFilterNames.has(character.character_name.trim().toLowerCase()) ||
+            charFilterNames.has(character.character_id.trim().toLowerCase())
+        )
+        .slice(0, 8)
+        .map((character) => {
+          const memory = charMemoryMap.get(character.character_id);
+          const canonCharacter = canonCharArchMap.get(character.character_id);
+          return {
+            character_id: character.character_id,
+            name: canonCharacter?.name || character.character_name,
+            status: memory?.status ?? canonCharacter?.status ?? 'alive',
+            current_location: memory?.current_location || character.current_state.location_name,
+            emotional_state: memory?.emotional_state || character.current_state.emotional_condition,
+            physical_state: memory?.physical_state || character.current_state.physical_condition,
+            known_secrets_facts: (memory?.known_secrets_facts ?? character.current_state.knowledge).slice(-6),
+            possessions: (memory?.possessions ?? character.current_state.possessions).slice(0, 6),
+            appearance: canonCharacter?.appearance || character.identity.appearance,
+            speech_pattern: canonCharacter?.speech_pattern || character.identity.speech_pattern,
+          };
+        });
 
   const locNames = new Set(
     (outline?.locations_used ?? []).map((l) => l.trim().toLowerCase()).filter(Boolean)
