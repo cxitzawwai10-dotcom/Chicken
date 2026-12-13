@@ -94,6 +94,65 @@ test('resolveApprovedCanonContext ignores unapproved working draft edits on stor
   assert.equal(canon.character_architecture[0].clothing, 'မီးခိုးရောင် မိုးကာအင်္ကျီ');
 });
 
+test('Direct Video screenplay context carries only the nearest earlier approved chapter summary and ending', () => {
+  const project = createApprovedBlueprintProject();
+  project.production_mode = 'direct_video';
+  project.chapters[0].chapter_number = 2;
+  project.chapters[0].approval_status = 'approved';
+  project.chapters[0].chapter_lifecycle_status = 'APPROVED';
+  project.story_memory.approved_chapter_summaries = [
+    {
+      chapter_id: 'CH_001',
+      chapter_number: 1,
+      title: 'Previous Chapter',
+      summary: 'The film reel is discovered beneath the old theatre.',
+      chapter_ending: 'The protagonist hears footsteps behind the locked door.',
+    },
+    {
+      chapter_id: 'CH_000',
+      chapter_number: 0,
+      title: 'Older Chapter',
+      summary: 'An older event.',
+      chapter_ending: 'An older ending.',
+    },
+    {
+      chapter_id: 'CH_003',
+      chapter_number: 3,
+      title: 'Future Chapter',
+      summary: 'Future event must not leak backward.',
+      chapter_ending: 'Future ending.',
+    },
+  ];
+
+  const context = resolveScreenplaySceneContext(project, 'CH_001');
+  assert.deepEqual(context.direct_video_context?.previous_approved_chapter, {
+    chapter_number: 1,
+    title: 'Previous Chapter',
+    summary: 'The film reel is discovered beneath the old theatre.',
+    chapter_ending: 'The protagonist hears footsteps behind the locked door.',
+  });
+});
+
+test('Direct Video screenplay context omits previous chapter context when no earlier approved summary exists', () => {
+  const project = createApprovedBlueprintProject();
+  project.production_mode = 'direct_video';
+  project.chapters[0].chapter_number = 1;
+  project.chapters[0].approval_status = 'approved';
+  project.chapters[0].chapter_lifecycle_status = 'APPROVED';
+  project.story_memory.approved_chapter_summaries = [
+    {
+      chapter_id: 'CH_002',
+      chapter_number: 2,
+      title: 'Future Chapter',
+      summary: 'Future event.',
+      chapter_ending: 'Future ending.',
+    },
+  ];
+
+  const context = resolveScreenplaySceneContext(project, 'CH_001');
+  assert.equal(context.direct_video_context?.previous_approved_chapter, null);
+});
+
 test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveShotProductionContext read verified canon and stamp provenance', () => {
   const approved = createApprovedBlueprintProject();
   const writerCtx = resolveChapterWriterContext(approved, 'CH_001');
