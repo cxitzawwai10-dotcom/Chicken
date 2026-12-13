@@ -763,12 +763,60 @@ export async function generateNovelPartWithValidationDirect(
     throw new Error(`Chapter outline ${chapterId} not found.`);
   }
   const plannedPart = outline.planned_parts.find((p) => p.part_number === partNumber);
-  const previousApprovedEnding = getPreviousApprovedEnding(project, chapterId);
+  const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
+  const selectedChapterContext = canon
+    ? buildSelectiveChapterContext(project, chapterId, settings.context_budget_tokens, {
+        requireApprovedCanon: true,
+        targetPartNumber: partNumber,
+      })
+    : null;
+  const previousPartInChapter = selectedChapterContext?.priorApprovedParts
+    .filter((part) => part.chapter_id === chapterId)
+    .sort((a, b) => b.part_number - a.part_number)[0];
+  const previousApprovedPart =
+    previousPartInChapter ??
+    (selectedChapterContext
+      ? selectedChapterContext.priorApprovedParts[
+          selectedChapterContext.priorApprovedParts.length - 1
+        ]
+      : undefined);
+  const previousApprovedEnding = selectedChapterContext
+    ? previousApprovedPart?.ending_state || selectedChapterContext.previousChapterEnding
+    : getPreviousApprovedEnding(project, chapterId);
+  const priorApprovedChapterIds = new Set(
+    project.chapters
+      .filter(
+        (chapter) =>
+          chapter.chapter_number < outline.chapter_number &&
+          chapter.approval_status === 'approved' &&
+          chapter.chapter_lifecycle_status === 'APPROVED' &&
+          chapter.explicitly_approved_by_user === true &&
+          chapter.source_blueprint_version === canon?.provenance.blueprint_version_number &&
+          chapter.source_blueprint_version_id === canon?.provenance.blueprint_version_id &&
+          chapter.source_blueprint_hash === canon?.provenance.blueprint_content_hash
+      )
+      .map((chapter) => chapter.chapter_id)
+  );
+  const priorApprovedPartKeys = new Set(
+    (selectedChapterContext?.priorApprovedParts ?? []).map(
+      (part) => `${part.chapter_id}::${part.part_id}`
+    )
+  );
+  const priorVisualContinuity = canon && selectedChapterContext
+    ? canon.dynamic_memory.visual_continuity
+        .filter((entry) => {
+          if (!entry.source_chapter_id) return false;
+          return entry.source_part_id
+            ? priorApprovedPartKeys.has(`${entry.source_chapter_id}::${entry.source_part_id}`)
+            : priorApprovedChapterIds.has(entry.source_chapter_id);
+        })
+        .slice(-12)
+    : [];
 
   const canonCharMap = new Map(
     (canon?.character_architecture ?? []).map((c) => [c.character_id, c])
   );
-  const relevantContext = canon
+  const relevantContext = canon && selectedChapterContext
     ? {
         canon_provenance: canon.provenance,
         story_bible: {
@@ -778,32 +826,60 @@ export async function generateNovelPartWithValidationDirect(
           writing_style: canon.main_story_info.writing_style,
           central_conflict: canon.plot_architecture.central_conflict,
         },
-        world_rules: canon.world_building.rules_and_constraints,
-        locations: canon.world_building.locations,
-        character_states: (canon.dynamic_memory.character_states.length > 0
-          ? canon.dynamic_memory.character_states
-          : project.characters
-        ).map((c) => {
-          const arch = canonCharMap.get(c.character_id);
+        world_rules: selectedChapterContext.relevantWorldRules,
+        locations: selectedChapterContext.relevantLocations,
+        character_states: selectedChapterContext.relevantCharacters.map((character) => {
+          const canonicalCharacter = canon.character_architecture.find(
+            (entry) => entry.character_id === character.character_id
+          );
           return {
-            character_id: c.character_id,
-            character_name: arch?.name || c.character_name,
+            character_id: character.character_id,
+            character_name: character.name,
+            status: character.status,
             identity: {
-              ...c.identity,
-              appearance: arch?.appearance || c.identity.appearance,
-              speech_pattern: arch?.speech_pattern || c.identity.speech_pattern,
+              age: canonicalCharacter?.age ?? null,
+              role: canonicalCharacter?.role ?? '',
+              appearance: character.appearance,
+              clothing: character.clothing || canonicalCharacter?.clothing || '',
+              speech_pattern: character.speech_pattern,
+              background: canonicalCharacter?.background ?? '',
+              personality: canonicalCharacter?.personality ?? '',
+              motivation_goal: canonicalCharacter?.motivation_goal ?? '',
+              strengths: canonicalCharacter?.strengths ?? '',
+              weaknesses: canonicalCharacter?.weaknesses ?? '',
+              internal_conflict: canonicalCharacter?.internal_conflict ?? '',
+              character_arc: canonicalCharacter?.character_arc ?? '',
+              relationships: canonicalCharacter?.relationships ?? [],
+              visual_identity_notes: canonicalCharacter?.visual_identity_notes ?? '',
             },
-            current_state: c.current_state,
+            current_state: {
+              location_name: character.current_location,
+              emotional_condition: character.emotional_state,
+              physical_condition: character.physical_state,
+              clothing: character.clothing,
+              relationships: character.relationships,
+              knowledge: character.known_secrets_facts,
+              possessions: character.possessions,
+            },
           };
         }),
-        permanent_facts: canon.dynamic_memory.permanent_facts.slice(-15).map((f) => f.fact),
-        active_plot_threads: canon.dynamic_memory.active_plot_threads,
-        approved_chapter_summaries: canon.dynamic_memory.approved_chapter_summaries,
-        approved_part_summaries_in_chapter: canon.dynamic_memory.approved_part_summaries.filter(
-          (p) => p.chapter_id === chapterId
+        permanent_facts: selectedChapterContext.confirmedFacts.map((fact) => fact.fact),
+        active_plot_threads: selectedChapterContext.activePlotThreads,
+        approved_chapter_summaries: selectedChapterContext.previousChapterSummary
+          ? [{
+              summary: selectedChapterContext.previousChapterSummary,
+              chapter_ending: selectedChapterContext.previousChapterEnding,
+            }]
+          : [],
+        approved_part_summaries_in_chapter: selectedChapterContext.priorApprovedParts.filter(
+          (part) => part.chapter_id === chapterId
         ),
+        prior_timeline_events: selectedChapterContext.confirmedTimelineEvents,
+        prior_timeline_memory: selectedChapterContext.priorTimelineMemory,
+        relevant_objects: selectedChapterContext.relevantObjects,
+        visual_continuity: priorVisualContinuity,
         exact_previous_part_ending: previousApprovedEnding || 'Opening of the story/chapter.',
-        visual_continuity: canon.dynamic_memory.visual_continuity.slice(-12),
+        context_warnings: selectedChapterContext.referenceWarnings,
       }
     : {
         story_bible: {
@@ -825,7 +901,7 @@ export async function generateNovelPartWithValidationDirect(
         active_plot_threads: project.story_memory.active_plot_threads,
         approved_chapter_summaries: project.story_memory.approved_chapter_summaries,
         approved_part_summaries_in_chapter: project.story_memory.approved_part_summaries.filter(
-          (p) => p.chapter_id === chapterId
+          (p) => p.chapter_id === chapterId && p.part_number < partNumber
         ),
         exact_previous_part_ending: previousApprovedEnding || 'Opening of the story/chapter.',
         visual_continuity: project.story_memory.visual_continuity.slice(-12),
