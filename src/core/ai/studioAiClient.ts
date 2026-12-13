@@ -776,6 +776,35 @@ export async function generateNovelPartWithValidationDirect(
   const previousApprovedEnding = selectedChapterContext
     ? previousPartInChapter?.ending_state || selectedChapterContext.previousChapterEnding
     : getPreviousApprovedEnding(project, chapterId);
+  const priorApprovedChapterIds = new Set(
+    project.chapters
+      .filter(
+        (chapter) =>
+          chapter.chapter_number < outline.chapter_number &&
+          chapter.approval_status === 'approved' &&
+          chapter.chapter_lifecycle_status === 'APPROVED' &&
+          chapter.explicitly_approved_by_user === true &&
+          chapter.source_blueprint_version === canon?.provenance.blueprint_version_number &&
+          chapter.source_blueprint_version_id === canon?.provenance.blueprint_version_id &&
+          chapter.source_blueprint_hash === canon?.provenance.blueprint_content_hash
+      )
+      .map((chapter) => chapter.chapter_id)
+  );
+  const priorApprovedPartKeys = new Set(
+    (selectedChapterContext?.priorApprovedParts ?? []).map(
+      (part) => `${part.chapter_id}::${part.part_id}`
+    )
+  );
+  const priorVisualContinuity = canon && selectedChapterContext
+    ? canon.dynamic_memory.visual_continuity
+        .filter((entry) => {
+          if (!entry.source_chapter_id) return false;
+          return entry.source_part_id
+            ? priorApprovedPartKeys.has(`${entry.source_chapter_id}::${entry.source_part_id}`)
+            : priorApprovedChapterIds.has(entry.source_chapter_id);
+        })
+        .slice(-12)
+    : [];
 
   const canonCharMap = new Map(
     (canon?.character_architecture ?? []).map((c) => [c.character_id, c])
@@ -822,6 +851,7 @@ export async function generateNovelPartWithValidationDirect(
         prior_timeline_events: selectedChapterContext.confirmedTimelineEvents,
         prior_timeline_memory: selectedChapterContext.priorTimelineMemory,
         relevant_objects: selectedChapterContext.relevantObjects,
+        visual_continuity: priorVisualContinuity,
         exact_previous_part_ending: previousApprovedEnding || 'Opening of the story/chapter.',
         context_warnings: selectedChapterContext.referenceWarnings,
       }
