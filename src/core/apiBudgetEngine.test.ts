@@ -314,7 +314,7 @@ test('unresolved chapter character and location labels are surfaced and fall bac
 
 
 test('selective context reports character and location truncation instead of silently hiding canonical entries', () => {
-  const project = createApprovedContextProject({ extraCharacters: 8, extraLocations: 5 });
+  const project = createApprovedContextProject({ characters: ['unmapped cast label'], locations: ['unmapped location label'], extraCharacters: 8, extraLocations: 5 });
   const chapterId = project.story_blueprint!.chapter_outlines[0].chapter_id;
   const context = buildSelectiveChapterContext(project, chapterId, 16000, { requireApprovedCanon: true });
   assert.equal(context.relevantCharacters.length, 8);
