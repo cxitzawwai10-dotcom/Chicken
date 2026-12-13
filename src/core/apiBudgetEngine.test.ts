@@ -955,6 +955,18 @@ test('chapter context includes approved facts, objects, locations and prior chro
     firstPartContext.priorApprovedParts[firstPartContext.priorApprovedParts.length - 1]?.ending_state,
     'Ending CH_002 Part 1'
   );
+  const firstPartCharacter = firstPartContext.relevantCharacters.find(
+    (character) => character.character_id === firstCharacter.character_id
+  );
+  assert.ok(firstPartCharacter);
+  assert.equal(firstPartCharacter.current_location, '');
+  assert.equal(firstPartCharacter.emotional_state, '');
+  assert.ok(
+    firstPartContext.referenceWarnings.some(
+      (warning) => warning.includes('no checkpoint for Chapter 3 Part 1')
+    ),
+    'A Part 2 checkpoint must not leak its post-Part-1 state into the Part 1 prompt.'
+  );
 
   assert.deepEqual(
     context.confirmedFacts.map((fact) => fact.fact_id),

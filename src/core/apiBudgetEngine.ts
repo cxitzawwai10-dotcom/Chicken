@@ -488,7 +488,7 @@ export function buildSelectiveChapterContext(
 
   const dynamicCharacterStates = project.story_memory.character_states ?? [];
   const dynamicCharStateMap = new Map<string, (typeof dynamicCharacterStates)[number]>();
-  const targetPartOrder = targetPartNumber ?? 0;
+  const targetPartBoundary = targetPartNumber ?? 1;
   const resolveSnapshotOrder = (snapshot: (typeof dynamicCharacterStates)[number]['state_history'][number]) => {
     if (!snapshot.chapter_id) return null;
     if (snapshot.part_id) {
@@ -524,19 +524,15 @@ export function buildSelectiveChapterContext(
     const hasUnresolvedSnapshotProvenance = snapshots.some(
       (snapshot) => Boolean(snapshot.chapter_id) && !resolveSnapshotOrder(snapshot)
     );
-    const targetOrder = { chapter_number: chapterNum, part_number: targetPartOrder };
-    const firstSnapshotAtOrAfterTarget = orderedSnapshots.find(
-      (entry) => compareStoryOrder(entry.order, targetOrder) >= 0
+    const targetOrder = { chapter_number: chapterNum, part_number: targetPartBoundary };
+    // Part snapshots are recorded immediately BEFORE that part's approval commit.
+    // Only the checkpoint for the exact target boundary can establish its opening state.
+    const targetBoundarySnapshot = orderedSnapshots.find(
+      (entry) => compareStoryOrder(entry.order, targetOrder) === 0
     );
-    if (firstSnapshotAtOrAfterTarget) {
-      dynamicCharStateMap.set(character.character_id, {
-        ...character,
-        current_state: firstSnapshotAtOrAfterTarget.snapshot.state,
-      });
-      continue;
-    }
-
-    const lastSnapshot = orderedSnapshots[orderedSnapshots.length - 1];
+    const hasLaterSnapshotWithoutTargetCheckpoint = orderedSnapshots.some(
+      (entry) => compareStoryOrder(entry.order, targetOrder) > 0
+    );
     const memoryHasUpdateReference = memory
       ? hasCharacterMemoryUpdateReference(memory)
       : false;
@@ -546,11 +542,24 @@ export function buildSelectiveChapterContext(
     const memoryHasFutureOrUnverifiedUpdate =
       memoryHasUpdateReference &&
       (lastUpdatedNumber === undefined || lastUpdatedNumber >= chapterNum);
-    if (!hasUnresolvedSnapshotProvenance && !memoryHasFutureOrUnverifiedUpdate) {
-      // Every known state mutation is from a prior approved part/chapter (or this is baseline state).
+
+    if (targetBoundarySnapshot) {
+      dynamicCharStateMap.set(character.character_id, {
+        ...character,
+        current_state: targetBoundarySnapshot.snapshot.state,
+      });
+    } else if (hasLaterSnapshotWithoutTargetCheckpoint) {
+      referenceWarnings.push(
+        `Character state for "${character.character_name}" has a later approved snapshot but no checkpoint for Chapter ${chapterNum} Part ${targetPartBoundary}; dynamic state was excluded to prevent future-part leakage.`
+      );
+    } else if (hasUnresolvedSnapshotProvenance || memoryHasFutureOrUnverifiedUpdate) {
+      referenceWarnings.push(
+        `Character state for "${character.character_name}" has missing, unapproved, or conflicting provenance and was excluded from Chapter ${chapterNum} context.`
+      );
+    } else {
+      // No later state mutation is recorded; the current state is limited to prior approved work or the baseline.
       dynamicCharStateMap.set(character.character_id, character);
     }
-    // Unknown/future state without an approved checkpoint at or after the target boundary is omitted rather than leaked into the prompt.
   }
   const characterCandidateCount = approvedVer
     ? canonicalCharacters.filter(
