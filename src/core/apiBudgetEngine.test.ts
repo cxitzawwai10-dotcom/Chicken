@@ -13,7 +13,7 @@ import { createEmptyProject } from './studioEngine';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 
-function createApprovedContextProject() {
+function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[] }) {
   const project = createEmptyProject('PROJECT_CONTEXT_CANON', 'Approved Context');
   project.story_input.title = 'Approved Context';
   project.story_input.genre = 'Mystery, Drama';
@@ -26,6 +26,11 @@ function createApprovedContextProject() {
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
   const blueprintDraft = buildStoryBlueprintDraft(outlined);
+  if (labels?.characters) blueprintDraft.chapter_outlines[0].characters_involved = labels.characters;
+  if (labels?.locations) {
+    blueprintDraft.chapter_outlines[0].locations_used = labels.locations;
+    blueprintDraft.chapter_outlines[0].location = labels.locations[0] ?? '';
+  }
   blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
   return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
 }
@@ -271,4 +276,20 @@ test('approved Blueprint identity is retained while latest dynamic state overlay
   assert.equal(selected.appearance, canonical.appearance);
   assert.equal(selected.emotional_state, 'Afraid after discovering the clue');
   assert.equal(selected.current_location, 'Old theatre archive');
+});
+
+
+test('unresolved chapter character and location labels are surfaced and fall back to approved canon context', () => {
+  const project = createApprovedContextProject({
+    characters: ['Unknown character alias'],
+    locations: ['Unmapped story location'],
+  });
+  const chapterId = project.story_blueprint!.chapter_outlines[0].chapter_id;
+  const context = buildSelectiveChapterContext(project, chapterId, 16000, { requireApprovedCanon: true });
+  const canonicalCharacterIds = project.story_blueprint!.character_architecture.map((character) => character.character_id);
+  const canonicalLocationIds = project.story_blueprint!.world_building.locations.map((location) => location.location_id);
+  assert.deepEqual(context.relevantCharacters.map((character) => character.character_id), canonicalCharacterIds.slice(0, 8));
+  assert.deepEqual(context.relevantLocations.map((location) => location.location_id), canonicalLocationIds.slice(0, 5));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('Unknown character alias')));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('Unmapped story location')));
 });
