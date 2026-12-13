@@ -773,8 +773,15 @@ export async function generateNovelPartWithValidationDirect(
   const previousPartInChapter = selectedChapterContext?.priorApprovedParts
     .filter((part) => part.chapter_id === chapterId)
     .sort((a, b) => b.part_number - a.part_number)[0];
+  const previousApprovedPart =
+    previousPartInChapter ??
+    (selectedChapterContext
+      ? selectedChapterContext.priorApprovedParts[
+          selectedChapterContext.priorApprovedParts.length - 1
+        ]
+      : undefined);
   const previousApprovedEnding = selectedChapterContext
-    ? previousPartInChapter?.ending_state || selectedChapterContext.previousChapterEnding
+    ? previousApprovedPart?.ending_state || selectedChapterContext.previousChapterEnding
     : getPreviousApprovedEnding(project, chapterId);
   const priorApprovedChapterIds = new Set(
     project.chapters
