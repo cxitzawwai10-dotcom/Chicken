@@ -1138,22 +1138,41 @@ export async function generateNovelPartWithValidation(
         },
         world_rules: selectedChapterContext.relevantWorldRules,
         locations: selectedChapterContext.relevantLocations,
-        character_states: selectedChapterContext.relevantCharacters.map((character) => ({
-          character_id: character.character_id,
-          character_name: character.name,
-          status: character.status,
-          identity: {
-            appearance: character.appearance,
-            speech_pattern: character.speech_pattern,
-          },
-          current_state: {
-            location_name: character.current_location,
-            emotional_condition: character.emotional_state,
-            physical_condition: character.physical_state,
-            knowledge: character.known_secrets_facts,
-            possessions: character.possessions,
-          },
-        })),
+        character_states: selectedChapterContext.relevantCharacters.map((character) => {
+          const canonicalCharacter = canon.character_architecture.find(
+            (entry) => entry.character_id === character.character_id
+          );
+          return {
+            character_id: character.character_id,
+            character_name: character.name,
+            status: character.status,
+            identity: {
+              age: canonicalCharacter?.age ?? null,
+              role: canonicalCharacter?.role ?? '',
+              appearance: character.appearance,
+              clothing: character.clothing || canonicalCharacter?.clothing || '',
+              speech_pattern: character.speech_pattern,
+              background: canonicalCharacter?.background ?? '',
+              personality: canonicalCharacter?.personality ?? '',
+              motivation_goal: canonicalCharacter?.motivation_goal ?? '',
+              strengths: canonicalCharacter?.strengths ?? '',
+              weaknesses: canonicalCharacter?.weaknesses ?? '',
+              internal_conflict: canonicalCharacter?.internal_conflict ?? '',
+              character_arc: canonicalCharacter?.character_arc ?? '',
+              relationships: canonicalCharacter?.relationships ?? [],
+              visual_identity_notes: canonicalCharacter?.visual_identity_notes ?? '',
+            },
+            current_state: {
+              location_name: character.current_location,
+              emotional_condition: character.emotional_state,
+              physical_condition: character.physical_state,
+              clothing: character.clothing,
+              relationships: character.relationships,
+              knowledge: character.known_secrets_facts,
+              possessions: character.possessions,
+            },
+          };
+        }),
         permanent_facts: selectedChapterContext.confirmedFacts.map((fact) => fact.fact),
         active_plot_threads: selectedChapterContext.activePlotThreads,
         approved_chapter_summaries: selectedChapterContext.previousChapterSummary
