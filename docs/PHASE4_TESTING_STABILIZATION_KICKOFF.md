@@ -39,13 +39,60 @@ Preserve all locked product constraints:
   - Debug/Release APK artifact uploads: PASS.
 - CI is automated evidence only; it does not prove live provider requests or physical Android device operation.
 
+## P4.1 — Automated regression baseline review (CLOSED)
+
+- [x] Reviewed coverage for both creation modes, saved-project compatibility, persistence, Process 02 approval/canon continuity, API route isolation, provider bridge contracts, and error handling.
+- [x] Added tests only for confirmed gaps: Generate Idea exactly-one output and AI Novel Creation empty-preference pipeline. No additional confirmed gap justified another test in this pass.
+- [x] Full CI on the latest P4.1 application commit passed: Type Check, full tests, Web Build, Android Debug/Release builds, and JVM tests.
+- [x] Recorded final CI run and APK artifacts below.
+
+### P4.1 audit findings
+- `src/App.tsx` imports session/key/pool helpers from `src/core/ai/studioAiSession.ts`, while the lazy-loaded `src/core/ai/studioAiClient.ts` contains a parallel implementation used by its own standalone generation pipeline. This is duplicated maintenance logic, but the inspected call sites show distinct module responsibilities; no runtime defect was confirmed. Refactoring is deferred to avoid destabilizing the current release path.
+- `DirectAiClient.generateStructuredJson()` does not replay a request after malformed JSON or an ambiguous post-dispatch failure. This is intentional safety behavior to avoid duplicate billable requests. The correction suffix is only reached on a retryable failure proven not to have been dispatched; it is not a malformed-response retry. No unsafe retry change is authorized by this audit.
+- Existing targeted tests cover malformed-response and ambiguous-failure no-replay behavior. No source change was made during this audit.
+
+### P4.1 final CI and artifacts
+- CI: [#1407](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49098779524) — completed successfully on `main`, commit `5327e48d5bc7977c1411b5c6329aca80486040cd`.
+- Debug APK artifact: `16669991132` — [download](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/16669991132/zip), SHA-256 `15c442117e5674864cbde821a3b8a61d466b47b7bc2ec29ec6ef4999beee2ef9`.
+- Signed release APK artifact: `16669389945` — [download](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/16669389945/zip), SHA-256 `de4e49779426f288a04905e84b79b4c97f5c3b97c2bc19ca1447ec379bf1725b`.
+- Both artifacts expire `2026-12-20`.
+
 ## Remaining work — execution checklist
 
-### P4.1 — Close automated regression baseline
-- [ ] Review remaining coverage gaps against both creation modes, saved-project compatibility, persistence, Process 02 approval/canon continuity, API route isolation, and error handling.
-- [ ] Add tests only for confirmed gaps/defects; avoid duplicate tests where existing coverage already proves the behavior.
-- [ ] Run the full required CI on the final application commit after any source fixes: Type Check, full tests, Web Build, Android Debug/Release builds, and JVM tests.
-- [ ] Record final CI run URL and APK artifact IDs.
+### P4.2 — Live API and provider verification
+- [ ] Execute a real request for OpenAI using a user-owned key; verify model selection, response parsing, streaming, cancellation, timeout, and sanitized errors.
+- [ ] Execute the same live checks for Gemini.
+- [ ] Execute the same live checks for Claude.
+- [ ] Execute the same live checks for Custom OpenAI-compatible provider with a valid HTTPS endpoint.
+- [ ] Verify key rotation/cooldown behavior where applicable without exposing secrets or replaying ambiguous dispatched requests.
+- [ ] Test authenticated Gateway ON/OFF behavior only if a real authenticated account session and deployed backend are available.
+- [ ] If credentials/backend are unavailable, mark each item BLOCKED with the exact external dependency; do not call it PASS and do not fabricate credentials.
+
+### P4.3 — Physical Android device verification
+- [ ] Install the latest CI-built APK on a physical Android device.
+- [ ] Verify first launch and account-free Local Mode without Firebase or mandatory login.
+- [ ] Verify NativeKeyVault save/list/select and persistence after app restart.
+- [ ] Verify NativeAiHttp generation with a real provider key held in the native vault.
+- [ ] Verify API keys do not appear in browser storage, server requests, app logs, or JavaScript bridge payloads.
+- [ ] Verify navigation, mobile layout, cancellation, timeout/error display, and app restart/recovery.
+- [ ] Record Android version/device model and test outcomes. CI APK compilation is not a substitute for this device test.
+
+### P4.4 — End-to-end workflow quality and stabilization
+- [ ] Run Generate Idea end-to-end and confirm exactly one output per action.
+- [ ] Evaluate the idea against originality, logic, character motivation, world/setting, central conflict, unique hook, expandable beginning-middle-ending, cinematic potential, and continuity potential.
+- [ ] Run AI Novel Creation with empty preferences and with optional preferences.
+- [ ] Verify story → outline → blueprint approval sequencing and ensure no chapter prose is created before required approval.
+- [ ] Verify outline/blueprint consistency, character identity and voice, first-frame opening state, last-frame endpoint, connected motion, shot transitions, and Process 02 canon continuity.
+- [ ] Verify chapter continuation does not break existing story facts or approved Blueprint canon.
+- [ ] Record reproducible defects and add focused regression tests; do not weaken acceptance criteria.
+
+### P4.5 — Release readiness
+- [ ] Verify APK application ID/package name, version name, monotonically increasing version code, and release signing identity.
+- [ ] Verify signed APK installation and update compatibility on a physical Android device.
+- [ ] Inspect final release build output and confirm no production Mock mode or Firebase/login dependency has been reintroduced.
+- [ ] Record final artifact IDs, checksums, expiry dates, and CI run.
+- [ ] Resolve all critical/high-severity defects, or document an explicitly accepted exception and its impact.
+- [ ] Publish final release-readiness decision. Do not label unverified external checks as PASS.
 
 ### P4.2 — Live API and provider verification
 - [ ] Execute a real request for OpenAI using a user-owned key; verify model selection, response parsing, streaming, cancellation, timeout, and sanitized errors.
