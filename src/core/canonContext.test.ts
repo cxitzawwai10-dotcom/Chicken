@@ -423,36 +423,43 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
   );
 });
 
-test('canonical scene character IDs are exact, fail closed, and lock identity across all three prompt boxes', () => {
+test('multiple approved scene characters keep stable identity locks across all three prompt boxes', () => {
   const project = createApprovedBlueprintProject();
-  const canonical = resolveApprovedCanonContext(project).character_architecture[0];
+  const canonicalCharacters = resolveApprovedCanonContext(project).character_architecture.slice(0, 2);
+  assert.equal(canonicalCharacters.length, 2, 'Fixture must contain at least two approved characters');
+  const canonicalIds = canonicalCharacters.map((character) => character.character_id);
   const scene: SceneRecord = {
     scene_id: 'SCN_IDENTITY_001',
     scene_number: 1,
     source_chapter_id: 'CH_001',
     source_part_id: null,
-    scene_title: 'Identity Lock Test',
+    scene_title: 'Multi Character Identity Lock Test',
     location: 'Yangon',
     interior_or_exterior: 'EXT',
     day_or_night: 'NIGHT',
-    characters: [canonical.name],
-    action: 'The character turns toward the lantern.',
-    dialogue: [{ character: canonical.name, line: 'မင်္ဂလာပါ။' }],
+    characters: canonicalCharacters.map((character) => character.name),
+    action: 'Both characters examine the lantern together.',
+    dialogue: canonicalCharacters.map((character, index) => ({
+      character: character.name,
+      line: index === 0 ? 'မင်္ဂလာပါ။' : 'အမှန်တရားကို ရှာကြမယ်။',
+    })),
     emotional_tone: 'Tense',
-    scene_description: 'Rainy street under amber light.',
+    scene_description: 'Two established characters stand on a rainy street under amber light.',
     approval_status: 'draft',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
   };
 
   const stampedScene = stampSceneCanonicalCharacterIds(project, scene);
-  assert.deepEqual(stampedScene.character_ids, [canonical.character_id]);
-  assert.equal(stampedScene.dialogue[0].character_id, canonical.character_id);
+  assert.deepEqual(stampedScene.character_ids, canonicalIds);
+  assert.deepEqual(stampedScene.dialogue.map((line) => line.character_id), canonicalIds);
 
   const context = resolveShotProductionContext(project, stampedScene);
-  assert.deepEqual(context.character_ids, [canonical.character_id]);
-  assert.deepEqual(context.dialogue_character_ids, [canonical.character_id]);
-  assert.match(context.character_identity_lock, new RegExp(canonical.character_id));
+  assert.deepEqual(new Set(context.character_ids), new Set(canonicalIds));
+  assert.deepEqual(new Set(context.dialogue_character_ids), new Set(canonicalIds));
+  for (const characterId of canonicalIds) {
+    assert.ok(context.character_identity_lock.includes(characterId));
+  }
   assert.match(context.character_identity_lock, /IMMUTABLE APPEARANCE/);
 
   const shot = {
@@ -461,18 +468,17 @@ test('canonical scene character IDs are exact, fail closed, and lock identity ac
     last_frame_prompt: 'Last frame',
   } as ShotRecord;
   const locked = stampShotCharacterIdentityLock(shot, context);
-  assert.deepEqual(locked.character_ids, [canonical.character_id]);
-  assert.deepEqual(locked.dialogue_character_ids, [canonical.character_id]);
+  assert.deepEqual(new Set(locked.character_ids), new Set(canonicalIds));
+  assert.deepEqual(new Set(locked.dialogue_character_ids), new Set(canonicalIds));
   assert.equal(locked.character_identity_lock, context.character_identity_lock);
   for (const prompt of [locked.first_frame_prompt, locked.motion_prompt, locked.last_frame_prompt]) {
     assert.ok(prompt.includes('[CANONICAL CHARACTER IDENTITY LOCK'));
-    assert.ok(prompt.includes(canonical.character_id));
+    for (const characterId of canonicalIds) assert.ok(prompt.includes(characterId));
   }
 
   const unknown = { ...scene, characters: ['Unknown Character'], dialogue: [] };
   assert.throws(() => stampSceneCanonicalCharacterIds(project, unknown), /Unknown character/);
 });
-
 test('canonical character resolution rejects ambiguous names instead of selecting a positional fallback', () => {
   const project = createEmptyProject('PROJECT_AMBIGUOUS', 'Ambiguous');
   const makeCharacter = (character_id: string) => ({
