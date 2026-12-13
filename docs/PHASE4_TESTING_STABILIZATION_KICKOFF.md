@@ -59,6 +59,14 @@ Preserve all locked product constraints:
 
 ## Remaining work — execution checklist
 
+### P4.4 / P4.5 preliminary source and test audit (not final sign-off)
+
+- Generate Idea acceptance contract exists in `src/core/storyIdeaContract.ts`; tests cover one-idea selection, required quality-rule categories, and rejection of incomplete idea records. The prompt also carries the approved quality rules. These are structural/contract checks, not proof that a live model's generated story is semantically excellent.
+- Process 02 snapshot/digest, approval sequencing, storage persistence, first/last-frame, motion, transition, and continuity behavior have focused automated coverage in the existing test files listed above. CI #1407 ran the full suite successfully. Physical/live end-to-end quality remains unverified.
+- Android package ID and namespace are both `com.cinematicaistudio.novelengine`. Gradle derives versionCode/versionName from a monotonically increasing build timestamp supplied by CI.
+- **Release-signing caveat:** `.github/workflows/ci.yml` explicitly falls back to the stable CI debug keystore when configured release-keystore credentials are absent or invalid. Therefore, a successful `assembleRelease` job alone does not prove the APK uses the intended production release signing identity. The actual APK certificate must be inspected before P4.5 sign-off.
+- P4.2 live-provider/Gateway checks and P4.3 physical-device checks cannot be marked PASS from source or CI evidence. They require live provider credentials, a reachable authenticated backend session where applicable, and installation on a physical Android device.
+
 ### P4.2 — Live API and provider verification
 - [ ] Execute a real request for OpenAI using a user-owned key; verify model selection, response parsing, streaming, cancellation, timeout, and sanitized errors.
 - [ ] Execute the same live checks for Gemini.
