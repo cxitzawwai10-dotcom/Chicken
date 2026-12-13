@@ -2,7 +2,7 @@
 
 **Status:** IN PROGRESS  
 **Branch:** `main`  
-**Kickoff commit:** pending  
+**Kickoff commit:** [c35041ed743df50df65faeac63cd24b38ec6b405](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c35041ed743df50df65faeac63cd24b38ec6b405)  
 **Phase 2 baseline:** [CI #1398](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49074852387) — Type Check, Tests, Web Build, Android Debug/Release Build, and JVM Unit Tests passed.
 
 ## Objective
@@ -61,6 +61,32 @@ Stabilize the API and provider system while preserving these locked product/secu
 - Add/adjust targeted unit and integration tests for confirmed defects.
 - Run Type Check, full tests, Web Build, Android Debug/Release Build, and JVM tests.
 - Record remaining external requirements separately: backend deployment, physical-device tests, and real provider calls with user-owned credentials.
+
+## Progress record — 2026-12-13
+
+### P3.1 — Source audit complete; runtime verification pending
+- `DirectAiClient.ts` confirms Local Mode rejects Gateway and browser direct-fetch overrides, then requires NativeAiHttp.
+- `keyVaultClient.ts` confirms Local Mode uses NativeKeyVault and refuses server fallback; Gateway preference remains stored for a future authenticated account session.
+- `NativeAiHttpPlugin.kt` and `NativeKeyVaultPlugin.kt` enforce active native owner checks, owner-scoped key lookup, secret handling in Kotlin, TLS/SSRF controls, and session invalidation.
+- `ApiManagerPanel.tsx` disables the Gateway toggle while Local Mode is active.
+- `server/aiGatewayRouter.ts` and `server/keyVaultRouter.ts` require authentication middleware before protected routes. `server/authMiddleware.ts` explicitly rejects Local Mode server access.
+- No confirmed source defect was found in this audit. Physical-device and authenticated-account Gateway runtime behavior remain unverified.
+
+### P3.2 — Native Direct provider-parity test added
+- Added `src/core/ai/providers/nativeAdapterParity.test.ts` to exercise OpenAI, Gemini, Claude, and Custom through the NativeAiHttp bridge.
+- The test asserts provider endpoint, request owner/key identifiers, response parsing, and absence of secret authentication headers in the JavaScript bridge request.
+- Commit: [e4c0477f19c5c66406205c880186d2d4c6b3d58e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/e4c0477f19c5c66406205c880186d2d4c6b3d58e).
+
+### P3.3 — Reliability audit
+- Existing tests cover Retry-After parsing, 429 cooldown and auto-resume, key rotation, cancellation, and timeout behavior.
+- Existing retry tests explicitly prevent automatic replay of ambiguous post-dispatch timeouts, 5xx/network failures, and malformed provider responses.
+- No confirmed reliability defect found in the source/test audit.
+
+### P3.4 — CI evidence
+- CI run [49076277427](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49076277427) for commit `e4c0477f19c5c66406205c880186d2d4c6b3d58e`:
+  - Verify job: PASS (Type Check, full Tests, Web Build).
+  - Android build job: in progress at the time of this record; Debug/Release APK and JVM tests are not yet confirmed.
+- Production sign-off remains blocked until backend deployment configuration, physical Android verification, and real provider requests are checked.
 
 ## Exit criteria
 
