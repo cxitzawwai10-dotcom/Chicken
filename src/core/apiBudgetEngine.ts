@@ -853,10 +853,16 @@ export function buildSelectiveChapterContext(
       revisionChapterId ??
       (lastUpdatedPartId ? approvedPartById.get(lastUpdatedPartId)?.chapter_id : null) ??
       (!thread.last_updated_at ? thread.introduced_in.chapter_id : null);
-    const lastUpdatedBeforeTarget = resolveThreadOriginIsPrior(
-      lastUpdatedChapterId,
-      lastUpdatedPartId
-    );
+    const hasUnresolvedLastUpdate =
+      Boolean(thread.last_updated_at) && !lastUpdatedChapterId && !lastUpdatedPartId;
+    const lastUpdatedBeforeTarget = hasUnresolvedLastUpdate
+      ? false
+      : lastUpdatedChapterId || lastUpdatedPartId
+      ? resolveThreadOriginIsPrior(lastUpdatedChapterId, lastUpdatedPartId)
+      : resolveThreadOriginIsPrior(
+          thread.introduced_in.chapter_id,
+          thread.introduced_in.part_id
+        );
     return introducedBeforeTarget && lastUpdatedBeforeTarget;
   });
   if (priorApprovedThreads.length < allActiveThreads.length) {
