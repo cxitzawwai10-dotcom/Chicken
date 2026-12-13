@@ -116,13 +116,17 @@ Preserve all locked product constraints:
 - [ ] Physical mobile workflow verification — **BLOCKED** until the CI APK is installed on a physical Android device.
 - No application source changes were required by this static/automated audit.
 
-### P4.5 — Release readiness
-- [ ] Verify APK application ID/package name, version name, monotonically increasing version code, and release signing identity.
+### P4.5 — Release readiness (PARTIAL; physical verification open)
+
+- [x] Confirmed package ID and namespace from `android/app/build.gradle`: `com.cinematicaistudio.novelengine`.
+- [x] Confirmed CI #1407 used a validated release keystore, not the debug fallback. The Android build job log explicitly reports `Signing mode: validated release keystore`; the configured certificate fingerprint emitted by CI is `139bef93b53d37f3681dcbad4c7508a38874eb66d7313fea46ab41bac97227ae`.
+- [x] Confirmed the Release APK was built by `assembleRelease` and uploaded as artifact `16669389945`. The downloaded artifact ZIP SHA-256 matches GitHub's artifact digest: `de4e49779426f288a04905e84b79b4c97f5c3b97c2bc19ca1447ec379bf1725b`. Extracted APK SHA-256: `b384a9d93b509deab5162b63fd283c6435f940f6dd7c10e1390ddd3005acc361`.
+- [x] Recorded CI version input: `BUILD_RUN_NUMBER=1797157989`. Based on the Gradle version rule, this build resolves to versionName `1.0.1797157989` and versionCode `1797167989` (baseline offset 10000 plus run number).
+- [ ] Independently inspect the APK's embedded signing certificate with Android `apksigner` and compare it to the CI fingerprint. The release keystore validation and Gradle signing configuration are confirmed from CI logs/source, but this environment did not have `apksigner`; do not claim direct APK certificate extraction.
 - [ ] Verify signed APK installation and update compatibility on a physical Android device.
-- [ ] Inspect final release build output and confirm no production Mock mode or Firebase/login dependency has been reintroduced.
-- [ ] Record final artifact IDs, checksums, expiry dates, and CI run.
+- [ ] Inspect the installed release runtime for Firebase/login and production Mock behavior. Automated source guards passed in CI, but this is not a runtime installation check.
 - [ ] Resolve all critical/high-severity defects, or document an explicitly accepted exception and its impact.
-- [ ] Publish final release-readiness decision. Do not label unverified external checks as PASS.
+- [ ] Publish final release-readiness decision. Phase 4 remains open until physical/runtime evidence or explicitly accepted exceptions are recorded.
 
 ## External dependencies / known constraints
 
