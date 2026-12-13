@@ -2577,7 +2577,7 @@ export async function generateSingleChapterStreamed(
     project,
     chapterId,
     settings.context_budget_tokens,
-    { requireApprovedCanon: Boolean(project.story_blueprint) }
+    { requireApprovedCanon: Boolean(project.story_blueprint), targetPartNumber: partNumber }
   );
   const resolvedAccess =
     !gatewayContext?.provider && gatewayContext?.keyId && gatewayContext?.userId
