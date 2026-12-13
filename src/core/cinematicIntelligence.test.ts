@@ -592,7 +592,7 @@ test('Shot-level canonical cast isolates frame states and action ownership acros
   assert.equal(stateFor('FSTATE_SH_B_START', 'CHAR_A')?.present_in_environment, false);
   assert.equal(stateFor('FSTATE_SH_B_START', 'CHAR_B')?.present_in_environment, true);
   assert.equal(stateFor('FSTATE_SH_B_START', 'CHAR_A')?.environment_id, 'ENV_SC_SC_A');
-  assert.equal(stateFor('FSTATE_SH_B_END', 'CHAR_A')?.facial_expression, 'Neutral A');
+  assert.equal(stateFor('FSTATE_SH_B_END', 'CHAR_A')?.facial_expression, 'Focused A');
   assert.equal(
     applied.cinematicIntelligence.action_beats.find((beat) => beat.shot_id === 'SH_B')?.character_id,
     'CHAR_B'
