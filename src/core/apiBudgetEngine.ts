@@ -303,8 +303,8 @@ export function buildSelectiveChapterContext(
             physical_state: memory?.physical_state || dynamicState?.current_state.physical_condition || '',
             known_secrets_facts: (memory?.known_secrets_facts ?? dynamicState?.current_state.knowledge ?? []).slice(-6),
             possessions: (memory?.possessions ?? dynamicState?.current_state.possessions ?? []).slice(0, 6),
-            appearance: character.appearance || dynamicState?.identity.appearance || '',
-            speech_pattern: character.speech_pattern || dynamicState?.identity.speech_pattern || '',
+            appearance: character.appearance || '',
+            speech_pattern: character.speech_pattern || '',
           };
         })
     : (dynamicCharacterStates.length > 0 ? dynamicCharacterStates : project.characters)
