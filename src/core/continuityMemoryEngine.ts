@@ -233,13 +233,18 @@ export function validateChapterContinuityAgainstMemory(
     1;
   const approvedChapterNumbers = new Map(
     project.chapters
-      .filter(
-        (chapter) =>
-          chapter.approval_status === 'approved' &&
+      .filter((chapter) => {
+        if (chapter.approval_status !== 'approved') return false;
+        if (!approvedBlueprint) return true;
+        return (
           chapter.chapter_lifecycle_status === 'APPROVED' &&
           chapter.explicitly_approved_by_user === true &&
-          Boolean(chapter.approved_version_id)
-      )
+          Boolean(chapter.approved_version_id) &&
+          chapter.source_blueprint_version === approvedBlueprint.version_number &&
+          chapter.source_blueprint_version_id === approvedBlueprint.version_id &&
+          chapter.source_blueprint_hash === approvedBlueprint.content_hash
+        );
+      })
       .map((chapter) => [chapter.chapter_id, chapter.chapter_number] as const)
   );
   const approvedChapterNumberSet = new Set(approvedChapterNumbers.values());
