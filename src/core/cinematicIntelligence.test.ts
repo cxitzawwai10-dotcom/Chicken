@@ -521,6 +521,86 @@ test('Scenario 4: Character changing location between shots succeeds across just
   assert.ok(teleportFindings.some((f) => f.rule_code === 'CHARACTER_TELEPORTATION'));
 });
 
+test('Shot-level canonical cast isolates frame states and action ownership across scene transitions', () => {
+  const project = createEmptyProject('P_CAST', 'Scene Cast Isolation');
+  const initialStates = [
+    {
+      state_id: 'CS_A',
+      character_id: 'CHAR_A',
+      character_name: 'Alpha',
+      environment_id: 'ENV_SC_SC_A',
+      position: 'left_mark',
+      body_orientation: 'facing_forward',
+      pose: 'standing',
+      clothing: 'Blue coat',
+      appearance: 'Short dark hair',
+      facial_expression: 'Neutral A',
+      held_prop_ids: [],
+      physical_condition: 'Steady',
+      present_in_environment: true,
+    },
+    {
+      state_id: 'CS_B',
+      character_id: 'CHAR_B',
+      character_name: 'Beta',
+      environment_id: 'ENV_SC_SC_A',
+      position: 'right_mark',
+      body_orientation: 'facing_forward',
+      pose: 'standing',
+      clothing: 'Green coat',
+      appearance: 'Long dark hair',
+      facial_expression: 'Neutral B',
+      held_prop_ids: [],
+      physical_condition: 'Steady',
+      present_in_environment: true,
+    },
+  ] satisfies CinematicIntelligenceData['initial_character_states'];
+  const baseData: CinematicIntelligenceData = {
+    ...createEmptyCinematicIntelligence(),
+    initial_character_states: initialStates,
+  };
+  const scenes = [
+    { ...makeTestScene('SC_A', 'Archive'), characters: ['Alpha', 'Beta'], character_ids: ['CHAR_A', 'CHAR_B'] },
+    { ...makeTestScene('SC_B', 'Courtyard'), characters: ['Alpha', 'Beta'], character_ids: ['CHAR_A', 'CHAR_B'], scene_number: 2 },
+  ];
+  const shots = [
+    makeTestShot({
+      shot_id: 'SH_A',
+      scene_id: 'SC_A',
+      character_ids: ['CHAR_A'],
+      character_action: 'Alpha examines the archive ledger',
+      facial_expression: 'Focused A',
+    }),
+    makeTestShot({
+      shot_id: 'SH_B',
+      scene_id: 'SC_B',
+      shot_number: 1,
+      character_ids: ['CHAR_B'],
+      character_action: 'Beta crosses the courtyard',
+      facial_expression: 'Focused B',
+    }),
+  ];
+
+  const applied = applyCinematicIntelligenceToScenesAndShots(project, scenes, shots, baseData);
+  const frameFor = (id: string) =>
+    applied.cinematicIntelligence.frame_states.find((frame) => frame.frame_state_id === id);
+  const stateFor = (frameId: string, characterId: string) =>
+    frameFor(frameId)?.character_states.find((character) => character.character_id === characterId);
+
+  assert.equal(stateFor('FSTATE_SH_A_START', 'CHAR_A')?.present_in_environment, true);
+  assert.equal(stateFor('FSTATE_SH_A_START', 'CHAR_B')?.present_in_environment, false);
+  assert.equal(stateFor('FSTATE_SH_B_START', 'CHAR_A')?.present_in_environment, false);
+  assert.equal(stateFor('FSTATE_SH_B_START', 'CHAR_B')?.present_in_environment, true);
+  assert.equal(stateFor('FSTATE_SH_B_START', 'CHAR_A')?.environment_id, 'ENV_SC_SC_A');
+  assert.equal(stateFor('FSTATE_SH_B_END', 'CHAR_A')?.facial_expression, 'Neutral A');
+  assert.equal(
+    applied.cinematicIntelligence.action_beats.find((beat) => beat.shot_id === 'SH_B')?.character_id,
+    'CHAR_B'
+  );
+  assert.ok(applied.shots.find((shot) => shot.shot_id === 'SH_B')?.first_frame_prompt.includes('Beta'));
+  assert.ok(!applied.shots.find((shot) => shot.shot_id === 'SH_B')?.first_frame_prompt.includes('Alpha'));
+});
+
 test('Scenario 5: Prop transferred from one character to another succeeds with hand-off beat and flags UNEXPLAINED_PROP_OWNERSHIP_CHANGE when unexplained', () => {
   const { sequence, beats } = decomposeProseActionToAtomicBeats(
     'Hands the brass key to Su Su',
