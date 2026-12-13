@@ -450,7 +450,9 @@ export function buildSelectiveChapterContext(
             ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
             : undefined);
         const hasUpdateReference =
-          Boolean(memory.last_updated_chapter_id) || memory.last_updated_chapter_number !== null;
+          Boolean(memory.last_updated_chapter_id) ||
+          (memory.last_updated_chapter_number !== null &&
+            memory.last_updated_chapter_number !== undefined);
         return !hasUpdateReference || (updatedNumber !== undefined && updatedNumber < chapterNum);
       })
       .map((memory) => [memory.character_id, memory])
@@ -521,10 +523,8 @@ export function buildSelectiveChapterContext(
     if (!hasUnresolvedSnapshotProvenance && !memoryHasFutureOrUnverifiedUpdate) {
       // Every known state mutation is from a prior approved part/chapter (or this is baseline state).
       dynamicCharStateMap.set(character.character_id, character);
-    } else if (lastSnapshot && compareStoryOrder(lastSnapshot.order, targetOrder) < 0 && !memoryHasFutureOrUnverifiedUpdate) {
-      dynamicCharStateMap.set(character.character_id, character);
     }
-    // Unknown/future state without an earlier checkpoint is omitted rather than leaked into the prompt.
+    // Unknown/future state without an approved checkpoint at or after the target boundary is omitted rather than leaked into the prompt.
   }
   const characterCandidateCount = approvedVer
     ? canonicalCharacters.filter(
