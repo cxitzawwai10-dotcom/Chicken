@@ -303,9 +303,14 @@ test('unapproved Blueprint drafts cannot initialize Continuity Memory or commit 
 });
 
 
-function createApprovedMultiChapterContinuityProject() {
+function createApprovedMultiChapterContinuityProject(
+  options: { duplicateCharacterNames?: boolean } = {}
+) {
   const project = createEmptyProject('PROJECT_CONTINUITY_CHRONOLOGY', 'Continuity Chronology');
   const payload = makeBlueprintPayload();
+  if (options.duplicateCharacterNames && payload.character_architecture.length > 1) {
+    payload.character_architecture[1].name = payload.character_architecture[0].name;
+  }
   const first = payload.chapter_outlines[0];
   payload.chapter_outlines = [
     first,
@@ -341,6 +346,73 @@ function createApprovedMultiChapterContinuityProject() {
   ];
   return approved;
 }
+
+test('Blueprint memory initialization never maps ambiguous duplicate names across stable Character IDs', () => {
+  const project = createApprovedMultiChapterContinuityProject({ duplicateCharacterNames: true });
+  const canonicalCharacters = project.story_blueprint!.character_architecture;
+  const duplicateName = canonicalCharacters[0].name;
+
+  const makeCharacter = (
+    characterId: string,
+    characterName: string,
+    locationName: string
+  ): (typeof project.characters)[number] => ({
+    character_id: characterId,
+    character_name: characterName,
+    identity: {
+      age: null,
+      role: '',
+      appearance: '',
+      personality: '',
+      backstory: '',
+      speech_pattern: '',
+      arc_goal: '',
+    },
+    current_state: {
+      location_id: null,
+      location_name: locationName,
+      physical_condition: 'Healthy',
+      emotional_condition: 'Calm',
+      knowledge: [],
+      relationships: [],
+      possessions: [],
+      clothing: '',
+    },
+    state_history: [],
+  });
+
+  project.characters = [
+    makeCharacter('CHAR_001', duplicateName, 'Location for CHAR_001'),
+    makeCharacter('CHAR_002', duplicateName, 'Location for CHAR_002'),
+  ];
+  project.story_memory.character_memory = [{
+    character_id: 'LEGACY_CHAR_001',
+    name: duplicateName,
+    status: 'alive',
+    current_location: 'Ambiguous legacy location',
+    emotional_state: 'Ambiguous legacy emotion',
+    physical_state: 'Healthy',
+    known_secrets_facts: [],
+    possessions: [],
+    relationships_state: [],
+    last_updated_chapter_id: 'CH_001',
+    last_updated_chapter_number: 1,
+  }];
+
+  const initialized = initializeContinuityMemoryFromBlueprint(project);
+  const firstMemory = initialized.story_memory.character_memory?.find(
+    (entry) => entry.character_id === 'CHAR_001'
+  );
+  const secondMemory = initialized.story_memory.character_memory?.find(
+    (entry) => entry.character_id === 'CHAR_002'
+  );
+  assert.ok(firstMemory);
+  assert.ok(secondMemory);
+  assert.equal(firstMemory.current_location, 'Location for CHAR_001');
+  assert.equal(secondMemory.current_location, 'Location for CHAR_002');
+  assert.notEqual(firstMemory.current_location, 'Ambiguous legacy location');
+  assert.notEqual(secondMemory.current_location, 'Ambiguous legacy location');
+});
 
 test('continuity audit uses only prior explicitly approved character state for the target chapter', () => {
   const project = createApprovedMultiChapterContinuityProject();
