@@ -296,6 +296,19 @@ export function buildSelectiveChapterContext(
     (!approvedVer ? project.chapter_outline.find((c) => c.chapter_id === chapterId) : undefined);
 
   const chapterNum = outline?.chapter_number ?? 1;
+  const approvedChapterNumbers = new Map(
+    project.chapters
+      .filter((chapter) => chapter.approval_status === 'approved')
+      .map((chapter) => [chapter.chapter_id, chapter.chapter_number] as const)
+  );
+  const getPriorApprovedChapterNumber = (sourceChapterId: string | null | undefined) => {
+    if (!sourceChapterId) return null;
+    const sourceNumber = approvedChapterNumbers.get(sourceChapterId);
+    return sourceNumber !== undefined && sourceNumber < chapterNum ? sourceNumber : null;
+  };
+  const isBaselineOrPriorApproved = (sourceChapterId: string | null | undefined) =>
+    !sourceChapterId || getPriorApprovedChapterNumber(sourceChapterId) !== null;
+
   const prevApprovedChapter = project.chapters
     .filter((c) => c.chapter_number < chapterNum && c.approval_status === 'approved')
     .sort((a, b) => b.chapter_number - a.chapter_number)[0];
@@ -324,8 +337,14 @@ export function buildSelectiveChapterContext(
   ambiguousCharacterLabels.forEach(({ label, matches }) => {
     referenceWarnings.push(`Chapter character label "${label}" matches multiple approved characters (${matches.map((character) => character.character_id).join(', ')}); full approved cast context is used until the reference is clarified.`);
   });
+  const allCharacterMemory = project.story_memory.character_memory ?? [];
   const charMemoryMap = new Map(
-    (project.story_memory.character_memory ?? []).map((cm) => [cm.character_id, cm])
+    allCharacterMemory
+      .filter((memory) => {
+        if (!approvedVer || !memory.last_updated_chapter_id) return true;
+        return getPriorApprovedChapterNumber(memory.last_updated_chapter_id) !== null;
+      })
+      .map((memory) => [memory.character_id, memory])
   );
   const canonCharArchMap = new Map(
     (canonSource?.character_architecture ?? []).map((c) => [c.character_id, c])
@@ -333,7 +352,29 @@ export function buildSelectiveChapterContext(
 
   const dynamicCharacterStates = project.story_memory.character_states ?? [];
   const dynamicCharStateMap = new Map(
-    dynamicCharacterStates.map((character) => [character.character_id, character])
+    dynamicCharacterStates.map((character) => {
+      if (!approvedVer) return [character.character_id, character] as const;
+      const memory = allCharacterMemory.find((entry) => entry.character_id === character.character_id);
+      const lastUpdatedNumber = memory?.last_updated_chapter_number ??
+        (memory?.last_updated_chapter_id
+          ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
+          : undefined);
+      if (lastUpdatedNumber === undefined || lastUpdatedNumber === null || lastUpdatedNumber >= chapterNum) {
+        const priorSnapshot = character.state_history
+          .filter((snapshot) => {
+            const snapshotNumber = approvedChapterNumbers.get(snapshot.chapter_id);
+            return snapshotNumber !== undefined && snapshotNumber <= chapterNum;
+          })
+          .sort((a, b) =>
+            (approvedChapterNumbers.get(b.chapter_id) ?? 0) -
+            (approvedChapterNumbers.get(a.chapter_id) ?? 0)
+          )[0];
+        return priorSnapshot
+          ? [character.character_id, { ...character, current_state: priorSnapshot.state }] as const
+          : [character.character_id, { ...character, current_state: null }] as const;
+      }
+      return [character.character_id, character] as const;
+    }).filter((entry) => entry[1].current_state !== null)
   );
   const characterCandidateCount = approvedVer
     ? canonicalCharacters.filter(
@@ -438,19 +479,6 @@ export function buildSelectiveChapterContext(
   if (locationCandidates.length > 5) {
     referenceWarnings.push(`Chapter context includes ${locationCandidates.length} relevant locations but the selective context limit is 5; ${locationCandidates.length - 5} location(s) are omitted from this request.`);
   }
-  const approvedChapterNumbers = new Map(
-    project.chapters
-      .filter((chapter) => chapter.approval_status === 'approved')
-      .map((chapter) => [chapter.chapter_id, chapter.chapter_number] as const)
-  );
-  const getPriorApprovedChapterNumber = (sourceChapterId: string | null | undefined) => {
-    if (!sourceChapterId) return null;
-    const sourceNumber = approvedChapterNumbers.get(sourceChapterId);
-    return sourceNumber !== undefined && sourceNumber < chapterNum ? sourceNumber : null;
-  };
-  const isBaselineOrPriorApproved = (sourceChapterId: string | null | undefined) =>
-    !sourceChapterId || getPriorApprovedChapterNumber(sourceChapterId) !== null;
-
   const locationMemoryMap = new Map(
     (project.story_memory.location_memory ?? []).map((entry) => [entry.location_id, entry])
   );
