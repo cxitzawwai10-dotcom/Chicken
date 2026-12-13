@@ -221,9 +221,28 @@ export function validateChapterContinuityAgainstMemory(
   const trimmed = proseText.trim();
   const timestamp = isoNow();
 
+  const approvedBlueprint = resolveApprovedBlueprintVersion(project.story_blueprint);
   const outline =
-    project.story_blueprint?.chapter_outlines.find((c) => c.chapter_id === chapterId) ??
-    project.chapter_outline.find((c) => c.chapter_id === chapterId);
+    approvedBlueprint?.chapter_outlines.find((c) => c.chapter_id === chapterId) ??
+    (!project.story_blueprint
+      ? project.chapter_outline.find((c) => c.chapter_id === chapterId)
+      : undefined);
+  const targetChapterNumber =
+    outline?.chapter_number ??
+    project.chapters.find((chapter) => chapter.chapter_id === chapterId)?.chapter_number ??
+    1;
+  const approvedChapterNumbers = new Map(
+    project.chapters
+      .filter(
+        (chapter) =>
+          chapter.approval_status === 'approved' &&
+          chapter.chapter_lifecycle_status === 'APPROVED' &&
+          chapter.explicitly_approved_by_user === true &&
+          Boolean(chapter.approved_version_id)
+      )
+      .map((chapter) => [chapter.chapter_id, chapter.chapter_number] as const)
+  );
+  const approvedChapterNumberSet = new Set(approvedChapterNumbers.values());
 
   const isChatGptImport =
     project.story_creation_mode === 'chatgpt_assistant' ||
@@ -249,8 +268,26 @@ export function validateChapterContinuityAgainstMemory(
     });
   }
 
+  // Only use approved state that existed before the target chapter. Future and unapproved
+  // chapter updates must never create false continuity conflicts in an earlier chapter.
+  const allCharacterMemory = project.story_memory.character_memory ?? [];
+  const charMemory = allCharacterMemory.filter((memory) => {
+    if (!approvedBlueprint) return true; // Preserve legacy projects without an approved Blueprint.
+    const hasUpdateReference =
+      Boolean(memory.last_updated_chapter_id) || memory.last_updated_chapter_number !== null;
+    if (!hasUpdateReference) return true;
+    const updatedChapterNumber = memory.last_updated_chapter_id
+      ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
+      : memory.last_updated_chapter_number;
+    return (
+      updatedChapterNumber !== undefined &&
+      updatedChapterNumber !== null &&
+      approvedChapterNumberSet.has(updatedChapterNumber) &&
+      updatedChapterNumber < targetChapterNumber
+    );
+  });
+
   // Check deceased characters not acting alive unless explicitly flashback/memory
-  const charMemory = project.story_memory.character_memory ?? [];
   const isFlashback = /အတိတ်|ပြန်ပြောင်း|အမှတ်ရ|flashback|memory/i.test(trimmed);
   for (const cm of charMemory) {
     if (cm.status === 'deceased' && cm.name.trim()) {
@@ -270,11 +307,13 @@ export function validateChapterContinuityAgainstMemory(
   }
 
   // Check era / world-rule anachronisms (e.g., pre-2000 setting mentioning smartphone/wifi/instagram)
-  const rulesText = (project.story_blueprint?.world_building.rules_and_constraints ?? project.world.rules)
+  const canonicalWorld = approvedBlueprint?.world_building;
+  const legacyWorld = project.story_blueprint ? null : project.world;
+  const rulesText = (canonicalWorld?.rules_and_constraints ?? legacyWorld?.rules ?? [])
     .map((r) => `${r.title} ${r.description}`)
     .join(' ')
     .toLowerCase();
-  const eraText = `${project.story_blueprint?.world_building.setting_and_era ?? project.world.era_and_geography}`.toLowerCase();
+  const eraText = `${canonicalWorld?.setting_and_era ?? legacyWorld?.era_and_geography ?? ''}`.toLowerCase();
   const forbidsSmartphones =
     eraText.includes('199') ||
     eraText.includes('၁၉၉') ||
