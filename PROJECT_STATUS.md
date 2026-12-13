@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-13T14:01:13.969Z
-- **Current main commit:** [955c846cebd2](https://github.com/cxitzawwai10-dotcom/Chicken/commit/955c846cebd24b31e99b64d06310a2d4585ba06a)
+- **Last updated (UTC):** 2026-12-13T14:16:30.950Z
+- **Current main commit:** [314b0fca9f8a](https://github.com/cxitzawwai10-dotcom/Chicken/commit/314b0fca9f8ab17885f0c1c5c1ccd2491645aac3)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#154](https://github.com/cxitzawwai10-dotcom/Chicken/pull/154) | fix(cinematic): isolate frame states by shot cast | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49120358589) |
 
 ## Latest successful main Android build
 
