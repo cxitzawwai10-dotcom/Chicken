@@ -440,20 +440,42 @@ export function buildSelectiveChapterContext(
     referenceWarnings.push(`Chapter character label "${label}" matches multiple approved characters (${matches.map((character) => character.character_id).join(', ')}); full approved cast context is used until the reference is clarified.`);
   });
   const allCharacterMemory = project.story_memory.character_memory ?? [];
+  const resolveVerifiedCharacterMemoryChapterNumber = (
+    memory: (typeof allCharacterMemory)[number]
+  ): number | undefined => {
+    // A chapter number is descriptive metadata, not provenance. The chapter ID must
+    // resolve to an explicitly approved chapter in the current approved Blueprint.
+    if (!memory.last_updated_chapter_id) return undefined;
+    const approvedNumber = approvedChapterNumbers.get(memory.last_updated_chapter_id);
+    if (approvedNumber === undefined) return undefined;
+    if (
+      memory.last_updated_chapter_number !== null &&
+      memory.last_updated_chapter_number !== undefined &&
+      memory.last_updated_chapter_number !== approvedNumber
+    ) {
+      return undefined;
+    }
+    return approvedNumber;
+  };
+  const hasCharacterMemoryUpdateReference = (
+    memory: (typeof allCharacterMemory)[number]
+  ) =>
+    Boolean(memory.last_updated_chapter_id) ||
+    (memory.last_updated_chapter_number !== null &&
+      memory.last_updated_chapter_number !== undefined);
   const charMemoryMap = new Map(
     allCharacterMemory
       .filter((memory) => {
         if (!approvedVer) return true;
-        const updatedNumber =
-          memory.last_updated_chapter_number ??
-          (memory.last_updated_chapter_id
-            ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
-            : undefined);
-        const hasUpdateReference =
-          Boolean(memory.last_updated_chapter_id) ||
-          (memory.last_updated_chapter_number !== null &&
-            memory.last_updated_chapter_number !== undefined);
-        return !hasUpdateReference || (updatedNumber !== undefined && updatedNumber < chapterNum);
+        if (!hasCharacterMemoryUpdateReference(memory)) return true;
+        const updatedNumber = resolveVerifiedCharacterMemoryChapterNumber(memory);
+        if (updatedNumber === undefined) {
+          referenceWarnings.push(
+            `Character memory for "${memory.name}" has missing, unapproved, or conflicting chapter provenance and was excluded from Chapter ${chapterNum} context.`
+          );
+          return false;
+        }
+        return updatedNumber < chapterNum;
       })
       .map((memory) => [memory.character_id, memory])
   );
@@ -512,13 +534,14 @@ export function buildSelectiveChapterContext(
     }
 
     const lastSnapshot = orderedSnapshots[orderedSnapshots.length - 1];
-    const lastUpdatedNumber =
-      memory?.last_updated_chapter_number ??
-      (memory?.last_updated_chapter_id
-        ? approvedChapterNumbers.get(memory.last_updated_chapter_id)
-        : undefined);
+    const memoryHasUpdateReference = memory
+      ? hasCharacterMemoryUpdateReference(memory)
+      : false;
+    const lastUpdatedNumber = memory
+      ? resolveVerifiedCharacterMemoryChapterNumber(memory)
+      : undefined;
     const memoryHasFutureOrUnverifiedUpdate =
-      Boolean(memory?.last_updated_chapter_id) &&
+      memoryHasUpdateReference &&
       (lastUpdatedNumber === undefined || lastUpdatedNumber >= chapterNum);
     if (!hasUnresolvedSnapshotProvenance && !memoryHasFutureOrUnverifiedUpdate) {
       // Every known state mutation is from a prior approved part/chapter (or this is baseline state).
