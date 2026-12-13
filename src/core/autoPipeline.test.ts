@@ -729,18 +729,27 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
   assert.equal(ideaP2.completed, true);
   assert.ok(ideaP2.project.shots.every((s) => s.approval_status === 'approved'));
 
-  // 3. Produce directly from a specific selectedIdeaId in Generate Ideas mode
-  const secondIdea = ideaP2.project.novel_ideas[1];
-  assert.ok(secondIdea, 'Expected multiple generated ideas');
-  const chosenP1 = await runV5BlueprintAndChaptersSequentially(ideaP2.project, {
+  // Generate Idea must retain exactly one generated candidate even when the test generator returns two.
+  assert.equal(ideaP1.project.novel_ideas.length, 1);
+  assert.equal(ideaP2.project.novel_ideas.length, 1);
+
+  // Legacy projects that already contain multiple ideas must still allow an explicit selection.
+  const legacyIdeasProject = structuredClone(ideaP2.project);
+  const legacySecondIdea = {
+    ...legacyIdeasProject.novel_ideas[0],
+    idea_id: 'IDEA_LEGACY_SECOND',
+    title: 'Legacy Second Idea',
+  };
+  legacyIdeasProject.novel_ideas.push(legacySecondIdea);
+  const chosenP1 = await runV5BlueprintAndChaptersSequentially(legacyIdeasProject, {
     inputMode: 'generate_ideas',
-    selectedIdeaId: secondIdea.idea_id,
-    topicHint: secondIdea.title,
+    selectedIdeaId: legacySecondIdea.idea_id,
+    topicHint: legacySecondIdea.title,
     stepDelayMs: 0,
-    });
+  });
   assert.equal(chosenP1.awaitingUserApproval, true);
-  assert.equal(chosenP1.project.selected_idea_id, secondIdea.idea_id);
-  assert.equal(chosenP1.project.project.title, secondIdea.title);
+  assert.equal(chosenP1.project.selected_idea_id, legacySecondIdea.idea_id);
+  assert.equal(chosenP1.project.project.title, legacySecondIdea.title);
 });
 
 test('Scenario 1 & 5: Process 02 Pause -> Resume -> Complete without repeating completed tasks or touching Process 01', async () => {
