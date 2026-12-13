@@ -664,9 +664,13 @@ export function validateShotSequenceContinuity(
 
   for (let i = 0; i < ordered.length; i += 1) {
     const shot = ordered[i];
-    const prev = i > 0 ? ordered[i - 1] : null;
-    const next = i < ordered.length - 1 ? ordered[i + 1] : null;
+    const rawPrev = i > 0 ? ordered[i - 1] : null;
+    const rawNext = i < ordered.length - 1 ? ordered[i + 1] : null;
     const scene = sceneMap.get(shot.scene_id);
+    const prevSceneForBoundary = rawPrev ? sceneMap.get(rawPrev.scene_id) : undefined;
+    const nextSceneForBoundary = rawNext ? sceneMap.get(rawNext.scene_id) : undefined;
+    const prev = rawPrev && prevSceneForBoundary?.source_chapter_id === scene?.source_chapter_id ? rawPrev : null;
+    const next = rawNext && nextSceneForBoundary?.source_chapter_id === scene?.source_chapter_id ? rawNext : null;
     const tc = shot.transition_continuity;
 
     // 1. Frame prompt completeness check
@@ -851,51 +855,35 @@ export function validateShotSequenceContinuity(
       }
     }
 
-    // 7. Boundary link checks (First / Middle / Last)
-    if (i === 0) {
+    // 7. Boundary links are scoped to the source Chapter, not the whole project.
+    const prevScene = prev ? sceneMap.get(prev.scene_id) : undefined;
+    const nextScene = next ? sceneMap.get(next.scene_id) : undefined;
+    const chapterStart = !prev || prevScene?.source_chapter_id !== scene?.source_chapter_id;
+    const chapterEnd = !next || nextScene?.source_chapter_id !== scene?.source_chapter_id;
+    const chapterPrev = chapterStart ? null : prev;
+    const chapterNext = chapterEnd ? null : next;
+
+    if (chapterStart) {
       if (tc.previous_shot_id !== null || /from SHOT_/i.test(tc.incoming_transition)) {
-        pushIssue(
-          'CRITICAL',
-          shot.shot_id,
-          null,
-          'boundary_link',
-          `Opening shot ${shot.shot_id} must not reference a preceding shot in Incoming Transition.`,
-          true
-        );
+        pushIssue('CRITICAL', shot.shot_id, null, 'boundary_link',
+          `Opening shot ${shot.shot_id} of Chapter ${scene?.source_chapter_id || 'unknown'} must not reference a preceding shot.`, true);
       }
-    } else if (tc.previous_shot_id !== prev!.shot_id) {
-      pushIssue(
-        'MAJOR',
-        shot.shot_id,
-        prev!.shot_id,
-        'boundary_link',
-        `Shot ${shot.shot_id} previous_shot_id (${tc.previous_shot_id}) does not match true neighbor ${prev!.shot_id}.`,
-        true
-      );
+    } else if (tc.previous_shot_id !== chapterPrev!.shot_id) {
+      pushIssue('MAJOR', shot.shot_id, chapterPrev!.shot_id, 'boundary_link',
+        `Shot ${shot.shot_id} previous_shot_id (${tc.previous_shot_id}) does not match its Chapter neighbor ${chapterPrev!.shot_id}.`, true);
     }
 
-    if (i === ordered.length - 1) {
+    if (chapterEnd) {
       if (tc.next_shot_id !== null || /into SHOT_/i.test(tc.outgoing_transition)) {
-        pushIssue(
-          'CRITICAL',
-          shot.shot_id,
-          null,
-          'boundary_link',
-          `Final shot ${shot.shot_id} must not reference a non-existent next shot in Outgoing Transition.`,
-          true
-        );
+        pushIssue('CRITICAL', shot.shot_id, null, 'boundary_link',
+          `Closing shot ${shot.shot_id} of Chapter ${scene?.source_chapter_id || 'unknown'} must not reference a following shot.`, true);
       }
-    } else if (tc.next_shot_id !== next!.shot_id) {
-      pushIssue(
-        'MAJOR',
-        shot.shot_id,
-        next!.shot_id,
-        'boundary_link',
-        `Shot ${shot.shot_id} next_shot_id (${tc.next_shot_id}) does not match true neighbor ${next!.shot_id}.`,
-        true
-      );
+    } else if (tc.next_shot_id !== chapterNext!.shot_id) {
+      pushIssue('MAJOR', shot.shot_id, chapterNext!.shot_id, 'boundary_link',
+        `Shot ${shot.shot_id} next_shot_id (${tc.next_shot_id}) does not match its Chapter neighbor ${chapterNext!.shot_id}.`, true);
     }
 
+    // 8. Stylized transition anti-spam check
     // 8. Stylized transition anti-spam check
     if (tc.transition_type === 'Whip Pan') {
       consecutiveFlashyCount += 1;
