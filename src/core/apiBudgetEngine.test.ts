@@ -331,3 +331,73 @@ test('exact approved character and location names resolve without reference warn
   assert.deepEqual(context.referenceWarnings, []);
   assert.ok(context.relevantCharacters.length > 0);
 });
+
+
+test('multiple approved character and location labels retain exact canon identity and isolate dynamic state by Character ID', () => {
+  const project = createApprovedContextProject({
+    characters: ['Extra Character 1', 'Extra Character 2'],
+    locations: ['Extra Location 1', 'Extra Location 2'],
+    extraCharacters: 2,
+    extraLocations: 2,
+  });
+  const blueprint = project.story_blueprint!;
+  const chapterId = blueprint.chapter_outlines[0].chapter_id;
+  const canonicalCharacters = blueprint.character_architecture.filter((character) =>
+    ['Extra Character 1', 'Extra Character 2'].includes(character.name)
+  );
+  const canonicalLocations = blueprint.world_building.locations.filter((location) =>
+    ['Extra Location 1', 'Extra Location 2'].includes(location.name)
+  );
+
+  assert.equal(canonicalCharacters.length, 2, 'Fixture must contain two distinct approved cast members');
+  assert.equal(canonicalLocations.length, 2, 'Fixture must contain two distinct approved locations');
+
+  const dynamicStateFor = (characterId: string, characterName: string, marker: string) => {
+    const record = structuredClone(project.characters[0]);
+    record.character_id = characterId;
+    record.character_name = characterName;
+    record.identity.appearance = `UNAPPROVED DYNAMIC APPEARANCE ${marker}`;
+    record.current_state.emotional_condition = `Emotional state ${marker}`;
+    record.current_state.location_name = `Current location ${marker}`;
+    return record;
+  };
+  const [firstCanon, secondCanon] = canonicalCharacters;
+  const firstDynamicState = dynamicStateFor(firstCanon.character_id, firstCanon.name, 'FIRST');
+  const secondDynamicState = dynamicStateFor(secondCanon.character_id, secondCanon.name, 'SECOND');
+  const unapprovedGuest = dynamicStateFor('CHAR_UNAPPROVED_GUEST', 'Unapproved Guest', 'GUEST');
+  project.story_memory.character_states = [
+    secondDynamicState,
+    unapprovedGuest,
+    firstDynamicState,
+  ];
+
+  const context = buildSelectiveChapterContext(project, chapterId, 16000, { requireApprovedCanon: true });
+
+  assert.deepEqual(
+    context.relevantCharacters.map((character) => character.character_id),
+    canonicalCharacters.map((character) => character.character_id)
+  );
+  assert.deepEqual(
+    context.relevantCharacters.map((character) => character.name),
+    canonicalCharacters.map((character) => character.name)
+  );
+  assert.deepEqual(
+    context.relevantLocations.map((location) => location.location_id),
+    canonicalLocations.map((location) => location.location_id)
+  );
+  assert.deepEqual(
+    context.relevantLocations.map((location) => location.name),
+    canonicalLocations.map((location) => location.name)
+  );
+  assert.deepEqual(context.referenceWarnings, []);
+  assert.equal(context.relevantCharacters.some((character) => character.character_id === 'CHAR_UNAPPROVED_GUEST'), false);
+
+  const selectedFirst = context.relevantCharacters.find((character) => character.character_id === firstCanon.character_id)!;
+  const selectedSecond = context.relevantCharacters.find((character) => character.character_id === secondCanon.character_id)!;
+  assert.equal(selectedFirst.appearance, firstCanon.appearance);
+  assert.equal(selectedSecond.appearance, secondCanon.appearance);
+  assert.equal(selectedFirst.emotional_state, 'Emotional state FIRST');
+  assert.equal(selectedFirst.current_location, 'Current location FIRST');
+  assert.equal(selectedSecond.emotional_state, 'Emotional state SECOND');
+  assert.equal(selectedSecond.current_location, 'Current location SECOND');
+});
