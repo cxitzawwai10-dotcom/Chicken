@@ -1157,6 +1157,29 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
     ch2Result.project.chapters[1].parts.map((p) => p.novel_text).join('\n'),
     ch2OriginalText
   );
+
+  // Regenerating Chapter 1 after Chapter 2 must retain canonical chapter chronology.
+  const ch2ShotsSnapshot = JSON.stringify(postCh2Shots);
+  const regeneratedCh1 = await runCinematicProductionPipeline(ch2Result.project, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    aiGenerators: testAiGenerators,
+  });
+  const orderedChapterIds = regeneratedCh1.project.scenes.map((scene) => scene.source_chapter_id);
+  const chapterRanks = regeneratedCh1.project.chapters.map((chapter) => chapter.chapter_id);
+  assert.deepEqual(
+    orderedChapterIds,
+    [...orderedChapterIds].sort((left, right) => chapterRanks.indexOf(left) - chapterRanks.indexOf(right)),
+    'scene chronology remains ordered by Chapter after earlier Chapter regeneration'
+  );
+  const regeneratedCh2SceneIds = new Set(
+    regeneratedCh1.project.scenes.filter((scene) => scene.source_chapter_id === 'CH_002').map((scene) => scene.scene_id)
+  );
+  assert.equal(
+    JSON.stringify(regeneratedCh1.project.shots.filter((shot) => regeneratedCh2SceneIds.has(shot.scene_id))),
+    ch2ShotsSnapshot,
+    'later Chapter shots remain unchanged when an earlier Chapter is regenerated'
+  );
 });
 
 
