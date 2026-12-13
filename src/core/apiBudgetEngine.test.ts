@@ -10,6 +10,25 @@ import {
 } from './apiBudgetEngine';
 import { AiClientError } from './ai/errors';
 import { createEmptyProject } from './studioEngine';
+import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
+import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
+
+function createApprovedContextProject() {
+  const project = createEmptyProject('PROJECT_CONTEXT_CANON', 'Approved Context');
+  project.story_input.title = 'Approved Context';
+  project.story_input.genre = 'Mystery, Drama';
+  project.story_input.raw_idea = 'A mystery involving two canonical characters.';
+  project.story_input.central_conflict = 'Truth versus secrecy';
+  project.story_input.planned_ending = 'The truth is revealed.';
+  project.story_input.main_characters = 'ကိုသက်နိုင်, မေသူဇာ';
+  project.story_input.setting_and_era = '1998 Yangon';
+  project.story_input.target_chapters = 2;
+  const outlineDraft = buildInitialNovelOutlineDraft(project);
+  const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
+  const blueprintDraft = buildStoryBlueprintDraft(outlined);
+  blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
+  return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
+}
 
 test('estimateTokensForText weights Burmese Unicode script more conservatively than ASCII', () => {
   const asciiTokens = estimateTokensForText('a'.repeat(100));
@@ -212,4 +231,41 @@ test('buildSelectiveChapterContext passes only preceding approved chapter summar
   assert.equal(ctx.previousChapterSummary, 'Compact Ch1 approved summary');
   assert.equal(ctx.previousChapterEnding, 'Compact Ch1 ending hook');
   assert.equal(JSON.stringify(ctx).includes('UNIQUE_FULL_PROSE_SHOULD_NOT_BE_DUMPED'), false);
+});
+
+
+test('approved Blueprint characters remain in selective context when dynamic character state is empty', () => {
+  const project = createApprovedContextProject();
+  project.story_memory.character_states = [];
+  const expectedIds = project.story_blueprint!.character_architecture.map((character) => character.character_id);
+  const context = buildSelectiveChapterContext(project, project.story_blueprint!.chapter_outlines[0].chapter_id, 16000, { requireApprovedCanon: true });
+  assert.ok(expectedIds.length > 0);
+  assert.deepEqual(context.relevantCharacters.map((character) => character.character_id), expectedIds.slice(0, 8));
+});
+
+test('approved Blueprint identity is retained while latest dynamic state overlays by stable ID', () => {
+  const project = createApprovedContextProject();
+  const canonical = project.story_blueprint!.character_architecture[0];
+  const dynamicState = project.characters.find((character) => character.character_id === canonical.character_id)!;
+  dynamicState.current_state.emotional_condition = 'Afraid after discovering the clue';
+  dynamicState.current_state.location_name = 'Old theatre archive';
+  dynamicState.identity.appearance = 'UNAPPROVED DYNAMIC APPEARANCE OVERRIDE';
+  project.story_memory.character_states = [structuredClone(dynamicState)];
+  project.story_memory.character_memory = [{
+    character_id: canonical.character_id,
+    name: canonical.name,
+    status: 'alive',
+    current_location: 'Stale memory location',
+    emotional_state: 'Focused',
+    physical_state: 'Healthy',
+    known_secrets_facts: [],
+    possessions: [],
+  }];
+  const context = buildSelectiveChapterContext(project, project.story_blueprint!.chapter_outlines[0].chapter_id, 16000, { requireApprovedCanon: true });
+  const selected = context.relevantCharacters.find((character) => character.character_id === canonical.character_id);
+  assert.ok(selected);
+  assert.equal(selected.name, canonical.name);
+  assert.equal(selected.appearance, canonical.appearance);
+  assert.equal(selected.emotional_state, 'Afraid after discovering the clue');
+  assert.equal(selected.current_location, 'Old theatre archive');
 });
