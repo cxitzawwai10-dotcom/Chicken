@@ -38,6 +38,26 @@ function findCharacterByReference<T>(
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+function resolveApprovedCharacterId(
+  approvedCharacters: readonly { character_id: string; name: string }[],
+  characterId: string | null | undefined,
+  characterName: string | null | undefined
+): string | null {
+  const normalizedId = typeof characterId === 'string' ? characterId.trim() : '';
+  if (normalizedId) {
+    return approvedCharacters.find((character) => character.character_id === normalizedId)
+      ?.character_id ?? null;
+  }
+  const normalizedName = typeof characterName === 'string'
+    ? characterName.trim().toLowerCase()
+    : '';
+  if (!normalizedName) return null;
+  const matches = approvedCharacters.filter(
+    (character) => character.name.trim().toLowerCase() === normalizedName
+  );
+  return matches.length === 1 ? matches[0].character_id : null;
+}
+
 function nextUniqueId(project: NovelProject, prefix: string): string {
   const existing = new Set(project.used_ids);
   let counter = 1;
@@ -393,10 +413,29 @@ export function validateChapterContinuityAgainstMemory(
 
   // Check proposal object ownership / character presence plausibility
   if (proposal) {
-    for (const cc of proposal.character_changes) {
+    for (const [changeIndex, cc] of proposal.character_changes.entries()) {
+      const resolvedCharacterId = approvedBlueprint
+        ? resolveApprovedCharacterId(
+            approvedBlueprint.character_architecture ?? [],
+            cc.character_id,
+            cc.character_name
+          )
+        : cc.character_id || null;
+      if (approvedBlueprint && !resolvedCharacterId) {
+        issues.push({
+          issue_id: `CONT_CHARACTER_REF_${chapterId}_${String(changeIndex + 1).padStart(3, '0')}`,
+          severity: 'CRITICAL',
+          category: 'Canon Reference / Character',
+          description: `Character memory update references unknown or ambiguous approved Character "${cc.character_id || cc.character_name || 'unidentified'}".`,
+          suggested_fix: 'Use a Character ID from the active approved Blueprint. For a legacy name-only update, use a name that matches exactly one approved character.',
+          resolved: false,
+        });
+        continue;
+      }
+
       const matchingMemory = findCharacterByReference(
         charMemory,
-        cc.character_id,
+        resolvedCharacterId,
         cc.character_name,
         (entry) => entry.character_id,
         (entry) => entry.name
@@ -507,6 +546,19 @@ export function commitChapterToContinuityMemory(
   ) {
     throw new Error(`Chapter ${chapterId} does not match the currently approved Blueprint canon; Continuity Memory commit was blocked.`);
   }
+  const resolvedCharacterChanges = proposal.character_changes.map((change) => {
+    const characterId = resolveApprovedCharacterId(
+      approvedBlueprint.character_architecture ?? [],
+      change.character_id,
+      change.character_name
+    );
+    if (!characterId) {
+      throw new Error(
+        `Chapter ${chapterId} memory update references unknown or ambiguous approved Character "${change.character_id || change.character_name || 'unidentified'}"; Continuity Memory commit was blocked.`
+      );
+    }
+    return { ...change, character_id: characterId };
+  });
   let next = initializeContinuityMemoryFromBlueprint(project);
   const timestamp = isoNow();
   const chapter = next.chapters.find((c) => c.chapter_id === chapterId)!;
@@ -530,7 +582,7 @@ export function commitChapterToContinuityMemory(
   }
 
   // 2. Character state + structured character_memory
-  for (const cc of proposal.character_changes) {
+  for (const cc of resolvedCharacterChanges) {
     const legacyChar = findCharacterByReference(
       next.story_memory.character_states,
       cc.character_id,
