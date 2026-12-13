@@ -599,9 +599,16 @@ test('chapter context includes approved facts, objects, locations and prior chro
       provenance: 'approved_part',
     },
     {
+      fact_id: 'FACT_CURRENT_PART_1',
+      fact: 'Chapter 3 Part 1 established the archive key location.',
+      source_stage: 'CH_003:CH_003_PART_001',
+      confirmed_at: '2026-01-03T00:00:00.000Z',
+      provenance: 'approved_part',
+    },
+    {
       fact_id: 'FACT_CURRENT',
-      fact: 'Chapter 3 current-chapter discovery must not leak into its own prompt.',
-      source_stage: 'CH_003:PART_001',
+      fact: 'Chapter 3 Part 2 must not leak into its own prompt.',
+      source_stage: 'CH_003:CH_003_PART_002',
       confirmed_at: '2026-01-03T00:00:00.000Z',
       provenance: 'approved_part',
     },
@@ -654,12 +661,32 @@ test('chapter context includes approved facts, objects, locations and prior chro
     },
     {
       event_id: 'EVENT_CURRENT',
-      event_description: 'Current Chapter 3 unapproved event.',
+      event_description: 'Current Chapter 3 chapter-level event must not leak.',
       story_time: 'Night 3',
       location_id: firstLocation.location_id,
       involved_characters: [],
       chapter_id: 'CH_003',
       part_id: null,
+      event_status: 'confirmed',
+    },
+    {
+      event_id: 'EVENT_CURRENT_PART_1',
+      event_description: 'Chapter 3 Part 1 approved event: the map is found.',
+      story_time: 'Night 3',
+      location_id: firstLocation.location_id,
+      involved_characters: [firstCharacter.character_id],
+      chapter_id: 'CH_003',
+      part_id: 'CH_003_PART_001',
+      event_status: 'confirmed',
+    },
+    {
+      event_id: 'EVENT_CURRENT_PART_2',
+      event_description: 'Chapter 3 Part 2 event must not leak into Part 2.',
+      story_time: 'Night 3',
+      location_id: secondLocation.location_id,
+      involved_characters: [],
+      chapter_id: 'CH_003',
+      part_id: 'CH_003_PART_002',
       event_status: 'confirmed',
     },
     {
@@ -834,7 +861,10 @@ test('chapter context includes approved facts, objects, locations and prior chro
     last_updated_chapter_number: 4,
   }];
 
-  const context = buildSelectiveChapterContext(project, target.chapter_id, 16000, { requireApprovedCanon: true });
+  const context = buildSelectiveChapterContext(project, target.chapter_id, 16000, {
+    requireApprovedCanon: true,
+    targetPartNumber: 2,
+  });
 
   assert.deepEqual(
     context.confirmedFacts.map((fact) => fact.fact_id),
