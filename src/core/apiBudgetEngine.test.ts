@@ -426,6 +426,24 @@ test('12-chapter Long Novel keeps approved canon and the immediately preceding c
   const previousOutline = blueprint.chapter_outlines[10];
   assert.equal(targetOutline.chapter_number, 12);
   assert.equal(targetOutline.chapter_id, blueprint.chapter_outlines[11].chapter_id);
+  project.chapters = [{
+    chapter_id: previousOutline.chapter_id,
+    chapter_number: previousOutline.chapter_number,
+    title: previousOutline.title,
+    objective: previousOutline.objective,
+    status: 'completed',
+    approval_status: 'approved',
+    parts: [],
+    chapter_summary: '',
+    chapter_ending: '',
+    approved_version_id: 'CHVER_011',
+    approved_at: '2026-01-01T00:00:00.000Z',
+    chapter_lifecycle_status: 'APPROVED',
+    explicitly_approved_by_user: true,
+    source_blueprint_version: blueprint.approved_version_number,
+    source_blueprint_version_id: blueprint.approved_version_id,
+    source_blueprint_hash: blueprint.approved_content_hash,
+  } as unknown as (typeof project.chapters)[number]];
 
   project.story_memory.approved_chapter_summaries = [{
     chapter_id: previousOutline.chapter_id,
@@ -468,25 +486,29 @@ test('chapter context includes approved facts, objects, locations and prior chro
   const target = blueprint.chapter_outlines.find((chapter) => chapter.chapter_number === 3)!;
   const approvedPreviousIds = ['CH_001', 'CH_002'];
   const approvedFutureId = 'CH_004';
+  const approvedChapterRecord = (chapterId: string, chapterNumber: number) => ({
+    chapter_id: chapterId,
+    chapter_number: chapterNumber,
+    title: `Approved ${chapterId}`,
+    objective: 'Approved chapter fixture',
+    status: 'completed' as const,
+    approval_status: 'approved' as const,
+    parts: [],
+    chapter_summary: '',
+    chapter_ending: '',
+    approved_version_id: `CHVER_${chapterNumber}`,
+    approved_at: '2026-01-01T00:00:00.000Z',
+    chapter_lifecycle_status: 'APPROVED' as const,
+    explicitly_approved_by_user: true,
+    source_blueprint_version: blueprint.approved_version_number,
+    source_blueprint_version_id: blueprint.approved_version_id,
+    source_blueprint_hash: blueprint.approved_content_hash,
+  });
   project.chapters = [
-    ...approvedPreviousIds.map((chapterId, index) => ({
-      chapter_id: chapterId,
-      chapter_number: index + 1,
-      title: `Approved ${chapterId}`,
-      objective: 'Approved chapter fixture',
-      status: 'completed',
-      approval_status: 'approved',
-      parts: [],
-    } as unknown as (typeof project.chapters)[number])),
-    {
-      chapter_id: approvedFutureId,
-      chapter_number: 4,
-      title: 'Approved future chapter',
-      objective: 'Future fixture',
-      status: 'completed',
-      approval_status: 'approved',
-      parts: [],
-    } as unknown as (typeof project.chapters)[number],
+    ...approvedPreviousIds.map((chapterId, index) =>
+      approvedChapterRecord(chapterId, index + 1) as unknown as (typeof project.chapters)[number]
+    ),
+    approvedChapterRecord(approvedFutureId, 4) as unknown as (typeof project.chapters)[number],
   ];
 
   const canonicalCharacters = blueprint.character_architecture;
@@ -594,6 +616,39 @@ test('chapter context includes approved facts, objects, locations and prior chro
     },
   ];
 
+  project.story_memory.active_plot_threads = [
+    {
+      thread_id: 'THREAD_PRIOR',
+      title: 'Prior thread',
+      description: 'Introduced in approved Chapter 2.',
+      introduced_in: { chapter_id: 'CH_002', part_id: 'CH_002_PART_001' },
+      status: 'active',
+      last_updated_at: '2026-01-02T00:00:00.000Z',
+      planned_resolution: 'Later.',
+      resolution_reference: null,
+    },
+    {
+      thread_id: 'THREAD_CURRENT',
+      title: 'Current thread',
+      description: 'Introduced in Chapter 3.',
+      introduced_in: { chapter_id: 'CH_003', part_id: 'CH_003_PART_001' },
+      status: 'active',
+      last_updated_at: '2026-01-03T00:00:00.000Z',
+      planned_resolution: 'Later.',
+      resolution_reference: null,
+    },
+    {
+      thread_id: 'THREAD_FUTURE',
+      title: 'Future thread',
+      description: 'Introduced in Chapter 4.',
+      introduced_in: { chapter_id: 'CH_004', part_id: 'CH_004_PART_001' },
+      status: 'active',
+      last_updated_at: '2026-01-04T00:00:00.000Z',
+      planned_resolution: 'Later.',
+      resolution_reference: null,
+    },
+  ];
+
   project.story_memory.timeline_memory = [
     {
       timeline_id: 'TM_PRIOR',
@@ -691,6 +746,10 @@ test('chapter context includes approved facts, objects, locations and prior chro
   assert.deepEqual(
     context.priorTimelineMemory.map((entry) => entry.timeline_id),
     ['TM_PRIOR']
+  );
+  assert.deepEqual(
+    context.activePlotThreads.map((thread) => thread.thread_id),
+    ['THREAD_PRIOR']
   );
   assert.equal(
     context.relevantLocations.find((location) => location.location_id === firstLocation.location_id)?.current_condition,
