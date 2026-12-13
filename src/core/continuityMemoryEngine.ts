@@ -79,6 +79,9 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
   const bpSource = verifiedCanon;
 
   const existingCharMem = next.story_memory.character_memory ?? [];
+  const canonicalCharacterIds = new Set(
+    (bpSource.character_architecture ?? []).map((character) => character.character_id)
+  );
   const findExistingCharMem = (charId: string, name: string) => {
     const byId = existingCharMem.find((memory) => memory.character_id === charId);
     if (byId) return byId;
@@ -91,7 +94,11 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
     const nameMatches = existingCharMem.filter(
       (memory) => memory.name.trim().toLowerCase() === normalizedName
     );
-    return nameMatches.length === 1 ? nameMatches[0] : undefined;
+    if (nameMatches.length !== 1) return undefined;
+    // A label match cannot reassign a memory record that already belongs to another
+    // approved Character ID. Only unmapped legacy IDs may migrate by unique name.
+    if (canonicalCharacterIds.has(nameMatches[0].character_id)) return undefined;
+    return nameMatches[0];
   };
 
   const rawCharEntries: CharacterMemoryStateEntry[] = (
@@ -110,8 +117,16 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
                 (character) =>
                   character.character_name.trim().toLowerCase() === ca.name.trim().toLowerCase()
               );
+          const uniqueNameBaseChar = baseCharNameMatches.length === 1
+            ? baseCharNameMatches[0]
+            : undefined;
+          const baseCharNameBelongsToAnotherCanonId = Boolean(
+            uniqueNameBaseChar &&
+            canonicalCharacterIds.has(uniqueNameBaseChar.character_id) &&
+            uniqueNameBaseChar.character_id !== ca.character_id
+          );
           const baseChar = baseCharById ??
-            (baseCharNameMatches.length === 1 ? baseCharNameMatches[0] : undefined);
+            (baseCharNameBelongsToAnotherCanonId ? undefined : uniqueNameBaseChar);
           if (prevMem) {
             // Additive merge: preserve runtime deltas (location, physical, emotional, secrets, possessions, status)
             const mergedRels = [...prevMem.relationships_state];
