@@ -67,42 +67,18 @@ Preserve all locked product constraints:
 - **Release-signing caveat:** `.github/workflows/ci.yml` explicitly falls back to the stable CI debug keystore when configured release-keystore credentials are absent or invalid. Therefore, a successful `assembleRelease` job alone does not prove the APK uses the intended production release signing identity. The actual APK certificate must be inspected before P4.5 sign-off.
 - P4.2 live-provider/Gateway checks and P4.3 physical-device checks cannot be marked PASS from source or CI evidence. They require live provider credentials, a reachable authenticated backend session where applicable, and installation on a physical Android device.
 
-### P4.2 — Live API and provider verification
-- [ ] Execute a real request for OpenAI using a user-owned key; verify model selection, response parsing, streaming, cancellation, timeout, and sanitized errors.
-- [ ] Execute the same live checks for Gemini.
-- [ ] Execute the same live checks for Claude.
-- [ ] Execute the same live checks for Custom OpenAI-compatible provider with a valid HTTPS endpoint.
-- [ ] Verify key rotation/cooldown behavior where applicable without exposing secrets or replaying ambiguous dispatched requests.
-- [ ] Test authenticated Gateway ON/OFF behavior only if a real authenticated account session and deployed backend are available.
-- [ ] If credentials/backend are unavailable, mark each item BLOCKED with the exact external dependency; do not call it PASS and do not fabricate credentials.
+### P4.2 — Static API/provider audit (code review complete; live verification BLOCKED)
 
-### P4.3 — Physical Android device verification
-- [ ] Install the latest CI-built APK on a physical Android device.
-- [ ] Verify first launch and account-free Local Mode without Firebase or mandatory login.
-- [ ] Verify NativeKeyVault save/list/select and persistence after app restart.
-- [ ] Verify NativeAiHttp generation with a real provider key held in the native vault.
-- [ ] Verify API keys do not appear in browser storage, server requests, app logs, or JavaScript bridge payloads.
-- [ ] Verify navigation, mobile layout, cancellation, timeout/error display, and app restart/recovery.
-- [ ] Record Android version/device model and test outcomes. CI APK compilation is not a substitute for this device test.
+- [x] Confirmed transport policy in `DirectAiClient.ts`: account-free Local Mode is forced to NativeAiHttp; Browser Preview Local Mode fails closed; Android does not fall back to JavaScript fetch; Gateway is available only to separately authenticated sessions when enabled.
+- [x] Confirmed provider adapter coverage for OpenAI, Gemini, Claude, and Custom OpenAI-compatible requests. Native parity tests assert all four adapters use the keyId/ownerUid bridge and do not pass raw provider secrets in JavaScript headers.
+- [x] Confirmed Custom provider validates a saved HTTPS base URL and delegates to the OpenAI-compatible request implementation; native bridge validates host/path against that saved base URL.
+- [x] Confirmed key-pool behavior: HTTP 429 cooldown/skip handling exists; key rotation is limited to failures known to occur before dispatch; ambiguous post-dispatch failures are not replayed.
+- [x] Confirmed automated tests cover DirectAi transport selection, provider response parsing, Gateway SSE/cancellation contracts, Local Mode no-server-fallback, key-vault secret sanitization, and provider bridge parity.
+- [ ] Live OpenAI/Gemini/Claude/Custom requests — **BLOCKED**: no user-owned live provider credentials were made available in this task. Mock/fixture tests are not live API evidence.
+- [ ] Production Gateway ON/OFF — **BLOCKED**: requires a deployed backend and separately authenticated account session. Do not route account-free Local Mode through Gateway.
+- [ ] Physical NativeAiHttp/NativeKeyVault execution — **BLOCKED**: requires installing and exercising the APK on a physical Android device.
+- No application source was changed in this audit; no provider key was requested, generated, or exposed.
 
-### P4.4 — End-to-end workflow quality and stabilization
-- [ ] Run Generate Idea end-to-end and confirm exactly one output per action.
-- [ ] Evaluate the idea against originality, logic, character motivation, world/setting, central conflict, unique hook, expandable beginning-middle-ending, cinematic potential, and continuity potential.
-- [ ] Run AI Novel Creation with empty preferences and with optional preferences.
-- [ ] Verify story → outline → blueprint approval sequencing and ensure no chapter prose is created before required approval.
-- [ ] Verify outline/blueprint consistency, character identity and voice, first-frame opening state, last-frame endpoint, connected motion, shot transitions, and Process 02 canon continuity.
-- [ ] Verify chapter continuation does not break existing story facts or approved Blueprint canon.
-- [ ] Record reproducible defects and add focused regression tests; do not weaken acceptance criteria.
-
-### P4.5 — Release readiness
-- [ ] Verify APK application ID/package name, version name, monotonically increasing version code, and release signing identity.
-- [ ] Verify signed APK installation and update compatibility on a physical Android device.
-- [ ] Inspect final release build output and confirm no production Mock mode or Firebase/login dependency has been reintroduced.
-- [ ] Record final artifact IDs, checksums, expiry dates, and CI run.
-- [ ] Resolve all critical/high-severity defects, or document an explicitly accepted exception and its impact.
-- [ ] Publish final release-readiness decision. Do not label unverified external checks as PASS.
-
-### P4.2 — Live API and provider verification
 - [ ] Execute a real request for OpenAI using a user-owned key; verify model selection, response parsing, streaming, cancellation, timeout, and sanitized errors.
 - [ ] Execute the same live checks for Gemini.
 - [ ] Execute the same live checks for Claude.
@@ -155,4 +131,4 @@ Phase 4 may close only when:
 5. Physical Android verification and applicable live-provider checks have recorded evidence, or the user explicitly accepts documented scope exceptions.
 6. Signed release APK metadata and artifacts are verified.
 
-**Current disposition:** P4.1 has substantial passing CI evidence but its final coverage-gap review and final-main CI record remain to be closed. P4.2 and P4.3 are pending real credentials/backend/device evidence. P4.4 and P4.5 remain open. Phase 4 is not complete.
+**Current disposition:** P4.1 automated regression audit is closed with CI #1407 passing. P4.2 static API/provider audit is complete; live provider and production Gateway checks are blocked on external credentials/backend. P4.3 is blocked on physical Android device access. P4.4 and P4.5 remain open. Phase 4 is not complete.
