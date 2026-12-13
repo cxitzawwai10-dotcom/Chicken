@@ -58,6 +58,51 @@ function resolveApprovedCharacterId(
   return matches.length === 1 ? matches[0].character_id : null;
 }
 
+function findCanonicalMemoryEntry<T>(
+  entries: T[],
+  canonicalEntries: readonly { id: string; name: string }[],
+  targetId: string,
+  targetName: string,
+  getId: (entry: T) => string,
+  getName: (entry: T) => string
+): T | undefined {
+  const byId = entries.find((entry) => getId(entry) === targetId);
+  if (byId) return byId;
+
+  const normalizedName = targetName.trim().toLowerCase();
+  if (!normalizedName) return undefined;
+  const canonicalNameMatches = canonicalEntries.filter(
+    (entry) => entry.name.trim().toLowerCase() === normalizedName
+  );
+  if (canonicalNameMatches.length !== 1) return undefined;
+
+  const memoryNameMatches = entries.filter(
+    (entry) => getName(entry).trim().toLowerCase() === normalizedName
+  );
+  if (memoryNameMatches.length !== 1) return undefined;
+  if (canonicalEntries.some((entry) => entry.id === getId(memoryNameMatches[0]))) {
+    return undefined;
+  }
+  return memoryNameMatches[0];
+}
+
+function findPlotThreadByReference<T extends { thread_id: string; title: string }>(
+  threads: T[],
+  threadId: string | null | undefined,
+  title: string | null | undefined
+): T | undefined {
+  const normalizedId = typeof threadId === 'string' ? threadId.trim() : '';
+  if (normalizedId) {
+    return threads.find((thread) => thread.thread_id === normalizedId);
+  }
+  const normalizedTitle = typeof title === 'string' ? title.trim().toLowerCase() : '';
+  if (!normalizedTitle) return undefined;
+  const matches = threads.filter(
+    (thread) => thread.title.trim().toLowerCase() === normalizedTitle
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function nextUniqueId(project: NovelProject, prefix: string): string {
   const existing = new Set(project.used_ids);
   let counter = 1;
@@ -235,9 +280,18 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
 
   const existingLocMem = next.story_memory.location_memory ?? [];
   const locationsSource = bpSource?.world_building.locations ?? next.world.locations;
+  const canonicalLocationRefs = locationsSource.map((location) => ({
+    id: location.location_id,
+    name: location.name,
+  }));
   const mappedLocs: LocationMemoryEntry[] = locationsSource.map((loc) => {
-    const prevLoc = existingLocMem.find(
-      (l) => l.location_id === loc.location_id || (loc.name.trim() && l.name.trim() === loc.name.trim())
+    const prevLoc = findCanonicalMemoryEntry(
+      existingLocMem,
+      canonicalLocationRefs,
+      loc.location_id,
+      loc.name,
+      (entry) => entry.location_id,
+      (entry) => entry.name
     );
     if (prevLoc) {
       return {
@@ -266,9 +320,18 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
 
   const existingObjMem = next.story_memory.object_memory ?? [];
   const objectsSource = bpSource?.world_building.important_objects ?? next.world.important_objects;
+  const canonicalObjectRefs = objectsSource.map((object) => ({
+    id: object.object_id,
+    name: object.name,
+  }));
   const mappedObjs: ObjectMemoryEntry[] = objectsSource.map((obj) => {
-    const prevObj = existingObjMem.find(
-      (o) => o.object_id === obj.object_id || (obj.name.trim() && o.name.trim() === obj.name.trim())
+    const prevObj = findCanonicalMemoryEntry(
+      existingObjMem,
+      canonicalObjectRefs,
+      obj.object_id,
+      obj.name,
+      (entry) => entry.object_id,
+      (entry) => entry.name
     );
     if (prevObj) {
       return {
@@ -772,9 +835,14 @@ export function commitChapterToContinuityMemory(
 
   // 4. Location memory
   for (const lc of proposal.location_changes) {
-    const idx = locMem.findIndex(
-      (l) => l.location_id === lc.location_id || l.name === lc.name
+    const matchingLocation = findCharacterByReference(
+      locMem,
+      lc.location_id,
+      lc.name,
+      (entry) => entry.location_id,
+      (entry) => entry.name
     );
+    const idx = matchingLocation ? locMem.indexOf(matchingLocation) : -1;
     const clueSummary = [lc.atmosphere, lc.visual_details].filter(Boolean).join(' · ');
     if (idx >= 0) {
       locMem[idx] = {
@@ -795,9 +863,14 @@ export function commitChapterToContinuityMemory(
 
   // 5. Object memory
   for (const oc of proposal.object_changes) {
-    const idx = objMem.findIndex(
-      (o) => o.object_id === oc.object_id || o.name === oc.name
+    const matchingObject = findCharacterByReference(
+      objMem,
+      oc.object_id,
+      oc.name,
+      (entry) => entry.object_id,
+      (entry) => entry.name
     );
+    const idx = matchingObject ? objMem.indexOf(matchingObject) : -1;
     if (idx >= 0) {
       objMem[idx] = {
         ...objMem[idx],
@@ -834,8 +907,10 @@ export function commitChapterToContinuityMemory(
         resolution_reference: null,
       });
     } else if (ptc.action === 'advance') {
-      const existing = next.story_memory.active_plot_threads.find(
-        (t) => t.thread_id === ptc.thread_id || t.title === ptc.title
+      const existing = findPlotThreadByReference(
+        next.story_memory.active_plot_threads,
+        ptc.thread_id,
+        ptc.title
       );
       if (existing) {
         existing.description = `${existing.description} → ${ptc.description}`;
@@ -844,9 +919,12 @@ export function commitChapterToContinuityMemory(
         existing.last_updated_part_id = null;
       }
     } else if (ptc.action === 'resolve') {
-      const idx = next.story_memory.active_plot_threads.findIndex(
-        (t) => t.thread_id === ptc.thread_id || t.title === ptc.title
+      const existing = findPlotThreadByReference(
+        next.story_memory.active_plot_threads,
+        ptc.thread_id,
+        ptc.title
       );
+      const idx = existing ? next.story_memory.active_plot_threads.indexOf(existing) : -1;
       if (idx >= 0) {
         const [resolved] = next.story_memory.active_plot_threads.splice(idx, 1);
         resolved.status = 'resolved';
