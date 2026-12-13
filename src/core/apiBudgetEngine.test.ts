@@ -260,6 +260,9 @@ test('approved Blueprint identity is retained while latest dynamic state overlay
     physical_state: 'Healthy',
     known_secrets_facts: [],
     possessions: [],
+    relationships_state: [],
+    last_updated_chapter_id: null,
+    last_updated_chapter_number: null,
   }];
   const context = buildSelectiveChapterContext(project, project.story_blueprint!.chapter_outlines[0].chapter_id, 16000, { requireApprovedCanon: true });
   const selected = context.relevantCharacters.find((character) => character.character_id === canonical.character_id);
