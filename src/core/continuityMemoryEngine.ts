@@ -235,7 +235,7 @@ export function validateChapterContinuityAgainstMemory(
     project.chapters
       .filter((chapter) => {
         if (chapter.approval_status !== 'approved') return false;
-        if (!approvedBlueprint) return true;
+        if (!approvedBlueprint) return !project.story_blueprint;
         return (
           chapter.chapter_lifecycle_status === 'APPROVED' &&
           chapter.explicitly_approved_by_user === true &&
@@ -277,7 +277,7 @@ export function validateChapterContinuityAgainstMemory(
   // chapter updates must never create false continuity conflicts in an earlier chapter.
   const allCharacterMemory = project.story_memory.character_memory ?? [];
   const charMemory = allCharacterMemory.filter((memory) => {
-    if (!approvedBlueprint) return true; // Preserve legacy projects without an approved Blueprint.
+    if (!approvedBlueprint) return !project.story_blueprint; // Only legacy projects without a Blueprint may use legacy memory.
     const hasUpdateReference =
       Boolean(memory.last_updated_chapter_id) || memory.last_updated_chapter_number !== null;
     if (!hasUpdateReference) return true;
