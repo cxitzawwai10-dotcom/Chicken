@@ -13,7 +13,7 @@ import { createEmptyProject } from './studioEngine';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 
-function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number; useCanonicalLabels?: boolean }) {
+function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number; useCanonicalLabels?: boolean; targetChapters?: number; targetChapterNumber?: number }) {
   const project = createEmptyProject('PROJECT_CONTEXT_CANON', 'Approved Context');
   project.story_input.title = 'Approved Context';
   project.story_input.genre = 'Mystery, Drama';
@@ -22,10 +22,10 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
   project.story_input.planned_ending = 'The truth is revealed.';
   project.story_input.main_characters = 'ကိုသက်နိုင်, မေသူဇာ';
   project.story_input.setting_and_era = '1998 Yangon';
-  project.story_input.target_chapters = 2;
+  project.story_input.target_chapters = labels?.targetChapters ?? 2;
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
-  const targetOutline = outlined.story_blueprint!.chapter_outlines[0];
+  const targetOutline = outlined.story_blueprint!.chapter_outlines.find((chapter) => chapter.chapter_number === (labels?.targetChapterNumber ?? 1)) ?? outlined.story_blueprint!.chapter_outlines[0];
   if (labels?.useCanonicalLabels) {
     targetOutline.characters_involved = outlined.characters.map((character) => character.character_name);
     targetOutline.locations_used = outlined.world.locations.map((location) => location.name);
@@ -400,4 +400,47 @@ test('multiple approved character and location labels retain exact canon identit
   assert.equal(selectedFirst.current_location, 'Current location FIRST');
   assert.equal(selectedSecond.emotional_state, 'Emotional state SECOND');
   assert.equal(selectedSecond.current_location, 'Current location SECOND');
+});
+
+
+test('12-chapter Long Novel keeps approved canon and the immediately preceding chapter handoff at the final chapter', () => {
+  const project = createApprovedContextProject({
+    targetChapters: 12,
+    targetChapterNumber: 12,
+    characters: ['Extra Character 1', 'Extra Character 2'],
+    locations: ['Extra Location 1', 'Extra Location 2'],
+    extraCharacters: 2,
+    extraLocations: 2,
+  });
+  const blueprint = project.story_blueprint!;
+  assert.equal(blueprint.chapter_outlines.length, 12);
+  const targetOutline = blueprint.chapter_outlines[11];
+  const previousOutline = blueprint.chapter_outlines[10];
+  assert.equal(targetOutline.chapter_number, 12);
+  assert.equal(targetOutline.chapter_id, blueprint.chapter_outlines[11].chapter_id);
+
+  project.story_memory.approved_chapter_summaries = [{
+    chapter_id: previousOutline.chapter_id,
+    chapter_number: previousOutline.chapter_number,
+    title: previousOutline.title,
+    summary: 'Chapter 11 approved event: the archive key is recovered.',
+    chapter_ending: 'Chapter 11 approved ending: the locked archive door opens.',
+  }];
+
+  const context = buildSelectiveChapterContext(project, targetOutline.chapter_id, 16000, { requireApprovedCanon: true });
+
+  assert.equal(context.blueprintSummary.blueprint_version, blueprint.approved_version_number);
+  assert.equal(context.chapterOutline.chapter_id, targetOutline.chapter_id);
+  assert.equal(context.chapterOutline.chapter_number, 12);
+  assert.deepEqual(
+    context.relevantCharacters.map((character) => character.name),
+    ['Extra Character 1', 'Extra Character 2']
+  );
+  assert.deepEqual(
+    context.relevantLocations.map((location) => location.name),
+    ['Extra Location 1', 'Extra Location 2']
+  );
+  assert.equal(context.previousChapterSummary, 'Chapter 11 approved event: the archive key is recovered.');
+  assert.equal(context.previousChapterEnding, 'Chapter 11 approved ending: the locked archive door opens.');
+  assert.deepEqual(context.referenceWarnings, []);
 });
