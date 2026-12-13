@@ -1159,6 +1159,8 @@ test('Unified single-chapter Process 02 rejects missing/invalid chapterId, proce
   );
 
   // Regenerating Chapter 1 after Chapter 2 must retain canonical chapter chronology.
+  const postCh2SceneIds = new Set(postCh2Scenes.map((scene) => scene.scene_id));
+  const postCh2Shots = ch2Result.project.shots.filter((shot) => postCh2SceneIds.has(shot.scene_id));
   const ch2ShotsSnapshot = JSON.stringify(postCh2Shots);
   const regeneratedCh1 = await runCinematicProductionPipeline(ch2Result.project, {
     chapterId: 'CH_001',
