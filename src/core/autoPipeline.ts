@@ -238,6 +238,18 @@ export function buildVisualContinuityDescriptor(project: NovelProject, scene?: S
     .join('; ');
 }
 
+export function ensureFramePromptCharacterContinuity(prompt: string, characterDescriptor: string): string {
+  const descriptor = characterDescriptor.trim();
+  if (
+    !descriptor ||
+    descriptor.startsWith('No verified scene character profile') ||
+    prompt.toLowerCase().includes(descriptor.toLowerCase())
+  ) {
+    return prompt;
+  }
+  return `${prompt.trim()} Visual continuity: ${descriptor}.`;
+}
+
 function ensureFirstFramePrompt(project: NovelProject, shot: ShotRecord, scene?: SceneRecord): ShotRecord {
   const charDesc = buildVisualContinuityDescriptor(project, scene);
   const era = project.world.era_and_geography || 'Period Myanmar setting';
@@ -245,7 +257,14 @@ function ensureFirstFramePrompt(project: NovelProject, shot: ShotRecord, scene?:
   const frameStyleClause = buildCompactFrameStyleClause(project.visualStyleConfig);
   const base = shot.first_frame_prompt.trim();
   if (base.length >= 30 && base.includes(scene?.location || loc.slice(0, 8))) {
-    return applyVisualStyleToShotRecord(shot, project, scene);
+    const withCharacterContinuity = ensureFramePromptCharacterContinuity(base, charDesc);
+    return applyVisualStyleToShotRecord(
+      withCharacterContinuity === base
+        ? shot
+        : { ...shot, first_frame_prompt: withCharacterContinuity, updated_at: nowIso() },
+      project,
+      scene
+    );
   }
   const enriched =
     base.length >= 20
@@ -264,7 +283,14 @@ function ensureLastFramePrompt(project: NovelProject, shot: ShotRecord, scene?: 
   const frameStyleClause = buildCompactFrameStyleClause(project.visualStyleConfig);
   const base = shot.last_frame_prompt.trim();
   if (base.length >= 30) {
-    return applyVisualStyleToShotRecord(shot, project, scene);
+    const withCharacterContinuity = ensureFramePromptCharacterContinuity(base, charDesc);
+    return applyVisualStyleToShotRecord(
+      withCharacterContinuity === base
+        ? shot
+        : { ...shot, last_frame_prompt: withCharacterContinuity, updated_at: nowIso() },
+      project,
+      scene
+    );
   }
   const enriched = `Cinematic closing film frame (preserving exact scene continuity at ${loc}), ${charDesc}, after ${shot.character_action || 'completing beat'}, expression: ${shot.facial_expression || 'focused emotion'}, ${shot.lighting}, ${frameStyleClause}, no text.`;
   return applyVisualStyleToShotRecord(
