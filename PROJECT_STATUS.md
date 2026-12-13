@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-13T13:47:13.021Z
-- **Current main commit:** [878260bfd8c9](https://github.com/cxitzawwai10-dotcom/Chicken/commit/878260bfd8c9bf483e10eb1963d1c3b1fb97831b)
+- **Last updated (UTC):** 2026-12-13T13:55:48.370Z
+- **Current main commit:** [2b37ca4b7c0e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/2b37ca4b7c0e56a959a7928e9542073d4c6da5dd)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#153](https://github.com/cxitzawwai10-dotcom/Chicken/pull/153) | fix(cinematic): validate last-frame lighting continuity | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49118212750) |
 
 ## Latest successful main Android build
 
