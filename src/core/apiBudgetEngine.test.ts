@@ -25,29 +25,29 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
   project.story_input.target_chapters = 2;
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
-  const blueprintDraft = buildStoryBlueprintDraft(outlined);
+  const targetOutline = outlined.story_blueprint!.chapter_outlines[0];
   if (labels?.useCanonicalLabels) {
-    blueprintDraft.chapter_outlines[0].characters_involved = blueprintDraft.characters.map((character) => character.name);
-    blueprintDraft.chapter_outlines[0].locations_used = blueprintDraft.world_building.locations.map((location) => location.name);
-    blueprintDraft.chapter_outlines[0].location = blueprintDraft.world_building.locations[0]?.name ?? '';
+    targetOutline.characters_involved = outlined.characters.map((character) => character.character_name);
+    targetOutline.locations_used = outlined.world.locations.map((location) => location.name);
+    targetOutline.location = outlined.world.locations[0]?.name ?? '';
   }
-  if (labels?.characters) blueprintDraft.chapter_outlines[0].characters_involved = labels.characters;
+  if (labels?.characters) targetOutline.characters_involved = labels.characters;
   if (labels?.locations) {
-    blueprintDraft.chapter_outlines[0].locations_used = labels.locations;
-    blueprintDraft.chapter_outlines[0].location = labels.locations[0] ?? '';
+    targetOutline.locations_used = labels.locations;
+    targetOutline.location = labels.locations[0] ?? '';
   }
+  const blueprintDraft = buildStoryBlueprintDraft(outlined);
   for (let index = 0; index < (labels?.extraCharacters ?? 0); index += 1) {
     const extra = structuredClone(blueprintDraft.characters[0]);
     extra.character_id = `CHAR_EXTRA_${index + 1}`;
     extra.name = `Extra Character ${index + 1}`;
-    extra.relationships = [];
     blueprintDraft.characters.push(extra);
   }
   for (let index = 0; index < (labels?.extraLocations ?? 0); index += 1) {
-    const extra = structuredClone(blueprintDraft.world_building.locations[0]);
+    const extra = structuredClone(blueprintDraft.locations[0]);
     extra.location_id = `LOC_EXTRA_${index + 1}`;
     extra.name = `Extra Location ${index + 1}`;
-    blueprintDraft.world_building.locations.push(extra);
+    blueprintDraft.locations.push(extra);
   }
   blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
   return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
