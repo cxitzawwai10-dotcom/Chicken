@@ -195,72 +195,33 @@ export interface ShotProductionContext {
   };
 }
 
-function buildWritingPreferencesFromProject(
-  project: NovelProject,
-  mainStoryInfo?: BlueprintMainStoryInfo
+function buildWritingPreferencesFromApprovedBlueprint(
+  mainStoryInfo: BlueprintMainStoryInfo,
+  plotArchitecture: BlueprintPlotArchitecture,
+  config?: NovelProject['my_own_story_config']
 ): WritingPreferences {
-  if (project.writing_preferences) {
-    return structuredClone(project.writing_preferences);
-  }
-  const cfg = project.my_own_story_config;
-  const genres =
-    mainStoryInfo?.genre?.length
-      ? mainStoryInfo.genre
-      : cfg?.foundation.genres?.length
-      ? cfg.foundation.genres
-      : project.project.genre;
-  const themes =
-    mainStoryInfo?.theme?.length
-      ? mainStoryInfo.theme
-      : cfg?.foundation.themes?.length
-      ? cfg.foundation.themes
-      : project.story_bible.theme;
   return {
-    story_source: cfg?.foundation.story_source ?? 'AI Original',
-    genres: [...genres],
-    story_tone: mainStoryInfo?.tone || cfg?.foundation.story_tone || project.story_bible.tone || '',
-    plot_structure:
-      mainStoryInfo?.plot_structure ||
-      cfg?.foundation.plot_structure ||
-      project.story_bible.plot_structure ||
-      '',
-    conflicts: cfg?.foundation.conflicts ? [...cfg.foundation.conflicts] : [],
-    themes: [...themes],
-    writing_style:
-      mainStoryInfo?.writing_style ||
-      cfg?.writing_structure.writing_style ||
-      project.story_bible.writing_style ||
-      '',
+    // These three fields are user workflow controls, not story canon.
+    // Keep them available without allowing them to override approved story facts.
+    story_source: config?.foundation.story_source ?? '',
+    genres: [...(mainStoryInfo.genre ?? [])],
+    story_tone: mainStoryInfo.tone ?? '',
+    plot_structure: mainStoryInfo.plot_structure ?? '',
+    conflicts: plotArchitecture.central_conflict?.trim()
+      ? [plotArchitecture.central_conflict.trim()]
+      : [],
+    themes: [...(mainStoryInfo.theme ?? [])],
+    writing_style: mainStoryInfo.writing_style ?? '',
     narrative_perspective:
-      mainStoryInfo?.point_of_view ||
-      cfg?.writing_structure.narrative_perspective ||
-      project.story_bible.point_of_view ||
-      '',
-    novel_length: cfg?.writing_structure.novel_length || '',
-    timeline_era: cfg?.writing_structure.timeline_era || '',
-    chronology_notes:
-      mainStoryInfo?.chronology_notes ||
-      cfg?.writing_structure.chronology_notes ||
-      project.story_bible.timeline_chronology ||
-      '',
-    ending_style:
-      mainStoryInfo?.ending_style_preference ||
-      cfg?.writing_structure.ending_style ||
-      project.story_bible.ending_style ||
-      '',
-    audience_rating: cfg?.story_control.audience_rating || '',
-    custom_content_boundaries: cfg?.story_control.custom_content_boundaries || '',
-    continuity_rules:
-      mainStoryInfo?.continuity_rules?.length
-        ? [...mainStoryInfo.continuity_rules]
-        : cfg?.story_control.continuity_rules
-        ? [...cfg.story_control.continuity_rules]
-        : [],
-    special_instructions:
-      mainStoryInfo?.special_instructions ||
-      cfg?.story_control.custom_instructions ||
-      project.story_bible.custom_instructions ||
-      '',
+      mainStoryInfo.narrative_perspective || mainStoryInfo.point_of_view || '',
+    novel_length: config?.writing_structure.novel_length ?? '',
+    timeline_era: mainStoryInfo.story_setting ?? '',
+    chronology_notes: mainStoryInfo.chronology_notes ?? '',
+    ending_style: mainStoryInfo.ending_style_preference ?? '',
+    audience_rating: mainStoryInfo.target_audience ?? '',
+    custom_content_boundaries: config?.story_control.custom_content_boundaries ?? '',
+    continuity_rules: [...(mainStoryInfo.continuity_rules ?? [])],
+    special_instructions: mainStoryInfo.special_instructions ?? '',
   };
 }
 
@@ -316,7 +277,11 @@ export function resolveApprovedCanonContext(project: NovelProject): ApprovedCano
     plot_architecture: structuredClone(canon.plot_architecture),
     ending_architecture: structuredClone(canon.ending_architecture),
     chapter_outlines: structuredClone(canon.chapter_outlines ?? []),
-    writing_preferences: buildWritingPreferencesFromProject(project, canon.main_story_info),
+    writing_preferences: buildWritingPreferencesFromApprovedBlueprint(
+      canon.main_story_info,
+      canon.plot_architecture,
+      project.my_own_story_config
+    ),
     dynamic_memory: {
       character_states: structuredClone(project.story_memory.character_states ?? []),
       character_memory: structuredClone(project.story_memory.character_memory ?? []),
