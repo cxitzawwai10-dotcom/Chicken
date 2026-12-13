@@ -728,9 +728,10 @@ export function validateShotSequenceContinuity(
     // 4. Lighting / time-of-day vs Scene & Previous Shot
     if (scene) {
       const firstLower = shot.first_frame_prompt.toLowerCase();
+      const lastLower = shot.last_frame_prompt.toLowerCase();
       const lightLower = shot.lighting.toLowerCase();
       if (scene.day_or_night === 'NIGHT' || scene.day_or_night === 'DUSK') {
-        if (DAYLIGHT_CONFLICT_TERMS.some((t) => firstLower.includes(t) || lightLower.includes(t))) {
+        if (DAYLIGHT_CONFLICT_TERMS.some((t) => firstLower.includes(t) || lastLower.includes(t) || lightLower.includes(t))) {
           pushIssue(
             'CRITICAL',
             shot.shot_id,
@@ -742,7 +743,7 @@ export function validateShotSequenceContinuity(
         }
       } else if (scene.day_or_night === 'DAY') {
         const lightingLower = normalizeLower(shot.lighting);
-        if (MIDNIGHT_CONFLICT_TERMS.some((t) => firstLower.includes(t) || lightingLower.includes(t))) {
+        if (MIDNIGHT_CONFLICT_TERMS.some((t) => firstLower.includes(t) || lastLower.includes(t) || lightingLower.includes(t))) {
           pushIssue(
             'MAJOR',
             shot.shot_id,

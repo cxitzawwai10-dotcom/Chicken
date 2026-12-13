@@ -224,6 +224,52 @@ test('sequence validator detects midnight lighting metadata inside a DAY scene e
   ));
 });
 
+test('sequence validator detects midnight lighting in a DAY scene Last Frame prompt', () => {
+  const sample = createProductionSampleStudioProject('PROJECT_DAY_LAST_FRAME_LIGHTING');
+  const dayScene = sample.scenes.find((scene) => scene.scene_id === 'SCENE_001');
+  assert.ok(dayScene);
+  dayScene.day_or_night = 'DAY';
+
+  const corrupted = structuredClone(sample.shots);
+  corrupted[0] = {
+    ...corrupted[0],
+    lighting: 'soft practical archive lamp',
+    first_frame_prompt: '1998 Yangon archive, archivist examines an old film canister under a practical lamp',
+    last_frame_prompt: 'Midnight darkroom with pitch black safelight and deep black shadows',
+  };
+
+  const result = validateShotSequenceContinuity(sample, corrupted, sample.scenes);
+  assert.equal(result.valid, false);
+  assert.ok(result.issues.some((issue) =>
+    issue.shot_id === 'SHOT_001' &&
+    issue.category === 'lighting_time' &&
+    issue.message.includes('DAY scene')
+  ));
+});
+
+test('sequence validator detects daylight lighting in a NIGHT scene Last Frame prompt', () => {
+  const sample = createProductionSampleStudioProject('PROJECT_NIGHT_LAST_FRAME_LIGHTING');
+  const nightScene = sample.scenes.find((scene) => scene.scene_id === 'SCENE_001');
+  assert.ok(nightScene);
+  nightScene.day_or_night = 'NIGHT';
+
+  const corrupted = structuredClone(sample.shots);
+  corrupted[0] = {
+    ...corrupted[0],
+    lighting: 'warm tungsten practical lamp',
+    first_frame_prompt: '1998 Yangon archive, archivist examines an old film canister under a practical lamp',
+    last_frame_prompt: 'Bright midday harsh noon sunlight floods the archive room',
+  };
+
+  const result = validateShotSequenceContinuity(sample, corrupted, sample.scenes);
+  assert.equal(result.valid, false);
+  assert.ok(result.issues.some((issue) =>
+    issue.shot_id === 'SHOT_001' &&
+    issue.category === 'lighting_time' &&
+    issue.message.includes('NIGHT scene')
+  ));
+});
+
 test('sequence validator detects pairwise lighting, wardrobe, era, and boundary continuity errors and auto-repair fixes neighbors cleanly', () => {
   const sample = createProductionSampleStudioProject('PROJECT_SEQ_REPAIR');
   const corrupted = structuredClone(sample.shots);
