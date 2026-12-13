@@ -483,7 +483,7 @@ test('chapter continuity audit and commit resolve character changes by stable ID
       personality: character.personality,
       backstory: character.background,
       speech_pattern: character.speech_pattern,
-      arc_goal: character.arc_goal,
+      arc_goal: character.character_arc,
     },
     current_state: {
       location_id: null,
