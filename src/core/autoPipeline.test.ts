@@ -38,6 +38,7 @@ import {
   runSingleChapterPipeline as runSingleChapterPipelineWithGenerators,
   validateShotForAutomation,
   buildVisualContinuityDescriptor,
+  ensureFramePromptCharacterContinuity,
   type AutomatedPipelineOptions,
   type PipelineAiGenerators,
 } from './autoPipeline';
@@ -1228,4 +1229,21 @@ test('visual continuity descriptor resolves only verified scene characters', () 
 
   assert.match(buildVisualContinuityDescriptor(project), /Ann \(/);
   assert.match(buildVisualContinuityDescriptor(project), /Ko Min \(/);
+});
+
+test('long first/last frame prompts retain verified character identity without duplication or guessing', () => {
+  const descriptor = 'Annette (long braided hair; wearing red jacket)';
+  const firstPrompt = 'A cinematic wide shot in the old archive at dusk, warm practical lighting and deep shadows.';
+  const lastPrompt = 'The camera settles on the doorway as rain moves across the street outside.';
+  const firstWithIdentity = ensureFramePromptCharacterContinuity(firstPrompt, descriptor);
+  const lastWithIdentity = ensureFramePromptCharacterContinuity(lastPrompt, descriptor);
+
+  assert.ok(firstWithIdentity.includes(descriptor));
+  assert.ok(lastWithIdentity.includes(descriptor));
+  assert.equal(ensureFramePromptCharacterContinuity(firstWithIdentity, descriptor), firstWithIdentity);
+  assert.equal(
+    ensureFramePromptCharacterContinuity(firstPrompt, 'No verified scene character profile; preserve identity only from explicit scene and shot details'),
+    firstPrompt,
+    'unverified profiles are never guessed or injected'
+  );
 });
