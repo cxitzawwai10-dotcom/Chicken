@@ -221,6 +221,7 @@ export interface SelectiveChapterContext {
     title: string;
     description: string;
   }>;
+  referenceWarnings: string[];
   previousChapterSummary: string | null;
   previousChapterEnding: string | null;
   estimatedContextTokens: number;
@@ -268,9 +269,26 @@ export function buildSelectiveChapterContext(
     .filter((s) => s.chapter_number < chapterNum)
     .sort((a, b) => b.chapter_number - a.chapter_number)[0];
 
-  const charFilterNames = new Set(
-    (outline?.characters_involved ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean)
-  );
+  const characterLabels = (outline?.characters_involved ?? []).map((label) => label.trim()).filter(Boolean);
+  const charFilterNames = new Set(characterLabels.map((label) => label.toLowerCase()));
+  const canonicalCharacters = canonSource?.character_architecture ?? [];
+  const characterLabelMatches = characterLabels.map((label) => ({
+    label,
+    matches: canonicalCharacters.filter(
+      (character) =>
+        character.name.trim().toLowerCase() === label.toLowerCase() ||
+        character.character_id.trim().toLowerCase() === label.toLowerCase()
+    ),
+  }));
+  const unresolvedCharacterLabels = characterLabelMatches.filter((entry) => entry.matches.length === 0);
+  const ambiguousCharacterLabels = characterLabelMatches.filter((entry) => entry.matches.length > 1);
+  const referenceWarnings: string[] = [];
+  unresolvedCharacterLabels.forEach(({ label }) => {
+    referenceWarnings.push(`Chapter character label "${label}" has no exact approved character name or ID match; full approved cast context is used to avoid silently dropping characters.`);
+  });
+  ambiguousCharacterLabels.forEach(({ label, matches }) => {
+    referenceWarnings.push(`Chapter character label "${label}" matches multiple approved characters (${matches.map((character) => character.character_id).join(', ')}); full approved cast context is used until the reference is clarified.`);
+  });
   const charMemoryMap = new Map(
     (project.story_memory.character_memory ?? []).map((cm) => [cm.character_id, cm])
   );
@@ -287,6 +305,8 @@ export function buildSelectiveChapterContext(
         .filter(
           (character) =>
             charFilterNames.size === 0 ||
+            unresolvedCharacterLabels.length > 0 ||
+            ambiguousCharacterLabels.length > 0 ||
             charFilterNames.has(character.name.trim().toLowerCase()) ||
             charFilterNames.has(character.character_id.trim().toLowerCase())
         )
@@ -332,14 +352,34 @@ export function buildSelectiveChapterContext(
           };
         });
 
-  const locNames = new Set(
-    (outline?.locations_used ?? []).map((l) => l.trim().toLowerCase()).filter(Boolean)
-  );
+  const locationLabels = Array.from(new Set([
+    ...(outline?.locations_used ?? []),
+    ...(outline?.location ? [outline.location] : []),
+  ].map((label) => label.trim()).filter(Boolean)));
+  const locNames = new Set(locationLabels.map((label) => label.toLowerCase()));
   const allLocations = canonSource?.world_building.locations ?? project.world.locations;
+  const locationLabelMatches = locationLabels.map((label) => ({
+    label,
+    matches: allLocations.filter(
+      (location) =>
+        location.name.trim().toLowerCase() === label.toLowerCase() ||
+        location.location_id.trim().toLowerCase() === label.toLowerCase()
+    ),
+  }));
+  const unresolvedLocationLabels = locationLabelMatches.filter((entry) => entry.matches.length === 0);
+  const ambiguousLocationLabels = locationLabelMatches.filter((entry) => entry.matches.length > 1);
+  unresolvedLocationLabels.forEach(({ label }) => {
+    referenceWarnings.push(`Chapter location label "${label}" has no exact approved location name or ID match; full approved location context is used to avoid silently dropping locations.`);
+  });
+  ambiguousLocationLabels.forEach(({ label, matches }) => {
+    referenceWarnings.push(`Chapter location label "${label}" matches multiple approved locations (${matches.map((location) => location.location_id).join(', ')}); full approved location context is used until the reference is clarified.`);
+  });
   const selectedLocations = allLocations
     .filter(
       (l) =>
         locNames.size === 0 ||
+        unresolvedLocationLabels.length > 0 ||
+        ambiguousLocationLabels.length > 0 ||
         locNames.has(l.name.trim().toLowerCase()) ||
         locNames.has(l.location_id.trim().toLowerCase())
     )
@@ -398,6 +438,7 @@ export function buildSelectiveChapterContext(
     relevantLocations: selectedLocations,
     relevantWorldRules: worldRules,
     activePlotThreads: activeThreads,
+    referenceWarnings,
     previousChapterSummary:
       prevApprovedChapter?.chapter_summary || prevSummaryEntry?.summary || null,
     previousChapterEnding:
