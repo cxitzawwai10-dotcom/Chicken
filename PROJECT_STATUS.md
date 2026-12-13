@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-13T16:59:05.867Z
-- **Current main commit:** [dd2bd2a661eb](https://github.com/cxitzawwai10-dotcom/Chicken/commit/dd2bd2a661eb40ad7060064d030ceeefe9c8c7cd)
+- **Last updated (UTC):** 2026-12-13T16:59:57.156Z
+- **Current main commit:** [1f0211d168dd](https://github.com/cxitzawwai10-dotcom/Chicken/commit/1f0211d168dd2bca574c22abfe7183564edb00e2)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#164](https://github.com/cxitzawwai10-dotcom/Chicken/pull/164) | P5.1: harden approved canon and multi-character context | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49137462117) |
+| [#164](https://github.com/cxitzawwai10-dotcom/Chicken/pull/164) | P5.1: harden approved canon and multi-character context | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49137549571) |
 
 ## Latest successful main Android build
 
