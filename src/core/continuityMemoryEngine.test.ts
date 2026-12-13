@@ -665,6 +665,87 @@ test('chapter continuity audit and commit resolve character changes by stable ID
   assert.equal(secondMemory.emotional_state, 'Steady');
 });
 
+test('approved Blueprint rejects unknown Character IDs and resolves unique legacy name-only memory updates', () => {
+  const project = createApprovedMultiChapterContinuityProject();
+  const unknownIdProposal: MemoryUpdateProposal = {
+    new_facts: [],
+    character_changes: [{
+      character_id: 'CHAR_NOT_IN_BLUEPRINT',
+      character_name: 'မေသူ',
+      location_id: null,
+      location_name: 'Must not be committed',
+      physical_condition: null,
+      emotional_condition: 'Unknown character',
+      new_knowledge: [],
+      new_possessions: [],
+      removed_possessions: [],
+      clothing: null,
+      relationship_updates: [],
+      visual_change_note: null,
+    }],
+    timeline_events: [],
+    plot_thread_changes: [],
+    location_changes: [],
+    object_changes: [],
+  };
+
+  const audit = validateChapterContinuityAgainstMemory(
+    project,
+    'CH_003',
+    'မေသူသည် စာအုပ်ကို ဖွင့်ကြည့်လိုက်သည်။ '.repeat(5),
+    unknownIdProposal
+  );
+  assert.equal(audit.continuityReport.status, 'blocked_critical');
+  assert.ok(
+    audit.continuityReport.issues.some(
+      (issue) =>
+        issue.severity === 'CRITICAL' &&
+        issue.category === 'Canon Reference / Character' &&
+        issue.description.includes('CHAR_NOT_IN_BLUEPRINT')
+    )
+  );
+  assert.throws(
+    () => commitChapterToContinuityMemory(
+      project,
+      'CH_002',
+      unknownIdProposal,
+      'Blocked summary',
+      'Blocked ending'
+    ),
+    /unknown or ambiguous approved Character/i
+  );
+
+  const legacyNameOnlyProposal: MemoryUpdateProposal = {
+    ...unknownIdProposal,
+    character_changes: [{
+      ...unknownIdProposal.character_changes[0],
+      character_id: '',
+      character_name: 'မေသူ',
+      location_name: 'Resolved by unique approved name',
+      emotional_condition: 'Resolved legacy update',
+    }],
+  };
+  const committed = commitChapterToContinuityMemory(
+    project,
+    'CH_002',
+    legacyNameOnlyProposal,
+    'Legacy update summary',
+    'Legacy update ending'
+  );
+  const canonicalMemory = committed.story_memory.character_memory?.find(
+    (entry) => entry.character_id === 'CHAR_001'
+  );
+  assert.ok(canonicalMemory);
+  assert.equal(canonicalMemory.current_location, 'Resolved by unique approved name');
+  assert.equal(canonicalMemory.emotional_state, 'Resolved legacy update');
+  assert.equal(
+    committed.story_memory.character_memory?.some(
+      (entry) => entry.character_id === 'CHAR_NOT_IN_BLUEPRINT'
+    ),
+    false
+  );
+});
+
 test('approved continuity commit stamps the chapter that advances a plot thread', () => {
   const project = createApprovedMultiChapterContinuityProject();
   project.story_memory.active_plot_threads = [{
