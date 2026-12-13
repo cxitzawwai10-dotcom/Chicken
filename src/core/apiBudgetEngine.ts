@@ -788,13 +788,13 @@ export function buildSelectiveChapterContext(
     title: source.title,
     summary: source.summary,
     ending_state: source.ending_state,
-    location_changes: source.part.memory_update_proposal.location_changes.map((change) => ({
+    location_changes: (source.part.memory_update_proposal?.location_changes ?? []).map((change) => ({
       location_id: change.location_id,
       name: change.name,
       atmosphere: change.atmosphere,
       visual_details: change.visual_details,
     })),
-    object_changes: source.part.memory_update_proposal.object_changes.map((change) => ({
+    object_changes: (source.part.memory_update_proposal?.object_changes ?? []).map((change) => ({
       object_id: change.object_id,
       name: change.name,
       new_owner_id: change.new_owner_id,
@@ -852,7 +852,7 @@ export function buildSelectiveChapterContext(
       snapshotChapterId ??
       revisionChapterId ??
       (lastUpdatedPartId ? approvedPartById.get(lastUpdatedPartId)?.chapter_id : null) ??
-      (!thread.last_updated_at ? thread.introduced_in.chapter_id : null);
+      (!thread.last_updated_at && !thread.introduced_in.part_id ? thread.introduced_in.chapter_id : null);
     const hasUnresolvedLastUpdate =
       Boolean(thread.last_updated_at) && !lastUpdatedChapterId && !lastUpdatedPartId;
     const lastUpdatedBeforeTarget = hasUnresolvedLastUpdate
