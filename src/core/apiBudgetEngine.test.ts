@@ -594,7 +594,7 @@ test('chapter context includes approved facts, objects, locations and prior chro
     {
       fact_id: 'FACT_PRIOR',
       fact: 'Chapter 2 revealed the archive key was hidden.',
-      source_stage: 'CH_002:PART_001',
+      source_stage: 'CH_002:CH_002_PART_001',
       confirmed_at: '2026-01-02T00:00:00.000Z',
       provenance: 'approved_part',
     },
@@ -881,8 +881,43 @@ test('chapter context includes approved facts, objects, locations and prior chro
   ];
 
   const futureCharacterState = structuredClone(project.characters.find((character) => character.character_id === firstCharacter.character_id)!);
-  futureCharacterState.current_state.emotional_condition = 'FUTURE EMOTIONAL STATE';
-  futureCharacterState.current_state.location_name = 'FUTURE LOCATION';
+  const stateAfterTargetPriorPart = structuredClone(futureCharacterState.current_state);
+  stateAfterTargetPriorPart.emotional_condition = 'Calm after approved Part 1';
+  stateAfterTargetPriorPart.location_name = 'Approved Part 1 location';
+  stateAfterTargetPriorPart.knowledge = ['Part 1 revealed the archive symbol.'];
+  stateAfterTargetPriorPart.possessions = ['Archive key from Part 1'];
+  const stateAfterTargetPart = structuredClone(stateAfterTargetPriorPart);
+  stateAfterTargetPart.emotional_condition = 'FUTURE STATE AFTER TARGET PART';
+  const stateInFutureChapter = structuredClone(stateAfterTargetPart);
+  stateInFutureChapter.location_name = 'FUTURE LOCATION';
+  stateInFutureChapter.emotional_condition = 'FUTURE EMOTIONAL STATE';
+  futureCharacterState.current_state = stateInFutureChapter;
+  futureCharacterState.state_history = [
+    {
+      snapshot_id: 'SNAP_CH3_PART2',
+      chapter_id: 'CH_003',
+      part_id: 'CH_003_PART_002',
+      recorded_at: '2026-01-03T00:00:00.000Z',
+      reason: 'Before approved Part 2 memory commit',
+      state: stateAfterTargetPriorPart,
+    },
+    {
+      snapshot_id: 'SNAP_CH3_PART3',
+      chapter_id: 'CH_003',
+      part_id: 'CH_003_PART_003',
+      recorded_at: '2026-01-03T00:01:00.000Z',
+      reason: 'Before approved Part 3 memory commit',
+      state: stateAfterTargetPart,
+    },
+    {
+      snapshot_id: 'SNAP_CH4_PART1',
+      chapter_id: 'CH_004',
+      part_id: 'CH_004_PART_001',
+      recorded_at: '2026-01-04T00:00:00.000Z',
+      reason: 'Before future chapter memory commit',
+      state: stateInFutureChapter,
+    },
+  ];
   project.story_memory.character_states = [futureCharacterState];
   project.story_memory.character_memory = [{
     character_id: firstCharacter.character_id,
@@ -905,11 +940,11 @@ test('chapter context includes approved facts, objects, locations and prior chro
 
   assert.deepEqual(
     context.confirmedFacts.map((fact) => fact.fact_id),
-    ['FACT_GLOBAL_ARCH', 'FACT_GLOBAL_USER', 'FACT_PRIOR']
+    ['FACT_GLOBAL_ARCH', 'FACT_GLOBAL_USER', 'FACT_PRIOR', 'FACT_CURRENT_PART_1']
   );
   assert.deepEqual(
     context.confirmedTimelineEvents.map((event) => event.event_id),
-    ['EVENT_GLOBAL', 'EVENT_PRIOR']
+    ['EVENT_GLOBAL', 'EVENT_PRIOR', 'EVENT_CURRENT_PART_1']
   );
   assert.deepEqual(
     context.priorTimelineMemory.map((entry) => entry.timeline_id),
@@ -917,7 +952,19 @@ test('chapter context includes approved facts, objects, locations and prior chro
   );
   assert.deepEqual(
     context.activePlotThreads.map((thread) => thread.thread_id),
-    ['THREAD_PRIOR']
+    ['THREAD_PRIOR', 'THREAD_CURRENT']
+  );
+  assert.deepEqual(
+    context.priorApprovedParts.map((part) => part.part_id),
+    ['CH_002_PART_001', 'CH_003_PART_001']
+  );
+  assert.equal(
+    context.priorApprovedParts[0].location_changes[0].visual_details,
+    'Prior-approved wet stone floor and footprints.'
+  );
+  assert.equal(
+    context.priorApprovedParts[0].object_changes[0].note,
+    'The canister was transferred in an approved earlier part.'
   );
   assert.equal(
     context.relevantLocations.find((location) => location.location_id === firstLocation.location_id)?.current_condition,
@@ -941,10 +988,10 @@ test('chapter context includes approved facts, objects, locations and prior chro
   assert.equal(futureObject.status, 'intact');
   const selectedCharacter = context.relevantCharacters.find((character) => character.character_id === firstCharacter.character_id)!;
   assert.equal(selectedCharacter.status, firstCharacter.status ?? 'alive');
-  assert.equal(selectedCharacter.current_location, '');
-  assert.equal(selectedCharacter.emotional_state, '');
-  assert.deepEqual(selectedCharacter.known_secrets_facts, []);
-  assert.deepEqual(selectedCharacter.possessions, []);
+  assert.equal(selectedCharacter.current_location, 'Approved Part 1 location');
+  assert.equal(selectedCharacter.emotional_state, 'Calm after approved Part 1');
+  assert.deepEqual(selectedCharacter.known_secrets_facts, ['Part 1 revealed the archive symbol.']);
+  assert.deepEqual(selectedCharacter.possessions, ['Archive key from Part 1']);
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('FACT_UNMAPPED')));
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('location state')));
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('object state')));
