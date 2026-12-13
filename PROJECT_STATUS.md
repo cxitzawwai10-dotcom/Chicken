@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-13T13:17:56.591Z
-- **Current main commit:** [469a73af0987](https://github.com/cxitzawwai10-dotcom/Chicken/commit/469a73af09878f19a2ae7ed078841357e2868ed0)
+- **Last updated (UTC):** 2026-12-13T13:24:50.738Z
+- **Current main commit:** [da0b399fe7b5](https://github.com/cxitzawwai10-dotcom/Chicken/commit/da0b399fe7b542749ce15174b80350233b7027ac)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| — | No open PRs | — | — | — |
+| [#151](https://github.com/cxitzawwai10-dotcom/Chicken/pull/151) | fix(cinematic): retain character identity in complete frame prompts | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49115102960) |
 
 ## Latest successful main Android build
 
