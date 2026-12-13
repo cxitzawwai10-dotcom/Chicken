@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject, nowIso } from './studioEngine';
-import { commitChapterToContinuityMemory, initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
+import { commitChapterToContinuityMemory, initializeContinuityMemoryFromBlueprint, validateChapterContinuityAgainstMemory } from './continuityMemoryEngine';
 import {
   applyGeneratedStoryBlueprint,
   approveStoryBlueprintTransaction,
@@ -299,4 +299,95 @@ test('unapproved Blueprint drafts cannot initialize Continuity Memory or commit 
     }, 'Draft summary', 'Draft ending'),
     /must be explicitly approved/i
   );
+});
+
+
+function createApprovedMultiChapterContinuityProject() {
+  const project = createEmptyProject('PROJECT_CONTINUITY_CHRONOLOGY', 'Continuity Chronology');
+  const payload = makeBlueprintPayload();
+  const first = payload.chapter_outlines[0];
+  payload.chapter_outlines = [
+    first,
+    { ...first, chapter_id: 'CH_002', chapter_number: 2, title: 'အခန်း ၂', objective: 'ဒုတိယသဲလွန်စ', key_turning_point: 'သော့ရရှိခြင်း' },
+    { ...first, chapter_id: 'CH_003', chapter_number: 3, title: 'အခန်း ၃', objective: 'တတိယသဲလွန်စ', key_turning_point: 'အမှန်တရား' },
+    { ...first, chapter_id: 'CH_004', chapter_number: 4, title: 'အခန်း ၄', objective: 'နောက်ပိုင်းဖြစ်ရပ်', key_turning_point: 'နောက်ဆုံးဖော်ထုတ်ချက်' },
+  ];
+  const generated = applyGeneratedStoryBlueprint(project, payload, 'Approved chronology fixture');
+  const approved = approveStoryBlueprintTransaction(generated, 'Approve chronology fixture');
+  const blueprint = approved.story_blueprint!;
+  const approvedChapter = (chapterId: string, chapterNumber: number) => ({
+    chapter_id: chapterId,
+    chapter_number: chapterNumber,
+    title: `Approved Chapter ${chapterNumber}`,
+    objective: 'Approved chapter fixture',
+    status: 'completed' as const,
+    approval_status: 'approved' as const,
+    parts: [],
+    chapter_summary: '',
+    chapter_ending: '',
+    approved_version_id: `CHVER_${chapterNumber}`,
+    approved_at: '2026-01-01T00:00:00.000Z',
+    chapter_lifecycle_status: 'APPROVED' as const,
+    explicitly_approved_by_user: true,
+    source_blueprint_version: blueprint.approved_version_number,
+    source_blueprint_version_id: blueprint.approved_version_id,
+    source_blueprint_hash: blueprint.approved_content_hash,
+  });
+  approved.chapters = [
+    approvedChapter('CH_001', 1),
+    approvedChapter('CH_002', 2),
+    approvedChapter('CH_004', 4),
+  ];
+  return approved;
+}
+
+test('continuity audit uses only prior explicitly approved character state for the target chapter', () => {
+  const project = createApprovedMultiChapterContinuityProject();
+  project.story_memory.character_memory = [
+    {
+      character_id: 'CHAR_001',
+      name: 'မေသူ',
+      status: 'deceased',
+      current_location: 'ဘူတာကြီးဟောင်း',
+      emotional_state: 'unknown',
+      physical_state: 'deceased',
+      known_secrets_facts: [],
+      possessions: [],
+      relationships_state: [],
+      last_updated_chapter_id: 'CH_004',
+      last_updated_chapter_number: 4,
+    },
+    {
+      character_id: 'CHAR_002',
+      name: 'ဦးသိန်း',
+      status: 'deceased',
+      current_location: 'ဘူတာကြီးဟောင်း',
+      emotional_state: 'unknown',
+      physical_state: 'deceased',
+      known_secrets_facts: [],
+      possessions: [],
+      relationships_state: [],
+      last_updated_chapter_id: 'CH_002',
+      last_updated_chapter_number: 2,
+    },
+  ];
+
+  const prose = 'မေသူသည် မိုးရွာသောညတွင် စာအုပ်ကို ကိုင်ထားသည်။ ဦးသိန်း ပြောသည်။ '.repeat(5);
+  const result = validateChapterContinuityAgainstMemory(project, 'CH_003', prose);
+
+  assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_DEAD_CHAR_001_CH_003'), false);
+  assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_DEAD_CHAR_002_CH_003'), true);
+  assert.equal(result.continuityReport.status, 'blocked_critical');
+});
+
+test('continuity audit reads era and world rules from approved Blueprint, not mutable unapproved draft fields', () => {
+  const project = createApprovedMultiChapterContinuityProject();
+  project.story_blueprint!.world_building.setting_and_era = '2026 modern Yangon';
+  project.story_blueprint!.world_building.rules_and_constraints = [];
+
+  const prose = 'မေသူသည် smartphone ကို အသုံးပြုပြီး သတင်းကို စစ်ဆေးခဲ့သည်။ '.repeat(5);
+  const result = validateChapterContinuityAgainstMemory(project, 'CH_003', prose);
+
+  assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_ERA_CH_003'), true);
+  assert.equal(result.continuityReport.status, 'blocked_critical');
 });
