@@ -548,11 +548,26 @@ test('chapter context includes approved facts, objects, locations and prior chro
     approved_version_id: null,
   };
   project.chapters = [
-    approvedChapterRecord('CH_001', 1) as unknown as (typeof project.chapters)[number],
-    approvedChapterRecord('CH_002', 2) as unknown as (typeof project.chapters)[number],
+    approvedChapterRecord('CH_001', 1, []) as unknown as (typeof project.chapters)[number],
+    approvedChapterRecord('CH_002', 2, [approvedPartRecord('CH_002', 1)]) as unknown as (typeof project.chapters)[number],
     currentChapterRecord as unknown as (typeof project.chapters)[number],
     approvedChapterRecord(approvedFutureId, 4) as unknown as (typeof project.chapters)[number],
   ];
+
+  const chapterTwoPart = project.chapters.find((chapter) => chapter.chapter_id === 'CH_002')!.parts[0];
+  chapterTwoPart.memory_update_proposal.location_changes = [{
+    location_id: firstLocation.location_id,
+    name: firstLocation.name,
+    atmosphere: 'Part 1 rainstorm was approved before Chapter 3 Part 2.',
+    visual_details: 'Prior-approved wet stone floor and footprints.',
+  }];
+  chapterTwoPart.memory_update_proposal.object_changes = [{
+    object_id: firstObject.object_id,
+    name: firstObject.name,
+    new_owner_id: firstCharacterIdForPartFixture(project, blueprint),
+    new_location_id: firstLocation.location_id,
+    note: 'The canister was transferred in an approved earlier part.',
+  }];
 
   const canonicalCharacters = blueprint.character_architecture;
   const canonicalLocations = blueprint.world_building.locations;
