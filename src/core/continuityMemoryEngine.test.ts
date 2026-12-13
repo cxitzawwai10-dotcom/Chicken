@@ -391,3 +391,72 @@ test('continuity audit reads era and world rules from approved Blueprint, not mu
   assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_ERA_CH_003'), true);
   assert.equal(result.continuityReport.status, 'blocked_critical');
 });
+
+
+test('continuity audit ignores unapproved Blueprint drafts and their unapproved character memory', () => {
+  let project = createEmptyProject('PROJECT_UNAPPROVED_AUDIT', 'Unapproved Audit');
+  project = applyGeneratedStoryBlueprint(project, makeBlueprintPayload(), 'Unapproved only');
+  project.story_blueprint!.world_building.setting_and_era = '1998 Yangon';
+  project.story_memory.character_memory = [{
+    character_id: 'CHAR_001',
+    name: 'မေသူ',
+    status: 'deceased',
+    current_location: 'ဘူတာကြီးဟောင်း',
+    emotional_state: 'unknown',
+    physical_state: 'deceased',
+    known_secrets_facts: [],
+    possessions: [],
+    relationships_state: [],
+    last_updated_chapter_id: null,
+    last_updated_chapter_number: null,
+  }];
+
+  const prose = 'မေသူသည် smartphone ကို အသုံးပြုပြီး သတင်းကို စစ်ဆေးခဲ့သည်။ '.repeat(5);
+  const result = validateChapterContinuityAgainstMemory(project, 'CH_001', prose);
+
+  assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_ERA_CH_001'), false);
+  assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_DEAD_CHAR_001_CH_001'), false);
+});
+
+test('approved continuity commit stamps the chapter that advances a plot thread', () => {
+  const project = createApprovedMultiChapterContinuityProject();
+  project.story_memory.active_plot_threads = [{
+    thread_id: 'THREAD_001',
+    title: 'Old photograph',
+    description: 'A third person appears in the photograph.',
+    introduced_in: { chapter_id: 'CH_001', part_id: null },
+    status: 'active',
+    last_updated_at: '2026-01-01T00:00:00.000Z',
+    last_updated_chapter_id: 'CH_001',
+    planned_resolution: 'Reveal the identity.',
+    resolution_reference: null,
+  }];
+
+  const committed = commitChapterToContinuityMemory(
+    project,
+    'CH_002',
+    {
+      new_facts: [],
+      character_changes: [],
+      timeline_events: [],
+      plot_thread_changes: [{
+        action: 'advance',
+        thread_id: 'THREAD_001',
+        title: 'Old photograph',
+        description: 'The photograph back reveals a date.',
+        planned_resolution: 'Reveal the identity.',
+      }],
+      location_changes: [],
+      object_changes: [],
+    },
+    'Chapter 2 approved summary',
+    'Chapter 2 approved ending'
+  );
+
+  const updatedThread = committed.story_memory.active_plot_threads.find(
+    (thread) => thread.thread_id === 'THREAD_001'
+  );
+  assert.ok(updatedThread);
+  assert.equal(updatedThread.last_updated_chapter_id, 'CH_002');
+  assert.ok(updatedThread.description.includes('The photograph back reveals a date.'));
+});
