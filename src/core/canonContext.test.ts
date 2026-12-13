@@ -518,3 +518,23 @@ test('canonical character resolution rejects ambiguous names instead of selectin
   };
   assert.throws(() => stampSceneCanonicalCharacterIds(project, scene), /Ambiguous character/);
 });
+
+test('approved canon writing preferences ignore mutable legacy project writing_preferences', () => {
+  const project = createApprovedBlueprintProject();
+  project.writing_preferences = {
+    ...project.writing_preferences!,
+    genres: ['UNAPPROVED GENRE'],
+    story_tone: 'UNAPPROVED TONE',
+    writing_style: 'UNAPPROVED STYLE',
+    conflicts: ['UNAPPROVED CONFLICT'],
+  };
+  const canon = resolveApprovedCanonContext(project);
+  assert.deepEqual(canon.writing_preferences.genres, canon.main_story_info.genre);
+  assert.equal(canon.writing_preferences.story_tone, canon.main_story_info.tone);
+  assert.equal(canon.writing_preferences.writing_style, canon.main_story_info.writing_style);
+  assert.deepEqual(
+    canon.writing_preferences.conflicts,
+    canon.plot_architecture.central_conflict ? [canon.plot_architecture.central_conflict] : []
+  );
+  assert.notDeepEqual(canon.writing_preferences.genres, ['UNAPPROVED GENRE']);
+});
