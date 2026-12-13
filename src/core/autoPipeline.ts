@@ -1620,7 +1620,8 @@ export async function runNovelCreationPipeline(
           'Analyzing generated story ideas'
         );
         if (afterIdeasCheck) return afterIdeasCheck;
-        project.novel_ideas = ideas.map((idea, idx) =>
+        const generatedIdeas = isGenerateIdeasMode ? ideas.slice(0, 1) : ideas;
+        project.novel_ideas = generatedIdeas.map((idea, idx) =>
           idx === 0 ? { ...idea, approval_status: 'approved', is_favorite: true } : idea
         );
         const chosen = project.novel_ideas[0];
@@ -1665,7 +1666,8 @@ export async function runNovelCreationPipeline(
           'Analyzing story idea profile'
         );
         if (afterIdeasCheck) return afterIdeasCheck;
-        project.novel_ideas = ideas.map((idea, idx) =>
+        const generatedIdeas = isGenerateIdeasMode ? ideas.slice(0, 1) : ideas;
+        project.novel_ideas = generatedIdeas.map((idea, idx) =>
           idx === 0
             ? {
                 ...idea,
