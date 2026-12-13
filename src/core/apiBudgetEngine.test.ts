@@ -1024,11 +1024,14 @@ test('character memory rejects unapproved or missing source chapter IDs even whe
     source_blueprint_version_id: blueprint.approved_version_id,
     source_blueprint_hash: blueprint.approved_content_hash,
   } as unknown as (typeof project.chapters)[number]));
-  project.story_memory.character_states = [];
-
   const [unapprovedIdCharacter, missingIdCharacter] = blueprint.character_architecture;
   assert.ok(unapprovedIdCharacter);
   assert.ok(missingIdCharacter);
+  const unapprovedDynamicState = structuredClone(
+    project.characters.find((character) => character.character_id === unapprovedIdCharacter.character_id)!
+  );
+  unapprovedDynamicState.current_state.location_name = 'UNAPPROVED DYNAMIC FUTURE LOCATION';
+  project.story_memory.character_states = [unapprovedDynamicState];
   project.story_memory.character_memory = [
     {
       character_id: unapprovedIdCharacter.character_id,
@@ -1082,6 +1085,6 @@ test('character memory rejects unapproved or missing source chapter IDs even whe
   assert.equal(missingIdState.physical_state, '');
   assert.deepEqual(missingIdState.known_secrets_facts, []);
   assert.deepEqual(missingIdState.possessions, []);
-  assert.ok(context.referenceWarnings.some((warning) => warning.includes('unapproved or conflicting chapter provenance')));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('unapproved, or conflicting chapter provenance')));
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('missing, unapproved, or conflicting chapter provenance')));
 });
