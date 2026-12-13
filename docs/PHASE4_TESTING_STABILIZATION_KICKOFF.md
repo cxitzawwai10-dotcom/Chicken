@@ -2,8 +2,9 @@
 
 **Status:** IN PROGRESS  
 **Branch:** `main`  
-**Kickoff baseline commit:** `d8da99ff6536709ba9d279d578a3864ef55a624f` (application code); current branch tip at kickoff: `9cfc593562e58f94c693980f8cf8c5ef02114f58` (status-only commit)  
-**Baseline CI:** [Run #1403](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49076505577) — completed successfully.
+**Phase 3:** CLOSED — USER-ACCEPTED EXCEPTION. Outstanding runtime evidence is transferred to P4.2/P4.3.  
+**Kickoff baseline commit:** `d8da99ff6536709ba9d279d578a3864ef55a624f`  
+**Latest confirmed CI:** [Run #1407](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49098779524) — Verify and Android build jobs completed successfully.
 
 ## Objective
 
@@ -20,68 +21,74 @@ Preserve all locked product constraints:
 - Preserve provider tabs, model selection, key management, mobile UI, persistence, streaming, cancellation, retry, and existing buttons.
 - No Mock mode in production behavior. Tests may use isolated fakes/mocks and must label them as simulated, never live verification.
 
-## Baseline evidence
+## Confirmed completed work
 
-### CI #1403 — PASS
-- Commit: `d8da99ff6536709ba9d279d578a3864ef55a624f`
-- Verify job: PASS (Type Check, full automated test suite, Web Build).
-- Android build: PASS (Capacitor sync, launcher resource checks, Android Debug and signed Release APK builds, JVM unit tests).
-- Both APK artifacts uploaded:
-  - [Debug APK artifact](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/16660710879/zip) — expires 2026-12-20.
-  - [Signed Release APK artifact](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/16660650972/zip) — expires 2026-12-20.
-- No open pull requests were present at kickoff.
-- This CI run does not prove physical-device runtime, real provider connectivity, production Gateway authentication, or live end-to-end story generation.
+### P4.1 — Automated regression fixes and CI
+- Generate Idea exactly-one behavior fixed in `src/core/autoPipeline.ts`: Generate Idea retains only one candidate; AI Novel Creation retains its candidate list.
+  - Fix commit: [0cf6b4d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0cf6b4d6b47c34f7e32de9c1639572cb9c1de6e4).
+  - Regression test commit: [56a8fda](https://github.com/cxitzawwai10-dotcom/Chicken/commit/56a8fda75d3976edaff110baa6c4f7b49f86986a).
+- Added AI Novel Creation empty-preference pipeline test in `src/core/autoPipeline.test.ts`. It verifies the AI-generated candidates, selected idea, story input, Blueprint review state, and that chapter prose is not generated before approval.
+  - Commit: [5327e48](https://github.com/cxitzawwai10-dotcom/Chicken/commit/5327e48d5bc7977c1411b5c6329aca80486040cd).
+- [CI #1406](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49087412769) passed Verify and Android build.
+- [CI #1407](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49098779524) fully completed successfully:
+  - Type Check: PASS.
+  - Full Tests: PASS.
+  - Web Build: PASS.
+  - Android Debug/Release APK builds: PASS.
+  - JVM Unit Tests: PASS.
+  - Debug/Release APK artifact uploads: PASS.
+- CI is automated evidence only; it does not prove live provider requests or physical Android device operation.
 
-## Existing automated test inventory — initial audit
+## Remaining work — execution checklist
 
-Existing test coverage was found for:
-- Input modes and saved-project compatibility: `novelInputWorkflow.test.ts`.
-- Story pipeline and mode switching: `autoPipeline.test.ts`, `novelOutlineEngine.test.ts`, `storyBlueprintDraft.test.ts`, `twoStageProcess.test.ts`.
-- API Manager/provider/key lifecycle simulated integration: `step6ApiAndDirectAiE2e.test.ts`, `step6AuthLifecycleE2e.test.ts`.
-- Native transport/provider bridge contracts: `nativeAdapterParity.test.ts`, `DirectAiClient.test.ts`.
-- First/last frame, motion, transition, and continuity structures: `shotTransitionEngine.test.ts`, `canonContext.test.ts`, `productionWorkspace.test.ts`.
-- Storage and project lifecycle: `step6StorageE2e.test.ts`, `novelWorkspace.test.ts`.
-- Retry, timeout, cooldown, cancellation, and error safety are covered by the existing AI reliability tests referenced in the Phase 3 record.
-
-**Coverage limitation:** several tests are mocked/contract tests. Their passing result is not evidence of live provider API success or real Android device operation. A repository-wide coverage gap review remains part of Phase 4.
-
-## Work packages
-
-### P4.1 — Automated regression baseline
-- Re-run and record Type Check, complete test suite, Web Build, Android Debug/Release Build, and JVM tests on the current main application commit.
-- Review existing test coverage for exactly-one-idea behavior, both active workflows, project persistence, Process 02 approval/continuity, and API routing.
-- Fix only reproducible defects; add focused regression tests for each confirmed fix.
+### P4.1 — Close automated regression baseline
+- [ ] Review remaining coverage gaps against both creation modes, saved-project compatibility, persistence, Process 02 approval/canon continuity, API route isolation, and error handling.
+- [ ] Add tests only for confirmed gaps/defects; avoid duplicate tests where existing coverage already proves the behavior.
+- [ ] Run the full required CI on the final application commit after any source fixes: Type Check, full tests, Web Build, Android Debug/Release builds, and JVM tests.
+- [ ] Record final CI run URL and APK artifact IDs.
 
 ### P4.2 — Live API and provider verification
-- Verify OpenAI, Gemini, Claude, and Custom provider requests using user-owned credentials when available.
-- Verify response parsing, streaming, cancellation, timeout, sanitized error reporting, and model selection.
-- Never commit credentials, print secrets, or claim a provider passed without a real request result.
-- Record provider checks as BLOCKED when credentials or a reachable provider endpoint are unavailable.
+- [ ] Execute a real request for OpenAI using a user-owned key; verify model selection, response parsing, streaming, cancellation, timeout, and sanitized errors.
+- [ ] Execute the same live checks for Gemini.
+- [ ] Execute the same live checks for Claude.
+- [ ] Execute the same live checks for Custom OpenAI-compatible provider with a valid HTTPS endpoint.
+- [ ] Verify key rotation/cooldown behavior where applicable without exposing secrets or replaying ambiguous dispatched requests.
+- [ ] Test authenticated Gateway ON/OFF behavior only if a real authenticated account session and deployed backend are available.
+- [ ] If credentials/backend are unavailable, mark each item BLOCKED with the exact external dependency; do not call it PASS and do not fabricate credentials.
 
-### P4.3 — Android device verification
-- Install the CI-built APK on a physical Android device.
-- Verify first launch, account-free Local Mode, NativeKeyVault save/list/select, NativeAiHttp generation, persistence/restart, navigation, mobile layout, cancellation, and error display.
-- Verify local API keys never enter browser storage, server requests, or logs.
-- CI APK compilation alone is not physical-device verification.
+### P4.3 — Physical Android device verification
+- [ ] Install the latest CI-built APK on a physical Android device.
+- [ ] Verify first launch and account-free Local Mode without Firebase or mandatory login.
+- [ ] Verify NativeKeyVault save/list/select and persistence after app restart.
+- [ ] Verify NativeAiHttp generation with a real provider key held in the native vault.
+- [ ] Verify API keys do not appear in browser storage, server requests, app logs, or JavaScript bridge payloads.
+- [ ] Verify navigation, mobile layout, cancellation, timeout/error display, and app restart/recovery.
+- [ ] Record Android version/device model and test outcomes. CI APK compilation is not a substitute for this device test.
 
-### P4.4 — Workflow quality and stabilization
-- Run Generate Idea and AI Novel Creation through their intended end-to-end stages.
-- Confirm Generate Idea returns exactly one idea per action and meets originality, logic, motivation, setting, conflict, hook, expandable arc, cinematic potential, and continuity criteria.
-- Check outline/blueprint consistency, character identity and voice, first-frame opening state, last-frame endpoint, connected motion, shot transitions, and Process 02 canon continuity.
-- Record objective defects and add regression coverage; do not weaken acceptance criteria to make tests pass.
+### P4.4 — End-to-end workflow quality and stabilization
+- [ ] Run Generate Idea end-to-end and confirm exactly one output per action.
+- [ ] Evaluate the idea against originality, logic, character motivation, world/setting, central conflict, unique hook, expandable beginning-middle-ending, cinematic potential, and continuity potential.
+- [ ] Run AI Novel Creation with empty preferences and with optional preferences.
+- [ ] Verify story → outline → blueprint approval sequencing and ensure no chapter prose is created before required approval.
+- [ ] Verify outline/blueprint consistency, character identity and voice, first-frame opening state, last-frame endpoint, connected motion, shot transitions, and Process 02 canon continuity.
+- [ ] Verify chapter continuation does not break existing story facts or approved Blueprint canon.
+- [ ] Record reproducible defects and add focused regression tests; do not weaken acceptance criteria.
 
 ### P4.5 — Release readiness
-- Verify APK package/version metadata and release signing identity.
-- Verify installation/update compatibility and inspect release build output.
-- Record artifact IDs, checksums, expiry, and final test evidence.
-- Release sign-off requires all critical/high issues resolved and all mandatory checks either PASS or explicitly blocked with a documented external dependency. Do not label a blocked check as PASS.
+- [ ] Verify APK application ID/package name, version name, monotonically increasing version code, and release signing identity.
+- [ ] Verify signed APK installation and update compatibility on a physical Android device.
+- [ ] Inspect final release build output and confirm no production Mock mode or Firebase/login dependency has been reintroduced.
+- [ ] Record final artifact IDs, checksums, expiry dates, and CI run.
+- [ ] Resolve all critical/high-severity defects, or document an explicitly accepted exception and its impact.
+- [ ] Publish final release-readiness decision. Do not label unverified external checks as PASS.
 
-## Current blockers / external evidence
+## External dependencies / known constraints
 
-- Physical Android device access is not available through GitHub CI; device runtime remains unverified.
-- Real provider credentials and live provider calls have not been evidenced in the baseline CI.
-- Production backend origin/deployment and separately authenticated Gateway runtime remain unverified; do not deploy or fabricate credentials as part of automated tests.
-- Browser Preview Local Mode is intentionally fail-closed without NativeAiHttp; do not bypass this security boundary for browser testing.
+- Physical Android runtime checks require access to a physical Android device and installation of the APK.
+- Live provider checks require user-owned provider credentials and reachable provider endpoints.
+- Production Gateway checks require a deployed backend origin and a separately authenticated account session. Account-free Local Mode must never be routed through Gateway.
+- Browser Preview Local Mode intentionally fails closed without NativeAiHttp. Do not bypass this security boundary to make browser tests appear successful.
+- Phase 2 main-bundle target (500 KB) was closed with an accepted exception; latest recorded main entry was approximately 541.95 KB minified. This remains tracked technical debt, not a Phase 4 pass condition unless it is explicitly re-opened.
 
 ## Phase 4 exit criteria
 
@@ -90,7 +97,7 @@ Phase 4 may close only when:
 2. Both creation workflows pass their regression/end-to-end acceptance checks.
 3. No unresolved critical/high-severity reproducible defects remain.
 4. API routing, key isolation, and error handling satisfy the Phase 3 security invariants.
-5. Physical Android verification and applicable live-provider checks have recorded evidence, or the user explicitly accepts a documented scope exception.
+5. Physical Android verification and applicable live-provider checks have recorded evidence, or the user explicitly accepts documented scope exceptions.
 6. Signed release APK metadata and artifacts are verified.
 
-**Kickoff disposition:** Phase 4 has started. Baseline CI is green; physical-device, live-provider, and production Gateway checks remain unverified. No application source code was changed by this kickoff record.
+**Current disposition:** P4.1 has substantial passing CI evidence but its final coverage-gap review and final-main CI record remain to be closed. P4.2 and P4.3 are pending real credentials/backend/device evidence. P4.4 and P4.5 remain open. Phase 4 is not complete.
