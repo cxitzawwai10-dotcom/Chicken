@@ -1113,3 +1113,36 @@ test('character memory rejects unapproved or missing source chapter IDs even whe
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('unapproved, or conflicting chapter provenance')));
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('missing, unapproved, or conflicting chapter provenance')));
 });
+
+
+test('approved Blueprint subplots remain canonical when mutable plot memory carries a future update', () => {
+  const project = createApprovedContextProject({ useCanonicalLabels: true });
+  const blueprint = project.story_blueprint!;
+  const approvedSubplot = blueprint.plot_architecture.subplots[0];
+  assert.ok(approvedSubplot, 'Fixture must contain an approved Blueprint subplot');
+
+  const mutableThread = project.story_memory.active_plot_threads.find(
+    (thread) => thread.thread_id === approvedSubplot.subplot_id
+  );
+  assert.ok(mutableThread, 'Fixture must retain the subplot in mutable story memory');
+  mutableThread.title = 'UNAPPROVED FUTURE THREAD TITLE';
+  mutableThread.description = 'UNAPPROVED FUTURE THREAD DETAILS';
+  mutableThread.last_updated_at = '2026-01-04T00:00:00.000Z';
+  mutableThread.last_updated_chapter_id = 'CH_004';
+  mutableThread.last_updated_part_id = null;
+
+  const targetChapter = blueprint.chapter_outlines[0];
+  const context = buildSelectiveChapterContext(project, targetChapter.chapter_id, 16000, {
+    requireApprovedCanon: true,
+  });
+  const selectedThread = context.activePlotThreads.find(
+    (thread) => thread.thread_id === approvedSubplot.subplot_id
+  );
+
+  assert.deepEqual(context.referenceWarnings, []);
+  assert.ok(selectedThread);
+  assert.equal(selectedThread.title, approvedSubplot.title);
+  assert.equal(selectedThread.description, approvedSubplot.description.slice(0, 260));
+  assert.equal(selectedThread.title.includes('UNAPPROVED'), false);
+  assert.equal(selectedThread.description.includes('UNAPPROVED'), false);
+});
