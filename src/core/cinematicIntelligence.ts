@@ -768,6 +768,26 @@ export function applyCinematicIntelligenceToScenesAndShots(
       )
       .join(' | ');
 
+  const resolveActiveCharacterIds = (
+    shot: ShotRecord,
+    scene: SceneRecord | undefined
+  ): Set<string> | null => {
+    if (shot.character_ids?.length) return new Set(shot.character_ids);
+    if (scene?.character_ids?.length) return new Set(scene.character_ids);
+    const sceneNames = scene?.characters ?? [];
+    if (sceneNames.length === 0) return null;
+    const resolvedIds: string[] = [];
+    for (const name of sceneNames) {
+      const match = project.characters.find(
+        (character) =>
+          character.character_name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase()
+      );
+      if (!match) return null;
+      resolvedIds.push(match.character_id);
+    }
+    return new Set(resolvedIds);
+  };
+
   for (let i = 0; i < sortedShots.length; i += 1) {
     const shot = sortedShots[i];
     const scene = scenes.find((s) => s.scene_id === shot.scene_id);
@@ -791,13 +811,37 @@ export function applyCinematicIntelligenceToScenesAndShots(
     let justifiedTransitionNote: string | null = null;
     if (!sameSceneAsPrev && useInheritance && prevEndState) {
       justifiedTransitionNote = `Scene transition from ${prevSceneId} to ${shot.scene_id} (${env.name}; ${scene?.day_or_night || 'NIGHT'})`;
-      for (const csChar of startChars) {
-        csChar.environment_id = env.environment_id;
-        csChar.position = shot.character_position || csChar.position;
-        csChar.present_in_environment = true;
-      }
     } else if (useInheritance && prevEndState) {
       justifiedTransitionNote = `Directly inherits ${prevEndState.frame_state_id} visual state`;
+    }
+
+    const activeCharacterIds = resolveActiveCharacterIds(shot, scene);
+    if (activeCharacterIds) {
+      const missingCharacterIds = [...activeCharacterIds].filter(
+        (id) => !startChars.some((character) => character.character_id === id)
+      );
+      if (missingCharacterIds.length > 0) {
+        throw new Error(
+          `Shot ${shot.shot_id} references character IDs without cinematic state: ${missingCharacterIds.join(', ')}.`
+        );
+      }
+      for (const character of startChars) {
+        const isActive = activeCharacterIds.has(character.character_id);
+        character.present_in_environment = isActive;
+        if (isActive) {
+          character.environment_id = env.environment_id;
+          if (!sameSceneAsPrev) {
+            character.position = shot.character_position || character.position;
+          }
+        }
+      }
+    } else if (!sameSceneAsPrev && useInheritance && prevEndState) {
+      // Preserve legacy scene behavior when no canonical cast metadata is available.
+      for (const character of startChars) {
+        character.environment_id = env.environment_id;
+        character.position = shot.character_position || character.position;
+        character.present_in_environment = true;
+      }
     }
 
     const startStateId = `FSTATE_${shot.shot_id}_START`;
@@ -820,8 +864,9 @@ export function applyCinematicIntelligenceToScenesAndShots(
     };
     frameStates.push(startFrameState);
 
-    // Decompose shot action into atomic beats when actionDecomposition is enabled
-    const leadChar = startChars[0];
+    // Decompose shot action using the first character actually present in this shot.
+    const activeStartChars = startChars.filter((character) => character.present_in_environment);
+    const leadChar = activeStartChars[0] || startChars[0];
     const actionId = `ACT_SHOT_${shot.shot_id}`;
     const rawActionProse =
       shot.character_action || shot.motion_prompt || 'Advances dramatic beat steadily';
@@ -837,8 +882,8 @@ export function applyCinematicIntelligenceToScenesAndShots(
           initialPosition: leadChar.position,
           propIds: baseData.props.map((p) => p.prop_id),
           propNameMap: propMap,
-          targetCharacterId: startChars[1]?.character_id ?? null,
-          targetCharacterName: startChars[1]?.character_name,
+          targetCharacterId: activeStartChars[1]?.character_id ?? null,
+          targetCharacterName: activeStartChars[1]?.character_name,
         })
       : {
           sequence: {
@@ -932,7 +977,11 @@ export function applyCinematicIntelligenceToScenesAndShots(
           .filter((p) => p.owner_character_id === cState.character_id && p.state === 'held')
           .map((p) => p.prop_id);
       }
-      if (cs.characterStateTracking && shot.facial_expression.trim()) {
+      if (
+        cs.characterStateTracking &&
+        cState.present_in_environment &&
+        shot.facial_expression.trim()
+      ) {
         cState.facial_expression = shot.facial_expression.trim();
       }
     }
