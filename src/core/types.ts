@@ -967,8 +967,9 @@ export interface PlotThread {
   };
   status: 'active' | 'resolved';
   last_updated_at: string | null;
-  /** Chapter that most recently committed this thread state; optional for legacy projects. */
+  /** Chapter/part provenance for the most recently committed thread state; optional for legacy projects. */
   last_updated_chapter_id?: string | null;
+  last_updated_part_id?: string | null;
   planned_resolution: string;
   resolution_reference: {
     chapter_id: string | null;
