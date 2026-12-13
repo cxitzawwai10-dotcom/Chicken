@@ -882,8 +882,18 @@ test('chapter context includes approved facts, objects, locations and prior chro
 
   const futureCharacterState = structuredClone(project.characters.find((character) => character.character_id === firstCharacter.character_id)!);
   const stateAfterTargetPriorPart = structuredClone(futureCharacterState.current_state);
+  const relatedCharacter = canonicalCharacters.find(
+    (character) => character.character_id !== firstCharacter.character_id
+  )!;
   stateAfterTargetPriorPart.emotional_condition = 'Calm after approved Part 1';
   stateAfterTargetPriorPart.location_name = 'Approved Part 1 location';
+  stateAfterTargetPriorPart.clothing = 'Approved Part 1 dark-blue coat';
+  stateAfterTargetPriorPart.relationships = [{
+    target_character_id: relatedCharacter.character_id,
+    target_character_name: relatedCharacter.name,
+    relation_type: 'Trusted ally',
+    dynamic_notes: 'Relationship confirmed in approved Part 1.',
+  }];
   stateAfterTargetPriorPart.knowledge = ['Part 1 revealed the archive symbol.'];
   stateAfterTargetPriorPart.possessions = ['Archive key from Part 1'];
   const stateAfterTargetPart = structuredClone(stateAfterTargetPriorPart);
@@ -998,6 +1008,13 @@ test('chapter context includes approved facts, objects, locations and prior chro
   assert.equal(selectedCharacter.status, firstCharacter.status ?? 'alive');
   assert.equal(selectedCharacter.current_location, 'Approved Part 1 location');
   assert.equal(selectedCharacter.emotional_state, 'Calm after approved Part 1');
+  assert.equal(selectedCharacter.clothing, 'Approved Part 1 dark-blue coat');
+  assert.deepEqual(selectedCharacter.relationships, [{
+    target_character_id: relatedCharacter.character_id,
+    target_character_name: relatedCharacter.name,
+    relation_type: 'Trusted ally',
+    dynamic_notes: 'Relationship confirmed in approved Part 1.',
+  }]);
   assert.deepEqual(selectedCharacter.known_secrets_facts, ['Part 1 revealed the archive symbol.']);
   assert.deepEqual(selectedCharacter.possessions, ['Archive key from Part 1']);
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('FACT_UNMAPPED')));
