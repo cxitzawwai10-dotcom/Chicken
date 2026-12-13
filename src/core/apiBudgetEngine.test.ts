@@ -26,6 +26,7 @@ function createApprovedContextProject() {
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
   const blueprintDraft = buildStoryBlueprintDraft(outlined);
+  blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
   return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
 }
 
