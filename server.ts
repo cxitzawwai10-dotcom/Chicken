@@ -1346,10 +1346,11 @@ async function startServer() {
       const uid = req.authUser!.uid;
       const project = requireOwnedProject(req.params.id, uid, res);
       if (!project) return;
-      const { provider, model_id, settings_override } = (req.body ?? {}) as {
+      const { provider, model_id, settings_override, part_number } = (req.body ?? {}) as {
         provider?: 'OpenAI' | 'Gemini' | 'Claude' | 'Custom';
         model_id?: string;
         settings_override?: Partial<GenerationBudgetSettings>;
+        part_number?: number;
       };
       const effectiveSettings = normalizeGenerationBudgetSettings({
         ...(project.generation_budget_settings ?? {}),
@@ -1362,7 +1363,8 @@ async function startServer() {
       const selectiveContext = buildSelectiveChapterContext(
         workingProject,
         req.params.chapterId,
-        effectiveSettings.context_budget_tokens
+        effectiveSettings.context_budget_tokens,
+        { targetPartNumber: part_number }
       );
       const outline =
         workingProject.story_blueprint?.chapter_outlines.find(
