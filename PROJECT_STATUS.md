@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-13T16:28:08.092Z
-- **Current main commit:** [5a1fc7f6dd89](https://github.com/cxitzawwai10-dotcom/Chicken/commit/5a1fc7f6dd89cd823f30672502250ea9024eee87)
+- **Last updated (UTC):** 2026-12-13T16:32:36.134Z
+- **Current main commit:** [0d1b09937e66](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0d1b09937e6634942d070930152e15c3c992c047)
 
 ## Last 5 merged PRs
 
@@ -17,8 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#163](https://github.com/cxitzawwai10-dotcom/Chicken/pull/163) | P5.1: harden approved canon and selective chapter context | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49133903951) |
-| [#158](https://github.com/cxitzawwai10-dotcom/Chicken/pull/158) | [P5.1] Isolate approved canon while preserving writing controls | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49129282261) |
+| [#163](https://github.com/cxitzawwai10-dotcom/Chicken/pull/163) | P5.1: harden approved canon and selective chapter context | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49134689319) |
 
 ## Latest successful main Android build
 
