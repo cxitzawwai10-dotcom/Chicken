@@ -426,6 +426,10 @@ test('Blueprint memory initialization never maps ambiguous duplicate names acros
 test('Blueprint memory initialization never migrates a name match owned by another canonical Character ID', () => {
   const project = createApprovedMultiChapterContinuityProject();
   const [firstCharacter, secondCharacter] = project.story_blueprint!.character_architecture;
+  project.characters = project.characters.filter(
+    (character) => character.character_id === secondCharacter.character_id
+  );
+  project.characters[0].character_name = firstCharacter.name;
   project.story_memory.character_memory = [{
     character_id: secondCharacter.character_id,
     name: firstCharacter.name,
