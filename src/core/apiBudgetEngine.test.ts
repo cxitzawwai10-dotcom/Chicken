@@ -486,14 +486,46 @@ test('chapter context includes approved facts, objects, locations and prior chro
   const target = blueprint.chapter_outlines.find((chapter) => chapter.chapter_number === 3)!;
   const approvedPreviousIds = ['CH_001', 'CH_002'];
   const approvedFutureId = 'CH_004';
-  const approvedChapterRecord = (chapterId: string, chapterNumber: number) => ({
+  const approvedPartRecord = (
+    chapterId: string,
+    partNumber: number,
+    approvalStatus: 'approved' | 'pending_user_approval' = 'approved',
+    memoryUpdateProposal = {
+      new_facts: [],
+      character_changes: [],
+      timeline_events: [],
+      plot_thread_changes: [],
+      location_changes: [],
+      object_changes: [],
+    }
+  ) => ({
+    part_id: `${chapterId}_PART_${String(partNumber).padStart(3, '0')}`,
+    part_number: partNumber,
+    title: `Chapter ${chapterId} Part ${partNumber}`,
+    narrative_objective: 'Approved-part context fixture',
+    version_id: `VER_${chapterId}_${partNumber}`,
+    version_number: 1,
+    status: approvalStatus === 'approved' ? 'approved' as const : 'generated' as const,
+    approval_status: approvalStatus,
+    novel_text: 'Approved part prose for a continuity fixture.',
+    opening_state: 'Opening',
+    ending_state: `Ending ${chapterId} Part ${partNumber}`,
+    part_summary: `Summary ${chapterId} Part ${partNumber}`,
+    estimated_length: '100 words',
+    continuity_report: { status: 'passed', checked_at: '2026-01-01T00:00:00.000Z', issues: [] },
+    quality_report: { score: 90, status: 'evaluated', overall_result: 'GOOD', strengths: [], weaknesses: [], required_corrections: [], optional_improvements: [] },
+    memory_update_proposal: memoryUpdateProposal,
+    approved_at: approvalStatus === 'approved' ? '2026-01-01T00:00:00.000Z' : null,
+    versions: [],
+  });
+  const approvedChapterRecord = (chapterId: string, chapterNumber: number, parts = [approvedPartRecord(chapterId, 1)]) => ({
     chapter_id: chapterId,
     chapter_number: chapterNumber,
     title: `Approved ${chapterId}`,
     objective: 'Approved chapter fixture',
     status: 'completed' as const,
     approval_status: 'approved' as const,
-    parts: [],
+    parts,
     chapter_summary: '',
     chapter_ending: '',
     approved_version_id: `CHVER_${chapterNumber}`,
@@ -504,10 +536,21 @@ test('chapter context includes approved facts, objects, locations and prior chro
     source_blueprint_version_id: blueprint.approved_version_id,
     source_blueprint_hash: blueprint.approved_content_hash,
   });
+  const currentChapterRecord = {
+    ...approvedChapterRecord('CH_003', 3, [
+      approvedPartRecord('CH_003', 1),
+      approvedPartRecord('CH_003', 2),
+      approvedPartRecord('CH_003', 3),
+    ]),
+    approval_status: 'pending_user_approval' as const,
+    chapter_lifecycle_status: 'REVIEW_REQUIRED' as const,
+    explicitly_approved_by_user: false,
+    approved_version_id: null,
+  };
   project.chapters = [
-    ...approvedPreviousIds.map((chapterId, index) =>
-      approvedChapterRecord(chapterId, index + 1) as unknown as (typeof project.chapters)[number]
-    ),
+    approvedChapterRecord('CH_001', 1) as unknown as (typeof project.chapters)[number],
+    approvedChapterRecord('CH_002', 2) as unknown as (typeof project.chapters)[number],
+    currentChapterRecord as unknown as (typeof project.chapters)[number],
     approvedChapterRecord(approvedFutureId, 4) as unknown as (typeof project.chapters)[number],
   ];
 
