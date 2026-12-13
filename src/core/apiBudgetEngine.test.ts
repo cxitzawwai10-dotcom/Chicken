@@ -554,6 +554,13 @@ test('chapter context includes approved facts, objects, locations and prior chro
     approvedChapterRecord(approvedFutureId, 4) as unknown as (typeof project.chapters)[number],
   ];
 
+  const canonicalCharacters = blueprint.character_architecture;
+  const canonicalLocations = blueprint.world_building.locations;
+  const canonicalObjects = blueprint.world_building.important_objects;
+  const [firstLocation, secondLocation] = canonicalLocations;
+  const [firstObject, secondObject] = canonicalObjects;
+  const firstCharacter = canonicalCharacters.find((character) => character.name === 'Extra Character 1')!;
+
   const chapterTwoPart = project.chapters.find((chapter) => chapter.chapter_id === 'CH_002')!.parts[0];
   chapterTwoPart.memory_update_proposal.location_changes = [{
     location_id: firstLocation.location_id,
@@ -564,17 +571,10 @@ test('chapter context includes approved facts, objects, locations and prior chro
   chapterTwoPart.memory_update_proposal.object_changes = [{
     object_id: firstObject.object_id,
     name: firstObject.name,
-    new_owner_id: firstCharacterIdForPartFixture(project, blueprint),
+    new_owner_id: firstCharacter.character_id,
     new_location_id: firstLocation.location_id,
     note: 'The canister was transferred in an approved earlier part.',
   }];
-
-  const canonicalCharacters = blueprint.character_architecture;
-  const canonicalLocations = blueprint.world_building.locations;
-  const canonicalObjects = blueprint.world_building.important_objects;
-  const [firstLocation, secondLocation] = canonicalLocations;
-  const [firstObject, secondObject] = canonicalObjects;
-  const firstCharacter = canonicalCharacters.find((character) => character.name === 'Extra Character 1')!;
 
   project.story_memory.permanent_facts = [
     {
