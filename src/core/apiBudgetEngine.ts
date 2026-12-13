@@ -177,7 +177,8 @@ export interface SelectiveChapterContext {
     genre: string[];
     tone: string;
     point_of_view: string;
-    writing_style: string;    central_conflict: string;
+    writing_style: string;
+    central_conflict: string;
     planned_ending: string;
     blueprint_version: number;
   };
@@ -297,16 +298,11 @@ export function buildSelectiveChapterContext(
             character_id: character.character_id,
             name: character.name,
             status: memory?.status ?? character.status ?? 'alive',
-            current_location:
-              memory?.current_location || dynamicState?.current_state.location_name || '',
-            emotional_state:
-              memory?.emotional_state || dynamicState?.current_state.emotional_condition || '',
-            physical_state:
-              memory?.physical_state || dynamicState?.current_state.physical_condition || '',
-            known_secrets_facts:
-              (memory?.known_secrets_facts ?? dynamicState?.current_state.knowledge ?? []).slice(-6),
-            possessions:
-              (memory?.possessions ?? dynamicState?.current_state.possessions ?? []).slice(0, 6),
+            current_location: memory?.current_location || dynamicState?.current_state.location_name || '',
+            emotional_state: memory?.emotional_state || dynamicState?.current_state.emotional_condition || '',
+            physical_state: memory?.physical_state || dynamicState?.current_state.physical_condition || '',
+            known_secrets_facts: (memory?.known_secrets_facts ?? dynamicState?.current_state.knowledge ?? []).slice(-6),
+            possessions: (memory?.possessions ?? dynamicState?.current_state.possessions ?? []).slice(0, 6),
             appearance: character.appearance || dynamicState?.identity.appearance || '',
             speech_pattern: character.speech_pattern || dynamicState?.identity.speech_pattern || '',
           };
@@ -327,12 +323,9 @@ export function buildSelectiveChapterContext(
             name: canonCharacter?.name || character.character_name,
             status: memory?.status ?? canonCharacter?.status ?? 'alive',
             current_location: memory?.current_location || character.current_state.location_name,
-            emotional_state:
-              memory?.emotional_state || character.current_state.emotional_condition,
-            physical_state:
-              memory?.physical_state || character.current_state.physical_condition,
-            known_secrets_facts:
-              (memory?.known_secrets_facts ?? character.current_state.knowledge).slice(-6),
+            emotional_state: memory?.emotional_state || character.current_state.emotional_condition,
+            physical_state: memory?.physical_state || character.current_state.physical_condition,
+            known_secrets_facts: (memory?.known_secrets_facts ?? character.current_state.knowledge).slice(-6),
             possessions: (memory?.possessions ?? character.current_state.possessions).slice(0, 6),
             appearance: canonCharacter?.appearance || character.identity.appearance,
             speech_pattern: canonCharacter?.speech_pattern || character.identity.speech_pattern,
@@ -390,3 +383,248 @@ export function buildSelectiveChapterContext(
       blueprint_version:
         approvedVer?.version_number ?? bp?.approved_version_number ?? bp?.current_version_number ?? 1,
     },
+    chapterOutline: {
+      chapter_id: outline?.chapter_id ?? chapterId,
+      chapter_number: chapterNum,
+      title: outline?.title || `Chapter ${chapterNum}`,
+      objective: outline?.objective || '',
+      key_turning_point: outline?.key_turning_point || '',
+      purpose_in_story: outline?.purpose_in_story || outline?.objective || '',
+      key_events: outline?.key_events ?? [],
+      emotional_arc: outline?.emotional_arc || '',
+      ending_hook_or_transition: outline?.ending_hook_or_transition || '',
+    },
+    relevantCharacters: selectedChars,
+    relevantLocations: selectedLocations,
+    relevantWorldRules: worldRules,
+    activePlotThreads: activeThreads,
+    previousChapterSummary:
+      prevApprovedChapter?.chapter_summary || prevSummaryEntry?.summary || null,
+    previousChapterEnding:
+      prevApprovedChapter?.chapter_ending || prevSummaryEntry?.chapter_ending || null,
+  };
+
+  let est = estimateTokensForText(JSON.stringify(contextObj));
+  if (est > maxContextTokens && contextObj.activePlotThreads.length > 3) {
+    contextObj.activePlotThreads = contextObj.activePlotThreads.slice(0, 3);
+    est = estimateTokensForText(JSON.stringify(contextObj));
+  }
+  if (est > maxContextTokens && contextObj.relevantWorldRules.length > 3) {
+    contextObj.relevantWorldRules = contextObj.relevantWorldRules.slice(0, 3);
+    est = estimateTokensForText(JSON.stringify(contextObj));
+  }
+
+  return {
+    ...contextObj,
+    estimatedContextTokens: est,
+  };
+}
+
+export type FailureRecoveryKind =
+  | 'rate_limited_retryable'
+  | 'quota_exhausted_halt'
+  | 'transient_retryable'
+  | 'cancelled_user'
+  | 'malformed_or_truncated'
+  | 'terminal_error';
+
+export interface FailureRecoveryDecision {
+  kind: FailureRecoveryKind;
+  shouldRetry: boolean;
+  retryAfterMs: number;
+  userMessage: string;
+  preserveLocalState: boolean;
+  allowsOfflineReadsAndProcess02: boolean;
+}
+
+export const WORKFLOW_TRANSIENT_RETRY_DELAYS_MS: readonly [number, number] = [1000, 2000];
+
+export function classifyApiFailureForRecovery(
+  err: unknown,
+  attempt: number,
+  retryPolicy: GenerationBudgetSettings['retry_policy'] = 'standard'
+): FailureRecoveryDecision {
+  const maxRetries =
+    retryPolicy === 'no_retry' ? 0 : retryPolicy === 'conservative' ? 1 : 2;
+  const canRetryMore = attempt < maxRetries;
+
+  const msg = err instanceof Error ? err.message : String(err);
+  const lower = msg.toLowerCase();
+  const errObj =
+    err && typeof err === 'object'
+      ? (err as {
+          code?: unknown;
+          retryable?: unknown;
+          retryAfterMs?: unknown;
+          requestDispatched?: unknown;
+          safeToRetryBeforeSend?: unknown;
+        })
+      : null;
+  const errCode = typeof errObj?.code === 'string' ? errObj.code : '';
+  const errRetryable =
+    err instanceof AiClientError ? err.retryable : Boolean(errObj?.retryable);
+  const errRetryAfterMs =
+    err instanceof AiClientError
+      ? err.retryAfterMs
+      : typeof errObj?.retryAfterMs === 'number'
+      ? errObj.retryAfterMs
+      : undefined;
+  const requestDefinitelyNotSent =
+    errObj?.requestDispatched === false ||
+    (errObj?.requestDispatched !== true && errObj?.safeToRetryBeforeSend === true);
+
+  if (
+    errCode === 'REQUEST_ABORTED' ||
+    lower.includes('abort') ||
+    lower.includes('cancelled')
+  ) {
+    return {
+      kind: 'cancelled_user',
+      shouldRetry: false,
+      retryAfterMs: 0,
+      userMessage: 'Generation paused or cancelled by user. Partial progress & approved state preserved.',
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (
+    errCode === 'INSUFFICIENT_CREDITS' ||
+    lower.includes('quota') ||
+    lower.includes('insufficient_quota') ||
+    lower.includes('billing') ||
+    lower.includes('credit')
+  ) {
+    return {
+      kind: 'quota_exhausted_halt',
+      shouldRetry: false,
+      retryAfterMs: 0,
+      userMessage:
+        'Provider quota or credits exhausted. Approved chapters, Blueprint, Continuity Memory, and Process 02 outputs remain safely accessible locally.',
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (
+    errCode === 'PROVIDER_RATE_LIMITED' ||
+    lower.includes('429') ||
+    lower.includes('rate limit') ||
+    lower.includes('too many requests')
+  ) {
+    const structuredRetryAfterMs =
+      typeof errRetryAfterMs === 'number' && errRetryAfterMs > 0
+        ? errRetryAfterMs
+        : NaN;
+    const retryAfterMatch = msg.match(/retry[- ]after[:\s]+(\d+)/i);
+    const headerSeconds = retryAfterMatch ? Number(retryAfterMatch[1]) : NaN;
+    const baseMs = Number.isFinite(structuredRetryAfterMs)
+      ? Math.min(30000, structuredRetryAfterMs)
+      : Number.isFinite(headerSeconds) && headerSeconds > 0
+      ? Math.min(30000, headerSeconds * 1000)
+      : Math.min(12000, 1200 * Math.pow(2, attempt));
+    const jitter = Math.round(Math.random() * 450);
+
+    return {
+      kind: 'rate_limited_retryable',
+      shouldRetry: canRetryMore,
+      retryAfterMs: baseMs + jitter,
+      userMessage: canRetryMore
+        ? `Provider rate-limited (HTTP 429). Waiting ${Math.round((baseMs + jitter) / 1000)}s before bounded retry.`
+        : 'Rate limit retry budget exhausted. Please wait briefly and retry manually; all approved data is preserved.',
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (errCode === 'INVALID_PROVIDER_RESPONSE') {
+    return {
+      kind: 'malformed_or_truncated',
+      shouldRetry: false,
+      retryAfterMs: 0,
+      userMessage: msg,
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (errCode === 'REQUEST_TIMEOUT' && !requestDefinitelyNotSent) {
+    return {
+      kind: 'terminal_error',
+      shouldRetry: false,
+      retryAfterMs: 0,
+      userMessage: msg,
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  if (errRetryable && requestDefinitelyNotSent) {
+    const delayMs =
+      WORKFLOW_TRANSIENT_RETRY_DELAYS_MS[attempt] ??
+      WORKFLOW_TRANSIENT_RETRY_DELAYS_MS[WORKFLOW_TRANSIENT_RETRY_DELAYS_MS.length - 1];
+    return {
+      kind: 'transient_retryable',
+      shouldRetry: canRetryMore,
+      retryAfterMs: delayMs,
+      userMessage: msg,
+      preserveLocalState: true,
+      allowsOfflineReadsAndProcess02: true,
+    };
+  }
+
+  return {
+    kind: 'terminal_error',
+    shouldRetry: false,
+    retryAfterMs: 0,
+    userMessage: msg || 'AI generation failed.',
+    preserveLocalState: true,
+    allowsOfflineReadsAndProcess02: true,
+  };
+}
+
+export async function executeWithRetryPolicy<T>(
+  operation: (attempt: number) => Promise<T>,
+  options: {
+    retryPolicy?: GenerationBudgetSettings['retry_policy'];
+    signal?: AbortSignal;
+    onRetryWait?: (decision: FailureRecoveryDecision, attempt: number) => void;
+    sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  } = {}
+): Promise<{ result: T; retryCount: number }> {
+  const retryPolicy = options.retryPolicy ?? 'standard';
+  const sleepFn =
+    options.sleepImpl ??
+    ((ms: number, signal?: AbortSignal) =>
+      new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(new AiClientError({ code: 'REQUEST_ABORTED', statusCode: 499, message: 'Aborted' }));
+          return;
+        }
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, ms);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(new AiClientError({ code: 'REQUEST_ABORTED', statusCode: 499, message: 'Aborted' }));
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+      }));
+
+  let attempt = 0;
+  while (true) {
+    try {
+      const result = await operation(attempt);
+      return { result, retryCount: attempt };
+    } catch (err) {
+      const decision = classifyApiFailureForRecovery(err, attempt, retryPolicy);
+      if (!decision.shouldRetry || options.signal?.aborted) {
+        throw err;
+      }
+      options.onRetryWait?.(decision, attempt + 1);
+      await sleepFn(decision.retryAfterMs, options.signal);
+      attempt += 1;
+    }
+  }
+}
