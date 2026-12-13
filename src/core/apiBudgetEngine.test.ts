@@ -996,3 +996,92 @@ test('chapter context includes approved facts, objects, locations and prior chro
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('location state')));
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('object state')));
 });
+
+
+test('character memory rejects unapproved or missing source chapter IDs even when the chapter number looks prior', () => {
+  const project = createApprovedContextProject({
+    targetChapters: 3,
+    targetChapterNumber: 3,
+    useCanonicalLabels: true,
+  });
+  const blueprint = project.story_blueprint!;
+  const targetOutline = blueprint.chapter_outlines[2];
+  project.chapters = blueprint.chapter_outlines.slice(0, 2).map((outline) => ({
+    chapter_id: outline.chapter_id,
+    chapter_number: outline.chapter_number,
+    title: outline.title,
+    objective: outline.objective,
+    status: 'completed',
+    approval_status: 'approved',
+    parts: [],
+    chapter_summary: '',
+    chapter_ending: '',
+    approved_version_id: `CHVER_${outline.chapter_number}`,
+    approved_at: '2026-01-01T00:00:00.000Z',
+    chapter_lifecycle_status: 'APPROVED',
+    explicitly_approved_by_user: true,
+    source_blueprint_version: blueprint.approved_version_number,
+    source_blueprint_version_id: blueprint.approved_version_id,
+    source_blueprint_hash: blueprint.approved_content_hash,
+  } as unknown as (typeof project.chapters)[number]));
+  project.story_memory.character_states = [];
+
+  const [unapprovedIdCharacter, missingIdCharacter] = blueprint.character_architecture;
+  assert.ok(unapprovedIdCharacter);
+  assert.ok(missingIdCharacter);
+  project.story_memory.character_memory = [
+    {
+      character_id: unapprovedIdCharacter.character_id,
+      name: unapprovedIdCharacter.name,
+      status: 'deceased',
+      current_location: 'UNAPPROVED FUTURE LOCATION',
+      emotional_state: 'UNAPPROVED FUTURE EMOTION',
+      physical_state: 'UNAPPROVED FUTURE CONDITION',
+      known_secrets_facts: ['UNAPPROVED FUTURE SECRET'],
+      possessions: ['UNAPPROVED FUTURE POSSESSION'],
+      relationships_state: [],
+      last_updated_chapter_id: 'CH_UNAPPROVED_004',
+      last_updated_chapter_number: 1,
+    },
+    {
+      character_id: missingIdCharacter.character_id,
+      name: missingIdCharacter.name,
+      status: 'deceased',
+      current_location: 'UNMAPPED NUMBER-ONLY LOCATION',
+      emotional_state: 'UNMAPPED NUMBER-ONLY EMOTION',
+      physical_state: 'UNMAPPED NUMBER-ONLY CONDITION',
+      known_secrets_facts: ['UNMAPPED NUMBER-ONLY SECRET'],
+      possessions: ['UNMAPPED NUMBER-ONLY POSSESSION'],
+      relationships_state: [],
+      last_updated_chapter_id: null,
+      last_updated_chapter_number: 1,
+    },
+  ];
+
+  const context = buildSelectiveChapterContext(project, targetOutline.chapter_id, 16000, {
+    requireApprovedCanon: true,
+  });
+  const unapprovedIdState = context.relevantCharacters.find(
+    (character) => character.character_id === unapprovedIdCharacter.character_id
+  );
+  const missingIdState = context.relevantCharacters.find(
+    (character) => character.character_id === missingIdCharacter.character_id
+  );
+
+  assert.ok(unapprovedIdState);
+  assert.ok(missingIdState);
+  assert.equal(unapprovedIdState.status, unapprovedIdCharacter.status ?? 'alive');
+  assert.equal(unapprovedIdState.current_location, '');
+  assert.equal(unapprovedIdState.emotional_state, '');
+  assert.equal(unapprovedIdState.physical_state, '');
+  assert.deepEqual(unapprovedIdState.known_secrets_facts, []);
+  assert.deepEqual(unapprovedIdState.possessions, []);
+  assert.equal(missingIdState.status, missingIdCharacter.status ?? 'alive');
+  assert.equal(missingIdState.current_location, '');
+  assert.equal(missingIdState.emotional_state, '');
+  assert.equal(missingIdState.physical_state, '');
+  assert.deepEqual(missingIdState.known_secrets_facts, []);
+  assert.deepEqual(missingIdState.possessions, []);
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('unapproved or conflicting chapter provenance')));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('missing, unapproved, or conflicting chapter provenance')));
+});
