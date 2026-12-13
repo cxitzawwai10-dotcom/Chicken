@@ -15,7 +15,7 @@ import {
 import { assignSequentialKeyNames } from '../apiKeyNaming';
 import { getCachedVaultKeysForUser, getServerGatewayEnabled, setCachedVaultKeysForUser } from './activeSelectionStore';
 import { scrubSecretsFromText } from './errors';
-import { getActiveLocalSession } from '../localSession';
+import { getActiveBrowserLocalSessionOwnerUid, getActiveLocalSession } from '../localSession';
 import { getProviderModelsCatalog } from './models';
 import {
   getNativeBridgeActiveOwnerState,
@@ -51,6 +51,14 @@ function isRunningOnNativePlatform(runtime?: KeyVaultClientRuntime): boolean {
 }
 
 function resolveUseNative(runtime?: KeyVaultClientRuntime): boolean {
+  // Browser Preview is also account-free Local Mode, but it has no native Keystore.
+  // Never send its keys or model-discovery requests to authenticated server endpoints.
+  if (getActiveBrowserLocalSessionOwnerUid()) {
+    throw new Error(
+      'Browser Preview Local Mode requires Android Native KeyVault. Refusing server fallback.'
+    );
+  }
+
   // A device-local session has no remote authentication credential. Never route its
   // key operations through the authenticated Server Gateway, even if the saved
   // preference is ON; fail explicitly rather than silently changing the user's mode.

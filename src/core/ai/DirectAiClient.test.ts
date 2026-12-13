@@ -14,7 +14,7 @@ import {
   subscribeActiveAiSelection,
 } from './activeSelectionStore';
 import { DirectAiClient } from './DirectAiClient';
-import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import { activateLocalSession, clearNativeLocalSession, setActiveBrowserLocalSessionOwnerUid } from '../localSession';
 import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 import { AiClientError, scrubSecretsFromText } from './errors';
 import {
@@ -1643,4 +1643,40 @@ test('NativeAiHttp rejects malformed or oversized request envelopes before nativ
     );
   }
   assert.equal(executeCalls, 0, 'Invalid request envelopes must be rejected before bridge dispatch.');
+});
+
+
+test('Browser Preview Local Mode blocks Gateway and browser fetch regardless of saved preference', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  setActiveBrowserLocalSessionOwnerUid('browser_local_owner_456');
+  let fetchCalls = 0;
+  const client = new DirectAiClient();
+  const runtime = {
+    isNativePlatform: () => false,
+    nativeAvailable: () => false,
+    ephemeralApiKey: 'sk-browser-preview-secret-1234',
+    fetchImpl: (async () => {
+      fetchCalls += 1;
+      return makeJsonResponse({ choices: [{ message: { content: 'unexpected' } }] });
+    }) as typeof fetch,
+  };
+
+  try {
+    for (const gatewayEnabled of [true, false]) {
+      setServerGatewayEnabled(gatewayEnabled);
+      await assert.rejects(
+        client.generate(
+          { userPrompt: 'This local prompt must not leave Browser Preview.' },
+          { keyId: 'KEY_BROWSER_1', ownerUid: 'browser_local_owner_456', provider: 'OpenAI', modelId: 'gpt-6.2-sol' },
+          runtime
+        ),
+        (err: unknown) => err instanceof AiClientError && err.code === 'PROVIDER_UNAVAILABLE'
+      );
+    }
+    assert.equal(fetchCalls, 0, 'Browser Preview must not send prompts or local keys through browser fetch');
+  } finally {
+    setServerGatewayEnabled(false);
+    setActiveBrowserLocalSessionOwnerUid(null);
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
 });

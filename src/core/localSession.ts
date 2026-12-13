@@ -32,7 +32,17 @@ export interface LocalSessionRuntime {
 }
 
 let activeLocalSession: LocalSession | null = null;
+let activeBrowserLocalSessionOwnerUid: string | null = null;
 let localSessionActivationEpoch = 0;
+
+export function setActiveBrowserLocalSessionOwnerUid(ownerUid: string | null): void {
+  activeBrowserLocalSessionOwnerUid =
+    typeof ownerUid === 'string' ? ownerUid.trim() || null : null;
+}
+
+export function getActiveBrowserLocalSessionOwnerUid(): string | null {
+  return activeBrowserLocalSessionOwnerUid;
+}
 
 export function invalidatePendingLocalSessionActivation(): void {
   localSessionActivationEpoch += 1;
@@ -315,6 +325,7 @@ export async function clearNativeLocalSession(
   invalidatePendingLocalSessionActivation();
   const ownerUidToClear = activeLocalSession?.ownerUid ?? null;
   activeLocalSession = null;
+  activeBrowserLocalSessionOwnerUid = null;
   if (
     ownerUidToClear &&
     getNativeBridgeActiveOwnerState().ownerUid === ownerUidToClear &&
@@ -330,6 +341,7 @@ export async function clearNativeLocalSession(
 
 export function resetLocalSessionForTests(): void {
   activeLocalSession = null;
+  activeBrowserLocalSessionOwnerUid = null;
   localSessionActivationEpoch = 0;
   setNativeBridgeActiveOwnerState({ initialized: false, ownerUid: null });
 }

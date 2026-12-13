@@ -7,7 +7,7 @@ import {
 } from '../productionResultsStore';
 import { sanitizeStreamPreview } from '../productionWebLogger';
 import { getActiveAiSelection, getServerGatewayEnabled } from './activeSelectionStore';
-import { getActiveLocalSession } from '../localSession';
+import { getActiveBrowserLocalSessionOwnerUid, getActiveLocalSession } from '../localSession';
 import {
   AiClientError,
   classifyHttpProviderError,
@@ -161,6 +161,15 @@ export class DirectAiClient {
       onNativePlatform = Boolean(platformCheck());
     } catch {
       onNativePlatform = false;
+    }
+
+    if (getActiveBrowserLocalSessionOwnerUid()) {
+      throw new AiClientError({
+        code: 'PROVIDER_UNAVAILABLE',
+        statusCode: 503,
+        message:
+          'Browser Preview Local Mode requires Android NativeAiHttp. Server Gateway and browser direct-fetch transports are unavailable.',
+      });
     }
 
     if (getActiveLocalSession()) {

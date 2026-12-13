@@ -4,6 +4,7 @@ import {
   activateLocalSession,
   clearNativeLocalSession,
   getActiveLocalSession,
+  setActiveBrowserLocalSessionOwnerUid,
   type LocalSession,
 } from '../core/localSession';
 import { isNativeDeviceIdentityAvailable } from '../core/NativeDeviceIdentityPlugin';
@@ -92,6 +93,7 @@ export const LocalSessionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         syncNativeOwner: async () => undefined,
       },
     });
+    setActiveBrowserLocalSessionOwnerUid(null);
     const localProfile = buildLocalProfile(session.ownerUid);
     setLocalSession(session);
     setUser(localProfile.user);
@@ -108,6 +110,7 @@ export const LocalSessionProvider: React.FC<{ children: React.ReactNode }> = ({ 
       previousUid: null,
       lifecycleRuntime: { isNativeEnvironment: () => false },
     });
+    setActiveBrowserLocalSessionOwnerUid(ownerUid);
     const localProfile = buildLocalProfile(ownerUid);
     setLocalSession(null);
     setUser(localProfile.user);

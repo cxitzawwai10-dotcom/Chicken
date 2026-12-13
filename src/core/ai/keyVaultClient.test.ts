@@ -15,7 +15,7 @@ import {
 } from './NativeAiHttpPlugin';
 import type { NativeKeyVaultPlugin } from './NativeKeyVaultPlugin';
 import { setServerGatewayEnabled } from './activeSelectionStore';
-import { activateLocalSession, clearNativeLocalSession } from '../localSession';
+import { activateLocalSession, clearNativeLocalSession, setActiveBrowserLocalSessionOwnerUid } from '../localSession';
 import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 
 function makeMockPlugin(overrides: Partial<NativeKeyVaultPlugin> = {}): NativeKeyVaultPlugin {
@@ -446,3 +446,46 @@ test('Local Mode forces Native Direct while preserving the saved Gateway prefere
   }
 });
 
+
+
+test('Browser Preview Local Mode refuses server key-vault and model-discovery requests', async () => {
+  resetNativeBridgeActiveOwnerStateForTests();
+  setActiveBrowserLocalSessionOwnerUid('browser_local_owner_123');
+  let serverCalls = 0;
+  const runtime: KeyVaultClientRuntime = {
+    nativeAvailable: () => false,
+    isNativePlatform: () => false,
+    fetchImpl: (async () => {
+      serverCalls += 1;
+      return new Response(JSON.stringify({ keys: [] }), { status: 200 });
+    }) as typeof import('../../lib/apiClient').apiFetch,
+  };
+
+  try {
+    setServerGatewayEnabled(true);
+    await assert.rejects(
+      saveVaultKey(
+        {
+          ownerUid: 'browser_local_owner_123',
+          provider: 'OpenAI',
+          rawSecret: 'sk-browser-local-secret-1234',
+        },
+        runtime
+      ),
+      /Browser Preview Local Mode.*Refusing server fallback/i
+    );
+    await assert.rejects(listVaultKeys('browser_local_owner_123', runtime), /Browser Preview Local Mode/i);
+    await assert.rejects(
+      discoverVaultKeyModels(
+        { ownerUid: 'browser_local_owner_123', keyId: 'KEY_BROWSER_1' },
+        runtime
+      ),
+      /Browser Preview Local Mode/i
+    );
+    assert.equal(serverCalls, 0, 'Browser Preview must never call server key or model endpoints');
+  } finally {
+    setServerGatewayEnabled(false);
+    setActiveBrowserLocalSessionOwnerUid(null);
+    resetNativeBridgeActiveOwnerStateForTests();
+  }
+});
