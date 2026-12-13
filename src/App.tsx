@@ -231,7 +231,10 @@ import type {
   WorkflowNotificationEvent,
 } from './core/types';
 import { normalizeVisualStyleConfig } from './core/visualStyleConfig';
-import { evaluateDownstreamEditImpact } from './core/localFoundation/workspaceInspector';
+type WorkspaceInspectorModule = typeof import('./core/localFoundation/workspaceInspector');
+const loadWorkspaceInspector = () => import('./core/localFoundation/workspaceInspector');
+const evaluateDownstreamEditImpact: WorkspaceInspectorModule['evaluateDownstreamEditImpact'] = (...args) =>
+  loadWorkspaceInspector().then((module) => module.evaluateDownstreamEditImpact(...args));
 import type {
   ContinuityNavigationSection,
   DownstreamEditImpact,
@@ -2579,7 +2582,7 @@ export default function App() {
     workspaceId: InternalWorkspaceId = 'architect'
   ): Promise<boolean> => {
     if (!activeProject) return false;
-    const impact = evaluateDownstreamEditImpact(activeProject, workspaceId, patch);
+    const impact = await evaluateDownstreamEditImpact(activeProject, workspaceId, patch);
     if (impact.blockedReadOnly) {
       setErrorMsg(
         impact.blockReason || 'This internal workspace is read-only while pipeline execution runs.'
