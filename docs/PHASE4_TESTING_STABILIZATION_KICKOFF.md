@@ -4,7 +4,7 @@
 **Branch:** `main`  
 **Phase 3:** CLOSED — USER-ACCEPTED EXCEPTION. Outstanding runtime evidence is transferred to P4.2/P4.3.  
 **Kickoff baseline commit:** `d8da99ff6536709ba9d279d578a3864ef55a624f`  
-**Latest confirmed CI:** [Run #1407](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49098779524) — Verify and Android build jobs completed successfully.
+**Latest confirmed CI:** [Run #1415](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49110392859) — FULL PASS on `main`, commit `6ccb366e048ef3751ea6626b607d3640ec14d46a`.
 
 ## Objective
 
@@ -37,6 +37,7 @@ Preserve all locked product constraints:
   - Android Debug/Release APK builds: PASS.
   - JVM Unit Tests: PASS.
   - Debug/Release APK artifact uploads: PASS.
+- [CI #1415](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49110392859) completed successfully after the P4.5 signing-record update: `detect-dispatch-scope`, `verify` (type check, full tests, web build), `android-build` (web assets, Capacitor, launcher resources, Android Debug/Release APKs, JVM tests, uploads), and Telegram success notification all completed successfully. The failure-report job was skipped as expected.
 - CI is automated evidence only; it does not prove live provider requests or physical Android device operation.
 
 ## P4.1 — Automated regression baseline review (CLOSED)
@@ -62,7 +63,7 @@ Preserve all locked product constraints:
 ### P4.4 / P4.5 preliminary source and test audit (not final sign-off)
 
 - Generate Idea acceptance contract exists in `src/core/storyIdeaContract.ts`; tests cover one-idea selection, required quality-rule categories, and rejection of incomplete idea records. The prompt also carries the approved quality rules. These are structural/contract checks, not proof that a live model's generated story is semantically excellent.
-- Process 02 snapshot/digest, approval sequencing, storage persistence, first/last-frame, motion, transition, and continuity behavior have focused automated coverage in the existing test files listed above. CI #1407 ran the full suite successfully. Physical/live end-to-end quality remains unverified.
+- Process 02 snapshot/digest, approval sequencing, storage persistence, first/last-frame, motion, transition, and continuity behavior have focused automated coverage in the existing test files listed above. CI #1415 reran the full suite successfully. Physical/live end-to-end quality remains unverified.
 - Android package ID and namespace are both `com.cinematicaistudio.novelengine`. Gradle derives versionCode/versionName from a monotonically increasing build timestamp supplied by CI.
 - **Release-signing caveat:** `.github/workflows/ci.yml` explicitly falls back to the stable CI debug keystore when configured release-keystore credentials are absent or invalid. Therefore, a successful `assembleRelease` job alone does not prove the APK uses the intended production release signing identity. The actual APK certificate must be inspected before P4.5 sign-off.
 - P4.2 live-provider/Gateway checks and P4.3 physical-device checks cannot be marked PASS from source or CI evidence. They require live provider credentials, a reachable authenticated backend session where applicable, and installation on a physical Android device.
@@ -119,10 +120,10 @@ Preserve all locked product constraints:
 ### P4.5 — Release readiness (PARTIAL; physical verification open)
 
 - [x] Confirmed package ID and namespace from `android/app/build.gradle`: `com.cinematicaistudio.novelengine`.
-- [x] Confirmed CI #1407 used a validated release keystore, not the debug fallback. The Android build job log explicitly reports `Signing mode: validated release keystore`; the configured certificate fingerprint emitted by CI is `139bef93b53d37f3681dcbad4c7508a38874eb66d7313fea46ab41bac97227ae`.
-- [x] Confirmed the Release APK was built by `assembleRelease` and uploaded as artifact `16669389945`. The downloaded artifact ZIP SHA-256 matches GitHub's artifact digest: `de4e49779426f288a04905e84b79b4c97f5c3b97c2bc19ca1447ec379bf1725b`. Extracted APK SHA-256: `b384a9d93b509deab5162b63fd283c6435f940f6dd7c10e1390ddd3005acc361`.
-- [x] Recorded CI version input: `BUILD_RUN_NUMBER=1797157989`. Based on the Gradle version rule, this build resolves to versionName `1.0.1797157989` and versionCode `1797167989` (baseline offset 10000 plus run number). Package ID/namespace are configured as `com.cinematicaistudio.novelengine`; these metadata values are confirmed from the release build configuration, not independently decoded from the binary manifest.
-- [x] Independently extracted the certificate embedded in the APK v2 signing block and compared its SHA-256 fingerprint to the CI-reported validated release-keystore fingerprint. Both match: `139bef93b53d37f3681dcbad4c7508a38874eb66d7313fea46ab41bac97227ae`; certificate subject is `CN=Chicken Release,O=Chicken,C=US`. The APK's ZIP SHA-256 is recorded above. Android `apksigner` is not installed in this inspection environment, so a full `apksigner verify` signature-integrity report remains outstanding.
+- [x] Confirmed CI #1407 and the newer CI #1415 used a validated release keystore, not the debug fallback. The CI #1415 Android build log explicitly reports `Signing mode: validated release keystore`; the embedded certificate fingerprint independently extracted from its APK is `139bef93b53d37f3681dcbad4c7508a38874eb66d7313fea46ab41bac97227ae`.
+- [x] Confirmed the latest Release APK was built by `assembleRelease` in CI #1415 and uploaded as artifact `16674697715` ([download](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/16674697715/zip)). ZIP SHA-256: `dcf0f9089505cc51c132a8babb3e6141de97b8c2bc04b235d538ec745913922b`; extracted APK SHA-256: `86b49ee064f3de3b1f679f1d26810d1919c1c2c084a02972e723b4a8097f186f`. Matching Debug APK artifact: `16674817513` ([download](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/16674817513/zip)). Both latest artifacts expire `2026-12-20`.
+- [x] Recorded latest CI #1415 version input: `BUILD_RUN_NUMBER=1797165476`. Based on the Gradle version rule, this build resolves to versionName `1.0.1797165476` and versionCode `1797175476` (baseline offset 10000 plus run number). Package ID/namespace are configured as `com.cinematicaistudio.novelengine`; these metadata values are confirmed from the release build configuration, not independently decoded from the binary manifest.
+- [x] Independently extracted the certificate embedded in the latest CI #1415 APK v2 signing block and compared its SHA-256 fingerprint to the validated release-keystore fingerprint. Both match: `139bef93b53d37f3681dcbad4c7508a38874eb66d7313fea46ab41bac97227ae`; certificate subject is `CN=Chicken Release,O=Chicken,C=US`. Android `apksigner` is not installed in this inspection environment, so a full `apksigner verify` signature-integrity report remains outstanding.
 - [ ] Verify signed APK installation and update compatibility on a physical Android device.
 - [ ] Inspect the installed release runtime for Firebase/login and production Mock behavior. Automated source guards passed in CI, but this is not a runtime installation check.
 - [ ] Resolve all critical/high-severity defects, or document an explicitly accepted exception and its impact.
@@ -146,4 +147,4 @@ Phase 4 may close only when:
 5. Physical Android verification and applicable live-provider checks have recorded evidence, or the user explicitly accepts documented scope exceptions.
 6. Signed release APK metadata and artifacts are verified.
 
-**Current disposition:** P4.1 automated regression audit is closed with CI #1407 passing. P4.2 static API/provider audit is complete; live provider and production Gateway checks are blocked on external credentials/backend. P4.3 is blocked on physical Android device access. P4.4 and P4.5 remain open. Phase 4 is not complete.
+**Current disposition:** P4.1 automated regression audit is closed. Latest main CI #1415 is FULL PASS, including type check, full tests, web build, Android Debug/Release builds, JVM tests, and artifact uploads. Latest Release APK's embedded signing certificate matches the validated release certificate. P4.2 static API/provider audit is complete; live provider and production Gateway checks are blocked on external credentials/backend. P4.3 is blocked on physical Android device access. P4.4 semantic/live workflow review and P4.5 physical install/signature-integrity checks remain open. Phase 4 is not complete.
