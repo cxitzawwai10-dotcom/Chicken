@@ -1,17 +1,17 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-13T14:20:08.410Z
-- **Current main commit:** [6f73feff05b7](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6f73feff05b78b68277fda77644c77ceea77d9b9)
+- **Last updated (UTC):** 2026-12-13T14:20:19.076Z
+- **Current main commit:** [dbd7594311c0](https://github.com/cxitzawwai10-dotcom/Chicken/commit/dbd7594311c0c9c7a26fcf83a6aa4abaca8d7875)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#154](https://github.com/cxitzawwai10-dotcom/Chicken/pull/154) | fix(cinematic): isolate frame states by shot cast |
 | [#153](https://github.com/cxitzawwai10-dotcom/Chicken/pull/153) | fix(cinematic): validate last-frame lighting continuity |
 | [#152](https://github.com/cxitzawwai10-dotcom/Chicken/pull/152) | fix(cinematic): validate DAY scene lighting metadata |
 | [#151](https://github.com/cxitzawwai10-dotcom/Chicken/pull/151) | fix(cinematic): retain character identity in complete frame prompts |
 | [#150](https://github.com/cxitzawwai10-dotcom/Chicken/pull/150) | fix(cinematic): preserve exact scene character identity in prompts |
-| [#149](https://github.com/cxitzawwai10-dotcom/Chicken/pull/149) | fix(storage): add CAS guards to Blueprint and chapter actions |
 
 ## Open PRs and CI
 
