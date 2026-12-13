@@ -202,6 +202,28 @@ test('sequence transition engine assigns contextual opening, middle, and ending 
   assert.equal(validation.issues.length, 0);
 });
 
+test('sequence validator detects midnight lighting metadata inside a DAY scene even when frame prompt omits it', () => {
+  const sample = createProductionSampleStudioProject('PROJECT_DAY_LIGHTING_METADATA');
+  const dayScene = sample.scenes.find((scene) => scene.scene_id === 'SCENE_001');
+  assert.ok(dayScene);
+  dayScene.day_or_night = 'DAY';
+
+  const corrupted = structuredClone(sample.shots);
+  corrupted[0] = {
+    ...corrupted[0],
+    lighting: 'midnight darkroom with pitch black safelight',
+    first_frame_prompt: '1998 Yangon archive, archivist examines an old film canister under a practical lamp',
+  };
+
+  const result = validateShotSequenceContinuity(sample, corrupted, sample.scenes);
+  assert.equal(result.valid, false);
+  assert.ok(result.issues.some((issue) =>
+    issue.shot_id === 'SHOT_001' &&
+    issue.category === 'lighting_time' &&
+    issue.message.includes('DAY scene')
+  ));
+});
+
 test('sequence validator detects pairwise lighting, wardrobe, era, and boundary continuity errors and auto-repair fixes neighbors cleanly', () => {
   const sample = createProductionSampleStudioProject('PROJECT_SEQ_REPAIR');
   const corrupted = structuredClone(sample.shots);

@@ -741,7 +741,8 @@ export function validateShotSequenceContinuity(
           );
         }
       } else if (scene.day_or_night === 'DAY') {
-        if (MIDNIGHT_CONFLICT_TERMS.some((t) => firstLower.includes(t))) {
+        const lightingLower = normalizeLower(shot.lighting);
+        if (MIDNIGHT_CONFLICT_TERMS.some((t) => firstLower.includes(t) || lightingLower.includes(t))) {
           pushIssue(
             'MAJOR',
             shot.shot_id,
