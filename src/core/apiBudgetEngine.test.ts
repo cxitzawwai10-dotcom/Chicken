@@ -494,7 +494,7 @@ test('chapter context includes approved facts, objects, locations and prior chro
   const canonicalObjects = blueprint.world_building.important_objects;
   const [firstLocation, secondLocation] = canonicalLocations;
   const [firstObject, secondObject] = canonicalObjects;
-  const firstCharacter = canonicalCharacters[0];
+  const firstCharacter = canonicalCharacters.find((character) => character.name === 'Extra Character 1')!;
 
   project.story_memory.permanent_facts = [
     {
@@ -660,7 +660,7 @@ test('chapter context includes approved facts, objects, locations and prior chro
     },
   ];
 
-  const futureCharacterState = structuredClone(project.characters[0]);
+  const futureCharacterState = structuredClone(project.characters.find((character) => character.character_id === firstCharacter.character_id)!);
   futureCharacterState.current_state.emotional_condition = 'FUTURE EMOTIONAL STATE';
   futureCharacterState.current_state.location_name = 'FUTURE LOCATION';
   project.story_memory.character_states = [futureCharacterState];
