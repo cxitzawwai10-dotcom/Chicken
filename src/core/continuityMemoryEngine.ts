@@ -59,18 +59,32 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
   const bpSource = verifiedCanon;
 
   const existingCharMem = next.story_memory.character_memory ?? [];
-  const findExistingCharMem = (charId: string, name: string) =>
-    existingCharMem.find(
-      (m) => m.character_id === charId || (name.trim() && m.name.trim() === name.trim())
+  const findExistingCharMem = (charId: string, name: string) => {
+    const byId = existingCharMem.find((memory) => memory.character_id === charId);
+    if (byId) return byId;
+    const normalizedName = name.trim().toLowerCase();
+    if (!normalizedName) return undefined;
+    const nameMatches = existingCharMem.filter(
+      (memory) => memory.name.trim().toLowerCase() === normalizedName
     );
+    return nameMatches.length === 1 ? nameMatches[0] : undefined;
+  };
 
   const rawCharEntries: CharacterMemoryStateEntry[] = (
     bpSource?.character_architecture?.length
       ? bpSource.character_architecture.map((ca) => {
           const prevMem = findExistingCharMem(ca.character_id, ca.name);
-          const baseChar = next.characters.find(
-            (c) => c.character_id === ca.character_id || c.character_name === ca.name
+          const baseCharById = next.characters.find(
+            (character) => character.character_id === ca.character_id
           );
+          const baseCharNameMatches = baseCharById
+            ? []
+            : next.characters.filter(
+                (character) =>
+                  character.character_name.trim().toLowerCase() === ca.name.trim().toLowerCase()
+              );
+          const baseChar = baseCharById ??
+            (baseCharNameMatches.length === 1 ? baseCharNameMatches[0] : undefined);
           if (prevMem) {
             // Additive merge: preserve runtime deltas (location, physical, emotional, secrets, possessions, status)
             const mergedRels = [...prevMem.relationships_state];
