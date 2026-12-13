@@ -937,6 +937,14 @@ test('chapter context includes approved facts, objects, locations and prior chro
     requireApprovedCanon: true,
     targetPartNumber: 2,
   });
+  const firstPartContext = buildSelectiveChapterContext(project, target.chapter_id, 16000, {
+    requireApprovedCanon: true,
+    targetPartNumber: 1,
+  });
+  assert.equal(
+    firstPartContext.priorApprovedParts[firstPartContext.priorApprovedParts.length - 1]?.ending_state,
+    'Ending CH_002 Part 1'
+  );
 
   assert.deepEqual(
     context.confirmedFacts.map((fact) => fact.fact_id),
