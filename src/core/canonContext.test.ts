@@ -94,6 +94,41 @@ test('resolveApprovedCanonContext ignores unapproved working draft edits on stor
   assert.equal(canon.character_architecture[0].clothing, 'မီးခိုးရောင် မိုးကာအင်္ကျီ');
 });
 
+test('approved canon preferences retain non-canon workflow controls without accepting mutable canon edits', () => {
+  const project = createApprovedBlueprintProject();
+  const approved = resolveApprovedCanonContext(project);
+
+  const config = project.my_own_story_config!;
+  config.foundation.story_source = 'Continue Existing Story';
+  config.writing_structure.novel_length = 'Long Novel';
+  config.story_control.custom_content_boundaries = 'No graphic violence';
+
+  project.writing_preferences = {
+    ...project.writing_preferences!,
+    story_source: 'UNAPPROVED SOURCE',
+    genres: ['UNAPPROVED GENRE'],
+    story_tone: 'UNAPPROVED TONE',
+    conflicts: ['UNAPPROVED CONFLICT'],
+    themes: ['UNAPPROVED THEME'],
+    novel_length: 'UNAPPROVED LENGTH',
+    custom_content_boundaries: 'UNAPPROVED BOUNDARIES',
+  };
+
+  const canon = resolveApprovedCanonContext(project);
+  assert.deepEqual(canon.writing_preferences.genres, approved.main_story_info.genre);
+  assert.deepEqual(canon.writing_preferences.themes, approved.main_story_info.theme);
+  assert.equal(canon.writing_preferences.story_tone, approved.main_story_info.tone);
+  assert.deepEqual(
+    canon.writing_preferences.conflicts,
+    approved.plot_architecture.central_conflict.trim()
+      ? [approved.plot_architecture.central_conflict.trim()]
+      : []
+  );
+  assert.equal(canon.writing_preferences.story_source, 'Continue Existing Story');
+  assert.equal(canon.writing_preferences.novel_length, 'Long Novel');
+  assert.equal(canon.writing_preferences.custom_content_boundaries, 'No graphic violence');
+});
+
 test('Direct Video screenplay context carries only the nearest earlier approved chapter summary and ending', () => {
   const project = createApprovedBlueprintProject();
   project.production_mode = 'direct_video';
