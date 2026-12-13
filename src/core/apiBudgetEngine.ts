@@ -221,6 +221,7 @@ export interface SelectiveChapterContext {
     title: string;
     description: string;
   }>;
+  referenceWarnings: string[];
   previousChapterSummary: string | null;
   previousChapterEnding: string | null;
   estimatedContextTokens: number;
@@ -268,9 +269,26 @@ export function buildSelectiveChapterContext(
     .filter((s) => s.chapter_number < chapterNum)
     .sort((a, b) => b.chapter_number - a.chapter_number)[0];
 
-  const charFilterNames = new Set(
-    (outline?.characters_involved ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean)
-  );
+  const characterLabels = (outline?.characters_involved ?? []).map((label) => label.trim()).filter(Boolean);
+  const charFilterNames = new Set(characterLabels.map((label) => label.toLowerCase()));
+  const canonicalCharacters = canonSource?.character_architecture ?? [];
+  const characterLabelMatches = characterLabels.map((label) => ({
+    label,
+    matches: canonicalCharacters.filter(
+      (character) =>
+        character.name.trim().toLowerCase() === label.toLowerCase() ||
+        character.character_id.trim().toLowerCase() === label.toLowerCase()
+    ),
+  }));
+  const unresolvedCharacterLabels = characterLabelMatches.filter((entry) => entry.matches.length === 0);
+  const ambiguousCharacterLabels = characterLabelMatches.filter((entry) => entry.matches.length > 1);
+  const referenceWarnings: string[] = [];
+  unresolvedCharacterLabels.forEach(({ label }) => {
+    referenceWarnings.push(`Chapter character label "${label}" has no exact approved character name or ID match; full approved cast context is used to avoid silently dropping characters.`);
+  });
+  ambiguousCharacterLabels.forEach(({ label, matches }) => {
+    referenceWarnings.push(`Chapter character label "${label}" matches multiple approved characters (${matches.map((character) => character.character_id).join(', ')}); full approved cast context is used until the reference is clarified.`);
+  });
   const charMemoryMap = new Map(
     (project.story_memory.character_memory ?? []).map((cm) => [cm.character_id, cm])
   );
@@ -278,46 +296,114 @@ export function buildSelectiveChapterContext(
     (canonSource?.character_architecture ?? []).map((c) => [c.character_id, c])
   );
 
-  const selectedChars = (
-    project.story_memory.character_states.length > 0
-      ? project.story_memory.character_states
-      : project.characters
-  )
-    .filter(
-      (c) =>
-        charFilterNames.size === 0 ||
-        charFilterNames.has(c.character_name.trim().toLowerCase()) ||
-        charFilterNames.has(c.character_id.trim().toLowerCase())
-    )
-    .slice(0, 8)
-    .map((c) => {
-      const mem = charMemoryMap.get(c.character_id);
-      const canonChar = canonCharArchMap.get(c.character_id);
-      return {
-        character_id: c.character_id,
-        name: canonChar?.name || c.character_name,
-        status: mem?.status ?? canonChar?.status ?? 'alive',
-        current_location: mem?.current_location || c.current_state.location_name,
-        emotional_state: mem?.emotional_state || c.current_state.emotional_condition,
-        physical_state: mem?.physical_state || c.current_state.physical_condition,
-        known_secrets_facts: (mem?.known_secrets_facts ?? c.current_state.knowledge).slice(-6),
-        possessions: (mem?.possessions ?? c.current_state.possessions).slice(0, 6),
-        appearance: canonChar?.appearance || c.identity.appearance,
-        speech_pattern: canonChar?.speech_pattern || c.identity.speech_pattern,
-      };
-    });
-
-  const locNames = new Set(
-    (outline?.locations_used ?? []).map((l) => l.trim().toLowerCase()).filter(Boolean)
+  const dynamicCharacterStates = project.story_memory.character_states ?? [];
+  const dynamicCharStateMap = new Map(
+    dynamicCharacterStates.map((character) => [character.character_id, character])
   );
+  const characterCandidateCount = approvedVer
+    ? canonicalCharacters.filter(
+        (character) =>
+          charFilterNames.size === 0 ||
+          unresolvedCharacterLabels.length > 0 ||
+          ambiguousCharacterLabels.length > 0 ||
+          charFilterNames.has(character.name.trim().toLowerCase()) ||
+          charFilterNames.has(character.character_id.trim().toLowerCase())
+      ).length
+    : (dynamicCharacterStates.length > 0 ? dynamicCharacterStates : project.characters).filter(
+        (character) =>
+          charFilterNames.size === 0 ||
+          charFilterNames.has(character.character_name.trim().toLowerCase()) ||
+          charFilterNames.has(character.character_id.trim().toLowerCase())
+      ).length;
+  if (characterCandidateCount > 8) {
+    referenceWarnings.push(`Chapter context includes ${characterCandidateCount} relevant characters but the selective context limit is 8; ${characterCandidateCount - 8} character(s) are omitted from this request.`);
+  }
+  const selectedChars = approvedVer
+    ? (canonSource?.character_architecture ?? [])
+        .filter(
+          (character) =>
+            charFilterNames.size === 0 ||
+            unresolvedCharacterLabels.length > 0 ||
+            ambiguousCharacterLabels.length > 0 ||
+            charFilterNames.has(character.name.trim().toLowerCase()) ||
+            charFilterNames.has(character.character_id.trim().toLowerCase())
+        )
+        .slice(0, 8)
+        .map((character) => {
+          const dynamicState = dynamicCharStateMap.get(character.character_id);
+          const memory = charMemoryMap.get(character.character_id);
+          return {
+            character_id: character.character_id,
+            name: character.name,
+            status: memory?.status ?? character.status ?? 'alive',
+            current_location: dynamicState?.current_state.location_name || memory?.current_location || '',
+            emotional_state: dynamicState?.current_state.emotional_condition || memory?.emotional_state || '',
+            physical_state: dynamicState?.current_state.physical_condition || memory?.physical_state || '',
+            known_secrets_facts: (dynamicState?.current_state.knowledge ?? memory?.known_secrets_facts ?? []).slice(-6),
+            possessions: (dynamicState?.current_state.possessions ?? memory?.possessions ?? []).slice(0, 6),
+            appearance: character.appearance || '',
+            speech_pattern: character.speech_pattern || '',
+          };
+        })
+    : (dynamicCharacterStates.length > 0 ? dynamicCharacterStates : project.characters)
+        .filter(
+          (character) =>
+            charFilterNames.size === 0 ||
+            charFilterNames.has(character.character_name.trim().toLowerCase()) ||
+            charFilterNames.has(character.character_id.trim().toLowerCase())
+        )
+        .slice(0, 8)
+        .map((character) => {
+          const memory = charMemoryMap.get(character.character_id);
+          const canonCharacter = canonCharArchMap.get(character.character_id);
+          return {
+            character_id: character.character_id,
+            name: canonCharacter?.name || character.character_name,
+            status: memory?.status ?? canonCharacter?.status ?? 'alive',
+            current_location: character.current_state.location_name || memory?.current_location || '',
+            emotional_state: character.current_state.emotional_condition || memory?.emotional_state || '',
+            physical_state: character.current_state.physical_condition || memory?.physical_state || '',
+            known_secrets_facts: (character.current_state.knowledge ?? memory?.known_secrets_facts ?? []).slice(-6),
+            possessions: (character.current_state.possessions ?? memory?.possessions ?? []).slice(0, 6),
+            appearance: canonCharacter?.appearance || character.identity.appearance,
+            speech_pattern: canonCharacter?.speech_pattern || character.identity.speech_pattern,
+          };
+        });
+
+  const locationLabels = Array.from(new Set([
+    ...(outline?.locations_used ?? []),
+    ...(outline?.location ? [outline.location] : []),
+  ].map((label) => label.trim()).filter(Boolean)));
+  const locNames = new Set(locationLabels.map((label) => label.toLowerCase()));
   const allLocations = canonSource?.world_building.locations ?? project.world.locations;
-  const selectedLocations = allLocations
-    .filter(
-      (l) =>
-        locNames.size === 0 ||
-        locNames.has(l.name.trim().toLowerCase()) ||
-        locNames.has(l.location_id.trim().toLowerCase())
-    )
+  const locationLabelMatches = locationLabels.map((label) => ({
+    label,
+    matches: allLocations.filter(
+      (location) =>
+        location.name.trim().toLowerCase() === label.toLowerCase() ||
+        location.location_id.trim().toLowerCase() === label.toLowerCase()
+    ),
+  }));
+  const unresolvedLocationLabels = locationLabelMatches.filter((entry) => entry.matches.length === 0);
+  const ambiguousLocationLabels = locationLabelMatches.filter((entry) => entry.matches.length > 1);
+  unresolvedLocationLabels.forEach(({ label }) => {
+    referenceWarnings.push(`Chapter location label "${label}" has no exact approved location name or ID match; full approved location context is used to avoid silently dropping locations.`);
+  });
+  ambiguousLocationLabels.forEach(({ label, matches }) => {
+    referenceWarnings.push(`Chapter location label "${label}" matches multiple approved locations (${matches.map((location) => location.location_id).join(', ')}); full approved location context is used until the reference is clarified.`);
+  });
+  const locationCandidates = allLocations.filter(
+    (l) =>
+      locNames.size === 0 ||
+      unresolvedLocationLabels.length > 0 ||
+      ambiguousLocationLabels.length > 0 ||
+      locNames.has(l.name.trim().toLowerCase()) ||
+      locNames.has(l.location_id.trim().toLowerCase())
+  );
+  if (locationCandidates.length > 5) {
+    referenceWarnings.push(`Chapter context includes ${locationCandidates.length} relevant locations but the selective context limit is 5; ${locationCandidates.length - 5} location(s) are omitted from this request.`);
+  }
+  const selectedLocations = locationCandidates
     .slice(0, 5)
     .map((l) => ({
       location_id: l.location_id,
@@ -373,6 +459,7 @@ export function buildSelectiveChapterContext(
     relevantLocations: selectedLocations,
     relevantWorldRules: worldRules,
     activePlotThreads: activeThreads,
+    referenceWarnings,
     previousChapterSummary:
       prevApprovedChapter?.chapter_summary || prevSummaryEntry?.summary || null,
     previousChapterEnding:
@@ -386,6 +473,12 @@ export function buildSelectiveChapterContext(
   }
   if (est > maxContextTokens && contextObj.relevantWorldRules.length > 3) {
     contextObj.relevantWorldRules = contextObj.relevantWorldRules.slice(0, 3);
+    est = estimateTokensForText(JSON.stringify(contextObj));
+  }
+  if (est > maxContextTokens) {
+    contextObj.referenceWarnings.push(
+      `Selective chapter context remains above the configured token budget (${est} > ${maxContextTokens}) after optional compression; generation should not treat this context as complete.`
+    );
     est = estimateTokensForText(JSON.stringify(contextObj));
   }
 
