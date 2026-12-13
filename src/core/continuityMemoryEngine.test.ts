@@ -423,6 +423,43 @@ test('Blueprint memory initialization never maps ambiguous duplicate names acros
   assert.notEqual(secondMemory.current_location, 'Ambiguous legacy location');
 });
 
+test('Blueprint memory initialization never migrates a name match owned by another canonical Character ID', () => {
+  const project = createApprovedMultiChapterContinuityProject();
+  const [firstCharacter, secondCharacter] = project.story_blueprint!.character_architecture;
+  project.characters = project.characters.filter(
+    (character) => character.character_id === secondCharacter.character_id
+  );
+  project.characters[0].character_name = firstCharacter.name;
+  project.story_memory.character_memory = [{
+    character_id: secondCharacter.character_id,
+    name: firstCharacter.name,
+    status: 'deceased',
+    current_location: 'State owned by the second canonical ID',
+    emotional_state: 'State owned by the second canonical ID',
+    physical_state: 'deceased',
+    known_secrets_facts: ['Second ID private fact'],
+    possessions: [],
+    relationships_state: [],
+    last_updated_chapter_id: 'CH_001',
+    last_updated_chapter_number: 1,
+  }];
+
+  const initialized = initializeContinuityMemoryFromBlueprint(project);
+  const firstMemory = initialized.story_memory.character_memory?.find(
+    (entry) => entry.character_id === firstCharacter.character_id
+  );
+  const secondMemory = initialized.story_memory.character_memory?.find(
+    (entry) => entry.character_id === secondCharacter.character_id
+  );
+  assert.ok(firstMemory);
+  assert.ok(secondMemory);
+  assert.notEqual(firstMemory.current_location, 'State owned by the second canonical ID');
+  assert.notEqual(firstMemory.emotional_state, 'State owned by the second canonical ID');
+  assert.equal(secondMemory.current_location, 'State owned by the second canonical ID');
+  assert.equal(secondMemory.emotional_state, 'State owned by the second canonical ID');
+  assert.deepEqual(secondMemory.known_secrets_facts, ['Second ID private fact']);
+});
+
 test('Blueprint initialization migrates unique legacy relationships to the approved target Character ID', () => {
   const project = createApprovedMultiChapterContinuityProject();
   const [sourceCharacter, targetCharacter] = project.story_blueprint!.character_architecture;
