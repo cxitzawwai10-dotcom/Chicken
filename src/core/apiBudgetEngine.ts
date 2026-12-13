@@ -300,6 +300,24 @@ export function buildSelectiveChapterContext(
   const dynamicCharStateMap = new Map(
     dynamicCharacterStates.map((character) => [character.character_id, character])
   );
+  const characterCandidateCount = approvedVer
+    ? canonicalCharacters.filter(
+        (character) =>
+          charFilterNames.size === 0 ||
+          unresolvedCharacterLabels.length > 0 ||
+          ambiguousCharacterLabels.length > 0 ||
+          charFilterNames.has(character.name.trim().toLowerCase()) ||
+          charFilterNames.has(character.character_id.trim().toLowerCase())
+      ).length
+    : (dynamicCharacterStates.length > 0 ? dynamicCharacterStates : project.characters).filter(
+        (character) =>
+          charFilterNames.size === 0 ||
+          charFilterNames.has(character.character_name.trim().toLowerCase()) ||
+          charFilterNames.has(character.character_id.trim().toLowerCase())
+      ).length;
+  if (characterCandidateCount > 8) {
+    referenceWarnings.push(`Chapter context includes ${characterCandidateCount} relevant characters but the selective context limit is 8; ${characterCandidateCount - 8} character(s) are omitted from this request.`);
+  }
   const selectedChars = approvedVer
     ? (canonSource?.character_architecture ?? [])
         .filter(
@@ -374,15 +392,18 @@ export function buildSelectiveChapterContext(
   ambiguousLocationLabels.forEach(({ label, matches }) => {
     referenceWarnings.push(`Chapter location label "${label}" matches multiple approved locations (${matches.map((location) => location.location_id).join(', ')}); full approved location context is used until the reference is clarified.`);
   });
-  const selectedLocations = allLocations
-    .filter(
-      (l) =>
-        locNames.size === 0 ||
-        unresolvedLocationLabels.length > 0 ||
-        ambiguousLocationLabels.length > 0 ||
-        locNames.has(l.name.trim().toLowerCase()) ||
-        locNames.has(l.location_id.trim().toLowerCase())
-    )
+  const locationCandidates = allLocations.filter(
+    (l) =>
+      locNames.size === 0 ||
+      unresolvedLocationLabels.length > 0 ||
+      ambiguousLocationLabels.length > 0 ||
+      locNames.has(l.name.trim().toLowerCase()) ||
+      locNames.has(l.location_id.trim().toLowerCase())
+  );
+  if (locationCandidates.length > 5) {
+    referenceWarnings.push(`Chapter context includes ${locationCandidates.length} relevant locations but the selective context limit is 5; ${locationCandidates.length - 5} location(s) are omitted from this request.`);
+  }
+  const selectedLocations = locationCandidates
     .slice(0, 5)
     .map((l) => ({
       location_id: l.location_id,
@@ -452,6 +473,12 @@ export function buildSelectiveChapterContext(
   }
   if (est > maxContextTokens && contextObj.relevantWorldRules.length > 3) {
     contextObj.relevantWorldRules = contextObj.relevantWorldRules.slice(0, 3);
+    est = estimateTokensForText(JSON.stringify(contextObj));
+  }
+  if (est > maxContextTokens) {
+    contextObj.referenceWarnings.push(
+      `Selective chapter context remains above the configured token budget (${est} > ${maxContextTokens}) after optional compression; generation should not treat this context as complete.`
+    );
     est = estimateTokensForText(JSON.stringify(contextObj));
   }
 
