@@ -842,7 +842,16 @@ export function buildSelectiveChapterContext(
     }));
 
   const allActiveThreads = project.story_memory.active_plot_threads;
+  const approvedSubplotsById = new Map(
+    (canonSource?.plot_architecture.subplots ?? []).map((subplot) => [
+      subplot.subplot_id,
+      subplot,
+    ])
+  );
   const priorApprovedThreads = allActiveThreads.filter((thread) => {
+    // A matching subplot in the immutable approved Blueprint is an approved
+    // architecture-level thread. Do not let its mutable memory copy replace canon.
+    if (approvedVer && approvedSubplotsById.has(thread.thread_id)) return true;
     if (!approvedVer) return true;
     const resolveThreadOriginIsPrior = (
       sourceChapterId: string | null | undefined,
@@ -902,11 +911,14 @@ export function buildSelectiveChapterContext(
   }
   const activeThreads = priorApprovedThreads
     .slice(0, 6)
-    .map((thread) => ({
-      thread_id: thread.thread_id,
-      title: thread.title,
-      description: thread.description.slice(0, 260),
-    }));
+    .map((thread) => {
+      const approvedSubplot = approvedSubplotsById.get(thread.thread_id);
+      return {
+        thread_id: thread.thread_id,
+        title: approvedSubplot?.title ?? thread.title,
+        description: (approvedSubplot?.description ?? thread.description).slice(0, 260),
+      };
+    });
 
   const contextObj: Omit<SelectiveChapterContext, 'estimatedContextTokens'> = {
     blueprintSummary: {
