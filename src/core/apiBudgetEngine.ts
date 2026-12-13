@@ -298,7 +298,18 @@ export function buildSelectiveChapterContext(
   const chapterNum = outline?.chapter_number ?? 1;
   const approvedChapterNumbers = new Map(
     project.chapters
-      .filter((chapter) => chapter.approval_status === 'approved')
+      .filter((chapter) => {
+        if (chapter.approval_status !== 'approved') return false;
+        if (!approvedVer) return true;
+        return (
+          chapter.chapter_lifecycle_status === 'APPROVED' &&
+          chapter.explicitly_approved_by_user === true &&
+          Boolean(chapter.approved_version_id) &&
+          chapter.source_blueprint_version === approvedVer.version_number &&
+          chapter.source_blueprint_version_id === approvedVer.version_id &&
+          chapter.source_blueprint_hash === approvedVer.content_hash
+        );
+      })
       .map((chapter) => [chapter.chapter_id, chapter.chapter_number] as const)
   );
   const getPriorApprovedChapterNumber = (sourceChapterId: string | null | undefined) => {
@@ -310,11 +321,16 @@ export function buildSelectiveChapterContext(
     !sourceChapterId || getPriorApprovedChapterNumber(sourceChapterId) !== null;
 
   const prevApprovedChapter = project.chapters
-    .filter((c) => c.chapter_number < chapterNum && c.approval_status === 'approved')
+    .filter((chapter) => getPriorApprovedChapterNumber(chapter.chapter_id) !== null)
     .sort((a, b) => b.chapter_number - a.chapter_number)[0];
 
   const prevSummaryEntry = project.story_memory.approved_chapter_summaries
-    .filter((s) => s.chapter_number < chapterNum)
+    .filter((summary) =>
+      approvedVer
+        ? approvedChapterNumbers.get(summary.chapter_id) === summary.chapter_number &&
+          summary.chapter_number < chapterNum
+        : summary.chapter_number < chapterNum
+    )
     .sort((a, b) => b.chapter_number - a.chapter_number)[0];
 
   const characterLabels = (outline?.characters_involved ?? []).map((label) => label.trim()).filter(Boolean);
@@ -632,12 +648,22 @@ export function buildSelectiveChapterContext(
       description: r.description,
     }));
 
-  const activeThreads = project.story_memory.active_plot_threads
+  const allActiveThreads = project.story_memory.active_plot_threads;
+  const priorApprovedThreads = allActiveThreads.filter((thread) => {
+    if (!approvedVer || !thread.introduced_in.chapter_id) return true;
+    return getPriorApprovedChapterNumber(thread.introduced_in.chapter_id) !== null;
+  });
+  if (priorApprovedThreads.length < allActiveThreads.length) {
+    referenceWarnings.push(
+      `${allActiveThreads.length - priorApprovedThreads.length} plot thread(s) introduced in the current, future, or unapproved chapters were excluded from Chapter ${chapterNum} context.`
+    );
+  }
+  const activeThreads = priorApprovedThreads
     .slice(0, 6)
-    .map((t) => ({
-      thread_id: t.thread_id,
-      title: t.title,
-      description: t.description.slice(0, 260),
+    .map((thread) => ({
+      thread_id: thread.thread_id,
+      title: thread.title,
+      description: thread.description.slice(0, 260),
     }));
 
   const contextObj: Omit<SelectiveChapterContext, 'estimatedContextTokens'> = {
