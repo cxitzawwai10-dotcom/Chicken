@@ -16,6 +16,7 @@ import type {
   ChapterOutlineItem,
   GenerationBudgetSettings,
   NovelProject,
+  RelationshipRecord,
 } from './types';
 
 /**
@@ -200,6 +201,8 @@ export interface SelectiveChapterContext {
     current_location: string;
     emotional_state: string;
     physical_state: string;
+    clothing: string;
+    relationships: RelationshipRecord[];
     known_secrets_facts: string[];
     possessions: string[];
     appearance: string;
@@ -210,17 +213,75 @@ export interface SelectiveChapterContext {
     name: string;
     atmosphere: string;
     visual_details: string;
+    current_condition: string;
+    discovered_clues: string[];
   }>;
   relevantWorldRules: Array<{
     rule_id: string;
     title: string;
     description: string;
   }>;
+  relevantObjects: Array<{
+    object_id: string;
+    name: string;
+    description: string;
+    narrative_role: string;
+    current_owner_id: string | null;
+    current_owner_name: string | null;
+    current_location_id: string | null;
+    current_location_name: string | null;
+    status: string;
+  }>;
+  confirmedFacts: Array<{
+    fact_id: string;
+    fact: string;
+    provenance: string;
+    source_stage: string;
+  }>;
+  confirmedTimelineEvents: Array<{
+    event_id: string;
+    chapter_id: string | null;
+    story_time: string;
+    event_description: string;
+    location_id: string | null;
+    involved_characters: string[];
+  }>;
+  priorTimelineMemory: Array<{
+    timeline_id: string;
+    chapter_id: string | null;
+    chapter_number: number | null;
+    day_time_marker: string;
+    elapsed_duration: string;
+    event_summary: string;
+  }>;
+  priorApprovedParts: Array<{
+    chapter_id: string;
+    chapter_number: number;
+    part_id: string;
+    part_number: number;
+    title: string;
+    summary: string;
+    ending_state: string;
+    location_changes: Array<{
+      location_id: string | null;
+      name: string;
+      atmosphere: string;
+      visual_details: string;
+    }>;
+    object_changes: Array<{
+      object_id: string | null;
+      name: string;
+      new_owner_id: string | null;
+      new_location_id: string | null;
+      note: string;
+    }>;
+  }>;
   activePlotThreads: Array<{
     thread_id: string;
     title: string;
     description: string;
   }>;
+  referenceWarnings: string[];
   previousChapterSummary: string | null;
   previousChapterEnding: string | null;
   estimatedContextTokens: number;
@@ -236,7 +297,7 @@ export function buildSelectiveChapterContext(
   project: NovelProject,
   chapterId: string,
   maxContextTokens = 16000,
-  options?: { requireApprovedCanon?: boolean }
+  options?: { requireApprovedCanon?: boolean; targetPartNumber?: number }
 ): SelectiveChapterContext {
   const bp = project.story_blueprint;
   if (bp?.migration_review_required) {
@@ -260,71 +321,517 @@ export function buildSelectiveChapterContext(
     (!approvedVer ? project.chapter_outline.find((c) => c.chapter_id === chapterId) : undefined);
 
   const chapterNum = outline?.chapter_number ?? 1;
+  const approvedChapterNumbers = new Map(
+    project.chapters
+      .filter((chapter) => {
+        if (chapter.approval_status !== 'approved') return false;
+        if (!approvedVer) return true;
+        return (
+          chapter.chapter_lifecycle_status === 'APPROVED' &&
+          chapter.explicitly_approved_by_user === true &&
+          Boolean(chapter.approved_version_id) &&
+          chapter.source_blueprint_version === approvedVer.version_number &&
+          chapter.source_blueprint_version_id === approvedVer.version_id &&
+          chapter.source_blueprint_hash === approvedVer.content_hash
+        );
+      })
+      .map((chapter) => [chapter.chapter_id, chapter.chapter_number] as const)
+  );
+
+  type ApprovedPartSource = {
+    chapter_id: string;
+    chapter_number: number;
+    part_id: string;
+    part_number: number;
+    title: string;
+    summary: string;
+    ending_state: string;
+    part: NovelProject['chapters'][number]['parts'][number];
+  };
+  const approvedPartByKey = new Map<string, ApprovedPartSource>();
+  const approvedPartById = new Map<string, ApprovedPartSource>();
+  for (const chapter of project.chapters) {
+    const hasMatchingBlueprintProvenance =
+      !approvedVer ||
+      (chapter.source_blueprint_version === approvedVer.version_number &&
+        chapter.source_blueprint_version_id === approvedVer.version_id &&
+        chapter.source_blueprint_hash === approvedVer.content_hash);
+    if (!hasMatchingBlueprintProvenance) continue;
+    for (const part of chapter.parts ?? []) {
+      if (part.approval_status !== 'approved' || part.status !== 'approved') continue;
+      const currentVersionApproved =
+        !part.versions ||
+        part.versions.length === 0 ||
+        part.versions.some(
+          (version) => version.version_id === part.version_id && version.status === 'approved'
+        );
+      if (!currentVersionApproved) continue;
+      const source: ApprovedPartSource = {
+        chapter_id: chapter.chapter_id,
+        chapter_number: chapter.chapter_number,
+        part_id: part.part_id,
+        part_number: part.part_number,
+        title: part.title,
+        summary: part.part_summary,
+        ending_state: part.ending_state,
+        part,
+      };
+      approvedPartByKey.set(`${chapter.chapter_id}::${part.part_id}`, source);
+      approvedPartById.set(part.part_id, source);
+    }
+  }
+
+  const targetPartNumber =
+    Number.isInteger(options?.targetPartNumber) && (options?.targetPartNumber ?? 0) > 0
+      ? options!.targetPartNumber!
+      : null;
+  const isPriorApprovedPart = (
+    sourceChapterId: string | null | undefined,
+    sourcePartId: string | null | undefined
+  ) => {
+    if (!sourceChapterId || !sourcePartId) return false;
+    const source = approvedPartByKey.get(`${sourceChapterId}::${sourcePartId}`);
+    if (!source) return false;
+    return (
+      source.chapter_number < chapterNum ||
+      (source.chapter_number === chapterNum &&
+        targetPartNumber !== null &&
+        source.part_number < targetPartNumber)
+    );
+  };
+  const getPriorApprovedChapterNumber = (sourceChapterId: string | null | undefined) => {
+    if (!sourceChapterId) return null;
+    const sourceNumber = approvedChapterNumbers.get(sourceChapterId);
+    return sourceNumber !== undefined && sourceNumber < chapterNum ? sourceNumber : null;
+  };
+  const isPriorApprovedChapter = (sourceChapterId: string | null | undefined) =>
+    getPriorApprovedChapterNumber(sourceChapterId) !== null;
+  const isBaselineOrPriorApproved = (sourceChapterId: string | null | undefined) =>
+    !sourceChapterId || isPriorApprovedChapter(sourceChapterId);
+
   const prevApprovedChapter = project.chapters
-    .filter((c) => c.chapter_number < chapterNum && c.approval_status === 'approved')
+    .filter((chapter) => getPriorApprovedChapterNumber(chapter.chapter_id) !== null)
     .sort((a, b) => b.chapter_number - a.chapter_number)[0];
 
   const prevSummaryEntry = project.story_memory.approved_chapter_summaries
-    .filter((s) => s.chapter_number < chapterNum)
+    .filter((summary) =>
+      approvedVer
+        ? approvedChapterNumbers.get(summary.chapter_id) === summary.chapter_number &&
+          summary.chapter_number < chapterNum
+        : summary.chapter_number < chapterNum
+    )
     .sort((a, b) => b.chapter_number - a.chapter_number)[0];
 
-  const charFilterNames = new Set(
-    (outline?.characters_involved ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean)
-  );
+  const characterLabels = (outline?.characters_involved ?? []).map((label) => label.trim()).filter(Boolean);
+  const charFilterNames = new Set(characterLabels.map((label) => label.toLowerCase()));
+  const canonicalCharacters = canonSource?.character_architecture ?? [];
+  const characterLabelMatches = characterLabels.map((label) => ({
+    label,
+    matches: canonicalCharacters.filter(
+      (character) =>
+        character.name.trim().toLowerCase() === label.toLowerCase() ||
+        character.character_id.trim().toLowerCase() === label.toLowerCase()
+    ),
+  }));
+  const unresolvedCharacterLabels = characterLabelMatches.filter((entry) => entry.matches.length === 0);
+  const ambiguousCharacterLabels = characterLabelMatches.filter((entry) => entry.matches.length > 1);
+  const referenceWarnings: string[] = [];
+  unresolvedCharacterLabels.forEach(({ label }) => {
+    referenceWarnings.push(`Chapter character label "${label}" has no exact approved character name or ID match; full approved cast context is used to avoid silently dropping characters.`);
+  });
+  ambiguousCharacterLabels.forEach(({ label, matches }) => {
+    referenceWarnings.push(`Chapter character label "${label}" matches multiple approved characters (${matches.map((character) => character.character_id).join(', ')}); full approved cast context is used until the reference is clarified.`);
+  });
+  const allCharacterMemory = project.story_memory.character_memory ?? [];
+  const resolveVerifiedCharacterMemoryChapterNumber = (
+    memory: (typeof allCharacterMemory)[number]
+  ): number | undefined => {
+    // A chapter number is descriptive metadata, not provenance. The chapter ID must
+    // resolve to an explicitly approved chapter in the current approved Blueprint.
+    if (!memory.last_updated_chapter_id) return undefined;
+    const approvedNumber = approvedChapterNumbers.get(memory.last_updated_chapter_id);
+    if (approvedNumber === undefined) return undefined;
+    if (
+      memory.last_updated_chapter_number !== null &&
+      memory.last_updated_chapter_number !== undefined &&
+      memory.last_updated_chapter_number !== approvedNumber
+    ) {
+      return undefined;
+    }
+    return approvedNumber;
+  };
+  const hasCharacterMemoryUpdateReference = (
+    memory: (typeof allCharacterMemory)[number]
+  ) =>
+    Boolean(memory.last_updated_chapter_id) ||
+    (memory.last_updated_chapter_number !== null &&
+      memory.last_updated_chapter_number !== undefined);
   const charMemoryMap = new Map(
-    (project.story_memory.character_memory ?? []).map((cm) => [cm.character_id, cm])
+    allCharacterMemory
+      .filter((memory) => {
+        if (!approvedVer) return true;
+        if (!hasCharacterMemoryUpdateReference(memory)) return true;
+        const updatedNumber = resolveVerifiedCharacterMemoryChapterNumber(memory);
+        if (updatedNumber === undefined) {
+          referenceWarnings.push(
+            `Character memory for "${memory.name}" has missing, unapproved, or conflicting chapter provenance and was excluded from Chapter ${chapterNum} context.`
+          );
+          return false;
+        }
+        return updatedNumber < chapterNum;
+      })
+      .map((memory) => [memory.character_id, memory])
   );
   const canonCharArchMap = new Map(
     (canonSource?.character_architecture ?? []).map((c) => [c.character_id, c])
   );
 
-  const selectedChars = (
-    project.story_memory.character_states.length > 0
-      ? project.story_memory.character_states
-      : project.characters
-  )
-    .filter(
-      (c) =>
-        charFilterNames.size === 0 ||
-        charFilterNames.has(c.character_name.trim().toLowerCase()) ||
-        charFilterNames.has(c.character_id.trim().toLowerCase())
-    )
-    .slice(0, 8)
-    .map((c) => {
-      const mem = charMemoryMap.get(c.character_id);
-      const canonChar = canonCharArchMap.get(c.character_id);
+  const dynamicCharacterStates = project.story_memory.character_states ?? [];
+  const dynamicCharStateMap = new Map<string, (typeof dynamicCharacterStates)[number]>();
+  const targetPartOrder = targetPartNumber ?? 0;
+  const resolveSnapshotOrder = (snapshot: (typeof dynamicCharacterStates)[number]['state_history'][number]) => {
+    if (!snapshot.chapter_id) return null;
+    if (snapshot.part_id) {
+      const source = approvedPartByKey.get(`${snapshot.chapter_id}::${snapshot.part_id}`);
+      return source
+        ? { chapter_number: source.chapter_number, part_number: source.part_number }
+        : null;
+    }
+    const sourceChapterNumber = approvedChapterNumbers.get(snapshot.chapter_id);
+    return sourceChapterNumber !== undefined
+      ? { chapter_number: sourceChapterNumber, part_number: Number.MAX_SAFE_INTEGER }
+      : null;
+  };
+  const compareStoryOrder = (
+    left: { chapter_number: number; part_number: number },
+    right: { chapter_number: number; part_number: number }
+  ) =>
+    left.chapter_number === right.chapter_number
+      ? left.part_number - right.part_number
+      : left.chapter_number - right.chapter_number;
+
+  for (const character of dynamicCharacterStates) {
+    if (!approvedVer) {
+      dynamicCharStateMap.set(character.character_id, character);
+      continue;
+    }
+    const memory = allCharacterMemory.find((entry) => entry.character_id === character.character_id);
+    const snapshots = character.state_history ?? [];
+    const orderedSnapshots = snapshots
+      .map((snapshot) => ({ snapshot, order: resolveSnapshotOrder(snapshot) }))
+      .filter((entry): entry is { snapshot: typeof snapshots[number]; order: { chapter_number: number; part_number: number } } => Boolean(entry.order))
+      .sort((a, b) => compareStoryOrder(a.order, b.order));
+    const hasUnresolvedSnapshotProvenance = snapshots.some(
+      (snapshot) => Boolean(snapshot.chapter_id) && !resolveSnapshotOrder(snapshot)
+    );
+    const targetOrder = { chapter_number: chapterNum, part_number: targetPartOrder };
+    const firstSnapshotAtOrAfterTarget = orderedSnapshots.find(
+      (entry) => compareStoryOrder(entry.order, targetOrder) >= 0
+    );
+    if (firstSnapshotAtOrAfterTarget) {
+      dynamicCharStateMap.set(character.character_id, {
+        ...character,
+        current_state: firstSnapshotAtOrAfterTarget.snapshot.state,
+      });
+      continue;
+    }
+
+    const lastSnapshot = orderedSnapshots[orderedSnapshots.length - 1];
+    const memoryHasUpdateReference = memory
+      ? hasCharacterMemoryUpdateReference(memory)
+      : false;
+    const lastUpdatedNumber = memory
+      ? resolveVerifiedCharacterMemoryChapterNumber(memory)
+      : undefined;
+    const memoryHasFutureOrUnverifiedUpdate =
+      memoryHasUpdateReference &&
+      (lastUpdatedNumber === undefined || lastUpdatedNumber >= chapterNum);
+    if (!hasUnresolvedSnapshotProvenance && !memoryHasFutureOrUnverifiedUpdate) {
+      // Every known state mutation is from a prior approved part/chapter (or this is baseline state).
+      dynamicCharStateMap.set(character.character_id, character);
+    }
+    // Unknown/future state without an approved checkpoint at or after the target boundary is omitted rather than leaked into the prompt.
+  }
+  const characterCandidateCount = approvedVer
+    ? canonicalCharacters.filter(
+        (character) =>
+          charFilterNames.size === 0 ||
+          unresolvedCharacterLabels.length > 0 ||
+          ambiguousCharacterLabels.length > 0 ||
+          charFilterNames.has(character.name.trim().toLowerCase()) ||
+          charFilterNames.has(character.character_id.trim().toLowerCase())
+      ).length
+    : (dynamicCharacterStates.length > 0 ? dynamicCharacterStates : project.characters).filter(
+        (character) =>
+          charFilterNames.size === 0 ||
+          charFilterNames.has(character.character_name.trim().toLowerCase()) ||
+          charFilterNames.has(character.character_id.trim().toLowerCase())
+      ).length;
+  if (characterCandidateCount > 8) {
+    referenceWarnings.push(`Chapter context includes ${characterCandidateCount} relevant characters but the selective context limit is 8; ${characterCandidateCount - 8} character(s) are omitted from this request.`);
+  }
+  const selectedChars = approvedVer
+    ? (canonSource?.character_architecture ?? [])
+        .filter(
+          (character) =>
+            charFilterNames.size === 0 ||
+            unresolvedCharacterLabels.length > 0 ||
+            ambiguousCharacterLabels.length > 0 ||
+            charFilterNames.has(character.name.trim().toLowerCase()) ||
+            charFilterNames.has(character.character_id.trim().toLowerCase())
+        )
+        .slice(0, 8)
+        .map((character) => {
+          const dynamicState = dynamicCharStateMap.get(character.character_id);
+          const memory = charMemoryMap.get(character.character_id);
+          return {
+            character_id: character.character_id,
+            name: character.name,
+            status: memory?.status ?? character.status ?? 'alive',
+            current_location: dynamicState?.current_state.location_name || memory?.current_location || '',
+            emotional_state: dynamicState?.current_state.emotional_condition || memory?.emotional_state || '',
+            physical_state: dynamicState?.current_state.physical_condition || memory?.physical_state || '',
+            clothing: dynamicState?.current_state.clothing || character.clothing || '',
+            relationships: dynamicState?.current_state.relationships ?? memory?.relationships_state ?? [],
+            known_secrets_facts: (dynamicState?.current_state.knowledge ?? memory?.known_secrets_facts ?? []).slice(-6),
+            possessions: (dynamicState?.current_state.possessions ?? memory?.possessions ?? []).slice(0, 6),
+            appearance: character.appearance || '',
+            speech_pattern: character.speech_pattern || '',
+          };
+        })
+    : (dynamicCharacterStates.length > 0 ? dynamicCharacterStates : project.characters)
+        .filter(
+          (character) =>
+            charFilterNames.size === 0 ||
+            charFilterNames.has(character.character_name.trim().toLowerCase()) ||
+            charFilterNames.has(character.character_id.trim().toLowerCase())
+        )
+        .slice(0, 8)
+        .map((character) => {
+          const memory = charMemoryMap.get(character.character_id);
+          const canonCharacter = canonCharArchMap.get(character.character_id);
+          return {
+            character_id: character.character_id,
+            name: canonCharacter?.name || character.character_name,
+            status: memory?.status ?? canonCharacter?.status ?? 'alive',
+            current_location: character.current_state.location_name || memory?.current_location || '',
+            emotional_state: character.current_state.emotional_condition || memory?.emotional_state || '',
+            physical_state: character.current_state.physical_condition || memory?.physical_state || '',
+            clothing: character.current_state.clothing || canonCharacter?.clothing || '',
+            relationships: character.current_state.relationships ?? memory?.relationships_state ?? [],
+            known_secrets_facts: (character.current_state.knowledge ?? memory?.known_secrets_facts ?? []).slice(-6),
+            possessions: (character.current_state.possessions ?? memory?.possessions ?? []).slice(0, 6),
+            appearance: canonCharacter?.appearance || character.identity.appearance,
+            speech_pattern: canonCharacter?.speech_pattern || character.identity.speech_pattern,
+          };
+        });
+
+  const locationLabels = Array.from(new Set([
+    ...(outline?.locations_used ?? []),
+    ...(outline?.location ? [outline.location] : []),
+  ].map((label) => label.trim()).filter(Boolean)));
+  const locNames = new Set(locationLabels.map((label) => label.toLowerCase()));
+  const allLocations = canonSource?.world_building.locations ?? project.world.locations;
+  const locationLabelMatches = locationLabels.map((label) => ({
+    label,
+    matches: allLocations.filter(
+      (location) =>
+        location.name.trim().toLowerCase() === label.toLowerCase() ||
+        location.location_id.trim().toLowerCase() === label.toLowerCase()
+    ),
+  }));
+  const unresolvedLocationLabels = locationLabelMatches.filter((entry) => entry.matches.length === 0);
+  const ambiguousLocationLabels = locationLabelMatches.filter((entry) => entry.matches.length > 1);
+  unresolvedLocationLabels.forEach(({ label }) => {
+    referenceWarnings.push(`Chapter location label "${label}" has no exact approved location name or ID match; full approved location context is used to avoid silently dropping locations.`);
+  });
+  ambiguousLocationLabels.forEach(({ label, matches }) => {
+    referenceWarnings.push(`Chapter location label "${label}" matches multiple approved locations (${matches.map((location) => location.location_id).join(', ')}); full approved location context is used until the reference is clarified.`);
+  });
+  const locationCandidates = allLocations.filter(
+    (l) =>
+      locNames.size === 0 ||
+      unresolvedLocationLabels.length > 0 ||
+      ambiguousLocationLabels.length > 0 ||
+      locNames.has(l.name.trim().toLowerCase()) ||
+      locNames.has(l.location_id.trim().toLowerCase())
+  );
+  if (locationCandidates.length > 5) {
+    referenceWarnings.push(`Chapter context includes ${locationCandidates.length} relevant locations but the selective context limit is 5; ${locationCandidates.length - 5} location(s) are omitted from this request.`);
+  }
+  const locationMemoryMap = new Map(
+    (project.story_memory.location_memory ?? []).map((entry) => [entry.location_id, entry])
+  );
+  const selectedLocations = locationCandidates
+    .slice(0, 5)
+    .map((location) => {
+      const memory = locationMemoryMap.get(location.location_id);
+      const safeMemory =
+        memory && isBaselineOrPriorApproved(memory.last_visited_chapter_id) ? memory : null;
+      if (memory?.last_visited_chapter_id && !safeMemory) {
+        referenceWarnings.push(
+          `Future or unverified location state for "${location.name}" was excluded from Chapter ${chapterNum} context.`
+        );
+      }
       return {
-        character_id: c.character_id,
-        name: canonChar?.name || c.character_name,
-        status: mem?.status ?? canonChar?.status ?? 'alive',
-        current_location: mem?.current_location || c.current_state.location_name,
-        emotional_state: mem?.emotional_state || c.current_state.emotional_condition,
-        physical_state: mem?.physical_state || c.current_state.physical_condition,
-        known_secrets_facts: (mem?.known_secrets_facts ?? c.current_state.knowledge).slice(-6),
-        possessions: (mem?.possessions ?? c.current_state.possessions).slice(0, 6),
-        appearance: canonChar?.appearance || c.identity.appearance,
-        speech_pattern: canonChar?.speech_pattern || c.identity.speech_pattern,
+        location_id: location.location_id,
+        name: location.name,
+        atmosphere: location.atmosphere,
+        visual_details: location.visual_details,
+        current_condition:
+          safeMemory?.current_condition || location.atmosphere || location.visual_details,
+        discovered_clues: (safeMemory?.discovered_clues ?? []).slice(-6),
       };
     });
 
-  const locNames = new Set(
-    (outline?.locations_used ?? []).map((l) => l.trim().toLowerCase()).filter(Boolean)
+  const canonicalLocationMap = new Map(allLocations.map((location) => [location.location_id, location]));
+  const canonicalCharacterMap = new Map(canonicalCharacters.map((character) => [character.character_id, character]));
+  const canonicalObjects = canonSource?.world_building.important_objects ?? project.world.important_objects;
+  const objectMemoryMap = new Map(
+    (project.story_memory.object_memory ?? []).map((entry) => [entry.object_id, entry])
   );
-  const allLocations = canonSource?.world_building.locations ?? project.world.locations;
-  const selectedLocations = allLocations
-    .filter(
-      (l) =>
-        locNames.size === 0 ||
-        locNames.has(l.name.trim().toLowerCase()) ||
-        locNames.has(l.location_id.trim().toLowerCase())
-    )
-    .slice(0, 5)
-    .map((l) => ({
-      location_id: l.location_id,
-      name: l.name,
-      atmosphere: l.atmosphere,
-      visual_details: l.visual_details,
-    }));
+  if (canonicalObjects.length > 12) {
+    referenceWarnings.push(
+      `Approved Blueprint contains ${canonicalObjects.length} important objects; the selective context limit is 12.`
+    );
+  }
+  const relevantObjects = canonicalObjects.slice(0, 12).map((object) => {
+    const memory = objectMemoryMap.get(object.object_id);
+    const safeMemory =
+      memory && isBaselineOrPriorApproved(memory.last_updated_chapter_id) ? memory : null;
+    if (memory?.last_updated_chapter_id && !safeMemory) {
+      referenceWarnings.push(
+        `Future or unverified object state for "${object.name}" was excluded from Chapter ${chapterNum} context.`
+      );
+    }
+    const ownerId = safeMemory?.current_owner ?? object.current_owner_id;
+    const locationId = safeMemory?.current_location ?? object.current_location_id;
+    return {
+      object_id: object.object_id,
+      name: object.name,
+      description: object.description,
+      narrative_role: object.narrative_role,
+      current_owner_id: ownerId,
+      current_owner_name: ownerId ? canonicalCharacterMap.get(ownerId)?.name ?? null : null,
+      current_location_id: locationId,
+      current_location_name: locationId ? canonicalLocationMap.get(locationId)?.name ?? null : null,
+      status: safeMemory?.status ?? 'intact',
+    };
+  });
+
+  const facts = project.story_memory.permanent_facts ?? [];
+  const eligibleFacts = facts.filter((fact) => {
+    if (fact.provenance !== 'approved_part') return true;
+    const [sourceChapterId, sourcePartId] = fact.source_stage.split(':').map((value) => value?.trim());
+    if (sourcePartId) {
+      const included = isPriorApprovedPart(sourceChapterId, sourcePartId);
+      if (!included && sourceChapterId) {
+        referenceWarnings.push(
+          `Approved fact "${fact.fact_id}" from part "${sourcePartId}" is not from a prior approved part and was excluded from Chapter ${chapterNum} context.`
+        );
+      }
+      return included;
+    }
+    const sourceNumber = approvedChapterNumbers.get(sourceChapterId);
+    if (sourceNumber !== undefined && sourceNumber < chapterNum) return true;
+    if (sourceChapterId && !approvedChapterNumbers.has(sourceChapterId)) {
+      referenceWarnings.push(
+        `Approved fact "${fact.fact_id}" with an unmapped full-chapter source was excluded from Chapter ${chapterNum} context.`
+      );
+    }
+    return false;
+  });
+  if (eligibleFacts.length > 15) {
+    referenceWarnings.push(
+      `Chapter context contains ${eligibleFacts.length} eligible confirmed facts; the selective context limit is 15.`
+    );
+  }
+  const confirmedFacts = eligibleFacts.slice(-15).map((fact) => ({
+    fact_id: fact.fact_id,
+    fact: fact.fact,
+    provenance: fact.provenance,
+    source_stage: fact.source_stage,
+  }));
+
+  const timelineEvents = (project.story_memory.timeline ?? []).filter((event) => {
+    if (event.event_status !== 'confirmed') return false;
+    if (!event.chapter_id) return true;
+    if (event.part_id) {
+      return isPriorApprovedPart(event.chapter_id, event.part_id);
+    }
+    const sourceNumber = approvedChapterNumbers.get(event.chapter_id);
+    return sourceNumber !== undefined && sourceNumber < chapterNum;
+  });
+  if (timelineEvents.length > 12) {
+    referenceWarnings.push(
+      `Chapter context contains ${timelineEvents.length} prior confirmed timeline events; the selective context limit is 12.`
+    );
+  }
+  const confirmedTimelineEvents = timelineEvents.slice(-12).map((event) => ({
+    event_id: event.event_id,
+    chapter_id: event.chapter_id,
+    story_time: event.story_time,
+    event_description: event.event_description,
+    location_id: event.location_id,
+    involved_characters: event.involved_characters.filter((id) => canonicalCharacterMap.has(id)),
+  }));
+
+  const timelineMemory = (project.story_memory.timeline_memory ?? [])
+    .filter((entry) => {
+      if (!entry.chapter_id || entry.chapter_number === null) return false;
+      const sourceNumber = approvedChapterNumbers.get(entry.chapter_id);
+      return sourceNumber !== undefined && sourceNumber < chapterNum &&
+        entry.chapter_number === sourceNumber;
+    })
+    .sort((a, b) => (a.chapter_number ?? 0) - (b.chapter_number ?? 0));
+  if (timelineMemory.length > 12) {
+    referenceWarnings.push(
+      `Chapter context contains ${timelineMemory.length} prior timeline-memory records; the selective context limit is 12.`
+    );
+  }
+  const priorTimelineMemory = timelineMemory.slice(-12).map((entry) => ({
+    timeline_id: entry.timeline_id,
+    chapter_id: entry.chapter_id,
+    chapter_number: entry.chapter_number,
+    day_time_marker: entry.day_time_marker,
+    elapsed_duration: entry.elapsed_duration,
+    event_summary: entry.event_summary,
+  }));
+
+  const eligiblePriorParts = Array.from(approvedPartByKey.values())
+    .filter((source) => isPriorApprovedPart(source.chapter_id, source.part_id))
+    .sort((a, b) =>
+      a.chapter_number === b.chapter_number
+        ? a.part_number - b.part_number
+        : a.chapter_number - b.chapter_number
+    );
+  if (eligiblePriorParts.length > 12) {
+    referenceWarnings.push(
+      `Chapter context contains ${eligiblePriorParts.length} prior approved part records; the selective context limit is 12.`
+    );
+  }
+  const priorApprovedParts = eligiblePriorParts.slice(-12).map((source) => ({
+    chapter_id: source.chapter_id,
+    chapter_number: source.chapter_number,
+    part_id: source.part_id,
+    part_number: source.part_number,
+    title: source.title,
+    summary: source.summary,
+    ending_state: source.ending_state,
+    location_changes: (source.part.memory_update_proposal?.location_changes ?? []).map((change) => ({
+      location_id: change.location_id,
+      name: change.name,
+      atmosphere: change.atmosphere,
+      visual_details: change.visual_details,
+    })),
+    object_changes: (source.part.memory_update_proposal?.object_changes ?? []).map((change) => ({
+      object_id: change.object_id,
+      name: change.name,
+      new_owner_id: change.new_owner_id,
+      new_location_id: change.new_location_id,
+      note: change.note,
+    })),
+  }));
 
   const worldRules = (canonSource?.world_building.rules_and_constraints ?? project.world.rules)
     .slice(0, 6)
@@ -334,13 +841,84 @@ export function buildSelectiveChapterContext(
       description: r.description,
     }));
 
-  const activeThreads = project.story_memory.active_plot_threads
+  const allActiveThreads = project.story_memory.active_plot_threads;
+  const approvedSubplotsById = new Map(
+    (canonSource?.plot_architecture.subplots ?? []).map((subplot) => [
+      subplot.subplot_id,
+      subplot,
+    ])
+  );
+  const priorApprovedThreads = allActiveThreads.filter((thread) => {
+    // A matching subplot in the immutable approved Blueprint is an approved
+    // architecture-level thread. Do not let its mutable memory copy replace canon.
+    if (approvedVer && approvedSubplotsById.has(thread.thread_id)) return true;
+    if (!approvedVer) return true;
+    const resolveThreadOriginIsPrior = (
+      sourceChapterId: string | null | undefined,
+      sourcePartId: string | null | undefined
+    ) => {
+      if (!sourceChapterId) return !sourcePartId;
+      return sourcePartId
+        ? isPriorApprovedPart(sourceChapterId, sourcePartId)
+        : isPriorApprovedChapter(sourceChapterId);
+    };
+
+    const introducedBeforeTarget = resolveThreadOriginIsPrior(
+      thread.introduced_in.chapter_id,
+      thread.introduced_in.part_id
+    );
+
+    const legacyPartCommit = thread.last_updated_at
+      ? project.revision_history?.find(
+          (entry) =>
+            entry.target_type === 'part' &&
+            entry.timestamp === thread.last_updated_at &&
+            entry.action === 'APPROVED_AND_COMMITTED'
+        )
+      : undefined;
+    const lastUpdatedPartId = thread.last_updated_part_id ?? legacyPartCommit?.target_id ?? null;
+    const snapshotChapterId = project.story_memory.continuity_snapshots?.find(
+      (snapshot) => snapshot.committed_at === thread.last_updated_at
+    )?.source_chapter_id;
+    const revisionChapterId = project.revision_history?.find(
+      (entry) =>
+        entry.target_type === 'continuity_memory' &&
+        entry.timestamp === thread.last_updated_at &&
+        entry.action === 'CONTINUITY_MEMORY_COMMITTED'
+    )?.target_id;
+    const lastUpdatedChapterId =
+      thread.last_updated_chapter_id ??
+      snapshotChapterId ??
+      revisionChapterId ??
+      (lastUpdatedPartId ? approvedPartById.get(lastUpdatedPartId)?.chapter_id : null) ??
+      (!thread.last_updated_at && !thread.introduced_in.part_id ? thread.introduced_in.chapter_id : null);
+    const hasUnresolvedLastUpdate =
+      Boolean(thread.last_updated_at) && !lastUpdatedChapterId && !lastUpdatedPartId;
+    const lastUpdatedBeforeTarget = hasUnresolvedLastUpdate
+      ? false
+      : lastUpdatedChapterId || lastUpdatedPartId
+      ? resolveThreadOriginIsPrior(lastUpdatedChapterId, lastUpdatedPartId)
+      : resolveThreadOriginIsPrior(
+          thread.introduced_in.chapter_id,
+          thread.introduced_in.part_id
+        );
+    return introducedBeforeTarget && lastUpdatedBeforeTarget;
+  });
+  if (priorApprovedThreads.length < allActiveThreads.length) {
+    referenceWarnings.push(
+      `${allActiveThreads.length - priorApprovedThreads.length} plot thread(s) introduced in the current, future, or unapproved chapters were excluded from Chapter ${chapterNum} context because their introduction/update provenance is not prior-approved.`
+    );
+  }
+  const activeThreads = priorApprovedThreads
     .slice(0, 6)
-    .map((t) => ({
-      thread_id: t.thread_id,
-      title: t.title,
-      description: t.description.slice(0, 260),
-    }));
+    .map((thread) => {
+      const approvedSubplot = approvedSubplotsById.get(thread.thread_id);
+      return {
+        thread_id: thread.thread_id,
+        title: approvedSubplot?.title ?? thread.title,
+        description: (approvedSubplot?.description ?? thread.description).slice(0, 260),
+      };
+    });
 
   const contextObj: Omit<SelectiveChapterContext, 'estimatedContextTokens'> = {
     blueprintSummary: {
@@ -372,7 +950,13 @@ export function buildSelectiveChapterContext(
     relevantCharacters: selectedChars,
     relevantLocations: selectedLocations,
     relevantWorldRules: worldRules,
+    relevantObjects,
+    confirmedFacts,
+    confirmedTimelineEvents,
+    priorTimelineMemory,
+    priorApprovedParts,
     activePlotThreads: activeThreads,
+    referenceWarnings,
     previousChapterSummary:
       prevApprovedChapter?.chapter_summary || prevSummaryEntry?.summary || null,
     previousChapterEnding:
@@ -386,6 +970,12 @@ export function buildSelectiveChapterContext(
   }
   if (est > maxContextTokens && contextObj.relevantWorldRules.length > 3) {
     contextObj.relevantWorldRules = contextObj.relevantWorldRules.slice(0, 3);
+    est = estimateTokensForText(JSON.stringify(contextObj));
+  }
+  if (est > maxContextTokens) {
+    contextObj.referenceWarnings.push(
+      `Selective chapter context remains above the configured token budget (${est} > ${maxContextTokens}) after optional compression; generation should not treat this context as complete.`
+    );
     est = estimateTokensForText(JSON.stringify(contextObj));
   }
 
