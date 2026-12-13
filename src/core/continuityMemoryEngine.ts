@@ -116,19 +116,46 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
             // Additive merge: preserve runtime deltas (location, physical, emotional, secrets, possessions, status)
             const mergedRels = [...prevMem.relationships_state];
             for (const r of ca.relationships) {
-              const hasRel = mergedRels.some(
-                (er) =>
-                  er.target_character_id === r.target_character_id ||
-                  er.target_character_name === r.target_name
+              const exactIdMatch = mergedRels.some(
+                (relationship) => relationship.target_character_id === r.target_character_id
               );
-              if (!hasRel) {
-                mergedRels.push({
-                  target_character_id: r.target_character_id,
-                  target_character_name: r.target_name,
-                  relation_type: r.dynamic,
-                  dynamic_notes: r.dynamic,
-                });
+              if (exactIdMatch) continue;
+
+              const normalizedTargetName = r.target_name.trim().toLowerCase();
+              const canonicalTargetNameMatches = (bpSource.character_architecture ?? []).filter(
+                (character) => character.name.trim().toLowerCase() === normalizedTargetName
+              );
+              const legacyNameMatches = mergedRels.filter(
+                (relationship) =>
+                  relationship.target_character_name.trim().toLowerCase() === normalizedTargetName
+              );
+              const existingTargetIdIsCanonical = legacyNameMatches.some((relationship) =>
+                (bpSource.character_architecture ?? []).some(
+                  (character) => character.character_id === relationship.target_character_id
+                )
+              );
+
+              if (
+                normalizedTargetName &&
+                canonicalTargetNameMatches.length === 1 &&
+                legacyNameMatches.length === 1 &&
+                !existingTargetIdIsCanonical
+              ) {
+                // Migrate a uniquely matched legacy relationship to the immutable target ID,
+                // preserving its runtime relation type and notes.
+                legacyNameMatches[0].target_character_id = r.target_character_id;
+                legacyNameMatches[0].target_character_name = r.target_name;
+                continue;
               }
+
+              // A matching label is not proof of identity when canonical names are ambiguous
+              // or an existing relationship already points to another canonical Character.
+              mergedRels.push({
+                target_character_id: r.target_character_id,
+                target_character_name: r.target_name,
+                relation_type: r.dynamic,
+                dynamic_notes: r.dynamic,
+              });
             }
             return {
               ...prevMem,
