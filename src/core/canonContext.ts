@@ -124,6 +124,12 @@ export interface DirectVideoSceneBlueprintContext {
   source_mode: 'direct_video';
   provenance: CanonProvenance;
   chapter_outline: ChapterOutlineItem;
+  previous_approved_chapter: {
+    chapter_number: number;
+    title: string;
+    summary: string;
+    chapter_ending: string;
+  } | null;
   main_story_info: BlueprintMainStoryInfo;
   story_structure: BlueprintStoryStructure;
   characters: BlueprintCharacterArchitectureEntry[];
@@ -492,6 +498,9 @@ export function resolveScreenplaySceneContext(
     .sort((a, b) => a.part_number - b.part_number);
 
   const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
+  const previousApprovedChapter = project.story_memory.approved_chapter_summaries
+    .filter((summary) => summary.chapter_number < chapter.chapter_number)
+    .sort((a, b) => b.chapter_number - a.chapter_number)[0] ?? null;
   const directVideoContext =
     project.production_mode === 'direct_video'
       ? (() => {
@@ -510,6 +519,14 @@ export function resolveScreenplaySceneContext(
             source_mode: 'direct_video' as const,
             provenance: canon.provenance,
             chapter_outline: structuredClone(chapterOutline),
+            previous_approved_chapter: previousApprovedChapter
+              ? {
+                  chapter_number: previousApprovedChapter.chapter_number,
+                  title: previousApprovedChapter.title,
+                  summary: previousApprovedChapter.summary,
+                  chapter_ending: previousApprovedChapter.chapter_ending,
+                }
+              : null,
             main_story_info: structuredClone(canon.main_story_info),
             story_structure: structuredClone(canon.story_structure),
             characters: structuredClone(canon.character_architecture),

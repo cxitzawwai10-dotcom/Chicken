@@ -1592,6 +1592,7 @@ ${JSON.stringify(
 Create a new scene whenever location, time of day, dramatic character grouping, or a major action beat changes.
 Keep action, dialogue, and scene titles in rich Burmese (with concise English cinematic descriptors in scene_description).
 Preserve all approved Story Bible, character, world, and visual continuity rules.
+${ctx.direct_video_context ? 'Carry forward the previous approved chapter summary and ending as continuity context. Do not replay resolved events or contradict its established ending.' : ''}
 ${ctx.direct_video_context ? 'Direct Video mode: novel prose is intentionally absent. Use chapter objective, summary, key events, important scenes, emotional arc, characters, locations, conflict, and ending hook from the approved Blueprint as the complete source. Do not fabricate dialogue or events not supported by that source.' : 'Novel mode: preserve the approved prose faithfully.'}
 
 CHAPTER ${ctx.chapter_number}: ${ctx.chapter_title}
