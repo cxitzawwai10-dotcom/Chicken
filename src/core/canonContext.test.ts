@@ -160,7 +160,10 @@ test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveSho
   assert.equal(writerCtx.relevant_characters[0].appearance, 'မျက်မှန်ဝိုင်း၊ ညိုသောမျက်နှာ');
   assert.equal(writerCtx.relevant_characters[0].clothing, 'မီးခိုးရောင် မိုးကာအင်္ကျီ');
   assert.equal(writerCtx.relevant_characters[0].visual_identity_notes, 'Film noir shadow lighting');
-  assert.deepEqual(writerCtx.writing_preferences.genres, ['Mystery', 'Drama']);
+  assert.deepEqual(
+    writerCtx.writing_preferences.genres,
+    resolveApprovedCanonContext(approved).main_story_info.genre
+  );
 
   // Approve chapter 1 so screenplay/shot contexts can resolve
   approved.chapters[0].approval_status = 'approved';
@@ -517,4 +520,25 @@ test('canonical character resolution rejects ambiguous names instead of selectin
     updated_at: '2026-01-01T00:00:00Z',
   };
   assert.throws(() => stampSceneCanonicalCharacterIds(project, scene), /Ambiguous character/);
+});
+
+
+test('approved canon writing preferences ignore mutable legacy project writing_preferences', () => {
+  const project = createApprovedBlueprintProject();
+  project.writing_preferences = {
+    ...project.writing_preferences!,
+    genres: ['UNAPPROVED GENRE'],
+    story_tone: 'UNAPPROVED TONE',
+    writing_style: 'UNAPPROVED STYLE',
+    conflicts: ['UNAPPROVED CONFLICT'],
+  };
+  const canon = resolveApprovedCanonContext(project);
+  assert.deepEqual(canon.writing_preferences.genres, canon.main_story_info.genre);
+  assert.equal(canon.writing_preferences.story_tone, canon.main_story_info.tone);
+  assert.equal(canon.writing_preferences.writing_style, canon.main_story_info.writing_style);
+  assert.deepEqual(
+    canon.writing_preferences.conflicts,
+    canon.plot_architecture.central_conflict ? [canon.plot_architecture.central_conflict] : []
+  );
+  assert.notDeepEqual(canon.writing_preferences.genres, ['UNAPPROVED GENRE']);
 });
