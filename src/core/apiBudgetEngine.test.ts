@@ -616,6 +616,15 @@ test('chapter context includes approved facts, objects, locations and prior chro
     },
   ];
 
+  project.revision_history.push({
+    revision_id: 'REV_LEGACY_THREAD_ADVANCE',
+    timestamp: '2026-01-04T00:00:00.000Z',
+    target_type: 'continuity_memory',
+    target_id: 'CH_004',
+    version_id: 'MEMSNAP_004',
+    action: 'CONTINUITY_MEMORY_COMMITTED',
+    reason: 'Legacy plot thread was advanced in Chapter 4.',
+  });
   project.story_memory.active_plot_threads = [
     {
       thread_id: 'THREAD_PRIOR',
@@ -658,6 +667,16 @@ test('chapter context includes approved facts, objects, locations and prior chro
       status: 'active',
       last_updated_at: '2026-01-04T00:00:00.000Z',
       last_updated_chapter_id: 'CH_004',
+      planned_resolution: 'Later.',
+      resolution_reference: null,
+    },
+    {
+      thread_id: 'THREAD_LEGACY_PRIOR_ADVANCED_FUTURE',
+      title: 'Legacy prior thread advanced later',
+      description: 'Legacy thread update origin must resolve from approved revision history.',
+      introduced_in: { chapter_id: 'CH_002', part_id: 'CH_002_PART_001' },
+      status: 'active',
+      last_updated_at: '2026-01-04T00:00:00.000Z',
       planned_resolution: 'Later.',
       resolution_reference: null,
     },
