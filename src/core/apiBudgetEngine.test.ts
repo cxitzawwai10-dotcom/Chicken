@@ -680,6 +680,16 @@ test('chapter context includes approved facts, objects, locations and prior chro
       planned_resolution: 'Later.',
       resolution_reference: null,
     },
+    {
+      thread_id: 'THREAD_LEGACY_UNKNOWN_UPDATE',
+      title: 'Legacy thread with unknown update source',
+      description: 'Cannot be safely included without knowing its last update chapter.',
+      introduced_in: { chapter_id: 'CH_002', part_id: 'CH_002_PART_001' },
+      status: 'active',
+      last_updated_at: '2026-01-05T00:00:00.000Z',
+      planned_resolution: 'Later.',
+      resolution_reference: null,
+    },
   ];
 
   project.story_memory.timeline_memory = [
