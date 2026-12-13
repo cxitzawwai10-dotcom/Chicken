@@ -16,6 +16,28 @@ function isoNow(): string {
   return new Date().toISOString();
 }
 
+function findCharacterByReference<T>(
+  entries: T[],
+  characterId: string | null | undefined,
+  characterName: string | null | undefined,
+  getId: (entry: T) => string,
+  getName: (entry: T) => string
+): T | undefined {
+  const normalizedId = typeof characterId === 'string' ? characterId.trim() : '';
+  if (normalizedId) {
+    return entries.find((entry) => getId(entry) === normalizedId);
+  }
+
+  const normalizedName = typeof characterName === 'string'
+    ? characterName.trim().toLowerCase()
+    : '';
+  if (!normalizedName) return undefined;
+  const matches = entries.filter(
+    (entry) => getName(entry).trim().toLowerCase() === normalizedName
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function nextUniqueId(project: NovelProject, prefix: string): string {
   const existing = new Set(project.used_ids);
   let counter = 1;
@@ -351,11 +373,14 @@ export function validateChapterContinuityAgainstMemory(
   // Check proposal object ownership / character presence plausibility
   if (proposal) {
     for (const cc of proposal.character_changes) {
-      const knownDead = charMemory.find(
-        (m) =>
-          (m.character_id === cc.character_id || m.name === cc.character_name) &&
-          m.status === 'deceased'
+      const matchingMemory = findCharacterByReference(
+        charMemory,
+        cc.character_id,
+        cc.character_name,
+        (entry) => entry.character_id,
+        (entry) => entry.name
       );
+      const knownDead = matchingMemory?.status === 'deceased' ? matchingMemory : undefined;
       if (knownDead && cc.physical_condition && !/deceased|dead|သေဆုံး/i.test(cc.physical_condition)) {
         warnings.push(
           `Character "${knownDead.name}" is marked deceased in Continuity Memory; verify proposed state update.`
@@ -485,8 +510,12 @@ export function commitChapterToContinuityMemory(
 
   // 2. Character state + structured character_memory
   for (const cc of proposal.character_changes) {
-    const legacyChar = next.story_memory.character_states.find(
-      (c) => c.character_id === cc.character_id || c.character_name === cc.character_name
+    const legacyChar = findCharacterByReference(
+      next.story_memory.character_states,
+      cc.character_id,
+      cc.character_name,
+      (entry) => entry.character_id,
+      (entry) => entry.character_name
     );
     if (legacyChar) {
       legacyChar.state_history.push({
@@ -526,9 +555,14 @@ export function commitChapterToContinuityMemory(
       }
     }
 
-    const idx = charMem.findIndex(
-      (m) => m.character_id === cc.character_id || m.name === cc.character_name
+    const matchingCharMemory = findCharacterByReference(
+      charMem,
+      cc.character_id,
+      cc.character_name,
+      (entry) => entry.character_id,
+      (entry) => entry.name
     );
+    const idx = matchingCharMemory ? charMem.indexOf(matchingCharMemory) : -1;
     const isMarkedDeceased = Boolean(
       cc.physical_condition && /\b(deceased|dead)\b|သေဆုံး|ကွယ်လွန်/i.test(cc.physical_condition)
     );
