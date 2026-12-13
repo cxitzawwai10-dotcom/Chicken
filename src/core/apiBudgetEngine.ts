@@ -692,12 +692,21 @@ export function buildSelectiveChapterContext(
   const facts = project.story_memory.permanent_facts ?? [];
   const eligibleFacts = facts.filter((fact) => {
     if (fact.provenance !== 'approved_part') return true;
-    const sourceChapterId = fact.source_stage.split(':')[0]?.trim();
+    const [sourceChapterId, sourcePartId] = fact.source_stage.split(':').map((value) => value?.trim());
+    if (sourcePartId) {
+      const included = isPriorApprovedPart(sourceChapterId, sourcePartId);
+      if (!included && sourceChapterId) {
+        referenceWarnings.push(
+          `Approved fact "${fact.fact_id}" from part "${sourcePartId}" is not from a prior approved part and was excluded from Chapter ${chapterNum} context.`
+        );
+      }
+      return included;
+    }
     const sourceNumber = approvedChapterNumbers.get(sourceChapterId);
     if (sourceNumber !== undefined && sourceNumber < chapterNum) return true;
     if (sourceChapterId && !approvedChapterNumbers.has(sourceChapterId)) {
       referenceWarnings.push(
-        `Approved fact "${fact.fact_id}" with an unmapped chapter source was excluded from Chapter ${chapterNum} context.`
+        `Approved fact "${fact.fact_id}" with an unmapped full-chapter source was excluded from Chapter ${chapterNum} context.`
       );
     }
     return false;
@@ -717,6 +726,9 @@ export function buildSelectiveChapterContext(
   const timelineEvents = (project.story_memory.timeline ?? []).filter((event) => {
     if (event.event_status !== 'confirmed') return false;
     if (!event.chapter_id) return true;
+    if (event.part_id) {
+      return isPriorApprovedPart(event.chapter_id, event.part_id);
+    }
     const sourceNumber = approvedChapterNumbers.get(event.chapter_id);
     return sourceNumber !== undefined && sourceNumber < chapterNum;
   });
@@ -754,6 +766,41 @@ export function buildSelectiveChapterContext(
     day_time_marker: entry.day_time_marker,
     elapsed_duration: entry.elapsed_duration,
     event_summary: entry.event_summary,
+  }));
+
+  const eligiblePriorParts = Array.from(approvedPartByKey.values())
+    .filter((source) => isPriorApprovedPart(source.chapter_id, source.part_id))
+    .sort((a, b) =>
+      a.chapter_number === b.chapter_number
+        ? a.part_number - b.part_number
+        : a.chapter_number - b.chapter_number
+    );
+  if (eligiblePriorParts.length > 12) {
+    referenceWarnings.push(
+      `Chapter context contains ${eligiblePriorParts.length} prior approved part records; the selective context limit is 12.`
+    );
+  }
+  const priorApprovedParts = eligiblePriorParts.slice(-12).map((source) => ({
+    chapter_id: source.chapter_id,
+    chapter_number: source.chapter_number,
+    part_id: source.part_id,
+    part_number: source.part_number,
+    title: source.title,
+    summary: source.summary,
+    ending_state: source.ending_state,
+    location_changes: source.part.memory_update_proposal.location_changes.map((change) => ({
+      location_id: change.location_id,
+      name: change.name,
+      atmosphere: change.atmosphere,
+      visual_details: change.visual_details,
+    })),
+    object_changes: source.part.memory_update_proposal.object_changes.map((change) => ({
+      object_id: change.object_id,
+      name: change.name,
+      new_owner_id: change.new_owner_id,
+      new_location_id: change.new_location_id,
+      note: change.note,
+    })),
   }));
 
   const worldRules = (canonSource?.world_building.rules_and_constraints ?? project.world.rules)
@@ -836,6 +883,7 @@ export function buildSelectiveChapterContext(
     confirmedFacts,
     confirmedTimelineEvents,
     priorTimelineMemory,
+    priorApprovedParts,
     activePlotThreads: activeThreads,
     referenceWarnings,
     previousChapterSummary:
