@@ -97,13 +97,24 @@ Preserve all locked product constraints:
 - [ ] Record Android version/device model and test outcomes. CI APK compilation is not a substitute for this device test.
 
 ### P4.4 — End-to-end workflow quality and stabilization
-- [ ] Run Generate Idea end-to-end and confirm exactly one output per action.
+- [x] Automated regression test confirms Generate Idea retains exactly one output per action; real-provider UI execution remains pending.
 - [ ] Evaluate the idea against originality, logic, character motivation, world/setting, central conflict, unique hook, expandable beginning-middle-ending, cinematic potential, and continuity potential.
-- [ ] Run AI Novel Creation with empty preferences and with optional preferences.
-- [ ] Verify story → outline → blueprint approval sequencing and ensure no chapter prose is created before required approval.
+- [x] Automated test confirms AI Novel Creation with empty preferences reaches Blueprint review; live UI execution with optional preferences remains pending.
+- [x] Automated tests verify story → outline → blueprint approval sequencing and no chapter prose before required approval.
 - [ ] Verify outline/blueprint consistency, character identity and voice, first-frame opening state, last-frame endpoint, connected motion, shot transitions, and Process 02 canon continuity.
 - [ ] Verify chapter continuation does not break existing story facts or approved Blueprint canon.
 - [ ] Record reproducible defects and add focused regression tests; do not weaken acceptance criteria.
+
+### P4.4 — Automated workflow/production-boundary audit (partial; live generation pending)
+
+- [x] Confirmed the Generate Idea single-output regression is covered by the P4.1 test and shared quality contract.
+- [x] Confirmed AI Novel Creation empty-preference test reaches Blueprint `under_review`, with approval sequencing assertions in `autoPipeline.test.ts`.
+- [x] Confirmed Process 01 / Process 02 tests cover approval gates, rejected/stale snapshot handling, resume/persistence, chapter-scoped execution, and continuity preservation.
+- [x] Confirmed first/last-frame, motion, transition, and continuity data structures have focused tests in the shot/production/continuity suites; full CI #1407 passed.
+- [x] Confirmed `localFirstArchitecture.test.ts` guards against Firebase SDK dependencies/imports/Auth APIs and production mock-AI entry markers. This is automated source-guard evidence, not a live installation check.
+- [ ] Real-provider end-to-end story generation and semantic quality review — **BLOCKED** until a live provider key is configured in the app.
+- [ ] Physical mobile workflow verification — **BLOCKED** until the CI APK is installed on a physical Android device.
+- No application source changes were required by this static/automated audit.
 
 ### P4.5 — Release readiness
 - [ ] Verify APK application ID/package name, version name, monotonically increasing version code, and release signing identity.
