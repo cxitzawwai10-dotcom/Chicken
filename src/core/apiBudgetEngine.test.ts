@@ -13,7 +13,7 @@ import { createEmptyProject } from './studioEngine';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 
-function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[] }) {
+function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number }) {
   const project = createEmptyProject('PROJECT_CONTEXT_CANON', 'Approved Context');
   project.story_input.title = 'Approved Context';
   project.story_input.genre = 'Mystery, Drama';
@@ -30,6 +30,19 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
   if (labels?.locations) {
     blueprintDraft.chapter_outlines[0].locations_used = labels.locations;
     blueprintDraft.chapter_outlines[0].location = labels.locations[0] ?? '';
+  }
+  for (let index = 0; index < (labels?.extraCharacters ?? 0); index += 1) {
+    const extra = structuredClone(blueprintDraft.characters[0]);
+    extra.character_id = `CHAR_EXTRA_${index + 1}`;
+    extra.name = `Extra Character ${index + 1}`;
+    extra.relationships = [];
+    blueprintDraft.characters.push(extra);
+  }
+  for (let index = 0; index < (labels?.extraLocations ?? 0); index += 1) {
+    const extra = structuredClone(blueprintDraft.world_building.locations[0]);
+    extra.location_id = `LOC_EXTRA_${index + 1}`;
+    extra.name = `Extra Location ${index + 1}`;
+    blueprintDraft.world_building.locations.push(extra);
   }
   blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
   return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
@@ -292,4 +305,15 @@ test('unresolved chapter character and location labels are surfaced and fall bac
   assert.deepEqual(context.relevantLocations.map((location) => location.location_id), canonicalLocationIds.slice(0, 5));
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('Unknown character alias')));
   assert.ok(context.referenceWarnings.some((warning) => warning.includes('Unmapped story location')));
+});
+
+
+test('selective context reports character and location truncation instead of silently hiding canonical entries', () => {
+  const project = createApprovedContextProject({ extraCharacters: 8, extraLocations: 5 });
+  const chapterId = project.story_blueprint!.chapter_outlines[0].chapter_id;
+  const context = buildSelectiveChapterContext(project, chapterId, 16000, { requireApprovedCanon: true });
+  assert.equal(context.relevantCharacters.length, 8);
+  assert.equal(context.relevantLocations.length, 5);
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('characters') && warning.includes('limit is 8')));
+  assert.ok(context.referenceWarnings.some((warning) => warning.includes('locations') && warning.includes('limit is 5')));
 });
