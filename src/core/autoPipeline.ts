@@ -198,14 +198,41 @@ export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
   return { valid: reasons.length === 0, reasons };
 }
 
-function buildVisualContinuityDescriptor(project: NovelProject, scene?: SceneRecord): string {
-  const charPool = scene
-    ? project.characters.filter((c) =>
-        scene.characters.some((name) => name.includes(c.character_name))
-      )
-    : project.characters;
-  const activeChars = charPool.length > 0 ? charPool : project.characters.slice(0, 2);
-  if (activeChars.length === 0) return 'Consistent Burmese lead character and period costume';
+export function buildVisualContinuityDescriptor(project: NovelProject, scene?: SceneRecord): string {
+  let activeChars = project.characters;
+
+  if (scene) {
+    if (scene.character_ids && scene.character_ids.length > 0) {
+      const charactersById = new Map<string, typeof project.characters>();
+      for (const character of project.characters) {
+        const matches = charactersById.get(character.character_id) ?? [];
+        matches.push(character);
+        charactersById.set(character.character_id, matches);
+      }
+      activeChars = scene.character_ids.flatMap((characterId) => {
+        const matches = charactersById.get(characterId) ?? [];
+        return matches.length === 1 ? matches : [];
+      });
+    } else {
+      const charactersByName = new Map<string, typeof project.characters>();
+      for (const character of project.characters) {
+        const matches = charactersByName.get(character.character_name) ?? [];
+        matches.push(character);
+        charactersByName.set(character.character_name, matches);
+      }
+      activeChars = scene.characters.flatMap((characterName) => {
+        const matches = charactersByName.get(characterName) ?? [];
+        return matches.length === 1 ? matches : [];
+      });
+    }
+  }
+
+  if (activeChars.length === 0) {
+    return scene
+      ? 'No verified scene character profile; preserve identity only from explicit scene and shot details'
+      : 'Consistent Burmese lead character and period costume';
+  }
+
   return activeChars
     .map((c) => `${c.character_name} (${c.identity.appearance}; wearing ${c.current_state.clothing})`)
     .join('; ');
