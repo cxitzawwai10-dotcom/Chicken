@@ -701,15 +701,26 @@ test('chapter context includes approved facts, objects, locations and prior chro
     },
   ];
 
-  project.revision_history.push({
-    revision_id: 'REV_LEGACY_THREAD_ADVANCE',
-    timestamp: '2026-01-04T00:00:00.000Z',
-    target_type: 'continuity_memory',
-    target_id: 'CH_004',
-    version_id: 'MEMSNAP_004',
-    action: 'CONTINUITY_MEMORY_COMMITTED',
-    reason: 'Legacy plot thread was advanced in Chapter 4.',
-  });
+  project.revision_history.push(
+    {
+      revision_id: 'REV_LEGACY_THREAD_ADVANCE',
+      timestamp: '2026-01-04T00:00:00.000Z',
+      target_type: 'continuity_memory',
+      target_id: 'CH_004',
+      version_id: 'MEMSNAP_004',
+      action: 'CONTINUITY_MEMORY_COMMITTED',
+      reason: 'Legacy plot thread was advanced in Chapter 4.',
+    },
+    {
+      revision_id: 'REV_LEGACY_PART_THREAD_ADVANCE',
+      timestamp: '2026-01-04T00:00:00.000Z',
+      target_type: 'part',
+      target_id: 'CH_004_PART_001',
+      version_id: 'VER_CH_004_1',
+      action: 'APPROVED_AND_COMMITTED',
+      reason: 'Legacy part thread advance from Chapter 4.',
+    }
+  );
   project.story_memory.active_plot_threads = [
     {
       thread_id: 'THREAD_PRIOR',
@@ -719,6 +730,7 @@ test('chapter context includes approved facts, objects, locations and prior chro
       status: 'active',
       last_updated_at: '2026-01-02T00:00:00.000Z',
       last_updated_chapter_id: 'CH_002',
+      last_updated_part_id: 'CH_002_PART_001',
       planned_resolution: 'Later.',
       resolution_reference: null,
     },
@@ -730,6 +742,31 @@ test('chapter context includes approved facts, objects, locations and prior chro
       status: 'active',
       last_updated_at: '2026-01-03T00:00:00.000Z',
       last_updated_chapter_id: 'CH_003',
+      last_updated_part_id: 'CH_003_PART_001',
+      planned_resolution: 'Later.',
+      resolution_reference: null,
+    },
+    {
+      thread_id: 'THREAD_CURRENT_TARGET_PART',
+      title: 'Target part thread',
+      description: 'Introduced and advanced in the target Chapter 3 Part 2.',
+      introduced_in: { chapter_id: 'CH_003', part_id: 'CH_003_PART_002' },
+      status: 'active',
+      last_updated_at: '2026-01-03T00:00:00.000Z',
+      last_updated_chapter_id: 'CH_003',
+      last_updated_part_id: 'CH_003_PART_002',
+      planned_resolution: 'Later.',
+      resolution_reference: null,
+    },
+    {
+      thread_id: 'THREAD_CURRENT_FUTURE_PART',
+      title: 'Later part thread',
+      description: 'Introduced after the target Chapter 3 Part 2.',
+      introduced_in: { chapter_id: 'CH_003', part_id: 'CH_003_PART_003' },
+      status: 'active',
+      last_updated_at: '2026-01-03T00:00:00.000Z',
+      last_updated_chapter_id: 'CH_003',
+      last_updated_part_id: 'CH_003_PART_003',
       planned_resolution: 'Later.',
       resolution_reference: null,
     },
