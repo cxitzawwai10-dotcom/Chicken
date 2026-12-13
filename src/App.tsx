@@ -233,7 +233,9 @@ import type {
 import { normalizeVisualStyleConfig } from './core/visualStyleConfig';
 type WorkspaceInspectorModule = typeof import('./core/localFoundation/workspaceInspector');
 const loadWorkspaceInspector = () => import('./core/localFoundation/workspaceInspector');
-const evaluateDownstreamEditImpact: WorkspaceInspectorModule['evaluateDownstreamEditImpact'] = (...args) =>
+const evaluateDownstreamEditImpact = (
+  ...args: Parameters<WorkspaceInspectorModule['evaluateDownstreamEditImpact']>
+): Promise<DownstreamEditImpact> =>
   loadWorkspaceInspector().then((module) => module.evaluateDownstreamEditImpact(...args));
 import type {
   ContinuityNavigationSection,
