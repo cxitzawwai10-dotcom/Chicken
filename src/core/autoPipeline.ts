@@ -2507,10 +2507,21 @@ export async function runCinematicProductionPipeline(
     const otherScenes = project.scenes.filter(
       (sc) => sc.source_chapter_id !== selectedSnapCh.chapter_id
     );
-    project.scenes = [...otherScenes, ...updatedChapterScenes].map((sc, idx) => ({
-      ...sc,
-      scene_number: idx + 1,
-    }));
+    const chapterOrder = new Map(
+      project.chapters.map((chapter) => [chapter.chapter_id, chapter.chapter_number])
+    );
+    const originalOrder = new Map(
+      [...otherScenes, ...updatedChapterScenes].map((scene, index) => [scene.scene_id, index])
+    );
+    project.scenes = [...otherScenes, ...updatedChapterScenes]
+      .sort((left, right) => {
+        const leftChapter = chapterOrder.get(left.source_chapter_id) ?? Number.MAX_SAFE_INTEGER;
+        const rightChapter = chapterOrder.get(right.source_chapter_id) ?? Number.MAX_SAFE_INTEGER;
+        if (leftChapter !== rightChapter) return leftChapter - rightChapter;
+        if (left.scene_number !== right.scene_number) return left.scene_number - right.scene_number;
+        return (originalOrder.get(left.scene_id) ?? 0) - (originalOrder.get(right.scene_id) ?? 0);
+      })
+      .map((scene, index) => ({ ...scene, scene_number: index + 1 }));
   };
 
   const replaceChapterShots = (updatedChapterShots: ShotRecord[]) => {

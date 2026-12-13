@@ -161,6 +161,28 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
   };
 }
 
+test('sequence validation treats each Chapter as its own opening and closing boundary', () => {
+  const sample = createProductionSampleStudioProject('PROJECT_CHAPTER_BOUNDARIES');
+  const chapterOneScenes = sample.scenes.slice(0, 1).map((scene) => ({ ...scene, source_chapter_id: 'CH_001' }));
+  const chapterTwoScenes = sample.scenes.slice(1).map((scene) => ({ ...scene, source_chapter_id: 'CH_002' }));
+  const chapterOneIds = new Set(chapterOneScenes.map((scene) => scene.scene_id));
+  const chapterTwoIds = new Set(chapterTwoScenes.map((scene) => scene.scene_id));
+  const chapterOneShots = analyzeAndApplyShotSequenceTransitions(
+    sample, sample.shots.filter((shot) => chapterOneIds.has(shot.scene_id)), chapterOneScenes
+  );
+  const chapterTwoShots = analyzeAndApplyShotSequenceTransitions(
+    sample, sample.shots.filter((shot) => chapterTwoIds.has(shot.scene_id)), chapterTwoScenes
+  );
+  const combinedScenes = [...chapterOneScenes, ...chapterTwoScenes].map((scene, index) => ({
+    ...scene, scene_number: index + 1,
+  }));
+  const result = validateShotSequenceContinuity(sample, [...chapterOneShots, ...chapterTwoShots], combinedScenes);
+
+  assert.equal(result.valid, true, result.issues.map((issue) => issue.message).join('\\n'));
+  assert.equal(chapterOneShots.at(-1)?.transition_continuity?.next_shot_id, null);
+  assert.equal(chapterTwoShots[0]?.transition_continuity?.previous_shot_id, null);
+});
+
 test('sequence transition engine assigns contextual opening, middle, and ending transitions without phantom references', () => {
   const sample = createProductionSampleStudioProject('PROJECT_SEQ_1');
   const shots = analyzeAndApplyShotSequenceTransitions(sample, sample.shots, sample.scenes, {
