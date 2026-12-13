@@ -413,7 +413,7 @@ export function validateChapterContinuityAgainstMemory(
 
   // Check proposal object ownership / character presence plausibility
   if (proposal) {
-    for (const cc of proposal.character_changes) {
+    for (const [changeIndex, cc] of proposal.character_changes.entries()) {
       const resolvedCharacterId = approvedBlueprint
         ? resolveApprovedCharacterId(
             approvedBlueprint.character_architecture ?? [],
@@ -423,7 +423,7 @@ export function validateChapterContinuityAgainstMemory(
         : cc.character_id || null;
       if (approvedBlueprint && !resolvedCharacterId) {
         issues.push({
-          issue_id: `CONT_CHARACTER_REF_${chapterId}_${cc.character_id || 'MISSING'}`,
+          issue_id: `CONT_CHARACTER_REF_${chapterId}_${String(changeIndex + 1).padStart(3, '0')}`,
           severity: 'CRITICAL',
           category: 'Canon Reference / Character',
           description: `Character memory update references unknown or ambiguous approved Character "${cc.character_id || cc.character_name || 'unidentified'}".`,
