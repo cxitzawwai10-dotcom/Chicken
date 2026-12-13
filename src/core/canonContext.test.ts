@@ -94,6 +94,37 @@ test('resolveApprovedCanonContext ignores unapproved working draft edits on stor
   assert.equal(canon.character_architecture[0].clothing, 'မီးခိုးရောင် မိုးကာအင်္ကျီ');
 });
 
+test('approved canon writing preferences ignore mutable project and working-draft preference edits', () => {
+  const project = createApprovedBlueprintProject();
+  const approvedMainStoryInfo = resolveApprovedCanonContext(project).main_story_info;
+
+  project.writing_preferences = {
+    ...project.writing_preferences!,
+    genres: ['UNAPPROVED GENRE'],
+    story_tone: 'UNAPPROVED TONE',
+    writing_style: 'UNAPPROVED STYLE',
+    narrative_perspective: 'UNAPPROVED POV',
+    chronology_notes: 'UNAPPROVED CHRONOLOGY',
+    ending_style: 'UNAPPROVED ENDING',
+    audience_rating: 'UNAPPROVED AUDIENCE',
+    special_instructions: 'UNAPPROVED INSTRUCTION',
+  };
+
+  const canon = resolveApprovedCanonContext(project);
+  assert.deepEqual(canon.writing_preferences.genres, approvedMainStoryInfo.genre);
+  assert.deepEqual(canon.writing_preferences.themes, approvedMainStoryInfo.theme);
+  assert.equal(canon.writing_preferences.story_tone, approvedMainStoryInfo.tone);
+  assert.equal(canon.writing_preferences.writing_style, approvedMainStoryInfo.writing_style);
+  assert.equal(
+    canon.writing_preferences.narrative_perspective,
+    approvedMainStoryInfo.narrative_perspective || approvedMainStoryInfo.point_of_view
+  );
+  assert.equal(canon.writing_preferences.chronology_notes, approvedMainStoryInfo.chronology_notes ?? '');
+  assert.equal(canon.writing_preferences.ending_style, approvedMainStoryInfo.ending_style_preference ?? '');
+  assert.equal(canon.writing_preferences.audience_rating, approvedMainStoryInfo.target_audience);
+  assert.equal(canon.writing_preferences.special_instructions, approvedMainStoryInfo.special_instructions ?? '');
+});
+
 test('Direct Video screenplay context carries only the nearest earlier approved chapter summary and ending', () => {
   const project = createApprovedBlueprintProject();
   project.production_mode = 'direct_video';
