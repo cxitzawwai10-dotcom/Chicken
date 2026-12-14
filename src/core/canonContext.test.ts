@@ -665,7 +665,7 @@ test('approved Blueprint deterministic pipeline contract produces a canon-locked
 
   // Story timeline metadata is read from the immutable approved Blueprint.
   assert.match(approvedCanon.writing_preferences.timeline_era, /(1998|၁၉၉၈)/);
-  assert.equal(approvedCanon.writing_preferences.chronology_notes, 'Three rainy nights');
+  assert.deepEqual(approvedCanon.chapter_outlines.map((outline) => outline.chapter_number), [1, 2]);
   assert.equal(sceneWithCanon.source_blueprint_version_id, blueprintVersionId);
   assert.deepEqual(canonLockedShot.character_ids, [canonicalCharacter.character_id]);
   assert.match(canonLockedShot.first_frame_prompt, /grey raincoat/);
