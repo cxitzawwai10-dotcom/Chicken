@@ -544,7 +544,7 @@ test('approved visual identity lock keeps age, appearance, and wardrobe bound to
     first_frame_prompt: `First frame.\n\n${staleLock}`,
     motion_prompt: 'Motion.',
     last_frame_prompt: 'Last frame.',
-  } as ShotRecord, context);
+  } as unknown as ShotRecord, context);
   assert.match(lockedShot.first_frame_prompt, /APPROVED AGE: 32/);
   assert.doesNotMatch(lockedShot.first_frame_prompt, /STALE|WRONG CHARACTER|gold armor/);
   assert.throws(
@@ -943,7 +943,7 @@ test('Shot-to-shot voice drift against the previous approved Shot blocks product
     shot_id: 'SHOT_VOICE_PREVIOUS', scene_id: previousScene.scene_id, shot_number: 1,
     approval_status: 'approved', character_ids: [...(previousScene.character_ids ?? [])],
     dialogue_character_ids: [...(previousScene.character_ids ?? [])], voice_direction: wrongPreviousVoice,
-  } as ShotRecord);
+  } as unknown as ShotRecord);
   const context = resolveShotProductionContext(project, targetScene);
   assert.throws(() => stampShotCharacterIdentityLock({
     shot_id: 'SHOT_VOICE_TARGET', character_ids: [...context.character_ids],
@@ -1068,6 +1068,7 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
     approval_status: 'approved', character_ids: [...context.character_ids],
   } as ShotRecord);
   const characterId = context.character_ids[0];
+  assert.ok(characterId);
   const characterState = (stateId: string, physical: string, clothing: string, expression: string) => ({
     state_id: stateId, character_id: characterId, character_name: 'Approved Character',
     environment_id: 'ENV_P52', position: 'platform', body_orientation: 'facing doorway',
