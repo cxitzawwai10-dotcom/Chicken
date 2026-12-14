@@ -427,7 +427,12 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
 });
 
 test('multiple approved scene characters keep stable identity locks across all three prompt boxes', () => {
-  const project = createApprovedBlueprintProject();
+  const baseProject = createApprovedBlueprintProject();
+  const voiceDraft = buildStoryBlueprintDraft(baseProject);
+  voiceDraft.characters.forEach((character, index) => {
+    character.voice_profile = testVoiceProfile(index === 0 ? 'low-mid' : 'high-mid', index === 0 ? 'Yangon Burmese' : 'Mandalay Burmese');
+  });
+  const project = applyStoryBlueprintDraftToProject(baseProject, voiceDraft, { approve: true });
   const canonicalCharacters = resolveApprovedCanonContext(project).character_architecture.slice(0, 2);
   assert.equal(canonicalCharacters.length, 2, 'Fixture must contain at least two approved characters');
   const canonicalIds = canonicalCharacters.map((character) => character.character_id);
@@ -869,14 +874,18 @@ function createVoiceApprovedProject(options: { missingFirstVoice?: boolean } = {
   const draft = buildStoryBlueprintDraft(project);
   draft.characters.forEach((character, index) => {
     if (options.missingFirstVoice && index === 0) {
-      const legacy = project.characters.find((entry) => entry.character_id === character.character_id);
-      if (legacy) legacy.identity.voice_profile = testVoiceProfile('medium', 'Mutable legacy-only accent');
       delete character.voice_profile;
       return;
     }
     character.voice_profile = testVoiceProfile(index === 0 ? 'low-mid' : 'high-mid', index === 0 ? 'Yangon Burmese' : 'Mandalay Burmese');
   });
-  return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+  const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+  if (options.missingFirstVoice) {
+    const missingCharacterId = approved.story_blueprint?.character_architecture?.[0]?.character_id;
+    const legacy = approved.characters.find((entry) => entry.character_id === missingCharacterId);
+    if (legacy) legacy.identity.voice_profile = testVoiceProfile('medium', 'Mutable legacy-only accent');
+  }
+  return approved;
 }
 
 function createVoiceScene(project: ReturnType<typeof createVoiceApprovedProject>, sceneId = 'SCN_VOICE_001', sceneNumber = 1, speakerIndexes = [0]): SceneRecord {
