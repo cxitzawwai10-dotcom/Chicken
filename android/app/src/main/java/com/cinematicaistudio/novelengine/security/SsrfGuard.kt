@@ -442,7 +442,7 @@ object SsrfGuard {
     return basePinnedClient.newBuilder()
       .connectTimeout(safeStart, TimeUnit.MILLISECONDS)
       .writeTimeout(safeStart, TimeUnit.MILLISECONDS)
-      .readTimeout(maxOf(safeStart, safeOverall), TimeUnit.MILLISECONDS)
+      .readTimeout(maxOf(safeStart, safeOverall, 160_000L), TimeUnit.MILLISECONDS)
       .callTimeout(0L, TimeUnit.MILLISECONDS)
       .build()
   }
