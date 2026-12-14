@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
@@ -46,6 +46,36 @@ test('FreeModel E2E exposes every active Chicken story-creation and production m
     productionMode: 'direct_video',
   });
   assert.equal(resolveFreeModelE2EMode('invalid').mode, 'generate_ideas_direct_video');
+});
+
+test('Direct Video mode aliases resolve to the Blueprint-only production route', () => {
+  for (const mode of ['direct_video', 'generate_ideas_direct_video', 'story_input_direct_video']) {
+    assert.equal(resolveFreeModelE2EMode(mode).productionMode, 'direct_video');
+  }
+  assert.equal(resolveFreeModelE2EMode('novel').productionMode, 'novel');
+  assert.equal(resolveFreeModelE2EMode('ai_novel_creation_direct_video').productionMode, 'direct_video');
+});
+
+test('Direct Video skips novel chapter generation and chapter approval callbacks', async () => {
+  const calls: string[] = [];
+  const result = await runNovelChapterApprovalForMode(
+    'direct_video',
+    async () => { calls.push('generate'); return { draft: true }; },
+    (draft) => { calls.push('approve'); return draft; }
+  );
+  assert.equal(result, null);
+  assert.deepEqual(calls, []);
+});
+
+test('Novel mode preserves generate-then-approve chapter transaction ordering', async () => {
+  const calls: string[] = [];
+  const result = await runNovelChapterApprovalForMode(
+    'novel',
+    async () => { calls.push('generate'); return { chapterId: 'CH_001' }; },
+    (draft) => { calls.push('approve'); return { ...draft, approved: true }; }
+  );
+  assert.deepEqual(calls, ['generate', 'approve']);
+  assert.deepEqual(result, { chapterId: 'CH_001', approved: true });
 });
 
 test('FreeModel E2E stage timeout leaves headroom above the 150s Custom completion timeout', () => {
