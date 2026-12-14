@@ -244,7 +244,9 @@ export function buildStoryBlueprintDraft(project: NovelProject): StoryBlueprintD
             voice_profile: approvedCanon
               ? approvedCanon.character_architecture.find((entry) => entry.character_id === c.character_id)
                   ?.voice_profile
-              : (c as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile,
+              : (c as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile ??
+                project.characters.find((character) => character.character_id === c.character_id)?.identity
+                  .voice_profile,
           };
         })
       : project.characters.map((c) => ({
