@@ -101,3 +101,12 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Scope: OpenAI-compatible Base URL support for Local Mode, including Web Direct routing, Web key-vault/model discovery metadata, Android Native vault persistence and transport, custom model IDs, and authenticated chat-completions verification when a custom host does not support `/models`.
 - **Status:** Implementation submitted; CI acceptance pending. No live FreeModel API call or physical Android-device test is claimed.
 - **Next:** Verify PR #203 CI (TypeScript, full tests, web build, Android debug/release and JVM tests); fix any failures before merge.
+
+
+## Custom OpenAI-compatible provider response-start timeout
+
+- Branch: `fix/custom-provider-timeout`, based on current `main` after PR #203.
+- Custom first-response timeout: `60,000ms`; Gemini/OpenAI/Claude remain `10,000ms`; post-response overall timeout remains `60,000ms`.
+- Web Direct and Server Gateway use provider-aware timeout selection and matching timeout messages.
+- Android NativeAiHttp defaults Custom to `60,000ms`; OkHttp connect/write follow the supplied start timeout, read allows at least the overall timeout, and call timeout remains unbounded while plugin timers enforce cancellation.
+- Added TypeScript and Android JVM regression assertions. PR/CI validation pending.
