@@ -41,6 +41,7 @@ import {
   generateShotsForSceneDirect,
   generateStoryConceptDirect,
   generateStoryIdeasDirect,
+  resolveBlueprintOutputTokenBudget,
   interpretStoryInputDirect,
   refineShotPromptsDirect,
   requireStudioByokContext,
@@ -61,6 +62,27 @@ function makeJsonResponse(body: unknown, status = 200, headers: Record<string, s
     headers: { 'content-type': 'application/json', ...headers },
   });
 }
+
+test('Blueprint output budget is explicit and clamped to the active model output limit', () => {
+  const custom = resolveProviderModel('Custom', 'claude-haiku-5.5');
+  assert.equal(resolveBlueprintOutputTokenBudget(custom), 16_384);
+  const constrained = {
+    ...custom,
+    capabilities: { ...custom.capabilities, maxOutputTokensLimit: 8_192 },
+  };
+  assert.equal(resolveBlueprintOutputTokenBudget(constrained), 8_192);
+});
+
+test('structured JSON rejects length-truncated responses and preserves finish_reason diagnostics', () => {
+  assert.throws(
+    () => parseStructuredJsonText('{"chapter_outlines":[{"key_events":["cut off', 'Custom', [], 'length'),
+    (error: unknown) => error instanceof AiClientError && /truncated JSON.*finish_reason=length/.test(error.message) && /first 500 chars:/.test(error.message)
+  );
+  assert.throws(
+    () => parseStructuredJsonText('{"chapter_outlines":[{"key_events":["cut off', 'Custom', [], 'stop'),
+    (error: unknown) => error instanceof AiClientError && /malformed JSON.*finish_reason=stop/.test(error.message)
+  );
+});
 
 test('DirectAiClient orchestrates OpenAI, Gemini, Claude, and Custom OpenAI-compatible adapters via direct_fetch', async () => {
   const client = new DirectAiClient();
