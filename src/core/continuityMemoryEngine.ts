@@ -222,6 +222,66 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
   return next;
 }
 
+
+function normalizeCanonEvidence(value: string): string {
+  return value.normalize('NFC').toLowerCase().replace(/[\p{P}\p{S}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function tokenizeCanonEvidence(value: string): string[] {
+  return normalizeCanonEvidence(value)
+    .split(' ')
+    .filter((token) => token.length > 1 && !/^(the|and|for|with|from|that|this|into|was|were|has|had|their|there|then|when|where|while|after|before|during|about|over|under|သူ|သည်|ကို|မှာ|နှင့်|ပြီး|သော|၏)$/.test(token));
+}
+
+/** Conservative structured-event grounding: require multiple meaningful canon terms, not a generic keyword. */
+function isStoryEventSupportedByApprovedCanon(
+  eventDescription: string,
+  approvedBlueprint: NonNullable<ReturnType<typeof resolveApprovedBlueprintVersion>>
+): boolean {
+  const eventTokens = [...new Set(tokenizeCanonEvidence(eventDescription))];
+  if (eventTokens.length < 2) return false;
+  const outlineEvidence = approvedBlueprint.chapter_outlines.flatMap((outline) => [
+    outline.title,
+    outline.objective,
+    outline.key_turning_point,
+    outline.chapter_summary ?? '',
+    outline.purpose_in_story ?? '',
+    ...(outline.key_events ?? []),
+    ...(outline.important_scenes ?? []),
+    ...(outline.new_information_revealed ?? []),
+    ...(outline.foreshadowing ?? []),
+    outline.ending_hook_or_transition ?? '',
+    outline.location ?? '',
+    ...(outline.locations_used ?? []),
+    outline.conflict ?? '',
+    ...(outline.characters_involved ?? []),
+  ]);
+  const canonEvidence = [
+    approvedBlueprint.main_story_info.title,
+    approvedBlueprint.main_story_info.premise,
+    approvedBlueprint.plot_architecture.central_conflict,
+    approvedBlueprint.plot_architecture.main_plot,
+    approvedBlueprint.story_structure.opening_hook,
+    approvedBlueprint.story_structure.inciting_incident,
+    approvedBlueprint.story_structure.first_turning_point,
+    approvedBlueprint.story_structure.rising_action,
+    approvedBlueprint.story_structure.midpoint_shift,
+    approvedBlueprint.story_structure.complications_escalation,
+    approvedBlueprint.story_structure.crisis ?? '',
+    approvedBlueprint.story_structure.dark_night_all_is_lost,
+    approvedBlueprint.story_structure.climax,
+    approvedBlueprint.story_structure.resolution,
+    ...approvedBlueprint.plot_architecture.major_twists,
+    ...approvedBlueprint.plot_architecture.foreshadowing_seeds,
+    ...approvedBlueprint.plot_architecture.mystery_payoffs,
+    approvedBlueprint.ending_architecture.planned_ending,
+    ...outlineEvidence,
+  ].join(' ');
+  const canonTokens = new Set(tokenizeCanonEvidence(canonEvidence));
+  const overlap = eventTokens.filter((token) => canonTokens.has(token)).length;
+  return overlap >= 2 && overlap / eventTokens.length >= 0.35;
+}
+
 export function validateChapterContinuityAgainstMemory(
   project: NovelProject,
   chapterId: string,
@@ -356,6 +416,72 @@ export function validateChapterContinuityAgainstMemory(
       suggested_fix: 'Replace modern digital references with period-accurate technology (landline, film, telegraph, letter).',
       resolved: false,
     });
+  }
+
+
+  // Structured chapter proposals must stay grounded in the immutable approved Blueprint.
+  // Never use mutable draft fields or runtime memory to expand the canonical location set.
+  if (proposal && approvedBlueprint) {
+    const canonicalLocations = approvedBlueprint.world_building.locations ?? [];
+    const locationById = new Map(canonicalLocations.map((location) => [location.location_id, location]));
+    const canonicalLocationNames = new Set(
+      canonicalLocations.map((location) => normalizeCanonEvidence(location.name))
+    );
+    const isApprovedLocation = (locationId: string | null | undefined, locationName?: string | null) => {
+      if (locationId) return locationById.has(locationId);
+      const normalizedName = normalizeCanonEvidence(locationName ?? '');
+      return Boolean(normalizedName && canonicalLocationNames.has(normalizedName));
+    };
+
+    for (const location of proposal.location_changes) {
+      if (!isApprovedLocation(location.location_id, location.name)) {
+        issues.push({
+          issue_id: `CONT_CANON_LOCATION_${chapterId}_${location.location_id || normalizeCanonEvidence(location.name).replace(/\s+/g, '_') || 'UNKNOWN'}`,
+          severity: 'CRITICAL',
+          category: 'Story Canon / Unsupported Location',
+          description: `Proposed location "${location.name || location.location_id || 'Unknown'}" is not present in the approved Blueprint canon.`,
+          suggested_fix: 'Use an existing approved Blueprint location, or revise and explicitly approve the Blueprint before introducing a new canonical location.',
+          resolved: false,
+        });
+      }
+    }
+
+    for (const character of proposal.character_changes) {
+      if ((character.location_id || character.location_name) &&
+          !isApprovedLocation(character.location_id, character.location_name)) {
+        issues.push({
+          issue_id: `CONT_CANON_CHARACTER_LOCATION_${chapterId}_${character.character_id}`,
+          severity: 'CRITICAL',
+          category: 'Story Canon / Unsupported Location',
+          description: `Character "${character.character_name}" is assigned to a location absent from the approved Blueprint canon.`,
+          suggested_fix: 'Assign the character to an approved Blueprint location; do not create a new location through a chapter state proposal.',
+          resolved: false,
+        });
+      }
+    }
+
+    for (const event of proposal.timeline_events) {
+      if (event.location_id && !locationById.has(event.location_id)) {
+        issues.push({
+          issue_id: `CONT_CANON_EVENT_LOCATION_${chapterId}_${event.event_id}`,
+          severity: 'CRITICAL',
+          category: 'Story Canon / Unsupported Location',
+          description: `Timeline event "${event.event_description}" references a location ID absent from the approved Blueprint canon.`,
+          suggested_fix: 'Reference an approved Blueprint location ID or revise and approve the Blueprint before adding the location.',
+          resolved: false,
+        });
+      }
+      if (!isStoryEventSupportedByApprovedCanon(event.event_description, approvedBlueprint)) {
+        issues.push({
+          issue_id: `CONT_CANON_EVENT_${chapterId}_${event.event_id}`,
+          severity: 'CRITICAL',
+          category: 'Story Canon / Unsupported Story Event',
+          description: `Timeline event "${event.event_description}" has no sufficient textual support in the approved Blueprint plot architecture or chapter outlines.`,
+          suggested_fix: 'Remove the unsupported event or align it with an event, turning point, or plot element explicitly recorded in the approved Blueprint.',
+          resolved: false,
+        });
+      }
+    }
   }
 
   // Check proposal object ownership / character presence plausibility
