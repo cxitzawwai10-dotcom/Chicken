@@ -1060,4 +1060,40 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
   assert.match(context.voice_identity_lock, /APPROVED VOICE IDENTITY LOCK/);
   assert.match(shot.voice_direction, /APPROVED VOICE IDENTITY LOCK/);
   assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+
+  const previousScene = { ...scene, scene_id: 'SCN_P52_PREVIOUS', scene_number: 1 };
+  project.scenes.push(previousScene, scene);
+  project.shots.push({
+    shot_id: 'SHOT_P52_PREVIOUS', scene_id: previousScene.scene_id, shot_number: 1,
+    approval_status: 'approved', character_ids: [...context.character_ids],
+  } as ShotRecord);
+  const characterId = context.character_ids[0];
+  const characterState = (stateId: string, physical: string, clothing: string, expression: string) => ({
+    state_id: stateId, character_id: characterId, character_name: 'Approved Character',
+    environment_id: 'ENV_P52', position: 'platform', body_orientation: 'facing doorway',
+    pose: 'standing', clothing, appearance: 'approved appearance', facial_expression: expression,
+    held_prop_ids: [], physical_condition: physical, present_in_environment: true,
+  });
+  project.cinematic_intelligence = {
+    ...(project.cinematic_intelligence ?? {}),
+    frame_states: [
+      {
+        frame_state_id: 'FRAME_P52_PREVIOUS_END', shot_id: 'SHOT_P52_PREVIOUS',
+        scene_id: previousScene.scene_id, frame_role: 'end', environment_id: 'ENV_P52',
+        lighting_conditions: 'Lantern light', camera_framing: 'medium',
+        character_states: [characterState('STATE_P52_PREV', 'wounded arm', 'rain-soaked coat', 'afraid')],
+        prop_states: [], door_states: {}, must_remain_present_objects: [],
+      },
+      {
+        frame_state_id: 'FRAME_P52_TARGET_START', shot_id: shot.shot_id,
+        scene_id: scene.scene_id, frame_role: 'start', environment_id: 'ENV_P52',
+        lighting_conditions: 'Lantern light', camera_framing: 'medium',
+        character_states: [characterState('STATE_P52_TARGET', 'healthy', 'dry coat', 'calm')],
+        prop_states: [], door_states: {}, must_remain_present_objects: [],
+      },
+    ],
+  } as NonNullable<typeof project.cinematic_intelligence>;
+  const stateGate = validateShotForAutomation({ ...shot, shot_number: 2 } as ShotRecord, project);
+  assert.equal(stateGate.valid, false);
+  assert.ok(stateGate.reasons.some((reason) => /Character state continuity/.test(reason)));
 });
