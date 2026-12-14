@@ -983,7 +983,8 @@ function createEnvironmentScene(project: ReturnType<typeof createEnvironmentLock
     interior_or_exterior: 'INT', day_or_night: 'NIGHT',
     characters: [canon.character_architecture[0].name],
     character_ids: [canon.character_architecture[0].character_id],
-    action: 'The character examines the old photograph.',\n    dialogue: [{ character: canon.character_architecture[0].name, character_id: canon.character_architecture[0].character_id, line: 'The truth remains.' }],
+    action: 'The character examines the old photograph.',
+    dialogue: [{ character: canon.character_architecture[0].name, character_id: canon.character_architecture[0].character_id, line: 'The truth remains.' }],
     emotional_tone: 'Restrained', scene_description: 'Rain falls outside the old railway station.',
     approval_status: 'approved', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
   };
@@ -1054,5 +1055,8 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
   } as ShotRecord, context);
   assert.match(shot.character_identity_lock, /CANONICAL CHARACTER IDENTITY LOCK/);
   assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
-  assert.ok(context.provenance?.blueprint_content_hash);\n  assert.match(context.voice_identity_lock, /APPROVED VOICE IDENTITY LOCK/);\n  assert.match(shot.voice_direction, /APPROVED VOICE IDENTITY LOCK/);\n  assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+  assert.ok(context.provenance?.blueprint_content_hash);
+  assert.match(context.voice_identity_lock, /APPROVED VOICE IDENTITY LOCK/);
+  assert.match(shot.voice_direction, /APPROVED VOICE IDENTITY LOCK/);
+  assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
 });
