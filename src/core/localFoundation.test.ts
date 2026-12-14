@@ -478,6 +478,11 @@ test('RuleBasedContinuityChecker reports missing characters, locations, shot gap
   assert.ok(codes.has('DANGLING_SHOT_SCENE_REF'));
   assert.ok(codes.has('INCOMPLETE_THREE_BOX_PROMPT'));
   assert.ok(codes.has('SHOT_SEQUENCE_GAP'));
+
+  const missingChapterProject = structuredClone(project);
+  missingChapterProject.scenes[0].source_chapter_id = '';
+  const missingChapterReport = checker.auditProject(missingChapterProject);
+  assert.ok(missingChapterReport.findings.some((finding) => finding.code === 'MISSING_SCENE_CHAPTER_REF'));
 });
 
 test('LocalProcessingEngine enforces full Process 01 -> Human Approval Snapshot -> Process 02 isolation, checkpoints, rollback, and inactive Cloud AI', async () => {
