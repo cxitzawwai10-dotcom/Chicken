@@ -132,7 +132,7 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
       },
       cancel(reason) { return reader.cancel(reason); },
     });
-    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+    const headers = new Headers(response.headers);\n    headers.delete('content-length');\n    headers.delete('content-encoding');\n    return new Response(body, { status: response.status, statusText: response.statusText, headers });
   };
 }
 
