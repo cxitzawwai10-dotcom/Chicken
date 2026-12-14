@@ -14,6 +14,7 @@ import type {
   AtomicActionBeat,
   EnvironmentSetDressing,
   FrameVisualState,
+  CharacterVisualState,
   PropContinuityItem,
   PropStateChange,
   TimelineEvent,
@@ -1033,6 +1034,120 @@ function buildShotContinuityContext(
   };
 }
 
+function normalizeCharacterStateEvidence(value: string): string {
+  return value.trim().toLowerCase().replace(/\\s+/g, ' ');
+}
+
+function characterStateMarkers(value: string, kind: 'physical' | 'clothing' | 'emotion'): Set<string> {
+  const text = normalizeCharacterStateEvidence(value);
+  const markers = new Set<string>();
+  const patterns: Record<typeof kind, Array<[string, RegExp]>> = {
+    physical: [
+      ['injury', /injur|wound|bleed|blood|bruise|bruis|cut |lacerat|swollen|bandage|ဒဏ်ရာ|သွေး|ဖူးရောင်|ပတ်တီး/i],
+      ['fatigue', /tired|exhaust|fatigue|weary|weak|ပင်ပန်း|နွမ်းနယ်|အားနည်း/i],
+    ],
+    clothing: [
+      ['wet', /wet|soak|damp|rain.?soaked|စိုစွတ်|ရေစို|စိုနေ/i],
+      ['damaged', /torn|ripped|damaged|ragged|စုတ်ပြဲ|ပျက်စီး|စုတ်/i],
+    ],
+    emotion: [
+      ['fear', /fear|afraid|terrifi|fright|scared|ကြောက်|ထိတ်လန့်/i],
+      ['anger', /angry|anger|furious|rage|ဒေါသ|怒/i],
+      ['sadness', /sad|grief|sorrow|mourn|ဝမ်းနည်း|ပူဆွေး/i],
+      ['happiness', /happy|joy|delight|smil|ပျော်ရွှင်|ဝမ်းသာ/i],
+      ['calm', /calm|peaceful|serene|တည်ငြိမ်|အေးဆေး/i],
+      ['distress', /distress|panic|desperate|anxious|စိုးရိမ်|ထိတ်လန့်/i],
+    ],
+  };
+  for (const [name, pattern] of patterns[kind]) if (pattern.test(text)) markers.add(name);
+  return markers;
+}
+
+function hasExplicitStateTransitionReason(
+  previous: CharacterVisualState,
+  current: CharacterVisualState,
+  previousShot: ShotRecord,
+  currentShot: ShotRecord,
+  project: NovelProject
+): boolean {
+  const frame = project.cinematic_intelligence?.frame_states.find(
+    (item) => item.shot_id === currentShot.shot_id && item.frame_role === 'start'
+  );
+  const beats = (project.cinematic_intelligence?.action_beats ?? []).filter(
+    (beat) => beat.shot_id === currentShot.shot_id && beat.character_id === current.character_id
+  );
+  const reason = [
+    frame?.justified_transition_note ?? '',
+    currentShot.continuity_notes ?? '',
+    ...beats.flatMap((beat) => [beat.action_description, beat.starting_state, beat.ending_state]),
+  ].join(' ').trim();
+  // A reason must be explicit, not merely a generic continuity reminder.
+  return reason.length >= 16 &&
+    !/^(?:same as before|continue as before|maintain continuity|unchanged)[.! ]*$/i.test(reason);
+}
+
+/**
+ * Blocks unexplained state resets/changes between the previous approved Shot's end frame
+ * and the target Shot's start frame. Missing frame records are left to the frame-quality gate.
+ */
+export function validateShotCharacterStateContinuity(
+  project: NovelProject,
+  previousShot: ShotRecord | null,
+  targetShot: ShotRecord
+): void {
+  if (!previousShot) return;
+  const frames = project.cinematic_intelligence?.frame_states ?? [];
+  const previousEnd = frames.find(
+    (frame) => frame.shot_id === previousShot.shot_id && frame.frame_role === 'end'
+  );
+  const targetStart = frames.find(
+    (frame) => frame.shot_id === targetShot.shot_id && frame.frame_role === 'start'
+  );
+  if (!previousEnd || !targetStart) return;
+
+  const targetIds = new Set(targetShot.character_ids ?? []);
+  for (const previousState of previousEnd.character_states) {
+    if (targetIds.size && !targetIds.has(previousState.character_id)) continue;
+    const currentState = targetStart.character_states.find(
+      (state) => state.character_id === previousState.character_id
+    );
+    if (!currentState) {
+      throw new Error(
+        `Character state continuity blocked: ${previousState.character_id} is present in the target Shot but has no start-frame state.`
+      );
+    }
+
+    const changed: string[] = [];
+    const comparisons: Array<{
+      label: string;
+      kind: 'physical' | 'clothing' | 'emotion';
+      before: string;
+      after: string;
+    }> = [
+      { label: 'physical condition', kind: 'physical', before: previousState.physical_condition, after: currentState.physical_condition },
+      { label: 'clothing condition', kind: 'clothing', before: previousState.clothing, after: currentState.clothing },
+      { label: 'emotional state', kind: 'emotion', before: previousState.facial_expression, after: currentState.facial_expression },
+    ];
+    for (const comparison of comparisons) {
+      const before = characterStateMarkers(comparison.before, comparison.kind);
+      const after = characterStateMarkers(comparison.after, comparison.kind);
+      const reset = [...before].some((marker) => !after.has(marker));
+      const unexplainedNewState = [...after].some((marker) => !before.has(marker));
+      const changedEmotion = comparison.kind === 'emotion' && before.size > 0 && after.size > 0 &&
+        ![...before].some((marker) => after.has(marker));
+      if (reset || unexplainedNewState || changedEmotion) changed.push(comparison.label);
+    }
+
+    if (changed.length && !hasExplicitStateTransitionReason(
+      previousState, currentState, previousShot, targetShot, project
+    )) {
+      throw new Error(
+        `Character state continuity blocked: ${previousState.character_id} has unexplained ${changed.join(', ')} change between ${previousShot.shot_id} and ${targetShot.shot_id}. Preserve the prior state or add a specific, visible action/transition reason to the target Shot.`
+      );
+    }
+  }
+}
+
 function buildPreviousShotEndStateHandoff(
   previous: { shot: ShotRecord; scene: SceneRecord } | null,
   project: NovelProject
@@ -1042,7 +1157,14 @@ function buildPreviousShotEndStateHandoff(
   const chapterNumber =
     project.chapters.find((chapter) => chapter.chapter_id === scene.source_chapter_id)
       ?.chapter_number ?? 'unknown';
+  const endFrame = project.cinematic_intelligence?.frame_states.find(
+    (frame) => frame.shot_id === shot.shot_id && frame.frame_role === 'end'
+  );
+  const characterStateHandoff = (endFrame?.character_states ?? []).map((state) =>
+    `CHARACTER STATE [${state.character_id}]: physical=${state.physical_condition || 'unspecified'}; clothing=${state.clothing || 'unspecified'}; emotional_expression=${state.facial_expression || 'unspecified'}`
+  );
   const endState = [
+    ...characterStateHandoff,
     shot.last_frame_prompt ? `LAST FRAME: ${shot.last_frame_prompt}` : '',
     shot.character_action ? `FINAL ACTION: ${shot.character_action}` : '',
     shot.character_position ? `FINAL SCREEN POSITION: ${shot.character_position}` : '',
@@ -1068,6 +1190,10 @@ export function resolveShotProductionContext(
   const canonicalCharacters = getCanonicalSceneCharacters(project, canon);
   const resolved = resolveSceneCharacterIdentity(scene, canonicalCharacters);
   const previousShot = resolveApprovedShotNeighborsChronologically(project, scene, targetShotId).previous;
+  const targetShot = targetShotId
+    ? project.shots.find((shot) => shot.shot_id === targetShotId && shot.scene_id === scene.scene_id)
+    : undefined;
+  if (targetShot) validateShotCharacterStateContinuity(project, previousShot?.shot ?? null, targetShot);
   const characters = resolved.characters.map((character) => ({
     character_id: character.character_id,
     name: character.name,
