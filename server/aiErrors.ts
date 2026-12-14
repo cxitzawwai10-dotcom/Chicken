@@ -435,7 +435,7 @@ export function classifyUnknownProviderError(params: {
         message:
           resolvedPhase === 'response_start'
             ? `${provider} did not start responding within ${provider === 'Custom' ? 60 : 10} seconds.`
-            : provider === 'Custom' ? 'Custom request timed out after 150 seconds before completion.' : `${provider} request timed out before completion.`,
+            : provider === 'Custom' ? 'Custom request timed out after 150 seconds before completion.' : provider === 'Custom' ? 'Custom request timed out after 150 seconds before completion.' : `${provider} request timed out before completion.`,
       });
     }
     return error;
