@@ -1,17 +1,17 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T00:34:25.297Z
-- **Current main commit:** [9afa58d2fc16](https://github.com/cxitzawwai10-dotcom/Chicken/commit/9afa58d2fc167e30886ac51da6cd9bf17a9b40a5)
+- **Last updated (UTC):** 2026-12-14T00:35:18.293Z
+- **Current main commit:** [325dddb8c29b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/325dddb8c29b81effc8075495079aad8503389a4)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#179](https://github.com/cxitzawwai10-dotcom/Chicken/pull/179) | docs: update Phase 5 progress after P5.1b merge |
 | [#178](https://github.com/cxitzawwai10-dotcom/Chicken/pull/178) | P5.1b: enforce approved continuity-memory provenance (main-aligned) |
 | [#177](https://github.com/cxitzawwai10-dotcom/Chicken/pull/177) | P5.1a: persist approved chapter and part provenance (main-aligned) |
 | [#176](https://github.com/cxitzawwai10-dotcom/Chicken/pull/176) | docs: add Phase 5 progress tracker |
 | [#156](https://github.com/cxitzawwai10-dotcom/Chicken/pull/156) | fix(agent04): preserve chapter cinematic continuity and chronology |
-| [#155](https://github.com/cxitzawwai10-dotcom/Chicken/pull/155) | fix(cinematic): carry approved chapter context into Direct Video scenes |
 
 ## Open PRs and CI
 
