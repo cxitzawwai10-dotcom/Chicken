@@ -496,7 +496,7 @@ export async function runSmokeTest(): Promise<void> {
   } catch (error) {
     const message = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
     const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
-    const report = buildMarkdownReport({ model, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, error: message });
+    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, error: message });
     await writeReport(report, output);
     try {
       const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
