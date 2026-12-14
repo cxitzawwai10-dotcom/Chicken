@@ -16,28 +16,6 @@ function isoNow(): string {
   return new Date().toISOString();
 }
 
-function findCharacterByReference<T>(
-  entries: T[],
-  characterId: string | null | undefined,
-  characterName: string | null | undefined,
-  getId: (entry: T) => string,
-  getName: (entry: T) => string
-): T | undefined {
-  const normalizedId = typeof characterId === 'string' ? characterId.trim() : '';
-  if (normalizedId) {
-    return entries.find((entry) => getId(entry) === normalizedId);
-  }
-
-  const normalizedName = typeof characterName === 'string'
-    ? characterName.trim().toLowerCase()
-    : '';
-  if (!normalizedName) return undefined;
-  const matches = entries.filter(
-    (entry) => getName(entry).trim().toLowerCase() === normalizedName
-  );
-  return matches.length === 1 ? matches[0] : undefined;
-}
-
 function nextUniqueId(project: NovelProject, prefix: string): string {
   const existing = new Set(project.used_ids);
   let counter = 1;
@@ -59,39 +37,18 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
   const bpSource = verifiedCanon;
 
   const existingCharMem = next.story_memory.character_memory ?? [];
-  const findExistingCharMem = (charId: string, name: string) => {
-    const byId = existingCharMem.find((memory) => memory.character_id === charId);
-    if (byId) return byId;
-    const normalizedName = name.trim().toLowerCase();
-    if (!normalizedName) return undefined;
-    const canonicalNameMatches = (bpSource.character_architecture ?? []).filter(
-      (character) => character.name.trim().toLowerCase() === normalizedName
+  const findExistingCharMem = (charId: string, name: string) =>
+    existingCharMem.find(
+      (m) => m.character_id === charId || (name.trim() && m.name.trim() === name.trim())
     );
-    if (canonicalNameMatches.length !== 1) return undefined;
-    const nameMatches = existingCharMem.filter(
-      (memory) => memory.name.trim().toLowerCase() === normalizedName
-    );
-    return nameMatches.length === 1 ? nameMatches[0] : undefined;
-  };
 
   const rawCharEntries: CharacterMemoryStateEntry[] = (
     bpSource?.character_architecture?.length
       ? bpSource.character_architecture.map((ca) => {
           const prevMem = findExistingCharMem(ca.character_id, ca.name);
-          const baseCharById = next.characters.find(
-            (character) => character.character_id === ca.character_id
+          const baseChar = next.characters.find(
+            (c) => c.character_id === ca.character_id || c.character_name === ca.name
           );
-          const canonicalNameMatchCount = (bpSource.character_architecture ?? []).filter(
-            (character) => character.name.trim().toLowerCase() === ca.name.trim().toLowerCase()
-          ).length;
-          const baseCharNameMatches = baseCharById || canonicalNameMatchCount !== 1
-            ? []
-            : next.characters.filter(
-                (character) =>
-                  character.character_name.trim().toLowerCase() === ca.name.trim().toLowerCase()
-              );
-          const baseChar = baseCharById ??
-            (baseCharNameMatches.length === 1 ? baseCharNameMatches[0] : undefined);
           if (prevMem) {
             // Additive merge: preserve runtime deltas (location, physical, emotional, secrets, possessions, status)
             const mergedRels = [...prevMem.relationships_state];
@@ -518,12 +475,8 @@ export function commitChapterToContinuityMemory(
 
   // 2. Character state + structured character_memory
   for (const cc of proposal.character_changes) {
-    const legacyChar = findCharacterByReference(
-      next.story_memory.character_states,
-      cc.character_id,
-      cc.character_name,
-      (entry) => entry.character_id,
-      (entry) => entry.character_name
+    const legacyChar = next.story_memory.character_states.find(
+      (c) => c.character_id === cc.character_id || c.character_name === cc.character_name
     );
     if (legacyChar) {
       legacyChar.state_history.push({
@@ -563,14 +516,9 @@ export function commitChapterToContinuityMemory(
       }
     }
 
-    const matchingCharMemory = findCharacterByReference(
-      charMem,
-      cc.character_id,
-      cc.character_name,
-      (entry) => entry.character_id,
-      (entry) => entry.name
+    const idx = charMem.findIndex(
+      (m) => m.character_id === cc.character_id || m.name === cc.character_name
     );
-    const idx = matchingCharMemory ? charMem.indexOf(matchingCharMemory) : -1;
     const isMarkedDeceased = Boolean(
       cc.physical_condition && /\b(deceased|dead)\b|သေဆုံး|ကွယ်လွန်/i.test(cc.physical_condition)
     );
