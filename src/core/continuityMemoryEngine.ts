@@ -336,13 +336,16 @@ export function validateChapterContinuityAgainstMemory(
     .join(' ')
     .toLowerCase();
   const eraText = `${canonicalWorld?.setting_and_era ?? legacyWorld?.era_and_geography ?? ''}`.toLowerCase();
+  const forbidsModernTechnology =
+    /modern technology|ခေတ်မီနည်းပညာ|ခေတ်ကာလနှင့် မကိုက်ညီသော နည်းပညာ/i.test(rulesText);
   const forbidsSmartphones =
     eraText.includes('199') ||
     eraText.includes('၁၉၉') ||
     eraText.includes('198') ||
     eraText.includes('၁၉၈') ||
     rulesText.includes('စမတ်ဖုန်း') ||
-    rulesText.includes('smartphone');
+    rulesText.includes('smartphone') ||
+    forbidsModernTechnology;
 
   if (forbidsSmartphones && /(စမတ်ဖုန်း|smartphone|wifi|instagram|tiktok)/i.test(trimmed)) {
     issues.push({
