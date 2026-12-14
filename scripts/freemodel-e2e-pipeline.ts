@@ -264,15 +264,17 @@ export async function runSmokeTest(): Promise<void> {
   const model = process.env.INPUT_MODEL?.trim() || 'gpt-6.2-astra';
   const premise = process.env.INPUT_PREMISE?.trim() ||
     'မိုးရေစက်များကြားမှ စာမျက်နှာ — ရန်ကုန်မြို့ ရှေးဟောင်းစာအုပ်ဆိုင်လေးတွင် စာအုပ်ချုပ်သမား ခင်မေသက်နှင့် အသံဖန်တီးရှင် မင်းခန့်တို့ ဆုံတွေ့ခြင်း';
-  if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required.');
-  if (!/^https:\\/\\/freemodel\\.in\\/v1$/i.test(baseUrl)) {
-    throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
-  }
-  console.log(`::add-mask::${apiKey}`);
+  if (apiKey) console.log(`::add-mask::${apiKey}`);
   const finalPrompts: Array<{ shotId: string; sceneTitle: string; boxes: ReturnType<typeof formatShotThreeBoxes> }> = [];
   let projectTitle: string | undefined;
+  let macroOutline: Awaited<ReturnType<typeof generateMacroOutlineDirect>> | undefined;
   let project: ReturnType<typeof createEmptyProject> | undefined;
   try {
+    if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required.');
+    if (!process.env.FREEMODEL_BASE_URL?.trim()) throw new Error('FREEMODEL_BASE_URL repository secret is required.');
+    if (!/^https:\\/\\/freemodel\\.in\\/v1$/i.test(baseUrl)) {
+      throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
+    }
     const stage1 = await runStage('Story Input → Story Concept → Outline', 120_000, async (signal) => {
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       project = createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story');
@@ -297,6 +299,7 @@ export async function runSmokeTest(): Promise<void> {
       );
       project.story_concept = await generateStoryConceptDirect(project, null, byok, client, runtime);
       const outline = await generateMacroOutlineDirect(project, 'Keep the story intimate, filmable, and canon-consistent.', byok, client, runtime);
+      macroOutline = outline;
       project.story_bible = {
         ...project.story_bible,
         premise: outline.premise,
@@ -313,7 +316,7 @@ export async function runSmokeTest(): Promise<void> {
     const stage2 = await runStage('Approved Blueprint + Canon Integrity', 120_000, async (signal) => {
       if (!project) throw new Error('Stage 1 project state missing.');
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
-      const payload = await generateFullStoryBlueprintDirect(project, 'Preserve the user premise and generated outline; do not add unsupported story facts.', byok, client, runtime);
+      const payload = await generateFullStoryBlueprintDirect(project, `Preserve the user premise and generated outline; do not add unsupported story facts.\\nAPPROVED MACRO OUTLINE CONTEXT:\\n${JSON.stringify(macroOutline, null, 2)}`, byok, client, runtime);
       project = applyGeneratedStoryBlueprint(project, payload, 'FreeModel E2E smoke test generated Blueprint');
       const ready = validateBlueprintReadyForApproval(project);
       if (!ready.valid) throw new Error(ready.reason || 'Blueprint readiness validation failed.');
@@ -356,7 +359,7 @@ export async function runSmokeTest(): Promise<void> {
     };
     const report = buildMarkdownReport({ model, premise, projectTitle, finalPrompts });
     await writeReport(report, output);
-    await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\\nModel: ${model}\\nStory/Outline: ${stage1.chapters.length} chapters\\nBlueprint: ${stage2.versionId}\\nProduction: ${stage3.shotCount} shots\\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`);
+    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\\nModel: ${model}\\nStory/Outline: ${stage1.chapters.length} chapters\\nBlueprint: ${stage2.versionId}\\nProduction: ${stage3.shotCount} shots\\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, premise, stages, projectTitle, finalPrompts, error: message };
