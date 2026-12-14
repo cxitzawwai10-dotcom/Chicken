@@ -881,7 +881,7 @@ function createVoiceApprovedProject(options: { missingFirstVoice?: boolean } = {
   });
   const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
   if (options.missingFirstVoice) {
-    const missingCharacterId = approved.story_blueprint?.character_architecture?.[0]?.character_id;
+    const missingCharacterId = resolveApprovedCanonContext(approved).character_architecture[0]?.character_id;
     const legacy = approved.characters.find((entry) => entry.character_id === missingCharacterId);
     if (legacy) legacy.identity.voice_profile = testVoiceProfile('medium', 'Mutable legacy-only accent');
   }
