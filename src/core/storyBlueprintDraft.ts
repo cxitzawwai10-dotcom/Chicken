@@ -12,6 +12,7 @@ import { finalizeApprovedOutlineForPage02 } from './novelOutlineEngine';
 import type {
   BlueprintCharacterArchitectureEntry,
   BlueprintVersionRecord,
+  CharacterRecord,
   ChapterOutlineItem,
   ImportantObject,
   LocationRecord,
@@ -20,8 +21,13 @@ import type {
   WorldRule,
 } from './types';
 
+type BlueprintCharacterArchitectureEntryWithVoiceProfile = BlueprintCharacterArchitectureEntry & {
+  voice_profile?: CharacterRecord['identity']['voice_profile'];
+};
+
 export interface StoryBlueprintCharacterDraft {
   character_id: string;
+  voice_profile?: CharacterRecord['identity']['voice_profile'];
   name: string;
   role: string;
   age: string;
@@ -233,6 +239,8 @@ export function buildStoryBlueprintDraft(project: NovelProject): StoryBlueprintD
             motivation_goal: c.motivation_goal || c.character_arc || core?.identity.arc_goal || '',
             backstory: c.background || core?.identity.backstory || '',
             visual_identity_notes: c.visual_identity_notes || '',
+            // Approved Blueprint is authoritative once a character architecture exists.
+            voice_profile: (c as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile,
           };
         })
       : project.characters.map((c) => ({
@@ -246,6 +254,8 @@ export function buildStoryBlueprintDraft(project: NovelProject): StoryBlueprintD
           motivation_goal: c.identity.arc_goal,
           backstory: c.identity.backstory,
           visual_identity_notes: '',
+          // Initial Blueprint creation may capture the current CharacterRecord profile.
+          voice_profile: c.identity.voice_profile ? structuredClone(c.identity.voice_profile) : undefined,
         }));
 
   const rawLocations =
@@ -463,6 +473,7 @@ export function applyStoryBlueprintDraftToProject(
         personality: c.personality.trim() || prev?.identity.personality || '',
         backstory: c.backstory.trim() || prev?.identity.backstory || '',
         speech_pattern: prev?.identity.speech_pattern || 'Natural Burmese literary dialogue',
+        voice_profile: c.voice_profile ? structuredClone(c.voice_profile) : prev?.identity.voice_profile,
         arc_goal: c.motivation_goal.trim() || prev?.identity.arc_goal || '',
       },
       current_state: {
@@ -479,7 +490,7 @@ export function applyStoryBlueprintDraftToProject(
     };
   });
 
-  const charArch: BlueprintCharacterArchitectureEntry[] = working.characters.map((c) => {
+  const charArch: BlueprintCharacterArchitectureEntryWithVoiceProfile[] = working.characters.map((c) => {
     const draftChar = validChars.find((dc) => dc.character_id === c.character_id);
     const existingEntry = prevBlueprint?.character_architecture.find(
       (ec) => ec.character_id === c.character_id
@@ -492,6 +503,8 @@ export function applyStoryBlueprintDraftToProject(
       appearance: c.identity.appearance,
       clothing: c.current_state.clothing,
       speech_pattern: existingEntry?.speech_pattern || c.identity.speech_pattern,
+      // Never fall back to mutable CharacterRecord data when an approved architecture omits voice.
+      voice_profile: draftChar?.voice_profile ? structuredClone(draftChar.voice_profile) : undefined,
       background: c.identity.backstory,
       personality: c.identity.personality,
       motivation_goal: draftChar?.motivation_goal.trim() || c.identity.arc_goal,
