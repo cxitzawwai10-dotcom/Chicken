@@ -114,3 +114,13 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - **Status:** **Merged/completed** in PR #204 at 2026-12-14 14:24:36 UTC. Merge commit: `886b79bca8c87f1e676cd60314c73c6868caefc3`.
 - **CI:** Run [#49307773551](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49307773551) completed successfully; TypeScript checks, web production build, Android Debug/Release builds, Android JVM tests, and the full test suite passed (**484/484**). No live third-party API or physical Android-device test is claimed.
 - **Next:** Continue from the Phase tracker above; P5.3 — First Frame & Last Frame Quality remains the next CPQE phase.
+
+## Manual FreeModel E2E pipeline smoke test
+
+- PR #206 — [Manual FreeModel E2E pipeline smoke test](https://github.com/cxitzawwai10-dotcom/Chicken/pull/206), branch `feat/freemodel-e2e-workflow`.
+- Added `.github/workflows/freemodel-e2e-pipeline.yml` with `workflow_dispatch` inputs for model (default `gpt-6.2-astra`) and the Myanmar romance/drama premise. The job is guarded to run only in `cxitzawwai10-dotcom/Chicken`.
+- Added `scripts/freemodel-e2e-pipeline.ts`, which uses the existing Chicken core story-input interpreter, Story Concept, Macro Outline, full Blueprint builder/approval transaction, Process 02 screenplay scene conversion, shot prompt builder, Three-Box formatter, approved-canon checks, and shot automation quality gate. It records stage latency, HTTP status, token usage, output validation, strips streamed `<think>` blocks before core JSON parsing, writes a Markdown step summary, and uploads complete story/outline/Blueprint/scene/shot/Three-Box JSON plus Markdown as `freemodel-e2e-output`.
+- `FREEMODEL_API_KEY` and `FREEMODEL_BASE_URL` are required repository secrets; the API key is masked and never serialized into outputs. Optional Telegram completion/failure notifications use existing Telegram secrets. Production app source remains unchanged; no mock fallback or embedded key was added.
+- **Validation:** CI run [#49314922768](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49314922768) PASS — TypeScript, **486/486 tests**, web build, Android Debug/Release APK builds and JVM tests. PR Safety Guards #358 PASS, including actionlint workflow-definition validation. The live FreeModel generation remains a manual dispatch and has not been run as part of PR validation.
+- **Status:** PR #206 is open; implementation and CI acceptance checks are complete. No live FreeModel API execution is claimed.
+- **Next:** Continue CPQE Phase **P5.3 — First Frame & Last Frame Quality** after this feature PR is merged.
