@@ -6,6 +6,8 @@ import {
   WORKFLOW_OVERALL_TIMEOUT_MS,
   WORKFLOW_RECOVERY_POLL_INTERVAL_MS,
   WORKFLOW_RESPONSE_START_TIMEOUT_MS,
+  WORKFLOW_CUSTOM_RESPONSE_START_TIMEOUT_MS,
+  getWorkflowResponseStartTimeoutMs,
   WORKFLOW_TRANSIENT_RETRY_DELAYS_MS,
   clearWorkflowHttp400Error,
   getWorkflowLiveSnapshot,
@@ -15,7 +17,7 @@ import {
   workflowLiveStore,
   type WorkflowPoolEvent,
 } from './apiKeyPoolManager';
-import { AiClientError } from './errors';
+import { AiClientError, classifyUnknownProviderError } from './errors';
 import {
   clearActiveAiSelection,
   getActiveAiSelection,
@@ -50,9 +52,23 @@ function makeKey(
 
 test('ApiKeyPoolManager default workflow timing constants match specification', () => {
   assert.equal(WORKFLOW_RESPONSE_START_TIMEOUT_MS, 10_000);
+  assert.equal(WORKFLOW_CUSTOM_RESPONSE_START_TIMEOUT_MS, 60_000);
+  assert.equal(getWorkflowResponseStartTimeoutMs('Custom'), 60_000);
+  assert.equal(getWorkflowResponseStartTimeoutMs('Gemini'), 10_000);
+  assert.equal(getWorkflowResponseStartTimeoutMs('OpenAI'), 10_000);
+  assert.equal(getWorkflowResponseStartTimeoutMs('Claude'), 10_000);
   assert.equal(WORKFLOW_OVERALL_TIMEOUT_MS, 60_000);
   assert.deepEqual([...WORKFLOW_TRANSIENT_RETRY_DELAYS_MS], [1000, 2000]);
   assert.equal(WORKFLOW_RECOVERY_POLL_INTERVAL_MS, 10_000);
+});
+
+test('provider-aware first-response timeout errors report the configured duration', () => {
+  const custom = classifyUnknownProviderError({ provider: 'Custom', error: new Error('Response start timed out after 60000ms'), timedOut: true, timedOutPhase: 'response_start' });
+  assert.equal(custom.message, 'Custom did not start responding within 60 seconds.');
+  for (const provider of ['Gemini', 'OpenAI', 'Claude'] as const) {
+    const standard = classifyUnknownProviderError({ provider, error: new Error('Response start timed out after 10000ms'), timedOut: true, timedOutPhase: 'response_start' });
+    assert.equal(standard.message, `${provider} did not start responding within 10 seconds.`);
+  }
 });
 
 test('Sequential Key 1..N circular rotation, same-provider isolation, and sticky active key on success', async () => {
