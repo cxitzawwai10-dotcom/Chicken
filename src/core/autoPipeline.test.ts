@@ -1624,7 +1624,7 @@ test('Quality Gate blocks a target Shot missing the continuing character start-f
     dialogue: '', voice_direction: 'Quiet', sound_effects: 'Rain', ambient_sound: 'Traffic',
     background_music: 'Strings', negative_prompt: 'No text', continuity_notes: '',
     character_ids: ['CHAR_STATE_01'], approval_status, transition_continuity: {
-      incoming_transition: 'Cut', outgoing_transition: 'Cut', transition_type: 'Match Cut',
+      incoming_transition: 'Cut', outgoing_transition: 'Cut', transition_type: 'Match Cut' as const,
       transition_timing: 'On action', visual_continuity: 'Maintain character state',
       audio_continuity: 'Rain ambience bridges the cut', previous_shot_id: 'SHOT_MISSING_01',
       next_shot_id: 'SHOT_MISSING_02', validated: true,
