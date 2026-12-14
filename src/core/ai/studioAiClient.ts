@@ -68,7 +68,7 @@ import {
 import {
   ApiKeyPoolManager,
   WORKFLOW_OVERALL_TIMEOUT_MS,
-  WORKFLOW_RESPONSE_START_TIMEOUT_MS,
+  getWorkflowResponseStartTimeoutMs,
 } from './apiKeyPoolManager';
 import { DirectAiClient, type DirectAiGenerateRequest, type DirectAiClientRuntimeOptions } from './DirectAiClient';
 import { AiClientError, createAbortedRequestError, createMissingApiKeyError } from './errors';
@@ -299,7 +299,7 @@ export function createStudioPoolManager(
     modelId: byok.modelId,
     initialKeys,
     refreshKeys,
-    responseStartTimeoutMs: WORKFLOW_RESPONSE_START_TIMEOUT_MS,
+    responseStartTimeoutMs: getWorkflowResponseStartTimeoutMs(byok.providerId),
     overallTimeoutMs: WORKFLOW_OVERALL_TIMEOUT_MS,
     publishToGlobalStore: byok.publishToGlobalStore ?? !runtimeOverrides?.fetchImpl,
   });
