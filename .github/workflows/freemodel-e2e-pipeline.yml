@@ -8,6 +8,16 @@ on:
         required: true
         default: gpt-6.2-astra
         type: string
+      mode:
+        description: Chicken story creation and production mode
+        required: true
+        default: generate_ideas_direct_video
+        type: choice
+        options:
+          - generate_ideas_novel
+          - generate_ideas_direct_video
+          - ai_novel_creation_novel
+          - ai_novel_creation_direct_video
       genre:
         description: Genre for the generated story idea
         required: false
@@ -50,6 +60,7 @@ jobs:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
           INPUT_MODEL: ${{ inputs.model }}
+          INPUT_MODE: ${{ inputs.mode }}
           INPUT_GENRE: ${{ inputs.genre }}
           INPUT_IDEA_PROMPT: ${{ inputs.idea_prompt }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
