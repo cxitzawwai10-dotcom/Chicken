@@ -155,7 +155,6 @@ export interface ScreenplaySceneContext {
   character_ids: string[];
   dialogue_character_ids: string[];
   character_identity_lock: string;
-  voice_identity_lock: string;
   locations: LocationRecord[];
   important_objects: ImportantObject[];
   world_rules: WorldRule[];
@@ -176,6 +175,7 @@ export interface ShotProductionContext {
   character_ids: string[];
   dialogue_character_ids: string[];
   character_identity_lock: string;
+  voice_identity_lock: string;
   locations: LocationRecord[];
   important_objects: ImportantObject[];
   visual_continuity: VisualContinuityEntry[];
