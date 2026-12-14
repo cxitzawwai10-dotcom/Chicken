@@ -9,6 +9,7 @@ import {
   validateBlueprintReferenceIntegrity,
 } from '../src/core/blueprintEngine';
 import {
+  generateStoryIdeasDirect,
   generateStoryConceptDirect,
   generateMacroOutlineDirect,
   generateFullStoryBlueprintDirect,
@@ -23,6 +24,7 @@ import { extractThreePromptBoxes } from '../src/core/twoStageProcess';
 import { validateShotForAutomation } from '../src/core/autoPipeline';
 import type { StudioByokContext } from '../src/core/ai/studioAiSession';
 import type { PublicApiKeyMetadata } from '../src/core/apiManager';
+import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { setCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 
 const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
@@ -196,6 +198,28 @@ function preview(value: string, limit = 900): string {
 
 export const FREEMODEL_E2E_STAGE_TIMEOUT_MS = 180_000;
 
+export function buildGenerateIdeaHint(genreInput: string, ideaPromptInput: string): string {
+  const genre = genreInput.trim() || 'Romance / Drama';
+  const ideaPrompt = ideaPromptInput.trim();
+  return ideaPrompt
+    ? `Selected genre: ${genre}\nSeed topic: ${ideaPrompt}`
+    : `Generate one fresh, original story idea in the selected genre: ${genre}. Do not reuse a prewritten premise.`;
+}
+
+export function buildStoryInputFromIdea(idea: StoryIdeaItem): Partial<StoryInputForm> {
+  return {
+    raw_idea: idea.core_premise,
+    creative_direction: [idea.unique_hook, idea.short_synopsis, idea.cinematic_appeal].filter(Boolean).join('\n\n'),
+    title: idea.title,
+    genre: idea.genre,
+    setting_and_era: idea.setting_and_era,
+    theme: idea.main_theme,
+    main_characters: idea.main_character_concept,
+    central_conflict: idea.central_conflict,
+    planned_ending: idea.planned_ending,
+  };
+}
+
 async function runStage<T>(
   name: string,
   timeoutMs: number,
@@ -259,7 +283,9 @@ function createAiRuntime(apiKey: string, baseUrl: string, modelId: string, signa
 
 function buildMarkdownReport(input: {
   model: string;
-  premise: string;
+  genre: string;
+  ideaPrompt: string;
+  generatedIdea?: StoryIdeaItem;
   projectTitle?: string;
   finalPrompts?: Array<{ shotId: string; sceneTitle: string; boxes: { box1FirstFrame: string; box2LastFrame: string; box3CompleteMotionAndCinematic: string } }>;
   error?: string;
@@ -274,8 +300,26 @@ function buildMarkdownReport(input: {
     '# FreeModel E2E Pipeline Smoke Test',
     '',
     `- Model: \`${input.model}\``,
-    `- Premise: ${input.premise}`,
+    `- Selected genre: ${input.genre}`,
+    `- Seed topic: ${input.ideaPrompt || 'Not supplied — fresh idea requested'}`,
     `- Story: ${input.projectTitle ?? 'Not generated'}`,
+    '',
+    '## Stage 0 — Generate Idea',
+    '',
+    input.generatedIdea
+      ? [
+          `**${input.generatedIdea.title}** (${input.generatedIdea.genre})`,
+          input.generatedIdea.core_premise,
+          `**Setting:** ${input.generatedIdea.setting_and_era}`,
+          `**Characters:** ${input.generatedIdea.main_character_concept}`,
+          `**Conflict:** ${input.generatedIdea.central_conflict}`,
+          `**Theme:** ${input.generatedIdea.main_theme}`,
+          `**Ending direction:** ${input.generatedIdea.planned_ending}`,
+          `**Unique hook:** ${input.generatedIdea.unique_hook}`,
+          `**Synopsis:** ${input.generatedIdea.short_synopsis}`,
+          `**Cinematic appeal:** ${input.generatedIdea.cinematic_appeal}`,
+        ].join('\n\n')
+      : 'No idea was generated.',
     `- Result: **${input.error ? 'FAILED' : 'COMPLETED'}**`,
     '',
     '| Stage | Status | Latency | HTTP | Tokens (in / out / total) | Validation |',
@@ -314,11 +358,12 @@ export async function runSmokeTest(): Promise<void> {
   activeFreeModelSecret = apiKey;
   const baseUrl = (process.env.FREEMODEL_BASE_URL?.trim() || 'https://freemodel.in/v1').replace(/\/+$/, '');
   const model = process.env.INPUT_MODEL?.trim() || 'gpt-6.2-astra';
-  const premise = process.env.INPUT_PREMISE?.trim() ||
-    'မိုးရေစက်များကြားမှ စာမျက်နှာ — ရန်ကုန်မြို့ ရှေးဟောင်းစာအုပ်ဆိုင်လေးတွင် စာအုပ်ချုပ်သမား ခင်မေသက်နှင့် အသံဖန်တီးရှင် မင်းခန့်တို့ ဆုံတွေ့ခြင်း';
+  const genre = process.env.INPUT_GENRE?.trim() || 'Romance / Drama';
+  const ideaPrompt = process.env.INPUT_IDEA_PROMPT?.trim() || '';
   if (apiKey) console.log(`::add-mask::${apiKey}`);
   const finalPrompts: Array<{ shotId: string; sceneTitle: string; boxes: ReturnType<typeof formatShotThreeBoxes> }> = [];
   let projectTitle: string | undefined;
+  let generatedIdea: StoryIdeaItem | undefined;
   let macroOutline: Awaited<ReturnType<typeof generateMacroOutlineDirect>> | undefined;
   let project: ReturnType<typeof createEmptyProject> | undefined;
   try {
@@ -328,29 +373,32 @@ export async function runSmokeTest(): Promise<void> {
       throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
     }
     seedFreeModelCustomProvider(apiKey, baseUrl, model);
-    const stage1 = await runStage('Story Input → Story Concept → Outline', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
+    await runStage('Generate Idea', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       project = createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story');
       project.production_mode = 'direct_video';
-      project.story_input = {
-        ...project.story_input,
-        raw_idea: premise,
-        title: 'မိုးရေစက်များကြားမှ စာမျက်နှာ',
-        genre: 'Romance, Literary Drama',
-        setting_and_era: 'ခေတ်ပြိုင် ရန်ကုန်မြို့၊ မိုးရာသီ၊ ရှေးဟောင်းစာအုပ်ဆိုင်',
-        theme: 'အမှတ်တရ၊ စာပေ၊ ချစ်ခြင်းနှင့် ပြန်လည်စတင်ခြင်း',
-        main_characters: 'ခင်မေသက် — စာအုပ်ချုပ်သမား၊ မင်းခန့် — အသံဖန်တီးရှင်',
-        central_conflict: 'ပျောက်ဆုံးနေသော စာမျက်နှာတစ်ရွက်က လူနှစ်ဦး၏ အတိတ်ကို ဆက်စပ်ပေးနေခြင်း',
-        tone_and_pov: 'နူးညံ့သော မြန်မာ Romance / Literary Drama၊ third-person limited',
-        planned_ending: 'အတိတ်ကို နားလည်လက်ခံပြီး အတူတကွ အနာဂတ်သစ်တစ်ခု စတင်ခြင်း',
-        target_chapters: 2,
+      const ideas = await generateStoryIdeasDirect(
+        project, buildGenerateIdeaHint(genre, ideaPrompt), 0, byok, client, runtime
+      );
+      if (ideas.length !== 1) throw new Error(`Generate Idea must return exactly one idea; received ${ideas.length}.`);
+      generatedIdea = ideas[0];
+      project.novel_ideas = [generatedIdea];
+      project.selected_idea_id = generatedIdea.idea_id;
+      project.story_input = { ...project.story_input, ...buildStoryInputFromIdea(generatedIdea) };
+      project.project.title = generatedIdea.title;
+      project.project.genre = [generatedIdea.genre || genre];
+      return {
+        value: generatedIdea,
+        validation: `PASS — exactly one quality-checked idea generated for ${generatedIdea.genre}; premise, setting, characters, conflict and ending populated`,
       };
-      project.project.title = project.story_input.title;
-      project.project.genre = ['Romance', 'Literary Drama'];
+    });
+    const stage1 = await runStage('Story Input → Story Concept → Outline', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
+      if (!project || !generatedIdea) throw new Error('Stage 0 generated idea is missing.');
+      const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       project.input_profile = await (await import('../src/core/ai/studioAiClient')).interpretStoryInputDirect(
         project.story_input, byok, client, runtime
       );
-      project.story_concept = await generateStoryConceptDirect(project, null, byok, client, runtime);
+      project.story_concept = await generateStoryConceptDirect(project, generatedIdea, byok, client, runtime);
       const outline = await generateMacroOutlineDirect(project, 'Keep the story intimate, filmable, and canon-consistent.', byok, client, runtime);
       macroOutline = outline;
       project.story_bible = {
@@ -406,21 +454,27 @@ export async function runSmokeTest(): Promise<void> {
       return { value: { sceneCount: scenes.length, shotCount: finalPrompts.length }, validation: `PASS — ${scenes.length} screenplay scenes; ${finalPrompts.length} shots with all 3 prompt boxes and shot quality validation` };
     });
     const output = {
-      result: 'success', provider: 'Custom / FreeModel', baseUrl, model, premise,
-      stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
+      result: 'success', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt,
+      generatedIdea, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
       inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint,
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
-    const report = buildMarkdownReport({ model, premise, projectTitle, finalPrompts });
+    const report = buildMarkdownReport({ model, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts });
     await writeReport(report, output);
-    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
+    const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
+    const ideaUsage = ideaStage?.tokenUsage;
+    const ideaText = generatedIdea ? `${generatedIdea.title}: ${preview(generatedIdea.core_premise, 500)}` : 'Unavailable';
+    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
     const message = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
-    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, premise, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
-    const report = buildMarkdownReport({ model, premise, projectTitle, finalPrompts, error: message });
+    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
+    const report = buildMarkdownReport({ model, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, error: message });
     await writeReport(report, output);
     try {
-      await sendTelegram(`Chicken FreeModel E2E မအောင်မြင်ပါ။\nModel: ${model}\nError: ${preview(message, 500)}\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.status} ${s.latencyMs}ms`).join(' | ')}`);
+      const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
+      const ideaUsage = ideaStage?.tokenUsage;
+      const ideaText = generatedIdea ? `${generatedIdea.title}: ${preview(generatedIdea.core_premise, 500)}` : 'Unavailable';
+      await sendTelegram(`Chicken FreeModel E2E မအောင်မြင်ပါ။\nModel: ${model}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nError: ${preview(message, 500)}\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.status} ${s.latencyMs}ms`).join(' | ')}`);
     } catch (telegramError) {
       console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError));
     }
