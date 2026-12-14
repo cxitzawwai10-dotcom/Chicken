@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T01:06:08.558Z
-- **Current main commit:** [eed84f2f932b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/eed84f2f932b3f258244ef9d0a884fec8b8b82fe)
+- **Last updated (UTC):** 2026-12-14T01:07:38.427Z
+- **Current main commit:** [3bcfbfccdde1](https://github.com/cxitzawwai10-dotcom/Chicken/commit/3bcfbfccdde16f2c47f38cdadea314c03940f106)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#184](https://github.com/cxitzawwai10-dotcom/Chicken/pull/184) | P5.1f2: enforce stable Character IDs in Chapter continuity memory |
 | [#183](https://github.com/cxitzawwai10-dotcom/Chicken/pull/183) | P5.1f1: enforce stable Character IDs during Part approval |
 | [#182](https://github.com/cxitzawwai10-dotcom/Chicken/pull/182) | P5.1e: prevent future character state leaking across Part boundaries |
 | [#181](https://github.com/cxitzawwai10-dotcom/Chicken/pull/181) | P5.1d: integrate approved selected-part context in production generation |
 | [#180](https://github.com/cxitzawwai10-dotcom/Chicken/pull/180) | P5.1c: enforce selective approved canon context |
-| [#179](https://github.com/cxitzawwai10-dotcom/Chicken/pull/179) | docs: update Phase 5 progress after P5.1b merge |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#184](https://github.com/cxitzawwai10-dotcom/Chicken/pull/184) | P5.1f2: enforce stable Character IDs in Chapter continuity memory | success | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49189197063) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
