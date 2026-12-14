@@ -1830,6 +1830,8 @@ export function approvePartTransaction(
         introduced_in: { chapter_id: chapterId, part_id: partId },
         status: 'active',
         last_updated_at: timestamp,
+        last_updated_chapter_id: chapterId,
+        last_updated_part_id: partId,
         planned_resolution: threadChange.planned_resolution ?? '',
         resolution_reference: null,
       };
@@ -1841,6 +1843,8 @@ export function approvePartTransaction(
       if (existing) {
         existing.description = `${existing.description} → ${threadChange.description}`;
         existing.last_updated_at = timestamp;
+        existing.last_updated_chapter_id = chapterId;
+        existing.last_updated_part_id = partId;
       }
     } else if (threadChange.action === 'resolve') {
       const idx = next.story_memory.active_plot_threads.findIndex(
@@ -1850,6 +1854,8 @@ export function approvePartTransaction(
         const [resolved] = next.story_memory.active_plot_threads.splice(idx, 1);
         resolved.status = 'resolved';
         resolved.last_updated_at = timestamp;
+        resolved.last_updated_chapter_id = chapterId;
+        resolved.last_updated_part_id = partId;
         resolved.resolution_reference = { chapter_id: chapterId, part_id: partId };
         next.story_memory.resolved_plot_threads.push(resolved);
       }
