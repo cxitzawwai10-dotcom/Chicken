@@ -436,7 +436,7 @@ export function validateChapterContinuityAgainstMemory(
     for (const location of proposal.location_changes) {
       if (!isApprovedLocation(location.location_id, location.name)) {
         issues.push({
-          issue_id: \`CONT_CANON_LOCATION_\${chapterId}_\${location.location_id || normalizeCanonEvidence(location.name).replace(/\s+/g, '_') || 'UNKNOWN'}\`,
+          issue_id: `CONT_CANON_LOCATION_${chapterId}_${location.location_id || normalizeCanonEvidence(location.name).replace(/\s+/g, '_') || 'UNKNOWN'}`,
           severity: 'CRITICAL',
           category: 'Story Canon / Unsupported Location',
           description: `Proposed location "${location.name || location.location_id || 'Unknown'}" is not present in the approved Blueprint canon.`,
