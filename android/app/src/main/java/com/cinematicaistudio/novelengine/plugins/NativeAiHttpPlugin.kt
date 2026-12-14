@@ -160,7 +160,7 @@ class NativeAiHttpPlugin : Plugin() {
         val overallTimeoutMs = readOptionalTimeout(
           call, "overallTimeoutMs", 5_000L, 300_000L
         ) ?: legacyTimeoutMs?.coerceAtLeast(5_000L)
-          ?: NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS
+          ?: if (provider == "Custom") NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS else NativeHttpSecurityPolicy.DEFAULT_STANDARD_OVERALL_TIMEOUT_MS
 
         // Reject malformed request metadata before touching the encrypted key vault.
         val rawBodyJson = if (call.data.isNull("bodyJson")) {
