@@ -445,6 +445,7 @@ export function buildMarkdownReport(input: {
   projectTitle?: string;
   finalPrompts?: Array<{ shotId: string; sceneTitle: string; boxes: { box1FirstFrame: string; box2LastFrame: string; box3CompleteMotionAndCinematic: string } }>;
   approvedChapterCount?: number;
+  continuityFindings?: ChapterContinuityFinding[];
   error?: string;
 }): string {
   const rows = stages.map((stage) =>
@@ -485,7 +486,19 @@ export function buildMarkdownReport(input: {
     '|---|---:|---:|---:|---:|---|---|',
     rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A | N/A |',
     '',
-    input.continuityFindings?.length ? [\n      '## Unresolved Critical Chapter Continuity Findings',\n      '',\n      ...input.continuityFindings.flatMap((finding) => [\n        `### [${finding.severity}] ${finding.conflictId}`,\n        `- Category / rule: ${finding.category}${finding.rule ? ` / ${finding.rule}` : ''}`,\n        `- Message: ${finding.message}`,\n        `- Repair instruction: ${finding.repairInstruction || 'Not supplied'}`,\n        `- Affected entity IDs: ${JSON.stringify(finding.affectedEntityIds)}`,\n        ''\n      ])\n    ].join('\\n') : '',\n    '## Final Production Prompt Preview',
+    input.continuityFindings?.length ? [
+      '## Unresolved Critical Chapter Continuity Findings',
+      '',
+      ...input.continuityFindings.flatMap((finding) => [
+        `### [${finding.severity}] ${finding.conflictId}`,
+        `- Category / rule: ${finding.category}${finding.rule ? ` / ${finding.rule}` : ''}`,
+        `- Message: ${finding.message}`,
+        `- Repair instruction: ${finding.repairInstruction || 'Not supplied'}`,
+        `- Affected entity IDs: ${JSON.stringify(finding.affectedEntityIds)}`,
+        ''
+      ])
+    ].join('\n') : '',
+    '## Final Production Prompt Preview',
     '',
     promptPreview || 'No final prompts were generated.',
     input.error ? `\n## Failure\n\n${input.error}` : '',
@@ -604,8 +617,11 @@ export async function runSmokeTest(): Promise<void> {
             generateSingleChapterStreamedDirect(chapterProject, chapterId, mode, options, byok, client, runtime),
         },
       });
+      project = chapterDraft.project;
+      continuityFindings = extractChapterContinuityFindings(project, firstChapterId);
       if (!chapterDraft.completed) {
-        throw new Error(chapterDraft.blockedReason || `Chapter ${firstChapterId} did not complete draft generation.`);
+        const findingsSummary = buildChapterContinuityFailureSummary(continuityFindings);
+        throw new Error([chapterDraft.blockedReason || `Chapter ${firstChapterId} did not complete draft generation.`, findingsSummary].filter(Boolean).join('\n'));
       }
       project = approveSingleChapterTransaction(chapterDraft.project, firstChapterId,
         'Explicitly approved by isolated manual GitHub Actions E2E smoke-test harness after canonical chapter generation.');
