@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T18:14:37.007Z
-- **Current main commit:** [085931ce20d0](https://github.com/cxitzawwai10-dotcom/Chicken/commit/085931ce20d06709171cdacf92fb24e5941fb3cd)
+- **Last updated (UTC):** 2026-12-14T18:46:06.671Z
+- **Current main commit:** [40f1b7079d70](https://github.com/cxitzawwai10-dotcom/Chicken/commit/40f1b7079d70d16b6082f6b75e5cff0c4b6c0b01)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#216](https://github.com/cxitzawwai10-dotcom/Chicken/pull/216) | fix(e2e): route Direct Video from approved Blueprint | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49364185230) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
