@@ -368,7 +368,7 @@ function buildMarkdownReport(input: {
     '',
     '| Stage | Status | Latency | HTTP | Tokens (in / out / total) | finish_reason | Validation |',
     '|---|---:|---:|---:|---:|---|---|',
-    rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A |',
+    rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A | N/A |',
     '',
     '## Final Production Prompt Preview',
     '',
