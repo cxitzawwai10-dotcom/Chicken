@@ -40,7 +40,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 6. P5.1g complete: validate confirmed timeline event Character/Location references against approved Blueprint IDs (PR #185; CI #1551 PASS).
 7. P5.1h complete: enforce explicit approved world-rule constraints independently of era labels (PR #186; CI #1554 PASS).
 8. P5.1i complete: validate every Scene's source Chapter reference, including projects with no Chapter records, while preserving explicit STANDALONE_ references (PR #187; CI #1557 PASS).
-9. P5.1j: reject Process 02 Scene output whose source Chapter differs from the selected approved Chapter; preserve existing target scenes and shots on invalid generator output.
+9. P5.1j: reject Process 02 Scene output whose source Chapter differs from the selected approved Chapter or whose converter returns an empty/non-array result; preserve existing target scenes and shots on invalid generator output.
 10. Add/verify regression tests for every confirmed defect, including Generate Idea and AI Novel Creation paths, short/long stories, multi-scene/multi-shot cases, and cross-shot identity where applicable.
 11. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
 12. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
@@ -54,7 +54,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - P5.1g: merged PR #185 (`6c48fb3`); CI run #1551 PASS. Confirmed timeline events validate Character and Location IDs against the approved Blueprint; unsupported references are excluded from structured context and surfaced as warnings.
 - P5.1h: merged PR #186 (`48bd41c`); CI #1554 PASS for TypeScript, full tests, web build, Android debug/release APK builds, and Android JVM tests.
 - P5.1i: merged PR #187 (`6b15ddd`); CI #1557 PASS. Continuity audit now reports blank and dangling Scene → Chapter references, including projects with no Chapter records, while preserving `STANDALONE_` IDs.
-- P5.1j: confirmed Process 02 gap: `runCinematicProductionPipeline` accepted Scene converter output whose `source_chapter_id` did not match the selected approved Chapter, then replaced target scenes before later discovering the mismatch. Current PR validates linkage before replacement and fails closed while preserving existing Scene/Shot records.
+- P5.1j: confirmed Process 02 gap: `runCinematicProductionPipeline` accepted Scene converter output whose `source_chapter_id` did not match the selected approved Chapter, then replaced target scenes before later discovering the mismatch. Current PR validates linkage and non-empty array output before replacement, fails closed, and preserves existing Scene/Shot records; deterministic regression tests cover wrong Chapter IDs and empty output.
 
 ## Guardrails
 
