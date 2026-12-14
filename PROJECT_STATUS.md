@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T12:21:00.532Z
-- **Current main commit:** [7d40d3cd1f12](https://github.com/cxitzawwai10-dotcom/Chicken/commit/7d40d3cd1f122c26e86fb1a77d8cde06bdcad0f7)
+- **Last updated (UTC):** 2026-12-14T12:28:07.538Z
+- **Current main commit:** [dd11771f27c0](https://github.com/cxitzawwai10-dotcom/Chicken/commit/dd11771f27c00db512a4f09a4e8dacac1dfdb4de)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#198](https://github.com/cxitzawwai10-dotcom/Chicken/pull/198) | [CPQE P5.2] Enforce Character State Continuity in Quality Gate | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49286182223) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
