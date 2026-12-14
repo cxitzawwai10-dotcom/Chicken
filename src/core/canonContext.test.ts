@@ -965,7 +965,7 @@ test('Multi-character dialogue speaker IDs cannot be reassigned to another chara
 
 
 function createEnvironmentLockedProject() {
-  const project = createApprovedBlueprintProject();
+  const project = createVoiceApprovedProject();
   const draft = buildStoryBlueprintDraft(project);
   draft.writing_style = 'Cinematic film noir visual style';
   draft.setting_and_era = 'Yangon, 1998; three rainy nights';
@@ -983,7 +983,7 @@ function createEnvironmentScene(project: ReturnType<typeof createEnvironmentLock
     interior_or_exterior: 'INT', day_or_night: 'NIGHT',
     characters: [canon.character_architecture[0].name],
     character_ids: [canon.character_architecture[0].character_id],
-    action: 'The character examines the old photograph.', dialogue: [],
+    action: 'The character examines the old photograph.',\n    dialogue: [{ character: canon.character_architecture[0].name, character_id: canon.character_architecture[0].character_id, line: 'The truth remains.' }],
     emotional_tone: 'Restrained', scene_description: 'Rain falls outside the old railway station.',
     approval_status: 'approved', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
   };
@@ -1035,7 +1035,7 @@ test('Environment Identity Lock blocks weather, lighting, and visual-style drift
     voice_direction: 'No dialogue.', ...overrides,
   } as ShotRecord);
   assert.throws(() => stampShotCharacterIdentityLock(makeShot({ environment: 'Old railway station in bright sunny daylight.' }), context), /weather outside|day\/night state/);
-  assert.throws(() => stampShotCharacterIdentityLock(makeShot({ lighting: 'Bright fluorescent lighting.' }), context), /lighting-source drift/);
+  assert.throws(() => stampShotCharacterIdentityLock(makeShot({ lighting: 'Bright fluorescent lighting.' }), context), /unapproved lighting source/);
   assert.throws(() => stampShotCharacterIdentityLock(makeShot({ color_palette: 'Anime cel-shaded saturated palette.' }), context), /unapproved art\/visual style/);
 });
 
@@ -1054,6 +1054,5 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
   } as ShotRecord, context);
   assert.match(shot.character_identity_lock, /CANONICAL CHARACTER IDENTITY LOCK/);
   assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
-  assert.ok(context.provenance?.blueprint_content_hash);
-  assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+  assert.ok(context.provenance?.blueprint_content_hash);\n  assert.match(context.voice_identity_lock, /APPROVED VOICE IDENTITY LOCK/);\n  assert.match(shot.voice_direction, /APPROVED VOICE IDENTITY LOCK/);\n  assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
 });
