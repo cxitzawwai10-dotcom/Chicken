@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T00:38:45.810Z
-- **Current main commit:** [c00059206d0a](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c00059206d0a440d81f164cc6cff4aa6d9ee0f1a)
+- **Last updated (UTC):** 2026-12-14T00:38:57.993Z
+- **Current main commit:** [86acaf2b8f60](https://github.com/cxitzawwai10-dotcom/Chicken/commit/86acaf2b8f60be34f773156db227c1ca7b8f40f4)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#180](https://github.com/cxitzawwai10-dotcom/Chicken/pull/180) | P5.1c: enforce selective approved canon context |
 | [#179](https://github.com/cxitzawwai10-dotcom/Chicken/pull/179) | docs: update Phase 5 progress after P5.1b merge |
 | [#178](https://github.com/cxitzawwai10-dotcom/Chicken/pull/178) | P5.1b: enforce approved continuity-memory provenance (main-aligned) |
 | [#177](https://github.com/cxitzawwai10-dotcom/Chicken/pull/177) | P5.1a: persist approved chapter and part provenance (main-aligned) |
 | [#176](https://github.com/cxitzawwai10-dotcom/Chicken/pull/176) | docs: add Phase 5 progress tracker |
-| [#156](https://github.com/cxitzawwai10-dotcom/Chicken/pull/156) | fix(agent04): preserve chapter cinematic continuity and chronology |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#180](https://github.com/cxitzawwai10-dotcom/Chicken/pull/180) | P5.1c: enforce selective approved canon context | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49186063466) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
