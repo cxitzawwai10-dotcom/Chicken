@@ -61,14 +61,13 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function collectAffectedEntityIds(issue: Record<string, unknown>): Record<string, string[]> {
+function collectAffectedEntityIds(issue: Record<string, unknown>, project: Record<string, unknown>): Record<string, string[]> {
   const buckets: Record<string, Set<string>> = {
     characterIds: new Set(), locationIds: new Set(), eventIds: new Set(),
     ruleIds: new Set(), objectIds: new Set(), threadIds: new Set(),
     chapterIds: new Set(), partIds: new Set(), entityIds: new Set(),
   };
-  const visit = (value: unknown, key: string, depth: number): void => {
-    if (depth > 4) return;
+  const add = (key: string, value: unknown) => {
     const normalized = key.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
     const bucketKey = normalized.includes('character') ? 'characterIds'
       : normalized.includes('location') ? 'locationIds'
@@ -80,21 +79,53 @@ function collectAffectedEntityIds(issue: Record<string, unknown>): Record<string
       : normalized.includes('part') ? 'partIds'
       : normalized.includes('entity') || normalized.includes('violated') || normalized.includes('affected') ? 'entityIds'
       : null;
-    if (bucketKey && /(?:^|_)(?:[a-z]+_)*ids?$/.test(normalized)) {
-      const values = Array.isArray(value) ? value : [value];
-      for (const item of values) {
-        if (typeof item === 'string' && item.trim()) buckets[bucketKey].add(sanitizeDiagnosticText(item.trim()));
-      }
-      return;
-    }
-    const record = asRecord(value);
-    if (record) {
-      for (const [childKey, child] of Object.entries(record)) visit(child, childKey, depth + 1);
-    } else if (Array.isArray(value)) {
-      for (const child of value) visit(child, key, depth + 1);
+    if (!bucketKey || !/(?:^|_)(?:[a-z]+_)*ids?$/.test(normalized)) return;
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item === 'string' && item.trim()) buckets[bucketKey].add(sanitizeDiagnosticText(item.trim()));
     }
   };
+  const visit = (value: unknown, key: string, depth: number) => {
+    if (depth > 8) return;
+    add(key, value);
+    const record = asRecord(value);
+    if (record) for (const [childKey, child] of Object.entries(record)) visit(child, childKey, depth + 1);
+    else if (Array.isArray(value)) for (const child of value) visit(child, key, depth + 1);
+  };
   for (const [key, value] of Object.entries(issue)) visit(value, key, 0);
+
+  // The continuity engine's current issue schema stores entity references in conflict IDs
+  // for several deterministic rules; correlate those IDs against the draft's known canon
+  // and proposal records without guessing or parsing arbitrary prose.
+  const issueText = [issue.issue_id, issue.description, issue.message, issue.suggested_fix, issue.repair_instruction]
+    .filter((value): value is string => typeof value === 'string').join(' ');
+  const candidates: Array<{ key: string; id: string }> = [];
+  const scanCandidates = (value: unknown, key: string, depth: number) => {
+    if (depth > 8) return;
+    const normalized = key.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
+    const kind = normalized.includes('character') ? 'characterIds'
+      : normalized.includes('location') ? 'locationIds'
+      : normalized.includes('event') ? 'eventIds'
+      : normalized.includes('rule') ? 'ruleIds'
+      : normalized.includes('object') || normalized.includes('prop') ? 'objectIds'
+      : normalized.includes('thread') ? 'threadIds'
+      : normalized.includes('chapter') ? 'chapterIds'
+      : normalized.includes('part') ? 'partIds'
+      : null;
+    if (kind && /(?:^|_)(?:[a-z]+_)*ids?$/.test(normalized)) {
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (typeof item === 'string' && item.trim()) candidates.push({ key: kind, id: item.trim() });
+      }
+    }
+    const record = asRecord(value);
+    if (record) for (const [childKey, child] of Object.entries(record)) scanCandidates(child, childKey, depth + 1);
+    else if (Array.isArray(value)) for (const child of value) scanCandidates(child, key, depth + 1);
+  };
+  scanCandidates(project, '', 0);
+  for (const candidate of candidates) {
+    if (candidate.id.length >= 3 && issueText.includes(candidate.id)) {
+      buckets[candidate.key].add(sanitizeDiagnosticText(candidate.id));
+    }
+  }
   return Object.fromEntries(Object.entries(buckets)
     .map(([key, values]) => [key, [...values].sort()])
     .filter(([, values]) => (values as string[]).length > 0)) as Record<string, string[]>;
@@ -132,7 +163,7 @@ export function extractChapterContinuityFindings(projectValue: unknown, chapterI
         rule: sanitizeDiagnosticText(typeof issue.rule === 'string' ? issue.rule : typeof issue.rule_id === 'string' ? issue.rule_id : ''),
         message: sanitizeDiagnosticText(typeof issue.description === 'string' ? issue.description : typeof issue.message === 'string' ? issue.message : 'No continuity message supplied.'),
         repairInstruction: sanitizeDiagnosticText(typeof issue.suggested_fix === 'string' ? issue.suggested_fix : typeof issue.repair_instruction === 'string' ? issue.repair_instruction : ''),
-        affectedEntityIds: collectAffectedEntityIds(issue),
+        affectedEntityIds: collectAffectedEntityIds(issue, project),
         resolved: false,
       };
       findings.set(finding.conflictId, finding);
