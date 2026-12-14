@@ -44,6 +44,7 @@ export interface NativeKeyVaultPlugin {
     ownerUid: string;
     keyId: string;
     refresh?: boolean;
+    modelId?: string;
   }): Promise<{ result: ModelDiscoveryResult; key: PublicApiKeyMetadata }>;
 }
 

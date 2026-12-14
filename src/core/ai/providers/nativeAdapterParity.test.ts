@@ -20,6 +20,12 @@ const PROVIDER_CASES: Array<{
     expectedText: 'OpenAI native response',
   },
   {
+    provider: 'OpenAI', modelId: 'free-model/chat-model', apiBaseUrl: 'https://api.freemodel.in/v1',
+    expectedUrl: 'https://api.freemodel.in/v1/chat/completions',
+    response: { choices: [{ message: { content: 'FreeModel native response' }, finish_reason: 'stop' }] },
+    expectedText: 'FreeModel native response',
+  },
+  {
     provider: 'Gemini',
     modelId: 'gemini-4-hydrogen',
     expectedUrl: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent',

@@ -188,8 +188,8 @@ class NativeAiHttpPlugin : Plugin() {
         }
 
         // Defense-in-depth for Custom provider: validate URL against the stored encrypted key's apiBaseUrl
-        if (provider == "Custom") {
-          SsrfGuard.validateProviderRequestUrl("Custom", rawUrl, row.apiBaseUrl)
+        if (provider == "Custom" || provider == "OpenAI") {
+          SsrfGuard.validateProviderRequestUrl(provider, rawUrl, row.apiBaseUrl)
         }
 
         ActiveSessionOwnerHolder.requireSessionStillValid(authorizedSession)

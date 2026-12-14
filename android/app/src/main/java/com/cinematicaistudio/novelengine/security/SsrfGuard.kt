@@ -310,8 +310,16 @@ object SsrfGuard {
 
     when (provider) {
       "OpenAI" -> {
-        if (host != "api.openai.com" || effectivePort != 443 || !path.startsWith("/v1/")) {
-          throw SecurityException("OpenAI requests must target https://api.openai.com/v1/*.")
+        val safeBase = if (customBaseUrl.isNullOrBlank()) "https://api.openai.com/v1"
+          else validateHttpsBaseUrl(customBaseUrl, required = true)
+            ?: throw IllegalArgumentException("OpenAI requires a valid HTTPS API Base URL.")
+        val baseUri = URI(safeBase)
+        val baseHost = baseUri.host?.trim()?.lowercase().orEmpty()
+        val basePort = if (baseUri.port == -1) 443 else baseUri.port
+        val basePath = baseUri.rawPath.orEmpty().trimEnd('/')
+        if (host != baseHost || effectivePort != basePort ||
+          (basePath.isNotEmpty() && path != basePath && !path.startsWith("$basePath/"))) {
+          throw SecurityException("OpenAI request host/path must match the configured HTTPS API Base URL.")
         }
       }
       "Gemini" -> {

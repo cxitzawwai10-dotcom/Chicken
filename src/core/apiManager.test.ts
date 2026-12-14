@@ -15,6 +15,7 @@ import {
   sanitizePublicApiKeyMetadata,
   summarizeDiscoveryVerification,
   validateCustomBaseUrlInputClient,
+  resolveOpenAiApiBaseUrl,
   validateKeyLabelClient,
   validateRawApiKeyInputClient,
   type PublicApiKeyMetadata,
@@ -42,11 +43,24 @@ test('API_MANAGER_PROVIDERS defines the four required tabs and Get Key portals',
   assert.equal(resolveProviderGetKeyUrl('Custom'), 'https://openrouter.ai/settings/keys');
 });
 
+test('OpenAI Base URL defaults to official OpenAI and normalizes compatible endpoints', () => {
+  assert.equal(resolveOpenAiApiBaseUrl(''), 'https://api.openai.com/v1');
+  assert.equal(resolveOpenAiApiBaseUrl(null), 'https://api.openai.com/v1');
+  assert.equal(resolveOpenAiApiBaseUrl('https://api.freemodel.in/v1///'), 'https://api.freemodel.in/v1');
+});
+
+test('chat-verified fallback counts as a verified connection without claiming live model discovery', () => {
+  const summary = summarizeDiscoveryVerification({ provider:'OpenAI', keyId:'KEY_FM', source:'chat_verified_fallback', connectionStatus:'connected', models:[{provider:'OpenAI',modelId:'free-model/chat-model',displayName:'Free Model'}], discoveredAt:'2026-12-14T00:00:00.000Z' });
+  assert.equal(summary.verified, true);
+  assert.match(summary.detail, /chat\/completions endpoint was authenticated successfully/i);
+});
+
 test('validateRawApiKeyInputClient validates key format and trims safely', () => {
   assert.equal(validateRawApiKeyInputClient('').valid, false);
   assert.equal(validateRawApiKeyInputClient('   ').valid, false);
   assert.equal(validateRawApiKeyInputClient('abc').valid, false);
   assert.equal(validateRawApiKeyInputClient('sk-has space-1234').valid, false);
+  assert.equal(validateRawApiKeyInputClient('fm_valid-compatible-key-1234').valid, true);
 
   const ok = validateRawApiKeyInputClient('  sk-proj-valid-secret-9999  ');
   assert.equal(ok.valid, true);

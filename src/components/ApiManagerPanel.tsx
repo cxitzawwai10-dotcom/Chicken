@@ -273,7 +273,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   }, [activeProvider, activeSelection, availableModelsForTab.models, selectedKeyForTab]);
 
   useEffect(() => {
-    if (activeProvider === 'Custom') {
+    if (activeProvider === 'Custom' || activeProvider === 'OpenAI') {
       setCustomModelIdInput(selectedModelForTab);
     }
   }, [activeProvider, selectedModelForTab]);
@@ -304,7 +304,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
 
   const syncConfigInputsFromKey = useCallback(
     (provider: ApiManagerProvider, key: PublicApiKeyMetadata | null) => {
-      if (key && provider === 'Custom') {
+      if (key && (provider === 'Custom' || provider === 'OpenAI')) {
         setCustomBaseUrlInput(key.apiBaseUrl || '');
         setCustomProviderLabelInput(key.providerLabel || '');
       } else {
@@ -494,8 +494,8 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
 
     let cleanBaseUrl: string | null = null;
     let cleanProviderLabel: string | null = null;
-    if (activeProvider === 'Custom') {
-      const urlCheck = validateCustomBaseUrlInputClient(customBaseUrlInput, { required: true });
+    if (activeProvider === 'Custom' || activeProvider === 'OpenAI') {
+      const urlCheck = validateCustomBaseUrlInputClient(customBaseUrlInput, { required: activeProvider === 'Custom' });
       if (!urlCheck.valid) {
         setBaseUrlError(urlCheck.error);
         setActionFeedback({ tone: 'error', text: urlCheck.error });
@@ -532,11 +532,8 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
           ownerUid: reqUid,
           provider: activeProvider,
           rawSecret,
-          ...(activeProvider === 'Custom'
-            ? {
-                apiBaseUrl: cleanBaseUrl,
-                providerLabel: cleanProviderLabel,
-              }
+          ...(activeProvider === 'Custom' || activeProvider === 'OpenAI'
+            ? { apiBaseUrl: cleanBaseUrl, ...(activeProvider === 'Custom' ? { providerLabel: cleanProviderLabel } : {}) }
             : {}),
         });
         savedList.push(savedKey);
@@ -554,8 +551,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         (savedItem) => refreshedKeys.find((k) => k.keyId === savedItem.keyId) ?? savedItem
       );
       const resolvedPrimary = resolvedSavedList[resolvedSavedList.length - 1] ?? lastSaved;
-      const modelToActivate =
-        activeProvider === 'Gemini' ? GEMINI_ONLY_MODEL_ID : selectedModelForTab;
+      const modelToActivate = activeProvider === 'Gemini' ? GEMINI_ONLY_MODEL_ID : activeProvider === 'OpenAI' && customModelIdInput.trim() ? customModelIdInput.trim() : selectedModelForTab;
       syncActiveStoreWithKey(resolvedPrimary, modelToActivate);
       setActionFeedback({
         tone: 'success',
@@ -633,6 +629,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
             keyId: targetKey.keyId,
             refresh: true,
             signal: controller.signal,
+            modelId: targetKey.provider === 'OpenAI' ? selectedModelForTab : undefined,
           }),
         onKeyComplete: (item) => {
           const { key: targetKey, keyName, verified, durationMs, summaryText, discovery } = item;
@@ -744,13 +741,11 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
     let patchBaseUrl: string | null | undefined;
     let patchProviderLabel: string | null | undefined;
     const needsCustomValidation =
-      activeProvider === 'Custom' &&
-      (parsedInput.keys.length > 0 ||
-        selectedKeyForTab?.provider === 'Custom' ||
-        existingOrderedKeys.some((k) => k.provider === 'Custom'));
+      (activeProvider === 'Custom' || activeProvider === 'OpenAI') &&
+      (parsedInput.keys.length > 0 || selectedKeyForTab?.provider === activeProvider || existingOrderedKeys.some((k) => k.provider === activeProvider));
 
     if (needsCustomValidation) {
-      const urlCheck = validateCustomBaseUrlInputClient(customBaseUrlInput, { required: true });
+      const urlCheck = validateCustomBaseUrlInputClient(customBaseUrlInput, { required: activeProvider === 'Custom' });
       if (!urlCheck.valid) {
         setBaseUrlError(urlCheck.error);
         setActionFeedback({ tone: 'error', text: urlCheck.error });
@@ -762,7 +757,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         return;
       }
       patchBaseUrl = urlCheck.value;
-      patchProviderLabel = plCheck.value || null;
+      if (activeProvider === 'Custom') patchProviderLabel = plCheck.value || null;
     }
 
     setIsSavingConfig(true);
@@ -776,7 +771,8 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         newRawSecrets: parsedInput.keys,
         activeProvider,
         selectedKeyId: selectedKeyForTab?.keyId ?? null,
-        customBaseUrl: patchBaseUrl ?? null,
+        customBaseUrl: activeProvider === 'Custom' ? patchBaseUrl ?? null : null,
+        openAiBaseUrl: activeProvider === 'OpenAI' ? patchBaseUrl : undefined,
         customProviderLabel: patchProviderLabel ?? null,
         isSessionActive: () => isAuthSessionActive(reqUid, reqEpoch),
         saveNewKey: (rawSecret) =>
@@ -784,8 +780,8 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
             ownerUid: reqUid,
             provider: activeProvider,
             rawSecret,
-            ...(activeProvider === 'Custom'
-              ? { apiBaseUrl: patchBaseUrl ?? null, providerLabel: patchProviderLabel ?? null }
+            ...(activeProvider === 'Custom' || activeProvider === 'OpenAI'
+              ? { apiBaseUrl: patchBaseUrl ?? null, ...(activeProvider === 'Custom' ? { providerLabel: patchProviderLabel ?? null } : {}) }
               : {}),
           }),
         updateExistingKey: (existingKey, patch) =>
@@ -819,12 +815,9 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         orderedRefreshed[0] ??
         null;
       if (primaryKey) {
-        const modelToActivate =
-          primaryKey.provider === 'Gemini'
-            ? GEMINI_ONLY_MODEL_ID
-            : primaryKey.provider === activeProvider
-            ? selectedModelForTab
-            : undefined;
+        const modelToActivate = primaryKey.provider === 'Gemini' ? GEMINI_ONLY_MODEL_ID
+          : primaryKey.provider === 'OpenAI' && customModelIdInput.trim() ? customModelIdInput.trim()
+          : primaryKey.provider === activeProvider ? selectedModelForTab : undefined;
         syncActiveStoreWithKey(primaryKey, modelToActivate);
       }
 
@@ -1037,6 +1030,17 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
             </StudioSelect>
           </StudioFormField>
 
+          {activeProvider === 'OpenAI' && (
+            <>
+              <StudioFormField htmlFor="api-manager-openai-base-url-input" label="Custom Base URL" requirement="optional" requirementLabel="Optional" error={baseUrlError} errorTestId="api-manager-base-url-error" helperText="Leave empty for official OpenAI, or enter e.g. https://api.freemodel.in/v1" className="sm:col-span-2">
+                <StudioInput id="api-manager-openai-base-url-input" data-testid="api-manager-openai-base-url-input" inputSize="sm" type="url" autoComplete="off" spellCheck={false} placeholder="https://api.openai.com/v1" value={customBaseUrlInput} disabled={isAnyMutationPending} onChange={(e) => { const nextVal=e.target.value; setCustomBaseUrlInput(nextVal); if(nextVal.trim()){const check=validateCustomBaseUrlInputClient(nextVal,{required:true});setBaseUrlError(check.valid?null:check.error);}else{setBaseUrlError(null);} }} />
+              </StudioFormField>
+              <StudioFormField htmlFor="api-manager-openai-model-input" label="Custom Model ID" requirement="optional" requirementLabel="Optional" helperText="Enter the model ID supported by your OpenAI-compatible endpoint when live model discovery is unavailable.">
+                <StudioInput id="api-manager-openai-model-input" data-testid="api-manager-openai-model-input" inputSize="sm" type="text" maxLength={120} spellCheck={false} placeholder="e.g., meta-llama/llama-3.3-70b-instruct" value={customModelIdInput} disabled={isAnyMutationPending} onChange={(e)=>setCustomModelIdInput(e.target.value)} onBlur={()=>{if(customModelIdInput.trim() && customModelIdInput.trim()!==selectedModelForTab) handleSelectModel(customModelIdInput.trim());}} />
+              </StudioFormField>
+            </>
+          )}
+
           {activeProvider === 'Custom' && (
             <>
               <StudioFormField
@@ -1197,7 +1201,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
               type="password"
               autoComplete="off"
               spellCheck={false}
-              placeholder={`${portalInfo.keyPlaceholder} (1 key or comma/newline list)`}
+              placeholder={`${activeProvider === 'OpenAI' && customBaseUrlInput.trim() ? 'Paste OpenAI-compatible API key (e.g. fm_...)' : portalInfo.keyPlaceholder} (1 key or comma/newline list)`}
               value={apiKeyInput}
               disabled={isAnyMutationPending}
               onPaste={(e) => {

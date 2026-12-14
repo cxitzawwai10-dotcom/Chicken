@@ -3,6 +3,13 @@ import { assignSequentialKeyNames, resolveKeyNameForUi } from './apiKeyNaming';
 import { scrubApiKeySecretPatterns } from './apiKeyNaming';
 
 export const API_MANAGER_PROVIDERS = ['OpenAI', 'Gemini', 'Claude', 'Custom'] as const;
+export const DEFAULT_OPENAI_API_BASE_URL = 'https://api.openai.com/v1';
+
+export function resolveOpenAiApiBaseUrl(rawUrl?: string | null): string {
+  const check = validateCustomBaseUrlInputClient(rawUrl ?? '', { required: false });
+  if (!check.valid) throw new Error(check.error);
+  return check.value ?? DEFAULT_OPENAI_API_BASE_URL;
+}
 export type ApiManagerProvider = (typeof API_MANAGER_PROVIDERS)[number];
 export type ApiKeyConnectionStatus = 'untested' | 'connected' | 'failed';
 
@@ -31,7 +38,7 @@ export interface ProviderModelDefinition {
 export interface ModelDiscoveryResult {
   provider: ApiManagerProvider;
   keyId: string;
-  source: 'live' | 'curated_fallback';
+  source: 'live' | 'curated_fallback' | 'chat_verified_fallback';
   connectionStatus?: 'connected' | 'failed';
   models: ProviderModelDefinition[];
   discoveredAt: string;
@@ -322,7 +329,7 @@ export function sanitizeModelDiscoveryResult(raw: unknown): ModelDiscoveryResult
   const keyId = typeof rec.keyId === 'string' ? rec.keyId.trim() : '';
   if (!keyId || !isSupportedApiManagerProvider(rec.provider)) return null;
   const rootProvider: ApiManagerProvider = rec.provider;
-  if (rec.source !== 'live' && rec.source !== 'curated_fallback') return null;
+  if (rec.source !== 'live' && rec.source !== 'curated_fallback' && rec.source !== 'chat_verified_fallback') return null;
 
   const models: ProviderModelDefinition[] = Array.isArray(rec.models)
     ? rec.models
@@ -407,14 +414,16 @@ export function summarizeDiscoveryVerification(
   keyLabel?: string
 ): DiscoveryVerificationSummary {
   const targetLabel = keyLabel?.trim() || `${result.provider} key`;
-  if (result.source === 'live') {
+  if (result.source === 'live' || (result.source === 'chat_verified_fallback' && result.connectionStatus === 'connected')) {
     const count = Array.isArray(result.models) ? result.models.length : 0;
     return {
       verified: true,
       tone: 'success',
       headline: `Connection verified for ${targetLabel} (${result.provider}).`,
-      detail: `Authenticated live provider discovery succeeded and verified ${count} active model(s).`,
-      liveModelsCount: count,
+      detail: result.source === 'live'
+        ? `Authenticated live provider discovery succeeded and verified ${count} active model(s).`
+        : `The configured /chat/completions endpoint was authenticated successfully; /models discovery is unsupported. ${count} compatible fallback model option(s) are available.`,
+      liveModelsCount: result.source === 'live' ? count : null,
     };
   }
 
@@ -638,6 +647,7 @@ export async function runSaveAllApiKeys(params: {
   activeProvider: ApiManagerProvider;
   selectedKeyId: string | null;
   customBaseUrl?: string | null;
+  openAiBaseUrl?: string | null;
   customProviderLabel?: string | null;
   isSessionActive?: () => boolean;
   saveNewKey: (rawSecret: string) => Promise<PublicApiKeyMetadata>;
@@ -673,15 +683,16 @@ export async function runSaveAllApiKeys(params: {
       params.activeProvider === 'Custom' &&
       Boolean(params.customBaseUrl) &&
       (existingKey.keyId === params.selectedKeyId || !existingKey.apiBaseUrl);
+    const shouldApplyOpenAiPatch =
+      existingKey.provider === 'OpenAI' && params.activeProvider === 'OpenAI' &&
+      params.openAiBaseUrl !== undefined &&
+      (existingKey.keyId === params.selectedKeyId || !existingKey.apiBaseUrl);
 
     const updated = await params.updateExistingKey(existingKey, {
       label: effectiveLabel,
       ...(shouldApplyCustomPatch
-        ? {
-            apiBaseUrl: params.customBaseUrl ?? undefined,
-            providerLabel: params.customProviderLabel ?? null,
-          }
-        : {}),
+        ? { apiBaseUrl: params.customBaseUrl ?? undefined, providerLabel: params.customProviderLabel ?? null }
+        : shouldApplyOpenAiPatch ? { apiBaseUrl: params.openAiBaseUrl } : {}),
     });
     updatedKeys.push(updated);
   }

@@ -15,6 +15,7 @@ import { customOpenAiAdapter } from './aiProviders/customOpenAiAdapter';
 import { geminiAdapter, type GeminiClientFactory } from './aiProviders/geminiAdapter';
 import { openaiAdapter } from './aiProviders/openaiAdapter';
 import { createPinnedHttpsFetch } from './pinnedHttpsFetch';
+import { buildOpenAiModelsEndpoint, discoverOpenAiModels } from './aiModelDiscovery';
 import {
   assertSafeCustomBaseUrlForOutboundFetch,
   resolveSafeCustomProviderTarget,
@@ -33,6 +34,35 @@ function createSseReadableStream(chunks: string[]): ReadableStream<Uint8Array> {
     },
   });
 }
+
+test('OpenAI model discovery endpoint uses the configured compatible Base URL and official default', () => {
+  assert.equal(buildOpenAiModelsEndpoint(null), 'https://api.openai.com/v1/models');
+  assert.equal(buildOpenAiModelsEndpoint('https://api.freemodel.in/v1///'), 'https://api.freemodel.in/v1/models');
+});
+
+test('OpenAI custom host with unsupported /models is verified through /chat/completions using the custom model ID', async () => {
+  const requested: Array<{ url: string; init?: RequestInit }> = [];
+  const outcome = await discoverOpenAiModels(
+    'fm_test-compatible-key',
+    'https://api.freemodel.in/v1',
+    {
+      dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        requested.push({ url, init });
+        if (url.endsWith('/models')) return new Response('not supported', { status: 404 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200 });
+      },
+    },
+    new AbortController().signal,
+    'vendor/model-id'
+  );
+  assert.equal(outcome.source, 'chat_verified_fallback');
+  assert.equal(outcome.models[0].modelId, 'vendor/model-id');
+  assert.equal(requested[0].url, 'https://api.freemodel.in/v1/models');
+  assert.equal(requested[1].url, 'https://api.freemodel.in/v1/chat/completions');
+  assert.equal(JSON.parse(String(requested[1].init?.body)).model, 'vendor/model-id');
+});
 
 test('urlSecurity validates HTTPS custom URLs and blocks private/loopback/metadata/IPv4-mapped SSRF targets', async () => {
   assert.equal(validateCustomProviderBaseUrl('https://api.together.xyz/v1/').ok, true);

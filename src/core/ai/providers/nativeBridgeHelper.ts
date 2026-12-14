@@ -171,13 +171,15 @@ function assertSafeOutboundUrlForNativeBridge(
 
   const port = parsed.port || '443';
   const path = parsed.pathname;
-  if (provider === 'OpenAI' && (parsed.hostname !== 'api.openai.com' || port !== '443' || !path.startsWith('/v1/'))) {
-    throw new AiClientError({
-      code: 'INVALID_CUSTOM_URL',
-      statusCode: 400,
-      provider,
-      message: 'OpenAI native requests must target the official HTTPS API endpoint.',
-    });
+  if (provider === 'OpenAI') {
+    let base: URL;
+    try { base = new URL(customBaseUrl || 'https://api.openai.com/v1'); }
+    catch { throw new AiClientError({ code:'INVALID_CUSTOM_URL', statusCode:400, provider, message:'OpenAI requires a valid HTTPS API Base URL.' }); }
+    const basePath = base.pathname.replace(/\/+$/, '');
+    if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash ||
+      parsed.host !== base.host || (basePath && parsed.pathname !== basePath && !parsed.pathname.startsWith(basePath + '/'))) {
+      throw new AiClientError({ code:'INVALID_CUSTOM_URL', statusCode:400, provider, message:'OpenAI native request must match the configured HTTPS API Base URL.' });
+    }
   }
   if (provider === 'Claude' && (parsed.hostname !== 'api.anthropic.com' || port !== '443' || !path.startsWith('/v1/'))) {
     throw new AiClientError({

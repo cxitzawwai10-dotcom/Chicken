@@ -242,7 +242,10 @@ object NativeModelCatalog {
 
   fun buildDiscoveryEndpoint(provider: String, customBaseUrl: String?): String {
     return when (provider) {
-      "OpenAI" -> "https://api.openai.com/v1/models"
+      "OpenAI" -> {
+        val safeBase = SsrfGuard.validateHttpsBaseUrl(customBaseUrl, required = false) ?: "https://api.openai.com/v1"
+        "${safeBase.trimEnd('/')}/models"
+      }
       "Gemini" -> "https://generativelanguage.googleapis.com/v1beta/models"
       "Claude" -> "https://api.anthropic.com/v1/models"
       "Custom" -> {
