@@ -45,8 +45,6 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 11. Cross-shot identity and continuity regression coverage exists in `canonContext.test.ts` and `cinematicIntelligence.test.ts`; keep it in the acceptance evidence.
 12. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
 13. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
-11. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
-12. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
 
 ## Latest atomic work
 
