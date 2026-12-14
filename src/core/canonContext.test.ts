@@ -625,7 +625,7 @@ test('missing approved visual attributes remain unspecified instead of borrowing
     scene_title: 'Missing Visual Canon',
     location: 'Yangon',
     interior_or_exterior: 'INT',
-    day_or_night: 'DAY',
+    day_or_night: 'NIGHT',
     characters: [canonical.name],
     character_ids: [canonical.character_id],
     action: 'The character waits.',
