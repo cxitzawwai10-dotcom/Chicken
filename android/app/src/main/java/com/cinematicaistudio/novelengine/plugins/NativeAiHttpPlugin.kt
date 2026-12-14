@@ -132,6 +132,7 @@ class NativeAiHttpPlugin : Plugin() {
       val timedOutPhase = AtomicReference<String?>(null)
       var startTimeoutJob: Job? = null
       var overallTimeoutJob: Job? = null
+      var overallTimeoutMs = NativeHttpSecurityPolicy.DEFAULT_STANDARD_OVERALL_TIMEOUT_MS
 
       try {
         val authorizedSession = ActiveSessionOwnerHolder.requireAuthorizedSession(call.getString("ownerUid"))
@@ -157,7 +158,7 @@ class NativeAiHttpPlugin : Plugin() {
           call, "responseStartTimeoutMs", 1_000L, 120_000L
         ) ?: legacyTimeoutMs?.coerceAtMost(120_000L)
           ?: if (provider == "Custom") NativeHttpSecurityPolicy.DEFAULT_CUSTOM_RESPONSE_START_TIMEOUT_MS else NativeHttpSecurityPolicy.DEFAULT_RESPONSE_START_TIMEOUT_MS
-        val overallTimeoutMs = readOptionalTimeout(
+        overallTimeoutMs = readOptionalTimeout(
           call, "overallTimeoutMs", 5_000L, 300_000L
         ) ?: legacyTimeoutMs?.coerceAtLeast(5_000L)
           ?: if (provider == "Custom") NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS else NativeHttpSecurityPolicy.DEFAULT_STANDARD_OVERALL_TIMEOUT_MS
