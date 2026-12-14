@@ -57,6 +57,10 @@ function createApprovedBlueprintProject() {
   const bpDraft = buildStoryBlueprintDraft(outlined);
   bpDraft.writing_style = 'Cinematic film noir visual style';
   bpDraft.setting_and_era = 'Yangon, 1998; three rainy nights';
+  for (const location of bpDraft.locations) {
+    location.atmosphere = [location.atmosphere, 'Rainy night atmosphere with lantern light.'].filter(Boolean).join(' ');
+    location.visual_details = [location.visual_details, 'Lantern-lit architectural details; cinematic film noir visual style.'].filter(Boolean).join(' ');
+  }
   const ensureApprovedEnvironment = (
     name: string,
     description: string,
@@ -1043,6 +1047,8 @@ test('Approved Environment Identity Lock preserves approved location, layout, ni
   assert.match(lock, /lighting_baseline=NIGHT, lantern/);
   assert.match(lock, /art_visual_style=Cinematic film noir visual style/);
   const context = resolveShotProductionContext(project, scene);
+  assert.ok(context.environment_identity_lock);
+  assert.match(context.environment_identity_lock, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   const shot = stampShotCharacterIdentityLock({
     shot_id: 'SHOT_ENV_001', scene_id: scene.scene_id,
     character_ids: [...context.character_ids], dialogue_character_ids: [],
