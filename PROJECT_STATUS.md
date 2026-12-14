@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T01:48:20.993Z
-- **Current main commit:** [7f1ddd96e7db](https://github.com/cxitzawwai10-dotcom/Chicken/commit/7f1ddd96e7db5e64060c0eb679a6b5470bec9f73)
+- **Last updated (UTC):** 2026-12-14T01:48:57.457Z
+- **Current main commit:** [bed1dbb23a9e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/bed1dbb23a9e516755c1937e1e7d7dc7ea01106b)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#189](https://github.com/cxitzawwai10-dotcom/Chicken/pull/189) | docs(progress): record P5.1j merge and CI evidence | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49194100220) |
+| [#189](https://github.com/cxitzawwai10-dotcom/Chicken/pull/189) | docs(progress): record P5.1j merge and CI evidence | success | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49194100220) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
