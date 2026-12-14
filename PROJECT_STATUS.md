@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T16:53:29.848Z
-- **Current main commit:** [2dea88b5256d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/2dea88b5256d09f9ee71cb0eebf970de3ed0d286)
+- **Last updated (UTC):** 2026-12-14T16:53:44.464Z
+- **Current main commit:** [c9878689fd66](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c9878689fd66ba617cfa3d21a2cd02674be21696)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#212](https://github.com/cxitzawwai10-dotcom/Chicken/pull/212) | fix(custom): repair structured JSON and add E2E mode selection |
 | [#211](https://github.com/cxitzawwai10-dotcom/Chicken/pull/211) | fix(custom): harden JSON mode and response extraction |
 | [#210](https://github.com/cxitzawwai10-dotcom/Chicken/pull/210) | feat(e2e): start FreeModel pipeline with Generate Idea |
 | [#209](https://github.com/cxitzawwai10-dotcom/Chicken/pull/209) | fix(ai): extend Custom provider completion timeout to 150s |
 | [#208](https://github.com/cxitzawwai10-dotcom/Chicken/pull/208) | fix(ci): seed FreeModel Custom provider key store before E2E |
-| [#207](https://github.com/cxitzawwai10-dotcom/Chicken/pull/207) | fix(ci): finalize FreeModel E2E output and progress tracking |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#212](https://github.com/cxitzawwai10-dotcom/Chicken/pull/212) | fix(custom): repair structured JSON and add E2E mode selection | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49339965435) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
