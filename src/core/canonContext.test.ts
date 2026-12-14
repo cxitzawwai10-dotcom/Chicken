@@ -408,6 +408,9 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
     false
   );
 
+  const approvedEnvironment = resolveApprovedCanonContext(project).world_building.locations[0];
+  assert.ok(approvedEnvironment);
+  earlierScene.location = approvedEnvironment.name;
   const refinementContext = resolveShotProductionContext(
     project,
     earlierScene,
