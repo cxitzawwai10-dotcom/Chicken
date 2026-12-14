@@ -39,7 +39,7 @@ const stages: StageRecord[] = [];
 const captures: RequestCapture[] = [];
 
 export function stripThinkTags(value: string): string {
-  return value.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();
+  return value.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 }
 
 export function parseSmokeJson<T>(value: string): T {
@@ -47,7 +47,7 @@ export function parseSmokeJson<T>(value: string): T {
 }
 
 function stripThinkFragment(value: string, state: { inside: boolean }): string {
-  const tags = /<\\/?think>/gi;
+  const tags = /<\/?think>/gi;
   let output = '';
   let cursor = 0;
   for (const match of value.matchAll(tags)) {
@@ -82,7 +82,7 @@ function stripThinkFromEvent(line: string, state: { inside: boolean }): string {
 
 function usageFromText(text: string): Usage {
   let usage: Usage = ZERO_USAGE;
-  const candidates = text.split(/\\r?\\n/).flatMap((line) => {
+  const candidates = text.split(/\r?\n/).flatMap((line) => {
     const raw = line.startsWith('data:') ? line.slice(5).trim() : line.trim();
     if (!raw || raw === '[DONE]') return [];
     try { return [JSON.parse(raw) as Record<string, unknown>]; } catch { return []; }
@@ -126,9 +126,9 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
           return;
         }
         buffer += decoder.decode(next.value, { stream: true });
-        const lines = buffer.split(/\\r?\\n/);
+        const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() ?? '';
-        for (const line of lines) controller.enqueue(encoder.encode(`${stripThinkFromEvent(line, state)}\\n`));
+        for (const line of lines) controller.enqueue(encoder.encode(`${stripThinkFromEvent(line, state)}\n`));
       },
       cancel(reason) { return reader.cancel(reason); },
     });
@@ -216,11 +216,11 @@ function buildMarkdownReport(input: {
   error?: string;
 }): string {
   const rows = stages.map((stage) =>
-    `| ${stage.name} | ${stage.status.toUpperCase()} | ${stage.latencyMs} ms | ${stage.httpStatus ?? 'N/A'} | ${stage.tokenUsage.inputTokens ?? 'N/A'} / ${stage.tokenUsage.outputTokens ?? 'N/A'} / ${stage.tokenUsage.totalTokens ?? 'N/A'} | ${stage.validation.replaceAll('|', '\\\\|')} |`
-  ).join('\\n');
+    `| ${stage.name} | ${stage.status.toUpperCase()} | ${stage.latencyMs} ms | ${stage.httpStatus ?? 'N/A'} | ${stage.tokenUsage.inputTokens ?? 'N/A'} / ${stage.tokenUsage.outputTokens ?? 'N/A'} / ${stage.tokenUsage.totalTokens ?? 'N/A'} | ${stage.validation.replaceAll('|', '\\|')} |`
+  ).join('\n');
   const promptPreview = (input.finalPrompts ?? []).slice(0, 3).map((item) =>
-    `### ${item.sceneTitle} · ${item.shotId}\\n\\n**Box 1 — First Frame**\\n\\n${preview(item.boxes.box1FirstFrame)}\\n\\n**Box 2 — Last Frame**\\n\\n${preview(item.boxes.box2LastFrame)}\\n\\n**Box 3 — Motion / Cinematic**\\n\\n${preview(item.boxes.box3CompleteMotionAndCinematic)}`
-  ).join('\\n\\n');
+    `### ${item.sceneTitle} · ${item.shotId}\n\n**Box 1 — First Frame**\n\n${preview(item.boxes.box1FirstFrame)}\n\n**Box 2 — Last Frame**\n\n${preview(item.boxes.box2LastFrame)}\n\n**Box 3 — Motion / Cinematic**\n\n${preview(item.boxes.box3CompleteMotionAndCinematic)}`
+  ).join('\n\n');
   return [
     '# FreeModel E2E Pipeline Smoke Test',
     '',
@@ -236,14 +236,14 @@ function buildMarkdownReport(input: {
     '## Final Production Prompt Preview',
     '',
     promptPreview || 'No final prompts were generated.',
-    input.error ? `\\n## Failure\\n\\n${input.error}` : '',
-  ].join('\\n');
+    input.error ? `\n## Failure\n\n${input.error}` : '',
+  ].join('\n');
 }
 
 async function writeReport(report: string, output: unknown): Promise<void> {
   await writeFile('freemodel-e2e-output.md', report, 'utf8');
   await writeFile('freemodel-e2e-output.json', JSON.stringify(output, null, 2), 'utf8');
-  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${report}\\n`, 'utf8');
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${report}\n`, 'utf8');
 }
 
 async function sendTelegram(message: string): Promise<void> {
@@ -260,7 +260,7 @@ async function sendTelegram(message: string): Promise<void> {
 
 export async function runSmokeTest(): Promise<void> {
   const apiKey = process.env.FREEMODEL_API_KEY?.trim() ?? '';
-  const baseUrl = (process.env.FREEMODEL_BASE_URL?.trim() || 'https://freemodel.in/v1').replace(/\\/+$/, '');
+  const baseUrl = (process.env.FREEMODEL_BASE_URL?.trim() || '').replace(/\/+$/, '');
   const model = process.env.INPUT_MODEL?.trim() || 'gpt-6.2-astra';
   const premise = process.env.INPUT_PREMISE?.trim() ||
     'မိုးရေစက်များကြားမှ စာမျက်နှာ — ရန်ကုန်မြို့ ရှေးဟောင်းစာအုပ်ဆိုင်လေးတွင် စာအုပ်ချုပ်သမား ခင်မေသက်နှင့် အသံဖန်တီးရှင် မင်းခန့်တို့ ဆုံတွေ့ခြင်း';
@@ -272,7 +272,7 @@ export async function runSmokeTest(): Promise<void> {
   try {
     if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required.');
     if (!process.env.FREEMODEL_BASE_URL?.trim()) throw new Error('FREEMODEL_BASE_URL repository secret is required.');
-    if (!/^https:\\/\\/freemodel\\.in\\/v1$/i.test(baseUrl)) {
+    if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) {
       throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
     }
     const stage1 = await runStage('Story Input → Story Concept → Outline', 120_000, async (signal) => {
@@ -316,7 +316,7 @@ export async function runSmokeTest(): Promise<void> {
     const stage2 = await runStage('Approved Blueprint + Canon Integrity', 120_000, async (signal) => {
       if (!project) throw new Error('Stage 1 project state missing.');
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
-      const payload = await generateFullStoryBlueprintDirect(project, `Preserve the user premise and generated outline; do not add unsupported story facts.\\nAPPROVED MACRO OUTLINE CONTEXT:\\n${JSON.stringify(macroOutline, null, 2)}`, byok, client, runtime);
+      const payload = await generateFullStoryBlueprintDirect(project, `Preserve the user premise and generated outline; do not add unsupported story facts.\nAPPROVED MACRO OUTLINE CONTEXT:\n${JSON.stringify(macroOutline, null, 2)}`, byok, client, runtime);
       project = applyGeneratedStoryBlueprint(project, payload, 'FreeModel E2E smoke test generated Blueprint');
       const ready = validateBlueprintReadyForApproval(project);
       if (!ready.valid) throw new Error(ready.reason || 'Blueprint readiness validation failed.');
@@ -359,14 +359,14 @@ export async function runSmokeTest(): Promise<void> {
     };
     const report = buildMarkdownReport({ model, premise, projectTitle, finalPrompts });
     await writeReport(report, output);
-    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\\nModel: ${model}\\nStory/Outline: ${stage1.chapters.length} chapters\\nBlueprint: ${stage2.versionId}\\nProduction: ${stage3.shotCount} shots\\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
+    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, premise, stages, projectTitle, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, premise, projectTitle, finalPrompts, error: message });
     await writeReport(report, output);
     try {
-      await sendTelegram(`Chicken FreeModel E2E မအောင်မြင်ပါ။\\nModel: ${model}\\nError: ${preview(message, 500)}\\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.status} ${s.latencyMs}ms`).join(' | ')}`);
+      await sendTelegram(`Chicken FreeModel E2E မအောင်မြင်ပါ။\nModel: ${model}\nError: ${preview(message, 500)}\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.status} ${s.latencyMs}ms`).join(' | ')}`);
     } catch (telegramError) {
       console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError));
     }
