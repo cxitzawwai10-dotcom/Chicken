@@ -1531,6 +1531,12 @@ test('Quality Gate preserves shot-to-shot injury, clothing condition, and emotio
       ambient_sound: 'Night traffic', background_music: 'Low strings',
       negative_prompt: 'No text or watermark', continuity_notes: '',
       character_ids: ['CHAR_STATE_01'], approval_status,
+      transition_continuity: {
+        incoming_transition: 'Cut', outgoing_transition: 'Cut', transition_type: 'Match Cut',
+        transition_timing: 'On action', visual_continuity: 'Maintain character state',
+        audio_continuity: 'Rain ambience bridges the cut', previous_shot_id: 'SHOT_STATE_01',
+        next_shot_id: 'SHOT_STATE_02', validated: true,
+      },
       updated_at: '2026-01-01T00:00:00Z',
     });
     const previous = makeShot('SHOT_STATE_01', 1, 'approved');
