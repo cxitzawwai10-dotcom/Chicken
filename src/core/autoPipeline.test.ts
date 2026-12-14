@@ -418,6 +418,45 @@ test('Process 02 rejects scene output linked to another Chapter without deleting
   assert.deepEqual(result.project.shots.map((shot) => shot.shot_id), [existingShot.shot_id]);
 });
 
+test('Process 02 preserves existing Chapter scenes and shots when scene conversion returns no scenes', async () => {
+  const aiGenerators = createTestAiGenerators();
+  aiGenerators.convertChapterToScenes = mock.fn(() => []);
+
+  const p1 = await runV5BlueprintAndChaptersSequentially(
+    createEmptyProject('PROJECT_EMPTY_SCENE_OUTPUT', 'Empty Scene Output'),
+    {
+      topicHint: 'A short mystery about a sealed archive',
+      stepDelayMs: 0,
+      aiGenerators,
+    }
+  );
+  const approved = approveCompleteNovelTransaction(p1.project, 'Approved for empty scene output test');
+  const fixture = createProductionSampleStudioProject('PRESERVED_EMPTY_OUTPUT_FIXTURE');
+  const existingScene = {
+    ...fixture.scenes[0],
+    scene_id: 'SCENE_PRESERVED_EMPTY_OUTPUT',
+    source_chapter_id: 'CH_001',
+  };
+  const existingShot = {
+    ...fixture.shots[0],
+    shot_id: 'SHOT_PRESERVED_EMPTY_OUTPUT',
+    scene_id: existingScene.scene_id,
+  };
+  approved.scenes = [existingScene];
+  approved.shots = [existingShot];
+
+  const result = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_001',
+    stepDelayMs: 0,
+    aiGenerators,
+  });
+
+  assert.equal(result.completed, false);
+  assert.match(getProcessExecutionState(result.project, 'process_02').error_message || '', /returned no valid scenes/);
+  assert.deepEqual(result.project.scenes.map((scene) => scene.scene_id), [existingScene.scene_id]);
+  assert.deepEqual(result.project.shots.map((shot) => shot.shot_id), [existingShot.shot_id]);
+});
+
 test('V5 Process 01 stops at Full Story Blueprint AWAITING_USER_APPROVAL with 0 prose, enforces single-chapter gate, and unlocks Process 02 immediately per approved chapter', async () => {
   const empty = createEmptyProject('PROJECT_TWO_STAGE_1', 'Untitled Story');
   const p1Events: WorkflowNotificationEvent[] = [];
