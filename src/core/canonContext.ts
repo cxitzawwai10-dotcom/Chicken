@@ -496,18 +496,15 @@ export function resolveScreenplaySceneContext(
           };
         })()
       : undefined;
-  const dynamicCharMap = new Map(
-    (project.story_memory.character_states ?? []).map((c) => [c.character_id, c])
-  );
-
   const characters = canon
     ? canon.character_architecture.map((c) => {
-        const dyn = dynamicCharMap.get(c.character_id);
         return {
           character_id: c.character_id,
           name: c.name,
-          appearance: c.appearance || dyn?.identity.appearance || '',
-          clothing: dyn?.current_state.clothing || c.clothing || '',
+          // Approved Blueprint appearance is authoritative. Mutable legacy character data
+          // must never fill a missing canonical visual attribute.
+          appearance: c.appearance || '',
+          clothing: c.clothing || '',
           visual_identity_notes: c.visual_identity_notes || '',
         };
       })
@@ -558,6 +555,7 @@ function normalizeCharacterIdentityKey(value: string): string {
 interface CanonicalSceneCharacter {
   character_id: string;
   name: string;
+  age: string;
   appearance: string;
   clothing: string;
   speech_pattern: string;
@@ -579,12 +577,12 @@ function getCanonicalSceneCharacters(
       return {
         character_id: entry.character_id,
         name: entry.name,
-        appearance: entry.appearance || dynamic?.identity.appearance || legacy?.identity.appearance || '',
-        clothing:
-          dynamic?.current_state.clothing ||
-          legacy?.current_state.clothing ||
-          entry.clothing ||
-          '',
+        age: entry.age || '',
+        // Never substitute mutable legacy identity data for an omitted approved attribute.
+        appearance: entry.appearance || '',
+        // Dynamic wardrobe changes are not visual identity canon; the approved
+        // Blueprint wardrobe is the stable baseline for every Scene and Shot.
+        clothing: entry.clothing || '',
         speech_pattern:
           entry.speech_pattern || dynamic?.identity.speech_pattern || legacy?.identity.speech_pattern || '',
         voice_profile: dynamic?.identity.voice_profile || legacy?.identity.voice_profile,
@@ -595,6 +593,7 @@ function getCanonicalSceneCharacters(
   return project.characters.map((entry) => ({
     character_id: entry.character_id,
     name: entry.character_name,
+    age: entry.identity.age || '',
     appearance: entry.identity.appearance || '',
     clothing: entry.current_state.clothing || '',
     speech_pattern: entry.identity.speech_pattern || '',
@@ -738,13 +737,14 @@ function buildCanonicalCharacterIdentityLock(
       : character.speech_pattern;
     return [
       `character_id=${character.character_id}; name=${character.name}`,
-      `IMMUTABLE APPEARANCE: ${character.appearance || 'Not specified in approved canon; do not invent or alter'}`,
+      `APPROVED AGE: ${character.age || 'Not specified in approved canon; do not infer'}`,
+      `IMMUTABLE APPEARANCE (face, body, hair, identifying features): ${character.appearance || 'Not specified in approved canon; do not invent or alter'}`,
       `VISUAL IDENTITY NOTES: ${character.visual_identity_notes || 'No additional notes'}`,
       `VOICE IDENTITY: ${voice || 'Not specified in approved canon; preserve established voice'}`,
       `CURRENT WARDROBE STATE (mutable only with explicit scene action): ${character.clothing || 'Not specified'}`,
     ].join(' | ');
   });
-  return `[CANONICAL CHARACTER IDENTITY LOCK — KEEP IDENTICAL IN START FRAME, MOTION & AUDIO, AND END FRAME]\n${entries.map((entry) => `- ${entry}`).join('\n')}\nDo not alter face shape, age, skin tone, hairstyle, body proportions, identifying marks, or voice signature. Change clothing, pose, expression, and location only when the approved scene/action explicitly requires it.`;
+  return `[CANONICAL CHARACTER IDENTITY LOCK — KEEP IDENTICAL IN START FRAME, MOTION & AUDIO, AND END FRAME]\n${entries.map((entry) => `- ${entry}`).join('\n')}\nBind every visual attribute to its exact character_id. Never transfer, blend, swap, or infer another character's face, age, body, hair, identifying features, or wardrobe. If an approved attribute is unspecified, do not invent it. Change clothing, pose, expression, and location only when the approved scene/action explicitly requires it.`;
 }
 
 export function stampShotCharacterIdentityLock(
@@ -752,10 +752,29 @@ export function stampShotCharacterIdentityLock(
   context: ShotProductionContext
 ): ShotRecord {
   const lock = context.character_identity_lock;
-  const appendLock = (prompt: string) =>
-    !lock || prompt.includes('[CANONICAL CHARACTER IDENTITY LOCK')
-      ? prompt
-      : `${prompt.trim()}\n\n${lock}`;
+  const expectedIds = [...new Set(context.character_ids)];
+  if (expectedIds.length !== context.character_ids.length) {
+    throw new Error('Shot identity lock context contains duplicate canonical character IDs.');
+  }
+  if (shot.character_ids?.length) {
+    const suppliedIds = [...new Set(shot.character_ids)];
+    if (
+      suppliedIds.length !== shot.character_ids.length ||
+      suppliedIds.length !== expectedIds.length ||
+      expectedIds.some((id) => !suppliedIds.includes(id))
+    ) {
+      throw new Error(
+        `Shot ${shot.shot_id || '(unknown)'} character_ids do not match the canonical Scene cast; refusing character attribute bleed.`
+      );
+    }
+  }
+  const appendLock = (prompt: string) => {
+    if (!lock) return prompt;
+    const marker = '[CANONICAL CHARACTER IDENTITY LOCK';
+    const existingLockIndex = prompt.indexOf(marker);
+    const cleanPrompt = existingLockIndex >= 0 ? prompt.slice(0, existingLockIndex).trimEnd() : prompt.trimEnd();
+    return `${cleanPrompt}\n\n${lock}`;
+  };
   return {
     ...shot,
     character_ids: [...context.character_ids],

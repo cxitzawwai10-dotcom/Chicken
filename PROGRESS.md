@@ -6,15 +6,15 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `e9ebf66caa68498843ebfe5081f8b0a5ead54035` (latest `main` base SHA verified when PR #193 was opened, after PR #192 merge and automated status refresh).
+- Main HEAD at review: `b79d3ecbfcf62440f13363d73ed680c779ec9f51` (verified before P5.2 PR 1/4).
 
 ## Phase tracker
 
 | Phase | Status | Scope / evidence |
 |---|---|---|
 | P5.0 — Quality Requirements & Baseline Audit | **Complete (audit-only)** | Baseline audit recorded; no application source code changes are part of P5.0. |
-| P5.1 — Story & Canon Accuracy | **Completed** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`); P5.1d Gateway and Android Native Direct API integration merged in PR #181 (`41e2b5f`); P5.1e target-boundary character-state snapshot enforcement merged in PR #182 (`5685c6f`); P5.1f1 Part approval stable Character ID enforcement merged in PR #183 (`9d2c263`); P5.1f2 Chapter continuity and Blueprint memory stable-ID enforcement merged in PR #184 (`3bcfbfc`). P5.1g timeline canon-reference validation merged in PR #185 (`6c48fb3`). P5.1h explicit world-rule enforcement merged in PR #186 (`48bd41c`; CI #1554 PASS). P5.1i scene-to-chapter traceability correction merged in PR #187 (`6b15ddd`; CI #1557 PASS). P5.1j Process 02 Scene-output Chapter linkage enforcement merged in PR #188 (`0540b3a`; CI #1560 PASS). P5.1l deterministic approved-Blueprint Three-Box contract merged in PR #192 (`a768e4b`; CI #1572 PASS); P5.1m AI Novel Creation end-to-end and approved-golden semantic assertions merged in PR #193 (`66adebe`; CI #1578 PASS); P5.1n approved-canon unsupported Location and Story Event blocking is included in this atomic PR and becomes accepted after its required CI passes and merge completes. |
-| P5.2 — Character, Voice & Environment Lock | Not started | Next: P5.2 Character & Voice — begin after this PR's CI passes and merge is verified. |
+| P5.1 — Story & Canon Accuracy | **Completed** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`); P5.1d Gateway and Android Native Direct API integration merged in PR #181 (`41e2b5f`); P5.1e target-boundary character-state snapshot enforcement merged in PR #182 (`5685c6f`); P5.1f1 Part approval stable Character ID enforcement merged in PR #183 (`9d2c263`); P5.1f2 Chapter continuity and Blueprint memory stable-ID enforcement merged in PR #184 (`3bcfbfc`). P5.1g timeline canon-reference validation merged in PR #185 (`6c48fb3`). P5.1h explicit world-rule enforcement merged in PR #186 (`48bd41c`; CI #1554 PASS). P5.1i scene-to-chapter traceability correction merged in PR #187 (`6b15ddd`; CI #1557 PASS). P5.1j Process 02 Scene-output Chapter linkage enforcement merged in PR #188 (`0540b3a`; CI #1560 PASS). P5.1l deterministic approved-Blueprint Three-Box contract merged in PR #192 (`a768e4b`; CI #1572 PASS); P5.1m AI Novel Creation end-to-end and approved-golden semantic assertions merged in PR #193 (`66adebe`; CI #1578 PASS); P5.1n approved-canon unsupported Location and Story Event blocking merged in PR #194 (`c63cfff`; CI #1586 PASS). |
+| P5.2 — Character, Voice & Environment Lock | **In Progress (PR 1/4 — Character Identity Lock)** | PR 1/4 adds Approved Blueprint visual identity binding and cross-character attribute-bleed guards; acceptance is pending CI and merge verification. |
 | P5.3 — First Frame & Last Frame Quality | Not started | Begin only after P5.2 acceptance. |
 | P5.4 — Motion & Shot Continuity | Not started | Begin only after P5.3 acceptance. |
 | P5.5 — Cinematic & Audio Quality | Not started | Begin only after P5.4 acceptance. |
@@ -45,13 +45,14 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 11. Cross-shot identity and continuity regression coverage exists in `canonContext.test.ts` and `cinematicIntelligence.test.ts`; keep it in the acceptance evidence.
 12. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
 13. P5.1n adds deterministic structured-proposal grounding: unknown Blueprint locations and unsupported timeline event descriptions become unresolved CRITICAL issues; regression assertions cover both.
-14. P5.1 completion requires this PR's TypeScript, full test, web build, Android debug/release, and Android JVM CI checks to pass and merge to be verified.
+14. P5.1 is accepted: PR #194 merged as `c63cfff` and CI #1586 passed TypeScript, full tests, web build, Android debug/release, and Android JVM checks.
 
 ## Latest atomic work
 
 - P5.1l: merged PR #192 (`a768e4b`); CI run #1572 passed TypeScript, full tests, web build, Android debug/release APK builds, Android JVM tests, and PR Safety Guards. Added approved-Blueprint deterministic Three-Box contract fixture.
 - P5.1m: merged PR #193 (`66adebe`); CI #1578 PASS. Added AI Novel Creation Blueprint-to-Chapter-to-Process-02 contract coverage and approved-golden-sample canon/contradiction assertions.
-- P5.1n: PR #194 (open; CI run #1583 in progress) adds production blocking for unsupported structured Blueprint Location/Story Event proposals, regression assertions, and P5.1 acceptance tracker update. Next: P5.2 Character & Voice after CI and merge are verified.
+- P5.1n: merged PR #194 (`c63cfff`); CI #1586 PASS. Unsupported structured Blueprint Location/Story Event proposals are blocked as unresolved CRITICAL issues.
+- P5.2 PR 1/4: `cpqe/p5-2-character-identity-lock` adds Character ID-bound age/appearance/wardrobe locks, rejects Scene-cast/Shot-ID mismatches, replaces stale identity-lock blocks, and prevents missing approved appearance from being filled by mutable legacy profile data. Regression coverage is in `src/core/canonContext.test.ts`. CI/merge pending; Next: P5.2 PR 2/4 — Voice Identity Lock.
 
 - P5.1d: merged PR #181 (`41e2b5f`); CI run #1538 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests.
 - P5.1e: merged PR #182 (`5685c6f`); CI run #1541 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests. PR Safety Guards, Sensitive-Area PR Alert, and Zero-Quota Auto Status workflows also completed successfully.
