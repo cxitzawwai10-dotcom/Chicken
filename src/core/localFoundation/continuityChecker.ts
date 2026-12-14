@@ -210,18 +210,28 @@ export class RuleBasedContinuityChecker {
         }
       }
 
-      if (
-        scene.source_chapter_id &&
-        chapterIds.size > 0 &&
-        !scene.source_chapter_id.startsWith('STANDALONE_') &&
-        !chapterIds.has(scene.source_chapter_id)
+      const sourceChapterId = scene.source_chapter_id.trim();
+      if (!sourceChapterId) {
+        addFinding({
+          category: 'timeline_sequence',
+          severity: 'WARNING',
+          code: 'MISSING_SCENE_CHAPTER_REF',
+          targetId: scene.scene_id,
+          message: `Scene ${scene.scene_number} has no source chapter reference.`,
+          suggestion: 'Link the scene to a valid chapter or use an explicit STANDALONE_ chapter ID for standalone production.',
+          navigationSection: 'scenes',
+          sceneId: scene.scene_id,
+        });
+      } else if (
+        !sourceChapterId.startsWith('STANDALONE_') &&
+        !chapterIds.has(sourceChapterId)
       ) {
         addFinding({
           category: 'timeline_sequence',
           severity: 'WARNING',
           code: 'DANGLING_SCENE_CHAPTER_REF',
           targetId: scene.scene_id,
-          message: `Scene ${scene.scene_number} references missing chapter "${scene.source_chapter_id}".`,
+          message: `Scene ${scene.scene_number} references missing chapter "${sourceChapterId}".`,
           suggestion: 'Link scene source_chapter_id to a valid chapter.',
           navigationSection: 'scenes',
           sceneId: scene.scene_id,
