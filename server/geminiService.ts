@@ -11,7 +11,7 @@ import {
   buildGlobalVisualDirectionPrompt,
   canonicalizeAnimationTypeId,
 } from '../src/core/visualStyleConfig';
-import type { ApiKeyPoolManager, WorkflowLiveSnapshot } from '../src/core/ai/apiKeyPoolManager';
+import { getWorkflowResponseStartTimeoutMs, type ApiKeyPoolManager, type WorkflowLiveSnapshot } from '../src/core/ai/apiKeyPoolManager';
 import { AiGatewayError } from './aiErrors';
 import { type GatewayRuntimeOverrides } from './aiGateway';
 import { resolveProviderModel } from './aiModels';
@@ -146,7 +146,7 @@ async function generateStructuredJsonWithContents<T>(
     thinkingLevel = 'LOW',
     gatewayContext,
   } = options;
-  const responseStartTimeoutMs = 10_000;
+  const responseStartTimeoutMs = getWorkflowResponseStartTimeoutMs(gatewayContext?.provider ?? 'Gemini');
   const overallTimeoutMs = 60_000;
 
   let lastError: Error | null = null;
