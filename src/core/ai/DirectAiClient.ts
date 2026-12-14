@@ -108,11 +108,11 @@ export function cleanJsonModelResponseText(rawText: string): string {
 }
 
 export function buildJsonResponseDiagnostic(rawText: string): string {
-  const safe = scrubSecretsFromText(String(rawText || '').replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim());
+  const safe = scrubSecretsFromText(String(rawText || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim());
   if (!safe) return '[empty response]';
   const first = safe.slice(0, 500);
   const last = safe.length > 500 ? safe.slice(-500) : '';
-  return last && last !== first ? 'first 500 chars: ' + first + '\\nlast 500 chars: ' + last : 'first 500 chars: ' + first;
+  return last && last !== first ? 'first 500 chars: ' + first + '\nlast 500 chars: ' + last : 'first 500 chars: ' + first;
 }
 
 export function parseStructuredJsonText<T>(rawText: string, provider: AiProviderId): T {
