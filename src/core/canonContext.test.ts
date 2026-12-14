@@ -246,7 +246,13 @@ test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveSho
 
 
 test('shot production context resolves the true Chapter → Scene → Shot predecessor and carries its end-state forward', () => {
-  const project = createApprovedBlueprintProject();
+  let project = createApprovedBlueprintProject();
+  const environmentDraft = buildStoryBlueprintDraft(project);
+  environmentDraft.writing_style = 'Cinematic film noir visual style';
+  environmentDraft.setting_and_era = 'Yangon, 1998; three rainy nights';
+  environmentDraft.locations[0].atmosphere = 'Rainy night atmosphere with lantern light.';
+  environmentDraft.locations[0].visual_details = 'Old railway station building, timber platform, brick walls, arched windows, lantern-lit interior.';
+  project = applyStoryBlueprintDraftToProject(project, environmentDraft, { approve: true });
   const canonical = resolveApprovedCanonContext(project).character_architecture[0];
   const makeScene = (scene_id: string, source_chapter_id: string, scene_number: number): SceneRecord => ({
     scene_id,
@@ -1055,7 +1061,15 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
     color_palette: 'Film noir monochrome.', first_frame_prompt: 'The character stands in the approved rainy station.',
     motion_prompt: 'The character walks from the platform to the doorway.',
     last_frame_prompt: 'The character reaches the doorway without changing identity.',
-    voice_direction: 'No dialogue.',
+    voice_direction: 'No dialogue.', shot_type: 'Medium Shot', camera_angle: 'Eye Level',
+    camera_movement: 'Static', lens: '35mm', sound_effects: 'Rain', ambient_sound: 'Rain ambience',
+    background_music: 'Low cello', negative_prompt: 'No modern objects',
+    transition_continuity: {
+      incoming_transition: 'Cut', outgoing_transition: 'Cut', transition_type: 'Hard Cut' as const,
+      transition_timing: 'At action completion', visual_continuity: 'Preserve character and environment positions',
+      audio_continuity: 'Rain ambience continues', previous_shot_id: 'SHOT_P52_PREVIOUS',
+      next_shot_id: null, validated: true,
+    },
   } as unknown as ShotRecord, context);
   assert.ok(shot.character_identity_lock);
   assert.match(shot.character_identity_lock, /CANONICAL CHARACTER IDENTITY LOCK/);
