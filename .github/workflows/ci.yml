@@ -127,6 +127,7 @@ jobs:
                   print(f"::warning::Telegram initial status card failed non-blockingly: {type(error).__name__}")
           with open(output, "a", encoding="utf-8") as handle:
               handle.write(f"message_id={message_id}\n")
+              handle.write(f"started_at={started_at}\n")
           PY
 
       - name: Checkout repository
