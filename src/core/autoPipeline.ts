@@ -155,8 +155,104 @@ export function validateSceneForAutomation(scene: SceneRecord): ValidationOutcom
   return { valid: reasons.length === 0, reasons };
 }
 
-export function validateShotForAutomation(shot: ShotRecord): ValidationOutcome {
+function stateMarkers(value: string, kind: 'physical' | 'clothing' | 'emotion'): Set<string> {
+  const markers = new Set<string>();
+  const patterns: Record<typeof kind, Array<[string, RegExp]>> = {
+    physical: [
+      ['injury', /injur|wound|bleed|blood|bruise|bruis|cut |lacerat|swollen|bandage|ဒဏ်ရာ|သွေး|ဖူးရောင်|ပတ်တီး/i],
+      ['fatigue', /tired|exhaust|fatigue|weary|weak|ပင်ပန်း|နွမ်းနယ်|အားနည်း/i],
+    ],
+    clothing: [
+      ['wet', /wet|soak|damp|rain.?soaked|စိုစွတ်|ရေစို|စိုနေ/i],
+      ['damaged', /torn|ripped|damaged|ragged|စုတ်ပြဲ|ပျက်စီး|စုတ်/i],
+    ],
+    emotion: [
+      ['fear', /fear|afraid|terrifi|fright|scared|ကြောက်|ထိတ်လန့်/i],
+      ['anger', /angry|anger|furious|rage|ဒေါသ/i],
+      ['sadness', /sad|grief|sorrow|mourn|ဝမ်းနည်း|ပူဆွေး/i],
+      ['happiness', /happy|joy|delight|smil|ပျော်ရွှင်|ဝမ်းသာ/i],
+      ['calm', /calm|peaceful|serene|တည်ငြိမ်|အေးဆေး/i],
+      ['distress', /distress|panic|desperate|anxious|စိုးရိမ်|ထိတ်လန့်/i],
+    ],
+  };
+  for (const [name, pattern] of patterns[kind]) if (pattern.test(value)) markers.add(name);
+  return markers;
+}
+
+function validateShotCharacterStateContinuity(project: NovelProject, shot: ShotRecord): string[] {
+  const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
+  if (!scene) return [];
+  const chapterOrder = new Map(project.chapters.map((chapter) => [chapter.chapter_id, chapter.chapter_number]));
+  const targetChapter = chapterOrder.get(scene.source_chapter_id);
+  const targetOrder = [targetChapter ?? 0, scene.scene_number, shot.shot_number];
+  const priorShots = project.shots.flatMap((candidate) => {
+    if (candidate.shot_id === shot.shot_id) return [];
+    const candidateScene = project.scenes.find((item) => item.scene_id === candidate.scene_id);
+    if (!candidateScene) return [];
+    const candidateChapter = chapterOrder.get(candidateScene.source_chapter_id);
+    const candidateOrder = [candidateChapter ?? 0, candidateScene.scene_number, candidate.shot_number];
+    const isEarlier = candidateOrder[0] < targetOrder[0] ||
+      (candidateOrder[0] === targetOrder[0] && candidateOrder[1] < targetOrder[1]) ||
+      (candidateOrder[0] === targetOrder[0] && candidateOrder[1] === targetOrder[1] && candidateOrder[2] < targetOrder[2]);
+    if (!isEarlier) return [];
+    const sameChapter = candidateScene.source_chapter_id === scene.source_chapter_id;
+    if (!sameChapter && candidate.approval_status !== 'approved') return [];
+    if (candidate.approval_status === 'rejected' || candidate.approval_status === 'needs_revision') return [];
+    return [{ shot: candidate, order: candidateOrder }];
+  }).sort((a, b) =>
+    b.order[0] - a.order[0] || b.order[1] - a.order[1] || b.order[2] - a.order[2]
+  );
+  const previousShot = priorShots[0]?.shot;
+  if (!previousShot) return [];
+  const frames = project.cinematic_intelligence?.frame_states ?? [];
+  const previousEnd = frames.find((frame) => frame.shot_id === previousShot.shot_id && frame.frame_role === 'end');
+  const currentStart = frames.find((frame) => frame.shot_id === shot.shot_id && frame.frame_role === 'start');
+  if (!previousEnd || !currentStart) return [];
+
+  const targetCharacterIds = new Set(shot.character_ids ?? []);
   const reasons: string[] = [];
+  for (const previousState of previousEnd.character_states) {
+    if (targetCharacterIds.size && !targetCharacterIds.has(previousState.character_id)) continue;
+    const currentState = currentStart.character_states.find((state) => state.character_id === previousState.character_id);
+    if (!currentState) {
+      reasons.push(`Character state continuity: ${previousState.character_id} has no target start-frame state despite appearing in the Shot character IDs.`);
+      continue;
+    }
+    const changed: string[] = [];
+    const checks = [
+      { label: 'physical injury/fatigue', kind: 'physical' as const, before: previousState.physical_condition, after: currentState.physical_condition },
+      { label: 'clothing wetness/damage', kind: 'clothing' as const, before: previousState.clothing, after: currentState.clothing },
+      { label: 'emotional state', kind: 'emotion' as const, before: previousState.facial_expression, after: currentState.facial_expression },
+    ];
+    for (const check of checks) {
+      const before = stateMarkers(check.before, check.kind);
+      const after = stateMarkers(check.after, check.kind);
+      const reset = [...before].some((marker) => !after.has(marker));
+      const newState = [...after].some((marker) => !before.has(marker));
+      const emotionChanged = check.kind === 'emotion' && before.size > 0 && after.size > 0 &&
+        ![...before].some((marker) => after.has(marker));
+      if (reset || newState || emotionChanged) changed.push(check.label);
+    }
+    const beats = (project.cinematic_intelligence?.action_beats ?? []).filter(
+      (beat) => beat.shot_id === shot.shot_id && beat.character_id === previousState.character_id
+    );
+    const justification = [
+      currentStart.justified_transition_note ?? '',
+      shot.continuity_notes ?? '',
+      ...beats.flatMap((beat) => [beat.action_description, beat.starting_state, beat.ending_state]),
+    ].join(' ').trim();
+    if (changed.length && justification.length < 16) {
+      reasons.push(
+        `Character state continuity: ${previousState.character_id} has unexplained ${changed.join(', ')} change from Shot ${previousShot.shot_id} to ${shot.shot_id}; preserve the previous state or provide a specific visible transition reason.`
+      );
+    }
+  }
+  return reasons;
+}
+
+export function validateShotForAutomation(shot: ShotRecord, project?: NovelProject): ValidationOutcome {
+  const reasons: string[] = [];
+  if (project) reasons.push(...validateShotCharacterStateContinuity(project, shot));
   if (!shot.first_frame_prompt || shot.first_frame_prompt.trim().length < 20) {
     reasons.push(`Shot ${shot.shot_id} Box 1 (First Frame Prompt) is incomplete.`);
   }
@@ -3390,7 +3486,7 @@ export async function runCinematicProductionPipeline(
           }
         }
 
-        let shotCheck = validateShotForAutomation(shotCandidate);
+        let shotCheck = validateShotForAutomation(shotCandidate, project);
         if (!shotCheck.valid) {
           if (
             options.faultInjector?.corruptStage === 'running_ai_quality_validation' &&
@@ -3421,7 +3517,7 @@ export async function runCinematicProductionPipeline(
             ...shotCandidate,
             transition_continuity: shotCandidate.transition_continuity ?? sh.transition_continuity,
           };
-          shotCheck = validateShotForAutomation(shotCandidate);
+          shotCheck = validateShotForAutomation(shotCandidate, project);
           if (!shotCheck.valid) {
             invalidShotIds.add(shotCandidate.shot_id);
             validatedShots.push({ ...shotCandidate, approval_status: 'needs_revision' });
@@ -3613,7 +3709,7 @@ export async function runCinematicProductionPipeline(
 
       replaceChapterShots(
         chapterShots.map((sh) => {
-          if (validateShotForAutomation(sh).valid && !seqInvalidIds.has(sh.shot_id)) {
+          if (validateShotForAutomation(sh, project).valid && !seqInvalidIds.has(sh.shot_id)) {
             approvedShotsCount += 1;
             return { ...sh, approval_status: 'approved', updated_at: tsApprove };
           }
