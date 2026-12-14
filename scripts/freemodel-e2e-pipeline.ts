@@ -1,5 +1,5 @@
 import { appendFile, writeFile } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';\nimport process from 'node:process';
 import { createEmptyProject } from '../src/core/studioEngine';
 import {
   applyGeneratedStoryBlueprint,
