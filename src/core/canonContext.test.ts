@@ -1021,7 +1021,7 @@ test('shot-to-shot character state continuity preserves injuries, clothing condi
   assert.doesNotThrow(() => validateShotCharacterStateContinuity(project, previousShot, targetShot));
 
   const invalidStates = [
-    { physical_condition: 'Healthy; no visible injury or fatigue' },
+    { physical_condition: 'Healthy and fully recovered' },
     { clothing: 'Clean, dry, undamaged grey coat' },
     { facial_expression: 'Calm and happy' },
   ];
