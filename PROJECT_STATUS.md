@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T15:48:49.965Z
-- **Current main commit:** [344cc717dad8](https://github.com/cxitzawwai10-dotcom/Chicken/commit/344cc717dad83d394860b3e9377d1cd57154527a)
+- **Last updated (UTC):** 2026-12-14T15:58:23.719Z
+- **Current main commit:** [8a1276bf5693](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8a1276bf5693cb8c9ceb8953e22d01b1ae4b6221)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#210](https://github.com/cxitzawwai10-dotcom/Chicken/pull/210) | feat(e2e): start FreeModel pipeline with Generate Idea | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49328566907) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
