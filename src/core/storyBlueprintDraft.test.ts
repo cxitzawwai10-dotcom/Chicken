@@ -249,6 +249,15 @@ test('Approved Blueprint stores and reloads the exact CharacterRecord voice prof
     pitch: 'high',
     accent_and_dialect: 'Unapproved alternate accent',
   };
+  const mutableBlueprintEntry = approved.story_blueprint?.character_architecture[0] as
+    | { voice_profile?: typeof voiceProfile }
+    | undefined;
+  if (mutableBlueprintEntry) {
+    mutableBlueprintEntry.voice_profile = {
+      ...voiceProfile,
+      pitch: 'unapproved mirror mutation',
+    };
+  }
   const reloadedDraft = buildStoryBlueprintDraft(approved);
   assert.deepEqual(reloadedDraft.characters[0].voice_profile, voiceProfile);
 });
