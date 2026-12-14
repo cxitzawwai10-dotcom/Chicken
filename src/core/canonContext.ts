@@ -496,13 +496,8 @@ export function resolveScreenplaySceneContext(
           };
         })()
       : undefined;
-  const dynamicCharMap = new Map(
-    (project.story_memory.character_states ?? []).map((c) => [c.character_id, c])
-  );
-
   const characters = canon
     ? canon.character_architecture.map((c) => {
-        const dyn = dynamicCharMap.get(c.character_id);
         return {
           character_id: c.character_id,
           name: c.name,
