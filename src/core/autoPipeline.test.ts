@@ -1505,3 +1505,150 @@ test('long first/last frame prompts retain verified character identity without d
     'unverified profiles are never guessed or injected'
   );
 });
+
+test('Quality Gate preserves shot-to-shot injury, clothing condition, and emotional state', () => {
+  const makeFixture = () => {
+    const project = createEmptyProject('PROJECT_STATE_LOCK', 'Character State Continuity');
+    const scene = {
+      scene_id: 'SCN_STATE_LOCK', scene_number: 1, source_chapter_id: 'CH_STATE_LOCK',
+      source_part_id: null, scene_title: 'Continuity test', location: 'Yangon',
+      interior_or_exterior: 'EXT' as const, day_or_night: 'NIGHT' as const,
+      characters: ['မေသူဇာ'], character_ids: ['CHAR_STATE_01'], action: 'Continue the same action.',
+      dialogue: [], emotional_tone: 'Tense', scene_description: 'Rainy street.',
+      approval_status: 'approved' as const, created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    };
+    const makeShot = (shot_id: string, shot_number: number, approval_status: 'approved' | 'draft') => ({
+      shot_id, scene_id: scene.scene_id, shot_number, shot_duration: '5s',
+      shot_type: 'Medium Shot', camera_angle: 'Eye Level', camera_movement: 'Static',
+      lens: '35mm', composition: 'Centered', character_position: 'Center frame',
+      character_action: 'Holds position', facial_expression: 'Afraid',
+      environment: 'Rainy street', lighting: 'Streetlight', color_palette: 'Navy and amber',
+      first_frame_prompt: 'A complete cinematic first frame with the character visible.',
+      last_frame_prompt: 'A complete cinematic last frame with the character visible.',
+      motion_prompt: 'The character maintains position and breathes slowly.',
+      dialogue: '', voice_direction: 'Quiet Burmese delivery', sound_effects: 'Rain',
+      ambient_sound: 'Night traffic', background_music: 'Low strings',
+      negative_prompt: 'No text or watermark', continuity_notes: '',
+      character_ids: ['CHAR_STATE_01'], approval_status,
+      updated_at: '2026-01-01T00:00:00Z',
+    });
+    const previous = makeShot('SHOT_STATE_01', 1, 'approved');
+    const target = makeShot('SHOT_STATE_02', 2, 'draft');
+    const characterState = (overrides: Record<string, string> = {}) => ({
+      state_id: 'STATE_CHAR_01', character_id: 'CHAR_STATE_01', character_name: 'မေသူဇာ',
+      environment_id: 'ENV_STATE_01', position: 'Center', body_orientation: 'Facing camera',
+      pose: 'Standing', clothing: 'Torn, rain-soaked grey coat',
+      appearance: 'Approved visual identity', facial_expression: 'Afraid and tense',
+      held_prop_ids: [], physical_condition: 'Bleeding cut on left arm; exhausted',
+      present_in_environment: true, ...overrides,
+    });
+    const frame = (frame_state_id: string, shot_id: string, frame_role: 'start' | 'end', state: ReturnType<typeof characterState>) => ({
+      frame_state_id, shot_id, scene_id: scene.scene_id, frame_role,
+      environment_id: 'ENV_STATE_01', lighting_conditions: 'Night streetlight',
+      camera_framing: 'Medium', character_states: [state], prop_states: [],
+      door_states: {}, must_remain_present_objects: [],
+    });
+    project.scenes = [scene];
+    project.shots = [previous, target];
+    project.cinematic_intelligence = {
+      schema_version: '1.0', generated_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z', environments: [], initial_character_states: [],
+      props: [], prop_changes: [], action_sequences: [], action_beats: [],
+      frame_states: [
+        frame('FRAME_STATE_01_END', previous.shot_id, 'end', characterState()),
+        frame('FRAME_STATE_02_START', target.shot_id, 'start', characterState()),
+      ],
+      continuity_findings: [], unresolved_ambiguities_count: 0, last_validated_at: null,
+    };
+    return { project, target, characterState };
+  };
+
+  const baseline = makeFixture();
+  assert.equal(validateShotForAutomation(baseline.target, baseline.project).valid, true);
+
+  const regressions = [
+    { physical_condition: 'Healthy and fully recovered' },
+    { clothing: 'Clean, dry, undamaged grey coat' },
+    { facial_expression: 'Calm and happy' },
+  ];
+  for (const changedState of regressions) {
+    const fixture = makeFixture();
+    const targetStart = fixture.project.cinematic_intelligence!.frame_states.find(
+      (frame) => frame.shot_id === fixture.target.shot_id && frame.frame_role === 'start'
+    )!;
+    targetStart.character_states[0] = fixture.characterState(changedState);
+    const result = validateShotForAutomation(fixture.target, fixture.project);
+    assert.equal(result.valid, false);
+    assert.ok(result.reasons.some((reason) => reason.includes('Character state continuity')));
+  }
+
+  const justified = makeFixture();
+  const justifiedStart = justified.project.cinematic_intelligence!.frame_states.find(
+    (frame) => frame.shot_id === justified.target.shot_id && frame.frame_role === 'start'
+  )!;
+  justifiedStart.character_states[0] = justified.characterState({
+    physical_condition: 'Cut treated and bandaged; rested after recovery',
+    clothing: 'Clean, dry, repaired grey coat',
+    facial_expression: 'Calm and relieved',
+  });
+  justifiedStart.justified_transition_note =
+    'After medical treatment and rest, the wound is bandaged, the coat is cleaned, and the character regains composure.';
+  assert.equal(validateShotForAutomation(justified.target, justified.project).valid, true);
+});
+
+test('Quality Gate blocks a target Shot missing the continuing character start-frame state', () => {
+  const project = createEmptyProject('PROJECT_STATE_MISSING', 'Missing Character State');
+  const scene = {
+    scene_id: 'SCN_STATE_MISSING', scene_number: 1, source_chapter_id: 'CH_STATE_MISSING',
+    source_part_id: null, scene_title: 'Missing state test', location: 'Yangon',
+    interior_or_exterior: 'EXT' as const, day_or_night: 'NIGHT' as const,
+    characters: ['မေသူဇာ'], character_ids: ['CHAR_STATE_01'], action: 'Continue.',
+    dialogue: [], emotional_tone: 'Tense', scene_description: 'Rainy street.',
+    approval_status: 'approved' as const, created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  const shot = (shot_id: string, shot_number: number, approval_status: 'approved' | 'draft') => ({
+    shot_id, scene_id: scene.scene_id, shot_number, shot_duration: '5s',
+    shot_type: 'Medium Shot', camera_angle: 'Eye Level', camera_movement: 'Static',
+    lens: '35mm', composition: 'Centered', character_position: 'Center',
+    character_action: 'Continue action', facial_expression: 'Afraid', environment: 'Yangon',
+    lighting: 'Night', color_palette: 'Navy', first_frame_prompt: 'A complete first frame prompt.',
+    last_frame_prompt: 'A complete last frame prompt.', motion_prompt: 'A complete motion prompt.',
+    dialogue: '', voice_direction: 'Quiet', sound_effects: 'Rain', ambient_sound: 'Traffic',
+    background_music: 'Strings', negative_prompt: 'No text', continuity_notes: '',
+    character_ids: ['CHAR_STATE_01'], approval_status, updated_at: '2026-01-01T00:00:00Z',
+  });
+  const previous = shot('SHOT_MISSING_01', 1, 'approved');
+  const target = shot('SHOT_MISSING_02', 2, 'draft');
+  project.scenes = [scene];
+  project.shots = [previous, target];
+  const priorCharacterState = {
+    state_id: 'STATE_MISSING_01', character_id: 'CHAR_STATE_01', character_name: 'မေသူဇာ',
+    environment_id: 'ENV_STATE', position: 'Center', body_orientation: 'Front', pose: 'Standing',
+    clothing: 'Wet, torn coat', appearance: 'Approved', facial_expression: 'Afraid',
+    held_prop_ids: [], physical_condition: 'Bleeding wound', present_in_environment: true,
+  };
+  project.cinematic_intelligence = {
+    schema_version: '1.0', generated_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z', environments: [], initial_character_states: [],
+    props: [], prop_changes: [], action_sequences: [], action_beats: [],
+    frame_states: [{
+      frame_state_id: 'FRAME_MISSING_01_END', shot_id: previous.shot_id,
+      scene_id: scene.scene_id, frame_role: 'end', environment_id: 'ENV_STATE',
+      lighting_conditions: 'Night', camera_framing: 'Medium',
+      character_states: [priorCharacterState], prop_states: [], door_states: {},
+      must_remain_present_objects: [],
+    }, {
+      frame_state_id: 'FRAME_MISSING_02_START', shot_id: target.shot_id,
+      scene_id: scene.scene_id, frame_role: 'start', environment_id: 'ENV_STATE',
+      lighting_conditions: 'Night', camera_framing: 'Medium',
+      character_states: [], prop_states: [], door_states: {}, must_remain_present_objects: [],
+    }],
+    continuity_findings: [], unresolved_ambiguities_count: 0, last_validated_at: null,
+  };
+  const result = validateShotForAutomation(target, project);
+  assert.equal(result.valid, false);
+  assert.ok(result.reasons.some((reason) => reason.includes('has no target start-frame state')));
+});
+
