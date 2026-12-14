@@ -1483,11 +1483,12 @@ export function validateCinematicContinuity(
   const checkAction = settings?.enabled === false || settings?.actionDecomposition === false
     ? false
     : true;
-  const checkChar = settings?.characterStateTracking !== false;
-  const checkObj = settings?.objectStateTracking !== false;
-  const checkEnv = settings?.environmentStateTracking !== false;
+  const optionalChecksEnabled = settings?.enabled !== false;
+  const checkChar = optionalChecksEnabled && settings?.characterStateTracking !== false;
+  const checkObj = optionalChecksEnabled && settings?.objectStateTracking !== false;
+  const checkEnv = optionalChecksEnabled && settings?.environmentStateTracking !== false;
   const checkFrames = settings?.enabled !== false && settings?.startEndFrameValidation !== false;
-  const checkInheritance = settings?.shotToShotInheritance !== false;
+  const checkInheritance = optionalChecksEnabled && settings?.shotToShotInheritance !== false;
 
   const findings: CinematicContinuityFinding[] = [];
   let counter = 1;
@@ -1546,7 +1547,7 @@ export function validateCinematicContinuity(
 
   const criticalFrameFinding = (
     shotId: string,
-    sceneId: string,
+    sceneId: string | null,
     message: string,
     suggestedFix: string
   ) => pushFinding('INVALID_FRAME_TRANSITION', 'CRITICAL', 'First/Last Frame State Integrity', message, {
@@ -1560,7 +1561,7 @@ export function validateCinematicContinuity(
     if (count > 1) {
       criticalFrameFinding(
         frameStateById.get(frameId)?.shot_id ?? 'UNKNOWN_SHOT',
-        frameStateById.get(frameId)?.scene_id ?? null as unknown as string,
+        frameStateById.get(frameId)?.scene_id ?? null,
         `Frame State ID "${frameId}" is duplicated across ${count} records.`,
         'Assign a unique Frame State ID to each actual First/Last Frame record and update its Shot reference.'
       );
@@ -1623,6 +1624,9 @@ export function validateCinematicContinuity(
         if (!character.pose?.trim()) missing.push(`character ${character.character_id} pose`);
         if (!character.facial_expression?.trim()) missing.push(`character ${character.character_id} facial_expression`);
         if (!Array.isArray(character.held_prop_ids)) missing.push(`character ${character.character_id} held_prop_ids`);
+        if (!character.hand_body_position?.trim() && character.held_prop_ids.length === 0) {
+          missing.push(`character ${character.character_id} hand_body_position or explicit held props`);
+        }
       }
       if (missing.length > 0) {
         criticalFrameFinding(
