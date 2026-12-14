@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGenerateIdeaHint, buildStoryInputFromIdea, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { buildGenerateIdeaHint, buildStoryInputFromIdea, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 
@@ -25,6 +25,26 @@ const SAMPLE_IDEA: StoryIdeaItem = {
   created_at: '2026-12-14T00:00:00.000Z',
   updated_at: '2026-12-14T00:00:00.000Z',
 };
+
+test('FreeModel E2E exposes every active Chicken story-creation and production mode combination', () => {
+  assert.deepEqual(FREEMODEL_E2E_MODES, [
+    'generate_ideas_novel',
+    'generate_ideas_direct_video',
+    'ai_novel_creation_novel',
+    'ai_novel_creation_direct_video',
+  ]);
+  assert.deepEqual(resolveFreeModelE2EMode('generate_ideas_novel'), {
+    mode: 'generate_ideas_novel',
+    storyCreationMode: 'generate_ideas',
+    productionMode: 'novel',
+  });
+  assert.deepEqual(resolveFreeModelE2EMode('ai_novel_creation_direct_video'), {
+    mode: 'ai_novel_creation_direct_video',
+    storyCreationMode: 'ai_novel_creation',
+    productionMode: 'direct_video',
+  });
+  assert.equal(resolveFreeModelE2EMode('invalid').mode, 'generate_ideas_direct_video');
+});
 
 test('FreeModel E2E stage timeout leaves headroom above the 150s Custom completion timeout', () => {
   assert.equal(FREEMODEL_E2E_STAGE_TIMEOUT_MS, 180_000);
@@ -64,8 +84,11 @@ test('strips model <think> blocks without changing the final JSON payload', () =
   assert.deepEqual(parseSmokeJson(raw), { ok: true, count: 3 });
 });
 
-test('rejects malformed structured output after think-tag removal', () => {
-  assert.throws(() => parseSmokeJson('<think>hidden</think> not-json'));
+test('malformed structured output reports sanitized first and last response snippets', () => {
+  assert.throws(
+    () => parseSmokeJson('<think>hidden</think> ' + 'ဇ'.repeat(520) + ' tail-marker'),
+    (error: unknown) => error instanceof Error && /first 500 chars:/.test(error.message) && /last 500 chars:/.test(error.message) && /tail-marker/.test(error.message)
+  );
 });
 
 
