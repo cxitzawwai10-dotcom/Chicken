@@ -878,8 +878,6 @@ export function stampShotCharacterIdentityLock(
     voice_direction: appendVoiceLock(shot.voice_direction || ''),
     environment: environmentLock ? appendEnvironmentLock(shot.environment || '', environmentLock) : shot.environment,
     lighting: environmentLock ? appendEnvironmentLock(shot.lighting || '', environmentLock) : shot.lighting,
-    first_frame_prompt: appendVoiceLock(appendLock(shot.first_frame_prompt)),
-    motion_prompt: appendVoiceLock(appendLock(shot.motion_prompt)),
     first_frame_prompt: environmentLock ? appendEnvironmentLock(appendVoiceLock(appendLock(shot.first_frame_prompt)), environmentLock) : appendVoiceLock(appendLock(shot.first_frame_prompt)),
     motion_prompt: environmentLock ? appendEnvironmentLock(appendVoiceLock(appendLock(shot.motion_prompt)), environmentLock) : appendVoiceLock(appendLock(shot.motion_prompt)),
     last_frame_prompt: environmentLock ? appendEnvironmentLock(appendVoiceLock(appendLock(shot.last_frame_prompt)), environmentLock) : appendVoiceLock(appendLock(shot.last_frame_prompt)),
