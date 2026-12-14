@@ -4,6 +4,8 @@ import type { PublicApiKeyMetadata } from '../apiManager';
 import {
   ApiKeyPoolManager,
   WORKFLOW_OVERALL_TIMEOUT_MS,
+  WORKFLOW_CUSTOM_OVERALL_TIMEOUT_MS,
+  getWorkflowOverallTimeoutMs,
   WORKFLOW_RECOVERY_POLL_INTERVAL_MS,
   WORKFLOW_RESPONSE_START_TIMEOUT_MS,
   WORKFLOW_CUSTOM_RESPONSE_START_TIMEOUT_MS,
@@ -58,6 +60,11 @@ test('ApiKeyPoolManager default workflow timing constants match specification', 
   assert.equal(getWorkflowResponseStartTimeoutMs('OpenAI'), 10_000);
   assert.equal(getWorkflowResponseStartTimeoutMs('Claude'), 10_000);
   assert.equal(WORKFLOW_OVERALL_TIMEOUT_MS, 60_000);
+  assert.equal(WORKFLOW_CUSTOM_OVERALL_TIMEOUT_MS, 150_000);
+  assert.equal(getWorkflowOverallTimeoutMs('Custom'), 150_000);
+  assert.equal(getWorkflowOverallTimeoutMs('Gemini'), 60_000);
+  assert.equal(getWorkflowOverallTimeoutMs('OpenAI'), 60_000);
+  assert.equal(getWorkflowOverallTimeoutMs('Claude'), 60_000);
   assert.deepEqual([...WORKFLOW_TRANSIENT_RETRY_DELAYS_MS], [1000, 2000]);
   assert.equal(WORKFLOW_RECOVERY_POLL_INTERVAL_MS, 10_000);
 });
@@ -65,6 +72,8 @@ test('ApiKeyPoolManager default workflow timing constants match specification', 
 test('provider-aware first-response timeout errors report the configured duration', () => {
   const custom = classifyUnknownProviderError({ provider: 'Custom', error: new Error('Response start timed out after 60000ms'), timedOut: true, timedOutPhase: 'response_start' });
   assert.equal(custom.message, 'Custom did not start responding within 60 seconds.');
+  const customCompletion = classifyUnknownProviderError({ provider: 'Custom', error: new Error('Overall request timed out after 150000ms'), timedOut: true, timedOutPhase: 'overall' });
+  assert.equal(customCompletion.message, 'Custom request timed out after 150 seconds before completion.');
   for (const provider of ['Gemini', 'OpenAI', 'Claude'] as const) {
     const standard = classifyUnknownProviderError({ provider, error: new Error('Response start timed out after 10000ms'), timedOut: true, timedOutPhase: 'response_start' });
     assert.equal(standard.message, `${provider} did not start responding within 10 seconds.`);
