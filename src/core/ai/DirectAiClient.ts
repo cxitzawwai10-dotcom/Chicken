@@ -112,7 +112,7 @@ export function buildJsonResponseDiagnostic(rawText: string, extraSecrets: Array
   if (!safe) return '[empty response]';
   const first = safe.slice(0, 500);
   const last = safe.length > 500 ? safe.slice(-500) : '';
-  return last && last !== first ? 'first 500 chars: ' + first + '\nlast 500 chars: ' + last : 'first 500 chars: ' + first;
+  return safe.length > 500 ? 'first 500 chars: ' + first + '\nlast 500 chars: ' + last : 'first 500 chars: ' + first;
 }
 
 export function parseStructuredJsonText<T>(rawText: string, provider: AiProviderId, extraSecrets: Array<string | undefined | null> = []): T {
