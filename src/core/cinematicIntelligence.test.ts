@@ -21,7 +21,7 @@ import {
   createDefaultVisualStyleConfig,
   normalizeVisualStyleConfig,
 } from './visualStyleConfig';
-import type { CinematicIntelligenceData, ShotRecord } from './types';
+import type { CinematicIntelligenceData, FrameVisualState, ShotRecord } from './types';
 
 function makeTestShot(overrides: Partial<ShotRecord> = {}): ShotRecord {
   return {
@@ -1007,6 +1007,113 @@ test('Auto-repaired door-opening beats sync into Box 3 motion_prompt and continu
     seeded
   );
   assert.equal(skippedApplied.shots[0].motion_prompt, baseShots[0].motion_prompt);
-  assert.equal(skippedApplied.cinematicIntelligence.continuity_findings.length, 0);
+  assert.ok(
+    skippedApplied.cinematicIntelligence.continuity_findings.some(
+      (finding) => finding.severity === 'CRITICAL' && finding.category === 'First/Last Frame State Integrity'
+    ),
+    'Critical missing First/Last Frame records must remain blocked when optional continuity is disabled'
+  );
 });
 
+
+
+test('P5.3 blocks dangling, duplicate, and cross-shot or wrong-role frame references even when optional validation is disabled', () => {
+  const data = createEmptyCinematicIntelligence();
+  const character = {
+    state_id: 'CS_P53',
+    character_id: 'CHAR_P53',
+    character_name: 'Test Character',
+    environment_id: 'ENV_P53',
+    position: 'left_mark',
+    body_orientation: 'facing_forward',
+    pose: 'standing',
+    hand_body_position: 'right hand resting on table; left hand relaxed',
+    clothing: 'Blue coat',
+    appearance: 'Short dark hair',
+    facial_expression: 'Focused',
+    held_prop_ids: [],
+    physical_condition: 'Steady',
+    present_in_environment: true,
+  };
+  const frame = (id: string, shotId: string, sceneId: string, role: 'start' | 'end'): FrameVisualState => ({
+    frame_state_id: id,
+    shot_id: shotId,
+    scene_id: sceneId,
+    frame_role: role,
+    environment_id: 'ENV_P53',
+    lighting_conditions: 'Warm key light',
+    camera_framing: 'Medium two-shot',
+    character_states: [{ ...character }],
+    prop_states: [],
+    door_states: {},
+    must_remain_present_objects: [],
+  });
+  data.frame_states = [
+    frame('F_P53_START', 'SH_P53_A', 'SC_P53', 'start'),
+    frame('F_P53_END', 'SH_P53_A', 'SC_P53', 'end'),
+    frame('F_P53_DUP', 'SH_P53_B', 'SC_P53', 'start'),
+    frame('F_P53_DUP', 'SH_P53_B', 'SC_P53', 'end'),
+  ];
+  const shots = [
+    makeTestShot({ shot_id: 'SH_P53_A', scene_id: 'SC_P53', start_frame_state_id: 'F_P53_START', end_frame_state_id: 'F_DANGLING' }),
+    makeTestShot({ shot_id: 'SH_P53_B', scene_id: 'SC_P53', start_frame_state_id: 'F_P53_DUP', end_frame_state_id: 'F_P53_DUP' }),
+    makeTestShot({ shot_id: 'SH_P53_C', scene_id: 'SC_P53', start_frame_state_id: 'F_P53_END', end_frame_state_id: null }),
+  ];
+  const findings = validateCinematicContinuity(
+    data,
+    { shots },
+    { enabled: false, startEndFrameValidation: false }
+  );
+  const critical = findings.filter((finding) => finding.severity === 'CRITICAL');
+  assert.ok(critical.some((finding) => finding.message.includes('dangling')));
+  assert.ok(critical.some((finding) => finding.message.includes('duplicated')));
+  assert.ok(critical.some((finding) => finding.message.includes('must match shot_id')));
+  assert.ok(critical.some((finding) => finding.message.includes('missing its end Frame State')));
+  assert.ok(critical.some((finding) => finding.message.includes('reused by multiple Shot boundaries')));
+});
+
+test('P5.3 emits Critical findings for incomplete essential visual state on both frame boundaries', () => {
+  const data = createEmptyCinematicIntelligence();
+  const incompleteCharacter = {
+    state_id: 'CS_INCOMPLETE',
+    character_id: 'CHAR_INCOMPLETE',
+    character_name: 'Incomplete Character',
+    environment_id: 'ENV_P53',
+    position: '',
+    body_orientation: '',
+    pose: '',
+    clothing: '',
+    appearance: '',
+    facial_expression: '',
+    held_prop_ids: [],
+    physical_condition: '',
+    present_in_environment: true,
+  };
+  const frame = (id: string, role: 'start' | 'end'): FrameVisualState => ({
+    frame_state_id: id,
+    shot_id: 'SH_INCOMPLETE',
+    scene_id: 'SC_INCOMPLETE',
+    frame_role: role,
+    environment_id: '',
+    lighting_conditions: '',
+    camera_framing: '',
+    character_states: [{ ...incompleteCharacter }],
+    prop_states: [],
+    door_states: {},
+    must_remain_present_objects: [],
+  });
+  data.frame_states = [frame('F_INCOMPLETE_START', 'start'), frame('F_INCOMPLETE_END', 'end')];
+  const findings = validateCinematicContinuity(data, {
+    shots: [makeTestShot({
+      shot_id: 'SH_INCOMPLETE',
+      scene_id: 'SC_INCOMPLETE',
+      start_frame_state_id: 'F_INCOMPLETE_START',
+      end_frame_state_id: 'F_INCOMPLETE_END',
+    })],
+  }, { enabled: false, startEndFrameValidation: false });
+  const integrityFindings = findings.filter((finding) => finding.category === 'First/Last Frame State Integrity');
+  assert.equal(integrityFindings.length, 2);
+  assert.ok(integrityFindings.every((finding) => finding.severity === 'CRITICAL'));
+  assert.ok(integrityFindings.some((finding) => finding.message.includes('position')));
+  assert.ok(integrityFindings.some((finding) => finding.message.includes('camera_framing')));
+});
