@@ -968,8 +968,7 @@ function createEnvironmentLockedProject() {
   const project = createApprovedBlueprintProject();
   const draft = buildStoryBlueprintDraft(project);
   draft.writing_style = 'Cinematic film noir visual style';
-  draft.main_story_info.chronology_notes = 'Three rainy nights in Yangon';
-  draft.main_story_info.special_instructions = 'Keep the same film noir visual style and rainy night atmosphere.';
+  draft.setting_and_era = 'Yangon, 1998; three rainy nights';
   draft.locations[0].atmosphere = 'Rainy night atmosphere with lantern light.';
   draft.locations[0].visual_details = 'Old railway station building, long timber platform, brick walls, arched windows, lantern-lit interior.';
   return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
