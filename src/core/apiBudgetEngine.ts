@@ -499,7 +499,7 @@ export function buildSelectiveChapterContext(
     }
     const sourceChapterNumber = approvedChapterNumbers.get(snapshot.chapter_id);
     return sourceChapterNumber !== undefined
-      ? { chapter_number: sourceChapterNumber, part_number: Number.MAX_SAFE_INTEGER }
+      ? { chapter_number: sourceChapterNumber, part_number: 0 }
       : null;
   };
   const compareStoryOrder = (
@@ -525,14 +525,34 @@ export function buildSelectiveChapterContext(
       (snapshot) => Boolean(snapshot.chapter_id) && !resolveSnapshotOrder(snapshot)
     );
     const targetOrder = { chapter_number: chapterNum, part_number: targetPartOrder };
-    const firstSnapshotAtOrAfterTarget = orderedSnapshots.find(
-      (entry) => compareStoryOrder(entry.order, targetOrder) >= 0
-    );
-    if (firstSnapshotAtOrAfterTarget) {
+    const boundarySnapshot =
+      orderedSnapshots.find((entry) => compareStoryOrder(entry.order, targetOrder) === 0) ??
+      (targetPartNumber === 1
+        ? orderedSnapshots.find(
+            (entry) =>
+              entry.order.chapter_number === chapterNum && entry.order.part_number === 0
+          )
+        : targetPartNumber === null
+          ? orderedSnapshots.find(
+              (entry) =>
+                entry.order.chapter_number === chapterNum && entry.order.part_number === 1
+            )
+          : undefined);
+    if (boundarySnapshot) {
       dynamicCharStateMap.set(character.character_id, {
         ...character,
-        current_state: firstSnapshotAtOrAfterTarget.snapshot.state,
+        current_state: boundarySnapshot.snapshot.state,
       });
+      continue;
+    }
+
+    const futureBoundarySnapshot = orderedSnapshots.find(
+      (entry) => compareStoryOrder(entry.order, targetOrder) > 0
+    );
+    if (futureBoundarySnapshot) {
+      referenceWarnings.push(
+        `Character state for "${character.character_name}" has no verified snapshot at the target Chapter ${chapterNum}${targetPartNumber === null ? '' : ` Part ${targetPartNumber}`} boundary; later snapshot "${futureBoundarySnapshot.snapshot.snapshot_id}" was excluded to prevent future-state leakage.`
+      );
       continue;
     }
 
