@@ -242,8 +242,9 @@ export function buildStoryBlueprintDraft(project: NovelProject): StoryBlueprintD
             visual_identity_notes: c.visual_identity_notes || '',
             // Read immutable approved voice data when available; never trust mutable Blueprint mirrors.
             voice_profile: approvedCanon
-              ? approvedCanon.character_architecture.find((entry) => entry.character_id === c.character_id)
-                  ?.voice_profile
+              ? (approvedCanon.character_architecture.find((entry) => entry.character_id === c.character_id) as
+                  | BlueprintCharacterArchitectureEntryWithVoiceProfile
+                  | undefined)?.voice_profile
               : (c as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile ??
                 project.characters.find((character) => character.character_id === c.character_id)?.identity
                   .voice_profile,
