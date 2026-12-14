@@ -13,7 +13,7 @@ import {
   setCachedDiscoveredModelsForKey,
   subscribeActiveAiSelection,
 } from './activeSelectionStore';
-import { DirectAiClient } from './DirectAiClient';
+import { DirectAiClient, parseStructuredJsonText } from './DirectAiClient';
 import { activateLocalSession, clearNativeLocalSession, setActiveBrowserLocalSessionOwnerUid } from '../localSession';
 import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 import { AiClientError, scrubSecretsFromText } from './errors';
