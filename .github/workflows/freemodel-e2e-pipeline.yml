@@ -1,0 +1,63 @@
+name: FreeModel E2E Pipeline Smoke Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: FreeModel model ID
+        required: true
+        default: gpt-6.2-astra
+        type: string
+      premise:
+        description: Myanmar story premise
+        required: true
+        default: "မိုးရေစက်များကြားမှ စာမျက်နှာ — ရန်ကုန်မြို့ ရှေးဟောင်းစာအုပ်ဆိုင်လေးတွင် စာအုပ်ချုပ်သမား ခင်မေသက်နှင့် အသံဖန်တီးရှင် မင်းခန့်တို့ ဆုံတွေ့ခြင်း"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  freemodel-e2e:
+    if: github.repository == 'cxitzawwai10-dotcom/Chicken'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type check and regression tests
+        run: |
+          bun run lint
+          bun run test
+          bun test scripts/freemodel-e2e-pipeline.test.ts
+
+      - name: Run live FreeModel E2E pipeline
+        env:
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL }}
+          INPUT_MODEL: ${{ inputs.model }}
+          INPUT_PREMISE: ${{ inputs.premise }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_TOPIC_ID: ${{ secrets.TELEGRAM_TOPIC_ID }}
+        run: bun run scripts/freemodel-e2e-pipeline.ts
+
+      - name: Upload full FreeModel E2E output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: freemodel-e2e-output
+          path: |
+            freemodel-e2e-output.json
+            freemodel-e2e-output.md
+          if-no-files-found: warn
+          retention-days: 14
