@@ -821,6 +821,12 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
     { chapterId: 'CH_001', stepDelayMs: 0 }
   );
   assert.equal(manualP2.completed, true);
+  assert.equal(manualP2.project.scenes.length, 2, 'Process 02 must preserve both generated Scenes');
+  assert.equal(manualP2.project.shots.length, 4, 'Each of the two Scenes must contain two generated Shots');
+  assert.deepEqual(
+    manualP2.project.shots.map((shot) => shot.scene_id),
+    manualP2.project.scenes.flatMap((scene) => [scene.scene_id, scene.scene_id])
+  );
 
   // 2. Switch to Generate Ideas mode with a new topicHint -> approve -> Process 02
   const ideaP1 = await runV5BlueprintAndChaptersSequentially(manualP2.project, {
@@ -858,6 +864,69 @@ test('two-stage workflow switches cleanly between My Own Story and Generate Idea
   assert.equal(chosenP1.awaitingUserApproval, true);
   assert.equal(chosenP1.project.selected_idea_id, legacySecondIdea.idea_id);
   assert.equal(chosenP1.project.project.title, legacySecondIdea.title);
+});
+
+test('Long Novel completes all 12 approved Chapters and produces exact multi-Scene/multi-Shot output for the selected final Chapter', async () => {
+  const project = createEmptyProject('PROJECT_LONG_NOVEL_12_CHAPTERS', 'Twelve Chapter Mystery');
+  const aiGenerators = createTestAiGenerators();
+  const originalGenerateBlueprint = aiGenerators.generateFullStoryBlueprint;
+  assert.ok(originalGenerateBlueprint);
+
+  aiGenerators.generateFullStoryBlueprint = mock.fn(async (sourceProject: NovelProject) => {
+    const blueprint = await originalGenerateBlueprint(sourceProject);
+    const firstOutline = blueprint.chapter_outlines[0];
+    assert.ok(firstOutline, 'The deterministic test Blueprint must contain a base Chapter outline');
+    return {
+      ...blueprint,
+      chapter_outlines: Array.from({ length: 12 }, (_, index) => ({
+        ...firstOutline,
+        chapter_id: 'CH_' + String(index + 1).padStart(3, '0'),
+        chapter_number: index + 1,
+        title: 'Long Novel Chapter ' + (index + 1),
+      })),
+    };
+  });
+
+  const p1 = await runV5BlueprintAndChaptersSequentially(project, {
+    inputMode: 'manual_story',
+    storyInput: {
+      ...project.story_input,
+      title: 'Twelve Chapter Mystery',
+      raw_idea: 'An archivist follows twelve connected clues to restore a missing historical record.',
+      genre: 'Mystery',
+      target_chapters: 12,
+    },
+    stepDelayMs: 0,
+    aiGenerators,
+  });
+
+  assert.equal(p1.awaitingUserApproval, true);
+  assert.equal(p1.project.story_blueprint?.chapter_outlines.length, 12);
+  assert.equal(p1.project.chapters.length, 12);
+  assert.deepEqual(
+    p1.project.chapters.map((chapter) => chapter.chapter_id),
+    Array.from({ length: 12 }, (_, index) => 'CH_' + String(index + 1).padStart(3, '0'))
+  );
+  assert.ok(p1.project.chapters.every((chapter) => chapter.approval_status === 'approved'));
+  assert.ok(p1.project.chapters.every((chapter) => chapter.parts.length > 0));
+
+  const approved = approveCompleteNovelTransaction(p1.project, 'All twelve Long Novel Chapters reviewed and approved');
+  assert.equal(approved.complete_novel_review.approval_status, 'approved');
+
+  const p2 = await runCinematicProductionPipeline(approved, {
+    chapterId: 'CH_012',
+    stepDelayMs: 0,
+    aiGenerators,
+  });
+
+  assert.equal(p2.completed, true);
+  assert.equal(p2.project.scenes.length, 2, 'The selected final Chapter must produce both fixture Scenes');
+  assert.equal(p2.project.shots.length, 4, 'Both Scenes must produce two Shots each');
+  assert.ok(p2.project.scenes.every((scene) => scene.source_chapter_id === 'CH_012'));
+  assert.ok(p2.project.shots.every((shot) =>
+    p2.project.scenes.some((scene) => scene.scene_id === shot.scene_id)
+  ));
+  assert.equal(isFinalOutputAvailable(p2.project, 'CH_012'), true);
 });
 
 test('Scenario 1 & 5: Process 02 Pause -> Resume -> Complete without repeating completed tasks or touching Process 01', async () => {
