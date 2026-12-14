@@ -1132,7 +1132,13 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
   const weather = environmentMarkers(approvedText, 'weather');
   if (!weather.length) throw new Error(`Missing approved Blueprint weather for Scene ${scene.scene_id}; do not invent weather conditions.`);
   const lighting = environmentMarkers(location.atmosphere + ' ' + layout, 'lighting');
+  if (!lighting.length) {
+    throw new Error(`Missing approved Blueprint lighting conditions for Location "${location.name}".`);
+  }
   const styleMarkers = environmentMarkers(style + ' ' + layout, 'style');
+  if (!styleMarkers.length) {
+    throw new Error('Missing explicit approved Blueprint art/visual style; prose writing style alone is insufficient.');
+  }
   return [
     '[APPROVED ENVIRONMENT IDENTITY LOCK]',
     `blueprint_version_id=${canon.provenance.blueprint_version_id}`,
