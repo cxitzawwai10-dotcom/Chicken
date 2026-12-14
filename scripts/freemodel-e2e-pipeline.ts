@@ -74,10 +74,11 @@ type StageRecord = {
   httpStatus: number | null;
   tokenUsage: Usage;
   requests: number;
+  finishReasons: string[];
   validation: string;
   error?: string;
 };
-type RequestCapture = { status: number; usagePromise: Promise<Usage> };
+type RequestCapture = { status: number; usagePromise: Promise<Usage>; finishReasonPromise: Promise<string | null> };
 const ZERO_USAGE: Usage = { inputTokens: null, outputTokens: null, totalTokens: null };
 const stages: StageRecord[] = [];
 const captures: RequestCapture[] = [];
@@ -147,12 +148,28 @@ function usageFromText(text: string): Usage {
   return usage;
 }
 
+function finishReasonFromText(text: string): string | null {
+  let finishReason: string | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    const raw = line.startsWith('data:') ? line.slice(5).trim() : line.trim();
+    if (!raw || raw === '[DONE]') continue;
+    try {
+      const event = JSON.parse(raw) as { choices?: Array<{ finish_reason?: unknown }> };
+      const candidate = event.choices?.[0]?.finish_reason;
+      if (typeof candidate === 'string' && candidate.trim()) finishReason = candidate.trim();
+    } catch { /* Ignore non-JSON transport lines; response content is never copied to diagnostics. */ }
+  }
+  return finishReason;
+}
+
 function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
   return async (input, init) => {
     const response = await baseFetch(input, init);
     const bodyCopy = response.clone();
-    const usagePromise = bodyCopy.text().then(usageFromText).catch(() => ZERO_USAGE);
-    captures.push({ status: response.status, usagePromise });
+    const responseTextPromise = bodyCopy.text();
+    const usagePromise = responseTextPromise.then(usageFromText).catch(() => ZERO_USAGE);
+    const finishReasonPromise = responseTextPromise.then(finishReasonFromText).catch(() => null);
+    captures.push({ status: response.status, usagePromise, finishReasonPromise });
     const contentType = response.headers.get('content-type') ?? '';
     if (!response.body || !contentType.includes('text/event-stream')) return response;
     const reader = response.body.getReader();
@@ -253,7 +270,7 @@ async function runStage<T>(
   const firstCapture = captures.length;
   const record: StageRecord = {
     name, status: 'running', latencyMs: 0, httpStatus: null,
-    tokenUsage: ZERO_USAGE, requests: 0, validation: 'Pending',
+    tokenUsage: ZERO_USAGE, requests: 0, finishReasons: [], validation: 'Pending',
   };
   stages.push(record);
   const controller = new AbortController();
@@ -279,6 +296,7 @@ async function runStage<T>(
         : stageCaptures.find((item) => item.status < 200 || item.status >= 300)?.status ?? null
       : null;
     record.tokenUsage = aggregateUsage(await Promise.all(stageCaptures.map((item) => item.usagePromise)));
+    record.finishReasons = [...new Set((await Promise.all(stageCaptures.map((item) => item.finishReasonPromise))).filter((reason): reason is string => Boolean(reason)))];
   }
 }
 
@@ -316,7 +334,7 @@ function buildMarkdownReport(input: {
   error?: string;
 }): string {
   const rows = stages.map((stage) =>
-    `| ${stage.name} | ${stage.status.toUpperCase()} | ${stage.latencyMs} ms | ${stage.httpStatus ?? 'N/A'} | ${stage.tokenUsage.inputTokens ?? 'N/A'} / ${stage.tokenUsage.outputTokens ?? 'N/A'} / ${stage.tokenUsage.totalTokens ?? 'N/A'} | ${stage.validation.replaceAll('|', '\\|')} |`
+    `| ${stage.name} | ${stage.status.toUpperCase()} | ${stage.latencyMs} ms | ${stage.httpStatus ?? 'N/A'} | ${stage.tokenUsage.inputTokens ?? 'N/A'} / ${stage.tokenUsage.outputTokens ?? 'N/A'} / ${stage.tokenUsage.totalTokens ?? 'N/A'} | ${stage.finishReasons.join(', ') || 'N/A'} | ${stage.validation.replaceAll('|', '\\|')} |`
   ).join('\n');
   const promptPreview = (input.finalPrompts ?? []).slice(0, 3).map((item) =>
     `### ${item.sceneTitle} · ${item.shotId}\n\n**Box 1 — First Frame**\n\n${preview(item.boxes.box1FirstFrame)}\n\n**Box 2 — Last Frame**\n\n${preview(item.boxes.box2LastFrame)}\n\n**Box 3 — Motion / Cinematic**\n\n${preview(item.boxes.box3CompleteMotionAndCinematic)}`
@@ -348,9 +366,9 @@ function buildMarkdownReport(input: {
       : 'No idea was generated.',
     `- Result: **${input.error ? 'FAILED' : 'COMPLETED'}**`,
     '',
-    '| Stage | Status | Latency | HTTP | Tokens (in / out / total) | Validation |',
-    '|---|---:|---:|---:|---:|---|',
-    rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A |',
+    '| Stage | Status | Latency | HTTP | Tokens (in / out / total) | finish_reason | Validation |',
+    '|---|---:|---:|---:|---:|---|---|',
+    rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A | N/A |',
     '',
     '## Final Production Prompt Preview',
     '',

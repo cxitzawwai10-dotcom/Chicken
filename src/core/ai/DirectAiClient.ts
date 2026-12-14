@@ -115,15 +115,29 @@ export function buildJsonResponseDiagnostic(rawText: string, extraSecrets: Array
   return safe.length > 500 ? 'first 500 chars: ' + first + '\nlast 500 chars: ' + last : 'first 500 chars: ' + first;
 }
 
-export function parseStructuredJsonText<T>(rawText: string, provider: AiProviderId, extraSecrets: Array<string | undefined | null> = []): T {
+export function parseStructuredJsonText<T>(
+  rawText: string,
+  provider: AiProviderId,
+  extraSecrets: Array<string | undefined | null> = [],
+  finishReason: string | null = null
+): T {
   const cleaned = cleanJsonModelResponseText(rawText);
   const diagnostic = buildJsonResponseDiagnostic(rawText, extraSecrets);
+  const finishReasonLabel = finishReason ? ` (finish_reason=${finishReason})` : '';
+  if (finishReason && ['length', 'max_tokens'].includes(finishReason.toLowerCase())) {
+    throw new AiClientError({
+      code: 'INVALID_PROVIDER_RESPONSE',
+      statusCode: 502,
+      provider,
+      message: provider + ' returned truncated JSON' + finishReasonLabel + '. Refusing incomplete structured output. Sanitized raw response: ' + diagnostic,
+    });
+  }
   if (!cleaned) {
     throw new AiClientError({
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
       provider,
-      message: provider + ' returned an empty JSON response. Sanitized raw response: ' + diagnostic,
+      message: provider + ' returned an empty JSON response' + finishReasonLabel + '. Sanitized raw response: ' + diagnostic,
     });
   }
   try {
@@ -133,7 +147,7 @@ export function parseStructuredJsonText<T>(rawText: string, provider: AiProvider
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
       provider,
-      message: provider + ' returned malformed JSON: ' + (err instanceof Error ? err.message : String(err)) + '. Sanitized raw response: ' + diagnostic,
+      message: provider + ' returned malformed JSON' + finishReasonLabel + ': ' + (err instanceof Error ? err.message : String(err)) + '. Sanitized raw response: ' + diagnostic,
     });
   }
 }
@@ -605,7 +619,7 @@ export class DirectAiClient {
           throw createAbortedRequestError(resolved.provider);
         }
 
-        return parseStructuredJsonText<T>(result.text, resolved.provider, [runtimeOverrides?.ephemeralApiKey ?? this.defaults.ephemeralApiKey]);
+        return parseStructuredJsonText<T>(result.text, resolved.provider, [runtimeOverrides?.ephemeralApiKey ?? this.defaults.ephemeralApiKey], result.finishReason);
       } catch (err) {
         lastError = err;
         if (err instanceof AiClientError) {
