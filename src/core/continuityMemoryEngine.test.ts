@@ -460,3 +460,64 @@ test('approved continuity commit stamps the chapter that advances a plot thread'
   assert.equal(updatedThread.last_updated_chapter_id, 'CH_002');
   assert.ok(updatedThread.description.includes('The photograph back reveals a date.'));
 });
+
+
+test('Blueprint memory initialization prefers stable Character ID over a conflicting duplicate name', () => {
+  let project = createEmptyProject('PROJECT_CHARACTER_ID_INIT', 'Character ID Initialization');
+  project = applyGeneratedStoryBlueprint(project, makeBlueprintPayload(), 'Character identity fixture');
+  project = approveStoryBlueprintTransaction(project, 'Approve character identity fixture');
+  const initialized = initializeContinuityMemoryFromBlueprint(project);
+  const mayThu = initialized.story_memory.character_memory!.find((entry) => entry.character_id === 'CHAR_001')!;
+  initialized.story_memory.character_memory = [
+    { ...mayThu, character_id: 'CHAR_LEGACY', current_location: 'Wrong duplicate-name entry' },
+    { ...mayThu, current_location: 'Correct stable-ID entry' },
+  ];
+
+  const merged = initializeContinuityMemoryFromBlueprint(initialized);
+  const resolved = merged.story_memory.character_memory!.find((entry) => entry.character_id === 'CHAR_001');
+  assert.equal(resolved?.current_location, 'Correct stable-ID entry');
+  assert.equal(merged.story_memory.character_memory!.some((entry) => entry.character_id === 'CHAR_LEGACY'), true);
+});
+
+test('approved Chapter memory commit updates the Character ID target despite a conflicting character name', () => {
+  let project = createApprovedMultiChapterContinuityProject();
+  project = initializeContinuityMemoryFromBlueprint(project);
+  const originalMayThu = project.story_memory.character_memory!.find((entry) => entry.character_id === 'CHAR_001')!;
+  const originalUThein = project.story_memory.character_memory!.find((entry) => entry.character_id === 'CHAR_002')!;
+
+  const committed = commitChapterToContinuityMemory(
+    project,
+    'CH_002',
+    {
+      new_facts: [],
+      character_changes: [{
+        character_id: 'CHAR_002',
+        character_name: 'မေသူ',
+        location_id: null,
+        location_name: 'Updated by CHAR_002',
+        physical_condition: null,
+        emotional_condition: 'Updated by CHAR_002',
+        new_knowledge: [],
+        new_possessions: [],
+        removed_possessions: [],
+        clothing: null,
+        relationship_updates: [],
+        visual_change_note: null,
+      }],
+      timeline_events: [],
+      plot_thread_changes: [],
+      location_changes: [],
+      object_changes: [],
+    },
+    'Chapter 2 approved summary',
+    'Chapter 2 approved ending'
+  );
+
+  const mayThu = committed.story_memory.character_memory!.find((entry) => entry.character_id === 'CHAR_001');
+  const uThein = committed.story_memory.character_memory!.find((entry) => entry.character_id === 'CHAR_002');
+  assert.equal(mayThu?.current_location, originalMayThu.current_location);
+  assert.equal(mayThu?.emotional_state, originalMayThu.emotional_state);
+  assert.equal(uThein?.current_location, 'Updated by CHAR_002');
+  assert.equal(uThein?.emotional_state, 'Updated by CHAR_002');
+  assert.equal(originalUThein.character_id, 'CHAR_002');
+});

@@ -16,6 +16,21 @@ function isoNow(): string {
   return new Date().toISOString();
 }
 
+
+function findCharacterByIdOrUniqueName<T>(
+  entries: T[],
+  characterId: string | null | undefined,
+  characterName: string | null | undefined,
+  getId: (entry: T) => string,
+  getName: (entry: T) => string
+): T | undefined {
+  if (characterId) return entries.find((entry) => getId(entry) === characterId);
+  const normalizedName = characterName?.trim() ?? '';
+  if (!normalizedName) return undefined;
+  const matches = entries.filter((entry) => getName(entry).trim() === normalizedName);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function nextUniqueId(project: NovelProject, prefix: string): string {
   const existing = new Set(project.used_ids);
   let counter = 1;
@@ -38,16 +53,18 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
 
   const existingCharMem = next.story_memory.character_memory ?? [];
   const findExistingCharMem = (charId: string, name: string) =>
-    existingCharMem.find(
-      (m) => m.character_id === charId || (name.trim() && m.name.trim() === name.trim())
-    );
+    findCharacterByIdOrUniqueName(existingCharMem, charId, name, (m) => m.character_id, (m) => m.name);
 
   const rawCharEntries: CharacterMemoryStateEntry[] = (
     bpSource?.character_architecture?.length
       ? bpSource.character_architecture.map((ca) => {
           const prevMem = findExistingCharMem(ca.character_id, ca.name);
-          const baseChar = next.characters.find(
-            (c) => c.character_id === ca.character_id || c.character_name === ca.name
+          const baseChar = findCharacterByIdOrUniqueName(
+            next.characters,
+            ca.character_id,
+            ca.name,
+            (character) => character.character_id,
+            (character) => character.character_name
           );
           if (prevMem) {
             // Additive merge: preserve runtime deltas (location, physical, emotional, secrets, possessions, status)
@@ -341,10 +358,12 @@ export function validateChapterContinuityAgainstMemory(
   // Check proposal object ownership / character presence plausibility
   if (proposal) {
     for (const cc of proposal.character_changes) {
-      const knownDead = charMemory.find(
-        (m) =>
-          (m.character_id === cc.character_id || m.name === cc.character_name) &&
-          m.status === 'deceased'
+      const knownDead = findCharacterByIdOrUniqueName(
+        charMemory,
+        cc.character_id,
+        cc.character_name,
+        (memory) => memory.character_id,
+        (memory) => memory.name
       );
       if (knownDead && cc.physical_condition && !/deceased|dead|သေဆုံး/i.test(cc.physical_condition)) {
         warnings.push(
@@ -475,8 +494,12 @@ export function commitChapterToContinuityMemory(
 
   // 2. Character state + structured character_memory
   for (const cc of proposal.character_changes) {
-    const legacyChar = next.story_memory.character_states.find(
-      (c) => c.character_id === cc.character_id || c.character_name === cc.character_name
+    const legacyChar = findCharacterByIdOrUniqueName(
+      next.story_memory.character_states,
+      cc.character_id,
+      cc.character_name,
+      (character) => character.character_id,
+      (character) => character.character_name
     );
     if (legacyChar) {
       legacyChar.state_history.push({
@@ -516,9 +539,14 @@ export function commitChapterToContinuityMemory(
       }
     }
 
-    const idx = charMem.findIndex(
-      (m) => m.character_id === cc.character_id || m.name === cc.character_name
+    const existingCharacterMemory = findCharacterByIdOrUniqueName(
+      charMem,
+      cc.character_id,
+      cc.character_name,
+      (memory) => memory.character_id,
+      (memory) => memory.name
     );
+    const idx = existingCharacterMemory ? charMem.indexOf(existingCharacterMemory) : -1;
     const isMarkedDeceased = Boolean(
       cc.physical_condition && /\b(deceased|dead)\b|သေဆုံး|ကွယ်လွန်/i.test(cc.physical_condition)
     );
