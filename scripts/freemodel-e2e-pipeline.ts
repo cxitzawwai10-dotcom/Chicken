@@ -369,14 +369,31 @@ export const FREEMODEL_E2E_MODES = [
 
 export type FreeModelE2EMode = (typeof FREEMODEL_E2E_MODES)[number];
 
+/** Runs the novel-prose and chapter-approval transaction only for Novel production. */
+export async function runNovelChapterApprovalForMode<TDraft, TApproved>(
+  productionMode: 'novel' | 'direct_video',
+  generateChapter: () => Promise<TDraft>,
+  approveChapter: (draft: TDraft) => Promise<TApproved> | TApproved
+): Promise<TApproved | null> {
+  if (productionMode !== 'novel') return null;
+  const draft = await generateChapter();
+  return approveChapter(draft);
+}
+
 export function resolveFreeModelE2EMode(value: string | undefined): {
   mode: FreeModelE2EMode;
   storyCreationMode: 'generate_ideas' | 'ai_novel_creation';
   productionMode: 'novel' | 'direct_video';
 } {
-  const mode: FreeModelE2EMode = FREEMODEL_E2E_MODES.includes(value as FreeModelE2EMode)
-    ? value as FreeModelE2EMode
-    : 'generate_ideas_direct_video';
+  const normalized = value?.trim().toLowerCase();
+  const aliases: Record<string, FreeModelE2EMode> = {
+    direct_video: 'generate_ideas_direct_video',
+    story_input_direct_video: 'generate_ideas_direct_video',
+    novel: 'generate_ideas_novel',
+  };
+  const mode: FreeModelE2EMode = FREEMODEL_E2E_MODES.includes(normalized as FreeModelE2EMode)
+    ? normalized as FreeModelE2EMode
+    : aliases[normalized ?? ''] ?? 'generate_ideas_direct_video';
   return {
     mode,
     storyCreationMode: mode.startsWith('ai_novel_creation_') ? 'ai_novel_creation' : 'generate_ideas',
@@ -642,30 +659,69 @@ export async function runSmokeTest(): Promise<void> {
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       const firstChapterId = project.story_blueprint.chapter_outlines[0]?.chapter_id;
       if (!firstChapterId) throw new Error('Approved Blueprint has no chapter outline.');
-      const chapterDraft = await runSingleChapterPipeline(project, {
-        chapterId: firstChapterId,
-        mode: 'generate',
-        aiGenerators: {
-          generateSingleChapterStreamed: (chapterProject, chapterId, mode, options) =>
-            generateSingleChapterStreamedDirect(chapterProject, chapterId, mode, options, byok, client, runtime),
-        },
-      });
-      project = chapterDraft.project;
-      continuityFindings = extractChapterContinuityFindings(project, firstChapterId);
-      if (!chapterDraft.completed) {
-        const findingsSummary = buildChapterContinuityFailureSummary(continuityFindings);
-        throw new Error([chapterDraft.blockedReason || `Chapter ${firstChapterId} did not complete draft generation.`, findingsSummary].filter(Boolean).join('\n'));
+      if (selectedMode.productionMode === 'novel') {
+        await runNovelChapterApprovalForMode(
+          selectedMode.productionMode,
+          async () => {
+            const chapterDraft = await runSingleChapterPipeline(project!, {
+              chapterId: firstChapterId,
+              mode: 'generate',
+              aiGenerators: {
+                generateSingleChapterStreamed: (chapterProject, chapterId, mode, options) =>
+                  generateSingleChapterStreamedDirect(chapterProject, chapterId, mode, options, byok, client, runtime),
+              },
+            });
+            project = chapterDraft.project;
+            continuityFindings = extractChapterContinuityFindings(project, firstChapterId);
+            if (!chapterDraft.completed) {
+              const findingsSummary = buildChapterContinuityFailureSummary(continuityFindings);
+              throw new Error([chapterDraft.blockedReason || `Chapter ${firstChapterId} did not complete draft generation.`, findingsSummary].filter(Boolean).join('\\n'));
+            }
+            return chapterDraft.project;
+          },
+          (chapterProject) => {
+            project = approveSingleChapterTransaction(chapterProject, firstChapterId,
+              'Explicitly approved by isolated manual GitHub Actions E2E smoke-test harness after canonical chapter generation.');
+            const approvedChapter = project.chapters.find((chapter) => chapter.chapter_id === firstChapterId);
+            if (!approvedChapter || approvedChapter.approval_status !== 'approved' ||
+                approvedChapter.chapter_lifecycle_status !== 'APPROVED' || approvedChapter.explicitly_approved_by_user !== true) {
+              throw new Error(`Canonical approval transaction did not explicitly approve chapter ${firstChapterId}.`);
+            }
+            approvedChapterCount = project.chapters.filter((chapter) => chapter.approval_status === 'approved' &&
+              chapter.chapter_lifecycle_status === 'APPROVED' && chapter.explicitly_approved_by_user === true).length;
+            if (approvedChapterCount < 1) throw new Error('No explicitly approved chapters are available for Process 02.');
+            return project;
+          }
+        );
+      } else {
+        // Transient adapter: the approved Blueprint outline is the source of truth in Direct Video.
+        // This record is never persisted and does not create a novel-prose approval transaction.
+        const approvedOutline = project.story_blueprint.chapter_outlines.find((chapter) => chapter.chapter_id === firstChapterId);
+        if (!approvedOutline) throw new Error(`Approved Blueprint chapter ${firstChapterId} is unavailable.`);
+        if (!project.chapters.some((chapter) => chapter.chapter_id === firstChapterId)) {
+          project.chapters.push({
+            chapter_id: approvedOutline.chapter_id,
+            chapter_number: approvedOutline.chapter_number,
+            title: approvedOutline.title,
+            objective: approvedOutline.objective,
+            status: 'completed',
+            approval_status: 'not_required',
+            chapter_lifecycle_status: 'APPROVED',
+            explicitly_approved_by_user: false,
+            parts: [],
+            chapter_summary: approvedOutline.chapter_summary || approvedOutline.objective,
+            chapter_ending: approvedOutline.ending_hook_or_transition || '',
+            approved_version_id: project.story_blueprint.approved_version_id || project.story_blueprint.current_version_id || null,
+            approved_at: project.story_blueprint.approved_at || null,
+            source_blueprint_version: project.story_blueprint.approved_version,
+            source_blueprint_version_id: project.story_blueprint.approved_version_id || null,
+            source_blueprint_hash: project.story_blueprint.approved_content_hash || null,
+            stale_against_blueprint: false,
+            stale_reason: null,
+            versions: [],
+          });
+        }
       }
-      project = approveSingleChapterTransaction(chapterDraft.project, firstChapterId,
-        'Explicitly approved by isolated manual GitHub Actions E2E smoke-test harness after canonical chapter generation.');
-      const approvedChapter = project.chapters.find((chapter) => chapter.chapter_id === firstChapterId);
-      if (!approvedChapter || approvedChapter.approval_status !== 'approved' ||
-          approvedChapter.chapter_lifecycle_status !== 'APPROVED' || approvedChapter.explicitly_approved_by_user !== true) {
-        throw new Error(`Canonical approval transaction did not explicitly approve chapter ${firstChapterId}.`);
-      }
-      approvedChapterCount = project.chapters.filter((chapter) => chapter.approval_status === 'approved' &&
-        chapter.chapter_lifecycle_status === 'APPROVED' && chapter.explicitly_approved_by_user === true).length;
-      if (approvedChapterCount < 1) throw new Error('No explicitly approved chapters are available for Process 02.');
       const scenes = await convertChapterToScenesDirect(project, firstChapterId, byok, client, runtime);
       if (!Array.isArray(scenes) || scenes.length === 0) throw new Error('Screenplay conversion returned no scenes.');
       project.scenes.push(...scenes);
