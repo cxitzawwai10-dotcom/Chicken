@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T14:55:33.968Z
-- **Current main commit:** [9fd9a172d9a8](https://github.com/cxitzawwai10-dotcom/Chicken/commit/9fd9a172d9a834c24b13d87cfa18873a01da6e27)
+- **Last updated (UTC):** 2026-12-14T14:55:58.019Z
+- **Current main commit:** [04f754fc8605](https://github.com/cxitzawwai10-dotcom/Chicken/commit/04f754fc8605ec8130a294fc71fc0cb70036cdb4)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#206](https://github.com/cxitzawwai10-dotcom/Chicken/pull/206) | ci: add manual FreeModel E2E pipeline smoke test | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49314922768) |
+| [#206](https://github.com/cxitzawwai10-dotcom/Chicken/pull/206) | ci: add manual FreeModel E2E pipeline smoke test | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49314922768) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
