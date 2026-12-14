@@ -1149,20 +1149,20 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
 
 function validateEnvironmentShotAgainstLock(shot: ShotRecord, lock: string, previousShot: ShotRecord | null): void {
   const block = [shot.environment, shot.lighting, shot.color_palette, shot.first_frame_prompt, shot.motion_prompt, shot.last_frame_prompt].filter(Boolean).join(' ');
-  const approvedWeather = (lock.match(/approved_weather=([^\\n]+)/)?.[1] ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+  const approvedWeather = (lock.match(/approved_weather=([^\n]+)/)?.[1] ?? '').split(',').map((v) => v.trim()).filter(Boolean);
   if (environmentMarkers(block, 'weather').some((marker) => !approvedWeather.includes(marker))) {
     throw new Error(`Shot ${shot.shot_id} introduces weather outside the Approved Blueprint environment lock.`);
   }
-  const expectedTime = lock.match(/day_or_night=([^\\n]+)/)?.[1]?.trim();
+  const expectedTime = lock.match(/day_or_night=([^\n]+)/)?.[1]?.trim();
   if (environmentMarkers(block, 'time').some((marker) => marker !== expectedTime)) {
     throw new Error(`Shot ${shot.shot_id} changes day/night state against the Approved Blueprint environment lock.`);
   }
-  const approvedStyle = lock.match(/art_visual_style=([^\\n]+)/)?.[1]?.trim() ?? '';
+  const approvedStyle = lock.match(/art_visual_style=([^\n]+)/)?.[1]?.trim() ?? '';
   const approvedStyleMarkers = environmentMarkers(approvedStyle, 'style');
   if (environmentMarkers(block, 'style').some((marker) => !approvedStyleMarkers.includes(marker))) {
     throw new Error(`Shot ${shot.shot_id} introduces an unapproved art/visual style.`);
   }
-  const approvedLighting = (lock.match(/lighting_baseline=([^\\n]+)/)?.[1] ?? '');
+  const approvedLighting = (lock.match(/lighting_baseline=([^\n]+)/)?.[1] ?? '');
   const approvedLightingMarkers = environmentMarkers(approvedLighting, 'lighting');
   const shotLightingMarkers = environmentMarkers(shot.lighting || '', 'lighting');
   if (shotLightingMarkers.some((marker) => !approvedLightingMarkers.includes(marker))) {
