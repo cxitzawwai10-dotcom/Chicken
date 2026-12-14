@@ -2895,6 +2895,17 @@ export async function runCinematicProductionPipeline(
         const afterScenesCheck = await checkControlInterrupt('converting_novel_into_screenplay', taskDesc);
         if (afterScenesCheck) return afterScenesCheck;
 
+        const invalidChapterScene = rawScenes.find(
+          (scene) => scene.source_chapter_id?.trim() !== selectedSnapCh.chapter_id
+        );
+        if (invalidChapterScene) {
+          return await failStage(
+            'converting_novel_into_screenplay',
+            'failed',
+            `Scene ${invalidChapterScene.scene_id || '(missing ID)'} references Chapter "${invalidChapterScene.source_chapter_id || '(missing)'}" instead of selected Chapter "${selectedSnapCh.chapter_id}". Existing Chapter scenes were preserved.`
+          );
+        }
+
         if (!isResuming) {
           const oldTargetSceneIds = new Set(
             project.scenes
