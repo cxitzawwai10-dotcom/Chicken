@@ -1010,7 +1010,7 @@ test('Approved Environment Identity Lock preserves approved location, layout, ni
     first_frame_prompt: 'A rainy night at the old railway station.',
     motion_prompt: 'The character walks slowly through the rainy station.',
     last_frame_prompt: 'The character stops beneath the lantern.', voice_direction: 'No dialogue.',
-  } as ShotRecord, context);
+  } as unknown as ShotRecord, context);
   assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.match(shot.last_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
@@ -1035,7 +1035,7 @@ test('Environment Identity Lock blocks weather, lighting, and visual-style drift
     color_palette: 'Muted monochrome film noir.', first_frame_prompt: 'A rainy night at the station.',
     motion_prompt: 'The character moves through the station.', last_frame_prompt: 'The character stops beneath a lantern.',
     voice_direction: 'No dialogue.', ...overrides,
-  } as ShotRecord);
+  } as unknown as ShotRecord);
   assert.throws(() => stampShotCharacterIdentityLock(makeShot({ environment: 'Old railway station in bright sunny daylight.' }), context), /weather outside|day\/night state/);
   assert.throws(() => stampShotCharacterIdentityLock(makeShot({ lighting: 'Bright fluorescent lighting.' }), context), /unapproved lighting source/);
   assert.throws(() => stampShotCharacterIdentityLock(makeShot({ color_palette: 'Anime cel-shaded saturated palette.' }), context), /unapproved art\/visual style/);
@@ -1053,7 +1053,7 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
     motion_prompt: 'The character walks from the platform to the doorway.',
     last_frame_prompt: 'The character reaches the doorway without changing identity.',
     voice_direction: 'No dialogue.',
-  } as ShotRecord, context);
+  } as unknown as ShotRecord, context);
   assert.match(shot.character_identity_lock, /CANONICAL CHARACTER IDENTITY LOCK/);
   assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.ok(context.provenance?.blueprint_content_hash);
@@ -1066,8 +1066,9 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
   project.shots.push({
     shot_id: 'SHOT_P52_PREVIOUS', scene_id: previousScene.scene_id, shot_number: 1,
     approval_status: 'approved', character_ids: [...context.character_ids],
-  } as ShotRecord);
+  } as unknown as ShotRecord);
   const characterId = context.character_ids[0];
+  assert.ok(characterId);
   assert.ok(characterId);
   const characterState = (stateId: string, physical: string, clothing: string, expression: string) => ({
     state_id: stateId, character_id: characterId, character_name: 'Approved Character',
