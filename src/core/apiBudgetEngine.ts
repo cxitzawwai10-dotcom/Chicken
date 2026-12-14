@@ -787,14 +787,31 @@ export function buildSelectiveChapterContext(
       `Chapter context contains ${timelineEvents.length} prior confirmed timeline events; the selective context limit is 12.`
     );
   }
-  const confirmedTimelineEvents = timelineEvents.slice(-12).map((event) => ({
-    event_id: event.event_id,
-    chapter_id: event.chapter_id,
-    story_time: event.story_time,
-    event_description: event.event_description,
-    location_id: event.location_id,
-    involved_characters: event.involved_characters.filter((id) => canonicalCharacterMap.has(id)),
-  }));
+  const confirmedTimelineEvents = timelineEvents.slice(-12).map((event) => {
+    const unsupportedCharacterIds = event.involved_characters.filter(
+      (id) => !canonicalCharacterMap.has(id)
+    );
+    if (unsupportedCharacterIds.length > 0) {
+      referenceWarnings.push(
+        `Confirmed timeline event "${event.event_id}" references Character ID(s) absent from the approved Blueprint (${unsupportedCharacterIds.join(', ')}); unsupported references were excluded.`
+      );
+    }
+    const hasUnsupportedLocation =
+      event.location_id !== null && !canonicalLocationMap.has(event.location_id);
+    if (hasUnsupportedLocation) {
+      referenceWarnings.push(
+        `Confirmed timeline event "${event.event_id}" references Location ID "${event.location_id}" absent from the approved Blueprint; the unsupported location reference was excluded.`
+      );
+    }
+    return {
+      event_id: event.event_id,
+      chapter_id: event.chapter_id,
+      story_time: event.story_time,
+      event_description: event.event_description,
+      location_id: hasUnsupportedLocation ? null : event.location_id,
+      involved_characters: event.involved_characters.filter((id) => canonicalCharacterMap.has(id)),
+    };
+  });
 
   const timelineMemory = (project.story_memory.timeline_memory ?? [])
     .filter((entry) => {
