@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T15:04:47.289Z
-- **Current main commit:** [5697ee5a11ef](https://github.com/cxitzawwai10-dotcom/Chicken/commit/5697ee5a11ef8b5f14f7b619bfc68c9be30c709b)
+- **Last updated (UTC):** 2026-12-14T15:04:59.067Z
+- **Current main commit:** [e9eac2b4626a](https://github.com/cxitzawwai10-dotcom/Chicken/commit/e9eac2b4626a8f94b4a080e4193b237cade41dbf)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#207](https://github.com/cxitzawwai10-dotcom/Chicken/pull/207) | fix(ci): finalize FreeModel E2E output and progress tracking |
 | [#206](https://github.com/cxitzawwai10-dotcom/Chicken/pull/206) | ci: add manual FreeModel E2E pipeline smoke test |
 | [#205](https://github.com/cxitzawwai10-dotcom/Chicken/pull/205) | docs: sync progress for merged PRs #203 and #204 |
 | [#204](https://github.com/cxitzawwai10-dotcom/Chicken/pull/204) | fix(ai): allow Custom providers 60s to start responding |
 | [#203](https://github.com/cxitzawwai10-dotcom/Chicken/pull/203) | feat(openai): support custom Base URLs in Local Mode |
-| [#201](https://github.com/cxitzawwai10-dotcom/Chicken/pull/201) | feat(ci): add Smart Telegram Command Center |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#207](https://github.com/cxitzawwai10-dotcom/Chicken/pull/207) | fix(ci): finalize FreeModel E2E output and progress tracking | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49316275231) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
