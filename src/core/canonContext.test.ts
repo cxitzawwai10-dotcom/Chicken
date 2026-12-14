@@ -645,9 +645,9 @@ test('approved Blueprint deterministic pipeline contract produces a canon-locked
   assert.equal(boxes.box2LastFrame, canonLockedShot.last_frame_prompt);
   assert.match(boxes.box1FirstFrame, /grey raincoat/);
   assert.match(boxes.box2LastFrame, /same film canister is still in the left hand/);
-  assert.match(boxes.box3CompleteCinematic, /Motion Prompt/);
-  assert.match(boxes.box3CompleteCinematic, /Shot Transition & Continuity/);
-  assert.match(boxes.box3CompleteCinematic, /No smartphone/);
-  assert.match(boxes.box3CompleteCinematic, /Steady rain against the window/);
-  assert.ok(boxes.box1FirstFrame.length > 0 && boxes.box2LastFrame.length > 0 && boxes.box3CompleteCinematic.length > 0);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /Motion Prompt/);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /Shot Transition & Continuity/);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /No smartphone/);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /Steady rain against the window/);
+  assert.ok(boxes.box1FirstFrame.length > 0 && boxes.box2LastFrame.length > 0 && boxes.box3CompleteMotionAndCinematic.length > 0);
 });
