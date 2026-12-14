@@ -23,10 +23,10 @@ import type {
 const OPENAI_CHAT_COMPLETIONS_URL = 'https://api.openai.com/v1/chat/completions';
 
 function extractCustomJsonResponse(text: string): string {
-  const cleaned = text.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();
-  const fenced = cleaned.match(/```(?:json)?\\s*([\\s\\S]*?)```/i);
+  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fenced = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const source = fenced?.[1]?.trim() || cleaned;
-  const start = source.search(/[\\[{]/);
+  const start = source.search(/[\[{]/);
   if (start < 0) {
     try { JSON.parse(source); return source; } catch { return cleaned; }
   }
@@ -39,7 +39,7 @@ function extractCustomJsonResponse(text: string): string {
     const char = source[index];
     if (inString) {
       if (escaped) escaped = false;
-      else if (char === '\\\\') escaped = true;
+      else if (char === '\\') escaped = true;
       else if (char === '"') inString = false;
       continue;
     }
