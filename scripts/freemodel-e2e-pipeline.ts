@@ -568,7 +568,8 @@ export async function runSmokeTest(): Promise<void> {
   const finalPrompts: Array<{ shotId: string; sceneTitle: string; boxes: ReturnType<typeof formatShotThreeBoxes> }> = [];
   let projectTitle: string | undefined;
   let generatedIdea: StoryIdeaItem | undefined;
-  let approvedChapterCount = 0;\n  let continuityFindings: ChapterContinuityFinding[] = [];
+  let approvedChapterCount = 0;
+  let continuityFindings: ChapterContinuityFinding[] = [];
   let macroOutline: Awaited<ReturnType<typeof generateMacroOutlineDirect>> | undefined;
   let project: ReturnType<typeof createEmptyProject> | undefined;
   try {
