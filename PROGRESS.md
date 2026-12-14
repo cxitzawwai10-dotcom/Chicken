@@ -6,7 +6,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `d5166e8c7aaec4ca1c6290f598f9c1f89d30b194` (P5.2 production-wiring follow-up PR #200 merge commit).
+- Main HEAD at review: `0d9ba1cc796d0db6940f77868322462034f4a2f2` (status refresh after merged PR #211).
 
 ## Phase tracker
 
@@ -142,8 +142,8 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Fix branch: `fix/freemodel-e2e-seed-key`; the runner validates and masks the environment key, seeds safe masked Custom-provider metadata into the in-memory vault cache, and binds that key pool plus the selected model into the Stage 1 provider context. The raw API key remains ephemeral in direct transport only and is excluded from reports/artifacts.
 - `FREEMODEL_BASE_URL` defaults to `https://freemodel.in/v1` in both workflow and runner. Production application files remain untouched.
 - Regression tests cover successful Custom-key seeding, default base URL, selected model metadata, masked-only storage, absence of raw secret in stored metadata, and missing-key rejection.
-- **Status:** PR pending; update this entry with PR number and exact CI/actionlint results after opening and validating the atomic PR.
-- **Next:** Re-run the manual FreeModel E2E workflow after merge to verify live provider execution.
+- **Status:** **Merged/completed** in PR #208 at 2026-12-14 15:23:15 UTC. Merge commit: `66cbd0d2fbe2d62354024dd8aab0fada922bee11`.
+- **Validation:** PR #208 CI and actionlint passed; raw API key remains ephemeral and masked. Subsequent live E2E verification is tracked below.
 
 
 ## FreeModel E2E Generate Idea Stage 0
@@ -154,8 +154,8 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Manual workflow inputs: optional `genre` (default `Romance / Drama`) and optional `idea_prompt`; blank seed requests a fresh idea in the selected genre. Model default remains `gpt-6.2-astra`.
 - Stage 0 latency, token usage, and generated idea text are included in the GitHub Step Summary, Telegram success/failure summaries, and `freemodel-e2e-output` JSON/Markdown artifacts. Existing 180,000ms stage timeout and secret masking remain intact.
 - Regression tests cover fresh-idea genre prompting, optional seed topic handling, and full generated-idea handoff into Story Input. Production application source files are not modified.
-- **Status:** Implementation committed; PR and CI/actionlint validation pending.
-- **Next:** Open one atomic PR after local structural review; confirm TypeScript tests and actionlint in CI, then manually dispatch the workflow to validate live FreeModel generation and inspect its artifact/logs.
+- **Status:** **Merged/completed** in PR #210 at 2026-12-14 16:01:22 UTC. Merge commit: `61940cbdd437ae3698a171a2faf8673b5f3caf08`.
+- **Validation:** PR #210 added Stage 0 Generate Idea, transfers the generated quality-checked idea into Story Input, and passed its required CI/actionlint checks. Live E2E remains separately validated by manual dispatch.
 
 
 ## Custom provider JSON mode and response extraction
@@ -164,5 +164,18 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Custom OpenAI-compatible requests explicitly send `response_format: { type: "json_object" }` whenever JSON output is requested, independent of discovered-model capability metadata. Other providers retain their existing schema/capability behavior.
 - Server Gateway and Android Native Direct API extract the first balanced, valid JSON object/array from Custom JSON responses, including responses wrapped in Markdown fences or surrounding prose; streamed Custom JSON is normalized after stream completion.
 - Regression coverage exercises the FreeModel-style Custom model ID, forced JSON request mode, Markdown-decorated output, and Native Direct transport. Existing provider routing, keyId-only native bridge, SSRF pinning, timeout/cancellation, and non-Custom JSON behavior are preserved.
-- **Status:** PR #211 opened at https://github.com/cxitzawwai10-dotcom/Chicken/pull/211 from `fix/custom-json-extraction`; CI validation in progress. The JSON scanner escape correction is included in the PR head.
-- **Next:** Verify TypeScript, unit tests, Web build, Android Debug/Release builds, and Android JVM tests; report PASS only after all required checks complete.
+- **Status:** **Merged/completed** in PR #211 at 2026-12-14 16:34:25 UTC. Merge commit: `3f595ba8759c99614eeabf7f2f2b9b90a52c9a30`.
+- **Validation:** CI passed TypeScript, 495/495 unit tests, Web production build, Android Debug/Release APK builds, and Android JVM tests. This establishes JSON mode and balanced extraction; live Run #7 subsequently exposed prose-only malformed output, addressed by the follow-up recorded below.
+
+
+## FreeModel Custom JSON repair, diagnostics, and mode selector
+
+- Branch: `fix/custom-idea-json-and-modes`, based on `main` HEAD `0d9ba1cc796d0db6940f77868322462034f4a2f2`.
+- Live Run #7 ([49337761963](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49337761963)) passed type checking, 495/495 unit tests, and 9/9 pipeline tests, but Stage 0 failed parsing Burmese prose: `Custom returned malformed JSON: Unrecognized token 'ဇ'`. The model call itself returned HTTP 200 with 3,915 output tokens.
+- `DirectAiClient.generateStructuredJson()` now adds a Custom-only JSON-only system guard, concise-string requirements, and one strict repair retry for malformed/empty JSON, including when optional JSON retry settings are zero. Existing non-Custom retry and transport safeguards remain unchanged.
+- Malformed JSON errors include sanitized first/last 500-character snippets; known ephemeral API keys are explicitly scrubbed. E2E stage errors carry this diagnostic into the JSON/Markdown artifact.
+- Workflow mode selector exposes the four active UI combinations: `generate_ideas_novel`, `generate_ideas_direct_video`, `ai_novel_creation_novel`, and `ai_novel_creation_direct_video`. Legacy `manual_story` and `chatgpt_assistant` values are excluded because the active Story Input UI does not expose them.
+- Selected mode is wired to `story_creation_mode` and `production_mode`, and recorded in the Step Summary, Telegram notifications, and JSON/Markdown artifacts.
+- **Files changed:** `src/core/ai/DirectAiClient.ts`, `src/core/ai/DirectAiClient.test.ts`, `scripts/freemodel-e2e-pipeline.ts`, `scripts/freemodel-e2e-pipeline.test.ts`, `.github/workflows/freemodel-e2e-pipeline.yml`, and this tracker.
+- **Status:** Implementation in progress; PR and CI/actionlint validation pending. No claim of successful live FreeModel generation or physical Android-device testing.
+- **Next:** Run targeted tests, TypeScript, full suite, actionlint, Web build, Android Debug/Release builds and JVM tests; open one PR after verification.

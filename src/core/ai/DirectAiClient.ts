@@ -107,14 +107,23 @@ export function cleanJsonModelResponseText(rawText: string): string {
     .trim();
 }
 
-export function parseStructuredJsonText<T>(rawText: string, provider: AiProviderId): T {
+export function buildJsonResponseDiagnostic(rawText: string, extraSecrets: Array<string | undefined | null> = []): string {
+  const safe = scrubSecretsFromText(String(rawText || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim(), extraSecrets);
+  if (!safe) return '[empty response]';
+  const first = safe.slice(0, 500);
+  const last = safe.length > 500 ? safe.slice(-500) : '';
+  return safe.length > 500 ? 'first 500 chars: ' + first + '\nlast 500 chars: ' + last : 'first 500 chars: ' + first;
+}
+
+export function parseStructuredJsonText<T>(rawText: string, provider: AiProviderId, extraSecrets: Array<string | undefined | null> = []): T {
   const cleaned = cleanJsonModelResponseText(rawText);
+  const diagnostic = buildJsonResponseDiagnostic(rawText, extraSecrets);
   if (!cleaned) {
     throw new AiClientError({
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
       provider,
-      message: `${provider} returned an empty JSON response.`,
+      message: provider + ' returned an empty JSON response. Sanitized raw response: ' + diagnostic,
     });
   }
   try {
@@ -124,7 +133,7 @@ export function parseStructuredJsonText<T>(rawText: string, provider: AiProvider
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
       provider,
-      message: `${provider} returned malformed JSON: ${err instanceof Error ? err.message : String(err)}`,
+      message: provider + ' returned malformed JSON: ' + (err instanceof Error ? err.message : String(err)) + '. Sanitized raw response: ' + diagnostic,
     });
   }
 }
@@ -544,7 +553,10 @@ export class DirectAiClient {
     runtimeOverrides?: DirectAiClientRuntimeOptions
   ): Promise<T> {
     const resolved = this.resolveExecutionContext(context, request.signal);
-    const maxRetries = Math.max(0, Math.min(2, request.maxJsonRetries ?? 1));
+    const customJsonRepair = resolved.provider === 'Custom';
+    const maxRetries = customJsonRepair
+      ? Math.max(1, Math.min(2, request.maxJsonRetries ?? 1))
+      : Math.max(0, Math.min(2, request.maxJsonRetries ?? 1));
     const retryTransient = request.retryTransientErrors ?? true;
     let lastError: unknown;
 
@@ -555,8 +567,15 @@ export class DirectAiClient {
 
       const correctionSuffix =
         attempt > 0
-          ? '\n\n[CORRECTION REQUIRED: Previous output was invalid JSON. Return strictly valid JSON matching the requested schema.]'
+          ? '\n\n[STRICT JSON REPAIR: Your previous response was not valid JSON. Return ONLY one concise, minified JSON object matching the requested schema. Do not include Markdown, code fences, explanations, reasoning, or Burmese/English prose outside JSON. Keep every string field concise and complete.]'
           : '';
+      const schemaGuard = customJsonRepair && request.responseSchema
+        ? '\n\nRequired JSON schema (follow keys, types, and required fields exactly): ' + JSON.stringify(request.responseSchema)
+        : '';
+      const jsonOnlyGuard = customJsonRepair
+        ? 'You are a JSON-only response engine. Output ONLY one syntactically valid, minified JSON object matching the supplied schema. No Markdown, code fences, comments, explanations, reasoning, preamble, or trailing text in Burmese or English. Keep all string values concise (one short sentence or phrase where possible), preserve every required key, and finish the complete JSON object. Never exceed the requested output budget.' + schemaGuard
+        : '';
+      const attemptSystemInstruction = [request.systemInstruction?.trim(), jsonOnlyGuard].filter(Boolean).join('\n\n');
 
       const attemptPrompt = request.userPrompt.trim()
         ? `${request.userPrompt}${correctionSuffix}`
@@ -573,6 +592,7 @@ export class DirectAiClient {
         const result = await this.generate(
           {
             ...request,
+            systemInstruction: attemptSystemInstruction || undefined,
             userPrompt: attemptPrompt,
             contentsParts: attemptParts,
             responseFormat: 'json',
@@ -585,12 +605,15 @@ export class DirectAiClient {
           throw createAbortedRequestError(resolved.provider);
         }
 
-        return parseStructuredJsonText<T>(result.text, resolved.provider);
+        return parseStructuredJsonText<T>(result.text, resolved.provider, [runtimeOverrides?.ephemeralApiKey ?? this.defaults.ephemeralApiKey]);
       } catch (err) {
         lastError = err;
         if (err instanceof AiClientError) {
           if (err.code === 'REQUEST_ABORTED') {
             throw err;
+          }
+          if (customJsonRepair && attempt < maxRetries && err.code === 'INVALID_PROVIDER_RESPONSE' && /malformed JSON|empty JSON response/i.test(err.message)) {
+            continue;
           }
           const retryMetadata = err as AiClientError & {
             requestDispatched?: unknown;
