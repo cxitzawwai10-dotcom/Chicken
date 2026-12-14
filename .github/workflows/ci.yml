@@ -523,7 +523,6 @@ jobs:
         with:
           pattern: chicken-ci-logs-*
           path: failure-logs
-          merge-multiple: true
 
       - name: Post detailed failure comment on the pull request
         if: ${{ github.event_name == 'pull_request' }}
@@ -606,7 +605,7 @@ jobs:
           if not token or not chat or not message_id:
               print("::notice::Telegram failure update skipped; live card is unavailable or secrets are not configured.")
               raise SystemExit(0)
-          files=sorted(pathlib.Path("failure-logs").glob("*.log"))
+          files=sorted(pathlib.Path("failure-logs").glob("**/build.log"))
           lines=[]
           for path in files:
               try:
