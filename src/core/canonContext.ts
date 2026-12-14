@@ -1193,7 +1193,8 @@ function appendEnvironmentLock(prompt: string, lock: string): string {
   const clean = index >= 0 ? prompt.slice(0, index).trimEnd() : prompt.trimEnd();
   return clean + (clean ? '\n\n' : '') + lock;
 }
-\nexport function resolveShotProductionContext(
+
+export function resolveShotProductionContext(
   project: NovelProject,
   scene: SceneRecord,
   targetShotId?: string
