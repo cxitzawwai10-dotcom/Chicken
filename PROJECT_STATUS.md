@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T17:45:57.718Z
-- **Current main commit:** [3211bcfabfb1](https://github.com/cxitzawwai10-dotcom/Chicken/commit/3211bcfabfb12a81c2e1f4a1fce33f30bbbbdb70)
+- **Last updated (UTC):** 2026-12-14T17:49:18.077Z
+- **Current main commit:** [593c0f6d3003](https://github.com/cxitzawwai10-dotcom/Chicken/commit/593c0f6d3003dc0a4a5f7de1da969ef9158f468e)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#214](https://github.com/cxitzawwai10-dotcom/Chicken/pull/214) | fix(e2e): explicitly approve generated chapters before Process 02 |
 | [#213](https://github.com/cxitzawwai10-dotcom/Chicken/pull/213) | fix(ai): prevent full-story Blueprint JSON truncation |
 | [#212](https://github.com/cxitzawwai10-dotcom/Chicken/pull/212) | fix(custom): repair structured JSON and add E2E mode selection |
 | [#211](https://github.com/cxitzawwai10-dotcom/Chicken/pull/211) | fix(custom): harden JSON mode and response extraction |
 | [#210](https://github.com/cxitzawwai10-dotcom/Chicken/pull/210) | feat(e2e): start FreeModel pipeline with Generate Idea |
-| [#209](https://github.com/cxitzawwai10-dotcom/Chicken/pull/209) | fix(ai): extend Custom provider completion timeout to 150s |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#214](https://github.com/cxitzawwai10-dotcom/Chicken/pull/214) | fix(e2e): explicitly approve generated chapters before Process 02 | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49351684002) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
