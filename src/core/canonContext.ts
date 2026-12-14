@@ -1203,7 +1203,7 @@ export function resolveShotProductionContext(
   const canonicalCharacters = getCanonicalSceneCharacters(project, canon);
   const resolved = resolveSceneCharacterIdentity(scene, canonicalCharacters);
   const previousShot = resolveApprovedShotNeighborsChronologically(project, scene, targetShotId).previous;
-  const environmentIdentityLock = canon && targetShotId ? buildApprovedEnvironmentIdentityLock(project, scene) : undefined;
+  const environmentIdentityLock = canon ? buildApprovedEnvironmentIdentityLock(project, scene) : undefined;
   const characters = resolved.characters.map((character) => ({
     character_id: character.character_id,
     name: character.name,
