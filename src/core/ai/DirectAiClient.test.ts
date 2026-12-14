@@ -521,6 +521,34 @@ test('generateStructuredJson never replays malformed responses, ambiguous 5xx, o
   }
 });
 
+test('generateStructuredJson propagates maxTokens and rejects finish_reason=length without repair replay', async () => {
+  const client = new DirectAiClient();
+  let fetchCalls = 0;
+  let capturedMaxTokens: number | undefined;
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    fetchCalls += 1;
+    const body = JSON.parse(String(init?.body ?? '{}')) as { max_tokens?: number };
+    capturedMaxTokens = body.max_tokens;
+    return makeJsonResponse({
+      choices: [{ message: { content: '{"chapter_outlines":[{"key_events":["cut off' }, finish_reason: 'length' }],
+      usage: { prompt_tokens: 100, completion_tokens: 16, total_tokens: 116 },
+    });
+  };
+
+  await assert.rejects(
+    client.generateStructuredJson(
+      { userPrompt: 'Return a complete Blueprint JSON object', maxTokens: 16_384, maxJsonRetries: 0 },
+      { keyId: 'custom_blueprint_key', provider: 'Custom', modelId: 'claude-haiku-5.5' },
+      { transportMode: 'direct_fetch', ephemeralApiKey: 'fm_blueprint_test_secret', apiBaseUrl: 'https://freemodel.in/v1', fetchImpl }
+    ),
+    (error: unknown) => error instanceof AiClientError
+      && /truncated JSON.*finish_reason=length/.test(error.message)
+      && !error.message.includes('fm_blueprint_test_secret')
+  );
+  assert.equal(capturedMaxTokens, 16_384);
+  assert.equal(fetchCalls, 1, 'length-truncated JSON must not trigger a repair replay');
+});
+
 test('DirectAiClient error classification & secret scrubbing prevents leaking API keys', async () => {
   const client = new DirectAiClient();
   const secretKey = 'sk-super-secret-value-abcdef123456';
