@@ -156,7 +156,7 @@ class NativeAiHttpPlugin : Plugin() {
         val responseStartTimeoutMs = readOptionalTimeout(
           call, "responseStartTimeoutMs", 1_000L, 120_000L
         ) ?: legacyTimeoutMs?.coerceAtMost(120_000L)
-          ?: NativeHttpSecurityPolicy.DEFAULT_RESPONSE_START_TIMEOUT_MS
+          ?: if (provider == "Custom") NativeHttpSecurityPolicy.DEFAULT_CUSTOM_RESPONSE_START_TIMEOUT_MS else NativeHttpSecurityPolicy.DEFAULT_RESPONSE_START_TIMEOUT_MS
         val overallTimeoutMs = readOptionalTimeout(
           call, "overallTimeoutMs", 5_000L, 300_000L
         ) ?: legacyTimeoutMs?.coerceAtLeast(5_000L)
