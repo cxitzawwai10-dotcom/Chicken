@@ -570,7 +570,7 @@ export class DirectAiClient {
           ? '\n\n[STRICT JSON REPAIR: Your previous response was not valid JSON. Return ONLY one concise, minified JSON object matching the requested schema. Do not include Markdown, code fences, explanations, reasoning, or Burmese/English prose outside JSON. Keep every string field concise and complete.]'
           : '';
       const schemaGuard = customJsonRepair && request.responseSchema
-        ? '\\n\\nRequired JSON schema (follow keys, types, and required fields exactly): ' + JSON.stringify(request.responseSchema)
+        ? '\n\nRequired JSON schema (follow keys, types, and required fields exactly): ' + JSON.stringify(request.responseSchema)
         : '';
       const jsonOnlyGuard = customJsonRepair
         ? 'You are a JSON-only response engine. Output ONLY one syntactically valid, minified JSON object matching the supplied schema. No Markdown, code fences, comments, explanations, reasoning, preamble, or trailing text in Burmese or English. Keep all string values concise (one short sentence or phrase where possible), preserve every required key, and finish the complete JSON object. Never exceed the requested output budget.' + schemaGuard
