@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DirectAiClient } from '../DirectAiClient';
+import { inferCapabilitiesForDiscoveredModel } from '../models';
 import type { NativeAiHttpPlugin, NativeAiHttpRequest } from '../NativeAiHttpPlugin';
 import type { AiProviderId } from '../types';
 
@@ -74,7 +75,15 @@ test('Native Direct provider parity: all four adapters use the native keyId-only
         ownerUid: 'device_local_owner_123',
         provider: scenario.provider,
         modelId: scenario.modelId,
-        ...(scenario.apiBaseUrl ? { apiBaseUrl: scenario.apiBaseUrl } : {}),
+        ...(scenario.apiBaseUrl ? {
+          apiBaseUrl: scenario.apiBaseUrl,
+          discoveredModels: [{
+            provider: 'OpenAI' as const,
+            modelId: scenario.modelId,
+            displayName: scenario.modelId,
+            capabilities: inferCapabilitiesForDiscoveredModel('OpenAI', scenario.modelId),
+          }],
+        } : {}),
       },
       {
         transportMode: 'native',
