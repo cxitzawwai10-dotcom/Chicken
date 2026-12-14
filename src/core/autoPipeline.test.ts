@@ -370,6 +370,83 @@ test('AI Novel Creation accepts empty preferences and reaches Blueprint approval
   assert.equal(getProcessExecutionState(result.project, 'process_02').status, 'IDLE');
 });
 
+test('AI Novel Creation deterministic engine contract runs Blueprint approval through Chapter and Process 02 Scene/Shot generation', async () => {
+  const aiGenerators = createTestAiGenerators();
+  const ideaAndBlueprint = await runNovelCreationPipeline(
+    createEmptyProject('PROJECT_AI_NOVEL_FULL_CONTRACT', 'AI Novel Contract'),
+    {
+      inputMode: 'ai_novel_creation',
+      topicHint: 'A 1998 Yangon archive mystery grounded in its approved Blueprint',
+      stepDelayMs: 0,
+      aiGenerators,
+    }
+  );
+
+  assert.equal(ideaAndBlueprint.completed, false);
+  assert.equal(ideaAndBlueprint.awaitingBlueprintApproval, true);
+  assert.equal(ideaAndBlueprint.project.story_blueprint?.status, 'under_review');
+  assert.ok(ideaAndBlueprint.project.novel_ideas.length > 0);
+  assert.equal(ideaAndBlueprint.project.selected_idea_id, ideaAndBlueprint.project.novel_ideas[0]?.idea_id);
+  assert.ok(ideaAndBlueprint.project.chapters.every((chapter) => chapter.parts.length === 0));
+
+  const blueprintApproved = approveStoryBlueprintTransaction(
+    ideaAndBlueprint.project,
+    'Approve deterministic AI Novel Creation Blueprint contract fixture'
+  );
+  assert.equal(blueprintApproved.story_blueprint?.status, 'approved');
+  const chapterId = blueprintApproved.story_blueprint?.chapter_outlines[0]?.chapter_id;
+  assert.ok(chapterId, 'Approved Blueprint must provide the first Chapter ID');
+
+  const chapterDraft = await runSingleChapterPipeline(blueprintApproved, {
+    chapterId,
+    stepDelayMs: 0,
+    aiGenerators,
+  });
+  assert.equal(chapterDraft.completed, true);
+  assert.equal(chapterDraft.awaitingUserApproval, true);
+  const generatedChapter = chapterDraft.project.chapters.find((chapter) => chapter.chapter_id === chapterId);
+  assert.ok(generatedChapter);
+  assert.equal(generatedChapter.approval_status, 'pending_user_approval');
+  assert.ok(generatedChapter.parts.length > 0);
+  assert.ok(generatedChapter.parts.every((part) => part.novel_text.trim().length >= 120));
+
+  const chapterApproved = approveSingleChapterTransaction(
+    chapterDraft.project,
+    chapterId,
+    'Approve deterministic AI Novel Creation Chapter fixture'
+  );
+  assert.equal(
+    chapterApproved.chapters.find((chapter) => chapter.chapter_id === chapterId)?.approval_status,
+    'approved'
+  );
+  assert.equal((await validateApprovedNovelSnapshotForProcess02(chapterApproved)).valid, true);
+
+  const process02 = await runCinematicProductionPipeline(chapterApproved, {
+    chapterId,
+    stepDelayMs: 0,
+    aiGenerators,
+  });
+  assert.equal(process02.completed, true);
+  const process02State = getProcessExecutionState(process02.project, 'process_02');
+  assert.equal(process02State.status, 'COMPLETED');
+  assert.equal(process02State.selected_chapter_id, chapterId);
+  assert.ok(process02.project.scenes.length >= 1);
+  assert.ok(process02.project.shots.length >= 2);
+
+  const sceneIds = new Set(process02.project.scenes.map((scene) => scene.scene_id));
+  for (const scene of process02.project.scenes) {
+    assert.equal(scene.source_chapter_id, chapterId);
+    assert.ok(scene.source_blueprint_version_id, 'Scene must retain approved Blueprint provenance');
+  }
+  for (const shot of process02.project.shots) {
+    assert.ok(sceneIds.has(shot.scene_id), 'Every generated Shot must belong to a generated Scene');
+    assert.equal(shot.approval_status, 'approved');
+    assert.ok(shot.source_blueprint_version_id, 'Shot must retain approved Blueprint provenance');
+    assert.equal(validateShotForAutomation(shot).valid, true);
+  }
+  assert.equal(isFinalOutputAvailable(process02.project, chapterId), true);
+});
+
 test('Process 02 rejects scene output linked to another Chapter without deleting existing Chapter scenes or shots', async () => {
   const aiGenerators = createTestAiGenerators();
   const originalConvert = aiGenerators.convertChapterToScenes;
