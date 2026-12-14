@@ -650,6 +650,16 @@ test('chapter context includes approved facts, objects, locations and prior chro
       event_status: 'confirmed',
     },
     {
+      event_id: 'EVENT_UNSUPPORTED_REFERENCES',
+      event_description: 'This prior approved event contains stale Blueprint references.',
+      story_time: 'Night 2',
+      location_id: 'LOC_NOT_IN_APPROVED_BLUEPRINT',
+      involved_characters: ['CHAR_NOT_IN_APPROVED_BLUEPRINT'],
+      chapter_id: 'CH_002',
+      part_id: 'CH_002_PART_001',
+      event_status: 'confirmed',
+    },
+    {
       event_id: 'EVENT_PROPOSED',
       event_description: 'A proposed event is not yet canon.',
       story_time: 'Night 2',
@@ -972,8 +982,20 @@ test('chapter context includes approved facts, objects, locations and prior chro
   );
   assert.deepEqual(
     context.confirmedTimelineEvents.map((event) => event.event_id),
-    ['EVENT_GLOBAL', 'EVENT_PRIOR', 'EVENT_CURRENT_PART_1']
+    ['EVENT_GLOBAL', 'EVENT_PRIOR', 'EVENT_UNSUPPORTED_REFERENCES', 'EVENT_CURRENT_PART_1']
   );
+  const unsupportedTimelineEvent = context.confirmedTimelineEvents.find(
+    (event) => event.event_id === 'EVENT_UNSUPPORTED_REFERENCES'
+  );
+  assert.ok(unsupportedTimelineEvent);
+  assert.equal(unsupportedTimelineEvent.location_id, null);
+  assert.deepEqual(unsupportedTimelineEvent.involved_characters, []);
+  assert.ok(context.referenceWarnings.some((warning) =>
+    warning.includes('EVENT_UNSUPPORTED_REFERENCES') && warning.includes('Character ID')
+  ));
+  assert.ok(context.referenceWarnings.some((warning) =>
+    warning.includes('EVENT_UNSUPPORTED_REFERENCES') && warning.includes('Location ID')
+  ));
   assert.deepEqual(
     context.priorTimelineMemory.map((entry) => entry.timeline_id),
     ['TM_PRIOR']
