@@ -346,7 +346,7 @@ export async function runSmokeTest(): Promise<void> {
         project.shots.push(...shots);
         for (const shot of shots) {
           const quality = validateShotForAutomation(shot, project);
-          if (!quality.valid) throw new Error(`Shot ${shot.shot_id} failed production validation: ${quality.errors.join('; ')}`);
+          if (!quality.valid) throw new Error(`Shot ${shot.shot_id} failed production validation: ${quality.reasons.join('; ')}`);
           const boxes = extractThreePromptBoxes(shot, scene);
           if (boxes.length !== 3 || boxes.some((box) => !box.isPopulated)) throw new Error(`Shot ${shot.shot_id} has incomplete three-box output.`);
           const formatted = formatShotThreeBoxes(shot, scene);
