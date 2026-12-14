@@ -238,7 +238,6 @@ function validateShotCharacterStateContinuity(project: NovelProject, shot: ShotR
     );
     const justification = [
       currentStart.justified_transition_note ?? '',
-      shot.continuity_notes ?? '',
       ...beats.flatMap((beat) => [beat.action_description, beat.starting_state, beat.ending_state]),
     ].join(' ').trim();
     if (changed.length && justification.length < 16) {
