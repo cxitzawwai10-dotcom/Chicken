@@ -6,14 +6,14 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `3bcfbfccdde16f2c47f38cdadea314c03940f106` (after P5.1f2 PR #184 merge).
+- Main HEAD at review: `6c48fb391365ae79268e07f4e4f396260e3bb3ab` (after P5.1g PR #185 merge).
 
 ## Phase tracker
 
 | Phase | Status | Scope / evidence |
 |---|---|---|
 | P5.0 — Quality Requirements & Baseline Audit | **Complete (audit-only)** | Baseline audit recorded; no application source code changes are part of P5.0. |
-| P5.1 — Story & Canon Accuracy | **In progress** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`); P5.1d Gateway and Android Native Direct API integration merged in PR #181 (`41e2b5f`); P5.1e target-boundary character-state snapshot enforcement merged in PR #182 (`5685c6f`); P5.1f1 Part approval stable Character ID enforcement merged in PR #183 (`9d2c263`); P5.1f2 Chapter continuity and Blueprint memory stable-ID enforcement merged in PR #184 (`3bcfbfc`). P5.1g timeline canon-reference validation is in review. |
+| P5.1 — Story & Canon Accuracy | **In progress** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`); P5.1d Gateway and Android Native Direct API integration merged in PR #181 (`41e2b5f`); P5.1e target-boundary character-state snapshot enforcement merged in PR #182 (`5685c6f`); P5.1f1 Part approval stable Character ID enforcement merged in PR #183 (`9d2c263`); P5.1f2 Chapter continuity and Blueprint memory stable-ID enforcement merged in PR #184 (`3bcfbfc`). P5.1g timeline canon-reference validation merged in PR #185 (`6c48fb3`). P5.1h explicit world-rule enforcement is in review. |
 | P5.2 — Character, Voice & Environment Lock | Not started | Begin only after P5.1 acceptance. |
 | P5.3 — First Frame & Last Frame Quality | Not started | Begin only after P5.2 acceptance. |
 | P5.4 — Motion & Shot Continuity | Not started | Begin only after P5.3 acceptance. |
@@ -23,8 +23,8 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 ## GitHub review snapshot
 
-- Latest merged P5.1 implementation: [PR #184 — stable Character ID in Chapter continuity memory](https://github.com/cxitzawwai10-dotcom/Chicken/pull/184).
-- PR #177, #178, #180, #181, #182, #183, and #184 are merged atomic changes; PR #184 CI run #1548 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests.
+- Latest merged P5.1 implementation: [PR #185 — approved timeline canon-reference validation](https://github.com/cxitzawwai10-dotcom/Chicken/pull/185).
+- PR #177, #178, #180, #181, #182, #183, #184, and #185 are merged atomic changes; PR #185 CI run #1551 passed, alongside the previously recorded TypeScript, full tests, web build, Android APK builds, and Android JVM tests.
 - PR #179 updated this tracker after the P5.1b merge; later tracker entries supersede its older snapshot.
 - Legacy stacked PRs #165–#175 remain unmerged references. Do not merge them; transplant each required atomic change onto current `main` and run fresh CI.
 - PR #181 merged P5.1d production-generation integration across `server.ts`, `server/geminiService.ts`, and `src/core/ai/studioAiClient.ts`, plus its tracker update.
@@ -36,17 +36,21 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 2. P5.1d complete: use selected-part approved context consistently in Server Gateway and Android Native Direct API generation.
 3. P5.1e complete: enforce exact target-boundary character-state snapshots and prevent later-Part snapshot leakage.
 4. P5.1f1 complete: enforce stable Character ID resolution during Part approval (PR #183).
-5. P5.1f2 complete: enforce stable Character ID resolution during Chapter continuity audit, memory commit, and Blueprint memory initialization (PR #184).\n6. P5.1g: validate confirmed timeline event Character/Location references against approved Blueprint IDs; PR pending fresh CI.
-7. Add/verify regression tests for every confirmed defect, including Generate Idea and AI Novel Creation paths, short/long stories, multi-scene/multi-shot cases, and cross-shot identity where applicable.
-8. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
-9. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
+5. P5.1f2 complete: enforce stable Character ID resolution during Chapter continuity audit, memory commit, and Blueprint memory initialization (PR #184).
+6. P5.1g complete: validate confirmed timeline event Character/Location references against approved Blueprint IDs (PR #185; CI #1551 PASS).
+7. P5.1h: enforce explicit approved world-rule constraints in continuity validation; PR pending CI.
+8. Add/verify regression tests for every confirmed defect, including Generate Idea and AI Novel Creation paths, short/long stories, multi-scene/multi-shot cases, and cross-shot identity where applicable.
+9. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
+10. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
 
 ## Latest atomic work
 
 - P5.1d: merged PR #181 (`41e2b5f`); CI run #1538 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests.
 - P5.1e: merged PR #182 (`5685c6f`); CI run #1541 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests. PR Safety Guards, Sensitive-Area PR Alert, and Zero-Quota Auto Status workflows also completed successfully.
 - P5.1f1: merged PR #183 (`9d2c263`); CI run #1545 passed TypeScript, full tests, web build, Android debug/release APK builds, and Android JVM tests. Part approval resolves by stable ID; unique-name fallback applies only when ID is absent.
-- P5.1f2: merged PR #184 (`3bcfbfc`); CI run #1548 passed TypeScript, full tests, web build, Android debug/release APK builds, and Android JVM tests. Regression coverage covers duplicate-name initialization and conflicting ID/name Chapter commits.\n- P5.1g: confirmed timeline events validate Character and Location IDs against the approved Blueprint; unsupported references are excluded from structured context and surfaced as warnings. Regression test covers both invalid reference types; PR pending fresh CI.
+- P5.1f2: merged PR #184 (`3bcfbfc`); CI run #1548 passed TypeScript, full tests, web build, Android debug/release APK builds, and Android JVM tests. Regression coverage covers duplicate-name initialization and conflicting ID/name Chapter commits.
+- P5.1g: merged PR #185 (`6c48fb3`); CI run #1551 PASS. Confirmed timeline events validate Character and Location IDs against the approved Blueprint; unsupported references are excluded from structured context and surfaced as warnings.
+- P5.1h: explicit approved no-modern-technology rules are enforced independently of era labels; regression coverage added. PR pending CI.
 
 ## Guardrails
 
