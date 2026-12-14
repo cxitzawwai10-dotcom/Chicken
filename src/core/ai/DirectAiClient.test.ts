@@ -538,7 +538,7 @@ test('generateStructuredJson propagates maxTokens and rejects finish_reason=leng
   await assert.rejects(
     client.generateStructuredJson(
       { userPrompt: 'Return a complete Blueprint JSON object', maxTokens: 16_384, maxJsonRetries: 0 },
-      { keyId: 'custom_blueprint_key', provider: 'Custom', modelId: 'claude-haiku-5.5' },
+      { keyId: 'custom_blueprint_key', provider: 'Custom', modelId: 'claude-haiku-5.5', apiBaseUrl: 'https://freemodel.in/v1' },
       { transportMode: 'direct_fetch', ephemeralApiKey: 'fm_blueprint_test_secret', apiBaseUrl: 'https://freemodel.in/v1', fetchImpl }
     ),
     (error: unknown) => error instanceof AiClientError
