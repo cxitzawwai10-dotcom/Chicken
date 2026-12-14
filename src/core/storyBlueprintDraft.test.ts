@@ -239,9 +239,7 @@ test('Approved Blueprint stores and reloads the exact CharacterRecord voice prof
     (version) => version.version_id === approvedVersionId
   );
   const approvedCharacter = approvedVersion?.character_architecture[0] as
-    | (typeof approvedVersion.character_architecture[number] & {
-        voice_profile?: typeof voiceProfile;
-      })
+    | { voice_profile?: typeof voiceProfile }
     | undefined;
   assert.deepEqual(approvedCharacter?.voice_profile, voiceProfile);
 
