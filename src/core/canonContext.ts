@@ -1144,7 +1144,7 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
     `style_markers=${styleMarkers.join(', ') || 'no additional style marker'}`,
     'Keep this environment identity unchanged across every Shot in this Scene. Do not add unapproved locations, architecture, weather, lighting sources, or visual styles.',
     '[/APPROVED ENVIRONMENT IDENTITY LOCK]',
-  ].join('\\n');
+  ].join('\n');
 }
 
 function validateEnvironmentShotAgainstLock(shot: ShotRecord, lock: string, previousShot: ShotRecord | null): void {
@@ -1187,7 +1187,7 @@ function appendEnvironmentLock(prompt: string, lock: string): string {
   const marker = '[APPROVED ENVIRONMENT IDENTITY LOCK]';
   const index = prompt.indexOf(marker);
   const clean = index >= 0 ? prompt.slice(0, index).trimEnd() : prompt.trimEnd();
-  return clean + (clean ? '\\n\\n' : '') + lock;
+  return clean + (clean ? '\n\n' : '') + lock;
 }
 \nexport function resolveShotProductionContext(
   project: NovelProject,
