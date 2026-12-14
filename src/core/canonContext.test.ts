@@ -684,6 +684,52 @@ test('approved Blueprint deterministic pipeline contract produces a canon-locked
     /Unknown character/
   );
 
+
+  // Structured proposals cannot add locations or events absent from the immutable approved Blueprint.
+  const unsupportedCanonProposal = {
+    new_facts: [],
+    character_changes: [],
+    timeline_events: [{
+      event_id: 'EVENT_UNSUPPORTED_INVASION',
+      event_description: 'A dragon invasion destroys the moon palace and conquers the northern kingdom.',
+      story_time: 'Night 3',
+      location_id: null,
+      involved_characters: [],
+      chapter_id: chapterId,
+      part_id: null,
+      event_status: 'proposed' as const,
+    }],
+    plot_thread_changes: [],
+    location_changes: [{
+      location_id: null,
+      name: 'Moon Base Alpha',
+      visual_details: 'A futuristic lunar command station',
+      atmosphere: 'Artificial gravity and orbital alarms',
+    }],
+    object_changes: [],
+  };
+  const unsupportedCanon = validateChapterContinuityAgainstMemory(
+    project,
+    chapterId,
+    'ကိုသက်နိုင်သည် မိုးညတွင် ဖလင်ဘူးကို ကိုင်ထားပြီး အမှန်တရားကို ရှာဖွေခဲ့သည်။ '.repeat(8),
+    unsupportedCanonProposal
+  );
+  assert.equal(unsupportedCanon.continuityReport.status, 'blocked_critical');
+  assert.equal(unsupportedCanon.qualityCheckPassed, false);
+  assert.ok(
+    unsupportedCanon.continuityReport.issues.some(
+      (issue) => issue.category === 'Story Canon / Unsupported Location' && issue.severity === 'CRITICAL'
+    ),
+    'A location absent from approved Blueprint canon must be rejected'
+  );
+  assert.ok(
+    unsupportedCanon.continuityReport.issues.some(
+      (issue) => issue.issue_id === `CONT_CANON_EVENT_${chapterId}_EVENT_UNSUPPORTED_INVASION` &&
+        issue.category === 'Story Canon / Unsupported Story Event' && issue.severity === 'CRITICAL'
+    ),
+    'A story event without approved Blueprint plot or chapter-outline support must be rejected'
+  );
+
   // The real continuity engine blocks an anachronistic fact against the approved 1998 setting.
   const eraContradiction = validateChapterContinuityAgainstMemory(
     project,
