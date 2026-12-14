@@ -41,7 +41,10 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 7. P5.1h complete: enforce explicit approved world-rule constraints independently of era labels (PR #186; CI #1554 PASS).
 8. P5.1i complete: validate every Scene's source Chapter reference, including projects with no Chapter records, while preserving explicit STANDALONE_ references (PR #187; CI #1557 PASS).
 9. P5.1j complete: reject Process 02 Scene output whose source Chapter differs from the selected approved Chapter or whose converter returns an empty/non-array result; preserve existing target scenes and shots on invalid generator output (PR #188; CI #1560 PASS).
-10. Add/verify regression tests for every confirmed defect, including Generate Idea and AI Novel Creation paths, short/long stories, multi-scene/multi-shot cases, and cross-shot identity where applicable.
+10. Workflow coverage verified: Generate Idea reaches Process 02 in the mode-switch regression; AI Novel Creation reaches its own Blueprint approval gate; Short Novel uses a 2-Chapter end-to-end Story Studio configuration test. P5.1k adds a 12-Chapter Long Novel approval-to-Process-02 regression and exact two-Scene/four-Shot assertions.
+11. Cross-shot identity and continuity regression coverage exists in `canonContext.test.ts` and `cinematicIntelligence.test.ts`; keep it in the acceptance evidence.
+12. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
+13. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
 11. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
 12. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
 
