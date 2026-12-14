@@ -2895,6 +2895,14 @@ export async function runCinematicProductionPipeline(
         const afterScenesCheck = await checkControlInterrupt('converting_novel_into_screenplay', taskDesc);
         if (afterScenesCheck) return afterScenesCheck;
 
+        if (!Array.isArray(rawScenes) || rawScenes.length === 0) {
+          return await failStage(
+            'converting_novel_into_screenplay',
+            'failed',
+            `Scene conversion returned no valid scenes for Chapter "${selectedSnapCh.chapter_id}". Existing Chapter scenes were preserved.`
+          );
+        }
+
         const invalidChapterScene = rawScenes.find(
           (scene) => scene.source_chapter_id?.trim() !== selectedSnapCh.chapter_id
         );
