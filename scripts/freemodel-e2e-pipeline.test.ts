@@ -54,7 +54,7 @@ test('generated idea fields are transferred into the next Story Input stage', ()
   assert.equal(input.main_characters, SAMPLE_IDEA.main_character_concept);
   assert.equal(input.central_conflict, SAMPLE_IDEA.central_conflict);
   assert.equal(input.planned_ending, SAMPLE_IDEA.planned_ending);
-  assert.match(input.creative_direction ?? '', /unique hook/);
+  assert.match(input.creative_direction ?? '', /hidden inside a restored recording sleeve/);
   assert.match(input.creative_direction ?? '', /analog sound recordings/);
 });
 
