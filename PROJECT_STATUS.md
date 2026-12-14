@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T04:45:40.863Z
-- **Current main commit:** [c92241381139](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c92241381139d1e983579cc09de23b7fce11ed60)
+- **Last updated (UTC):** 2026-12-14T04:47:13.697Z
+- **Current main commit:** [4673970c60b0](https://github.com/cxitzawwai10-dotcom/Chicken/commit/4673970c60b04a3c8c6a57d3ad7f4c61303f4f71)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#194](https://github.com/cxitzawwai10-dotcom/Chicken/pull/194) | [CPQE P5.1] Block unsupported Blueprint locations and story events | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49214511060) |
+| [#194](https://github.com/cxitzawwai10-dotcom/Chicken/pull/194) | [CPQE P5.1] Block unsupported Blueprint locations and story events | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49214690943) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
