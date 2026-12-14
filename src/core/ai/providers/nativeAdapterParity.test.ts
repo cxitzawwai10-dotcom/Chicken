@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DirectAiClient } from '../DirectAiClient';
+import { inferCapabilitiesForDiscoveredModel } from '../models';
 import type { NativeAiHttpPlugin, NativeAiHttpRequest } from '../NativeAiHttpPlugin';
 import type { AiProviderId } from '../types';
 
@@ -18,6 +19,12 @@ const PROVIDER_CASES: Array<{
     expectedUrl: 'https://api.openai.com/v1/chat/completions',
     response: { choices: [{ message: { content: 'OpenAI native response' }, finish_reason: 'stop' }] },
     expectedText: 'OpenAI native response',
+  },
+  {
+    provider: 'OpenAI', modelId: 'free-model/chat-model', apiBaseUrl: 'https://api.freemodel.in/v1',
+    expectedUrl: 'https://api.freemodel.in/v1/chat/completions',
+    response: { choices: [{ message: { content: 'FreeModel native response' }, finish_reason: 'stop' }] },
+    expectedText: 'FreeModel native response',
   },
   {
     provider: 'Gemini',
@@ -68,7 +75,15 @@ test('Native Direct provider parity: all four adapters use the native keyId-only
         ownerUid: 'device_local_owner_123',
         provider: scenario.provider,
         modelId: scenario.modelId,
-        ...(scenario.apiBaseUrl ? { apiBaseUrl: scenario.apiBaseUrl } : {}),
+        ...(scenario.apiBaseUrl ? {
+          apiBaseUrl: scenario.apiBaseUrl,
+          discoveredModels: [{
+            provider: 'OpenAI' as const,
+            modelId: scenario.modelId,
+            displayName: scenario.modelId,
+            capabilities: inferCapabilitiesForDiscoveredModel('OpenAI', scenario.modelId),
+          }],
+        } : {}),
       },
       {
         transportMode: 'native',

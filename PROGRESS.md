@@ -94,3 +94,10 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Do not silently rewrite approved Blueprint content or conceal missing canon with generic defaults.
 - Keep PRs atomic (2–4 files where practical), preserve backward compatibility, and do not weaken retry, cancellation, API security, or no-replay safeguards.
 - P5.0 remains audit-only; source-code implementation belongs to later approved phases.
+
+## OpenAI Custom Base URL feature
+
+- PR #203 opened from `feat/openai-custom-base-url` against `main`.
+- Scope: OpenAI-compatible Base URL support for Local Mode, including Web Direct routing, Web key-vault/model discovery metadata, Android Native vault persistence and transport, custom model IDs, and authenticated chat-completions verification when a custom host does not support `/models`.
+- **Status:** Implementation submitted; CI acceptance pending. No live FreeModel API call or physical Android-device test is claimed.
+- **Next:** Verify PR #203 CI (TypeScript, full tests, web build, Android debug/release and JVM tests); fix any failures before merge.

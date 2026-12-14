@@ -230,8 +230,8 @@ export async function saveVaultKey(
   }
 
   let cleanBaseUrl: string | null = null;
-  if (params.provider === 'Custom') {
-    const urlCheck = validateCustomBaseUrlInputClient(params.apiBaseUrl ?? '', { required: true });
+  if (params.provider === 'Custom' || params.provider === 'OpenAI') {
+    const urlCheck = validateCustomBaseUrlInputClient(params.apiBaseUrl ?? '', { required: params.provider === 'Custom' });
     if (!urlCheck.valid) {
       throw new Error(urlCheck.error);
     }
@@ -269,11 +269,8 @@ export async function saveVaultKey(
     provider: params.provider,
     apiKey: secretCheck.value,
     ...(cleanLabel ? { label: cleanLabel } : {}),
-    ...(params.provider === 'Custom'
-      ? {
-          apiBaseUrl: cleanBaseUrl,
-          ...(params.providerLabel ? { providerLabel: params.providerLabel } : {}),
-        }
+    ...(params.provider === 'Custom' || params.provider === 'OpenAI'
+      ? { apiBaseUrl: cleanBaseUrl, ...(params.provider === 'Custom' && params.providerLabel ? { providerLabel: params.providerLabel } : {}) }
       : {}),
   };
 
@@ -469,7 +466,7 @@ export async function deleteVaultKey(
 }
 
 export async function discoverVaultKeyModels(
-  params: { ownerUid: string; keyId: string; refresh?: boolean; signal?: AbortSignal },
+  params: { ownerUid: string; keyId: string; refresh?: boolean; signal?: AbortSignal; modelId?: string },
   runtime?: KeyVaultClientRuntime
 ): Promise<ModelDiscoveryResult> {
   const uid = params.ownerUid?.trim();
@@ -492,6 +489,7 @@ export async function discoverVaultKeyModels(
       ownerUid: uid,
       keyId,
       refresh: params.refresh ?? true,
+      ...(params.modelId?.trim() ? { modelId: params.modelId.trim() } : {}),
     });
     if (params.signal?.aborted) {
       const err = new Error('Connection test aborted.');
@@ -513,7 +511,7 @@ export async function discoverVaultKeyModels(
   const doFetch = await getFetchImpl(runtime);
   const refreshQuery = params.refresh === false ? '0' : '1';
   const res = await doFetch(
-    `/api/ai/models/discover?keyId=${encodeURIComponent(keyId)}&refresh=${refreshQuery}`,
+    `/api/ai/models/discover?keyId=${encodeURIComponent(keyId)}&refresh=${refreshQuery}${params.modelId?.trim() ? `&modelId=${encodeURIComponent(params.modelId.trim())}` : ''}`,
     params.signal ? { signal: params.signal } : undefined
   );
   const data = (await res.json().catch(() => ({}))) as Partial<ModelDiscoveryResult> & {

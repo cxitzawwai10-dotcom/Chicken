@@ -37,6 +37,11 @@ interface DiscoveryCacheEntry {
 
 const discoveredModelsCache = new Map<string, DiscoveryCacheEntry>();
 
+export function buildOpenAiModelsEndpoint(apiBaseUrl?: string | null): string {
+  const normalized = apiBaseUrl?.trim().replace(/\/+$/, '');
+  return normalized ? `${normalized}/models` : OPENAI_MODELS_URL;
+}
+
 export function clearDiscoveredModelsCache(): void {
   discoveredModelsCache.clear();
 }
@@ -62,7 +67,7 @@ export function getCachedDiscoveredModelsForKey(
 export interface ModelDiscoveryResult {
   provider: ApiKeyProvider;
   keyId: string;
-  source: 'live' | 'curated_fallback';
+  source: 'live' | 'curated_fallback' | 'chat_verified_fallback';
   connectionStatus?: 'connected' | 'failed';
   models: ModelDefinition[];
   discoveredAt: string;
@@ -171,22 +176,68 @@ function mergeWithCuratedDefaults(
   return list;
 }
 
-async function discoverOpenAiModels(
+export interface OpenAiDiscoveryOutcome {
+  models: ModelDefinition[];
+  source: 'live' | 'chat_verified_fallback';
+  fallbackReason?: string;
+}
+
+export async function discoverOpenAiModels(
   apiKey: string,
-  fetchImpl: typeof fetch,
-  signal: AbortSignal
-): Promise<ModelDefinition[]> {
-  const res = await fetchImpl(OPENAI_MODELS_URL, {
+  apiBaseUrl: string | null,
+  runtimeOptions: ModelDiscoveryRuntimeOptions,
+  signal: AbortSignal,
+  requestedModelId?: string
+): Promise<OpenAiDiscoveryOutcome> {
+  const safeTarget = apiBaseUrl
+    ? await resolveSafeCustomProviderTarget(apiBaseUrl, runtimeOptions.dnsLookup)
+    : null;
+  const baseUrl = safeTarget?.url.replace(/\/+$/, '') ?? 'https://api.openai.com/v1';
+  const modelsUrl = buildOpenAiModelsEndpoint(safeTarget?.url);
+  const fetchImpl = runtimeOptions.fetchImpl
+    ?? (safeTarget ? createPinnedHttpsFetch(safeTarget.hostname, safeTarget.addresses) : fetch);
+
+  const verifyChatEndpoint = async (): Promise<OpenAiDiscoveryOutcome | null> => {
+    if (!safeTarget) return null;
+    const modelId = requestedModelId?.trim() || getDefaultModelForProvider('OpenAI').modelId;
+    const response = await fetchImpl(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        model: modelId,
+        messages: [{ role: 'user', content: 'Reply with OK.' }],
+        max_tokens: 1,
+      }),
+      signal,
+      redirect: 'error',
+    });
+    if (!response.ok) return null;
+    return {
+      models: [{
+        provider: 'OpenAI',
+        modelId,
+        displayName: modelId,
+        isDefault: true,
+        capabilities: inferCapabilitiesForDiscoveredModel('OpenAI', modelId),
+      }],
+      source: 'chat_verified_fallback',
+      fallbackReason: 'The configured /chat/completions endpoint was authenticated successfully; /models discovery is unsupported.',
+    };
+  };
+
+  const res = await fetchImpl(modelsUrl, {
     method: 'GET',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-    },
+    headers: { Authorization: `Bearer ${apiKey}` },
     signal,
     redirect: 'error',
   });
 
   if (!res.ok) {
     const body = await res.text().catch(() => '');
+    if (safeTarget && [404, 405, 501].includes(res.status)) {
+      const verified = await verifyChatEndpoint();
+      if (verified) return verified;
+    }
     throw classifyHttpProviderError({
       provider: 'OpenAI',
       httpStatus: res.status,
@@ -195,10 +246,7 @@ async function discoverOpenAiModels(
     });
   }
 
-  const json = (await res.json()) as {
-    data?: Array<{ id?: string; owned_by?: string }>;
-  };
-
+  const json = (await res.json()) as { data?: Array<{ id?: string; owned_by?: string }> };
   const curated = getProviderModelsCatalog().OpenAI;
   const curatedMap = new Map(curated.map((m) => [m.modelId, m]));
   const discovered: ModelDefinition[] = [];
@@ -206,13 +254,8 @@ async function discoverOpenAiModels(
   for (const item of json.data ?? []) {
     const modelId = typeof item.id === 'string' ? item.id.trim() : '';
     if (!modelId || isExcludedOpenAiModelId(modelId)) continue;
-    const isLikelyChatModel =
-      curatedMap.has(modelId) ||
-      modelId.startsWith('gpt-') ||
-      /^o\d/.test(modelId) ||
-      modelId.startsWith('chatgpt-');
+    const isLikelyChatModel = curatedMap.has(modelId) || modelId.startsWith('gpt-') || /^o\d/.test(modelId) || modelId.startsWith('chatgpt-');
     if (!isLikelyChatModel) continue;
-
     const curatedMatch = curatedMap.get(modelId);
     discovered.push({
       provider: 'OpenAI',
@@ -224,6 +267,8 @@ async function discoverOpenAiModels(
   }
 
   if (discovered.length === 0) {
+    const verified = await verifyChatEndpoint();
+    if (verified) return verified;
     throw new AiGatewayError({
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
@@ -232,7 +277,7 @@ async function discoverOpenAiModels(
     });
   }
 
-  return mergeWithCuratedDefaults('OpenAI', discovered);
+  return { models: mergeWithCuratedDefaults('OpenAI', discovered), source: 'live' };
 }
 
 async function discoverAnthropicModels(
@@ -508,7 +553,7 @@ async function discoverCustomModels(
  * Falls back safely to the curated catalog if the provider discovery endpoint is unavailable.
  */
 export async function discoverModelsForUserKey(
-  params: { userId: string; keyId: string },
+  params: { userId: string; keyId: string; modelId?: string },
   runtimeOptions: ModelDiscoveryRuntimeOptions = {}
 ): Promise<ModelDiscoveryResult> {
   const cleanUserId = typeof params.userId === 'string' ? params.userId.trim() : '';
@@ -600,9 +645,14 @@ export async function discoverModelsForUserKey(
 
     const fetchImpl = runtimeOptions.fetchImpl ?? fetch;
     let models: ModelDefinition[];
+    let discoverySource: ModelDiscoveryResult['source'] = 'live';
+    let fallbackReason: string | undefined;
 
     if (record.provider === 'OpenAI') {
-      models = await discoverOpenAiModels(decryptedKey, fetchImpl, timeoutCtrl.signal);
+      const outcome = await discoverOpenAiModels(decryptedKey, record.apiBaseUrl, runtimeOptions, timeoutCtrl.signal, params.modelId);
+      models = outcome.models;
+      discoverySource = outcome.source;
+      fallbackReason = outcome.fallbackReason;
     } else if (record.provider === 'Claude') {
       models = await discoverAnthropicModels(decryptedKey, fetchImpl, timeoutCtrl.signal);
     } else if (record.provider === 'Gemini') {
@@ -616,11 +666,13 @@ export async function discoverModelsForUserKey(
       );
     }
 
-    discoveredModelsCache.set(cacheKey, {
-      provider: record.provider,
-      models,
-      expiresAt: Date.now() + DISCOVERY_CACHE_TTL_MS,
-    });
+    if (discoverySource === 'live') {
+      discoveredModelsCache.set(cacheKey, {
+        provider: record.provider,
+        models,
+        expiresAt: Date.now() + DISCOVERY_CACHE_TTL_MS,
+      });
+    }
 
     try {
       updateApiKeyConnectionStatusForUser(cleanKeyId, cleanUserId, 'connected');
@@ -631,10 +683,11 @@ export async function discoverModelsForUserKey(
     return {
       provider: record.provider,
       keyId: cleanKeyId,
-      source: 'live',
+      source: discoverySource,
       connectionStatus: 'connected',
       models,
       discoveredAt: new Date().toISOString(),
+      ...(fallbackReason ? { fallbackReason } : {}),
     };
   } catch (err) {
     if (

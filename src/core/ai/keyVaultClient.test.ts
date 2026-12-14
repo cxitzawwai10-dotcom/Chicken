@@ -194,6 +194,11 @@ test('saveVaultKey and updateVaultKey pass rawSecret transiently, strip secrets 
   assert.equal('iv' in saved, false);
   assert.equal(saved.maskedApiKey, 'sk-••••1234');
 
+  const compatibleSaved = await saveVaultKey({ ownerUid:'uid_alpha', provider:'OpenAI', rawSecret:'fm_valid-compatible-key-1234', apiBaseUrl:'https://api.freemodel.in/v1///' }, runtime);
+  assert.equal(compatibleSaved.provider, 'OpenAI');
+  assert.equal(capturedSavePayloads[1].rawSecret, 'fm_valid-compatible-key-1234');
+  assert.equal(capturedSavePayloads[1].apiBaseUrl, 'https://api.freemodel.in/v1');
+
   // Failed save MUST NOT trigger onSecretCleared
   let clearedOnFailure = false;
   await assert.rejects(

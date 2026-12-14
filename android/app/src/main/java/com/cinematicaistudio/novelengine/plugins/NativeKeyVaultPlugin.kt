@@ -162,11 +162,9 @@ class NativeKeyVaultPlugin : Plugin() {
           call.getString("providerLabel"),
           provider
         )
-        val apiBaseUrl = if (provider == "Custom") {
-          SsrfGuard.validateHttpsBaseUrl(call.getString("apiBaseUrl"), required = true)
-        } else {
-          null
-        }
+        val apiBaseUrl = if (provider == "Custom" || provider == "OpenAI") {
+          SsrfGuard.validateHttpsBaseUrl(call.getString("apiBaseUrl"), required = provider == "Custom")
+        } else { null }
 
         val keyId = "KEY_${UUID.randomUUID().toString().replace("-", "").take(20).uppercase()}"
         val masked = NativeKeyVaultPolicy.maskApiKey(cleanSecret)
@@ -254,12 +252,10 @@ class NativeKeyVaultPlugin : Plugin() {
           existing.providerLabel
         }
 
-        val nextBaseUrl = if (existing.provider == "Custom" && data.has("apiBaseUrl")) {
+        val nextBaseUrl = if ((existing.provider == "Custom" || existing.provider == "OpenAI") && data.has("apiBaseUrl")) {
           val rawBase = if (data.isNull("apiBaseUrl")) null else call.getString("apiBaseUrl")
-          SsrfGuard.validateHttpsBaseUrl(rawBase, required = true)
-        } else {
-          existing.apiBaseUrl
-        }
+          SsrfGuard.validateHttpsBaseUrl(rawBase, required = existing.provider == "Custom")
+        } else { existing.apiBaseUrl }
 
         var nextMasked = existing.maskedApiKey
         var nextCiphertext = existing.ciphertextB64
@@ -417,7 +413,7 @@ class NativeKeyVaultPlugin : Plugin() {
         transientSecret = String(unsealedBytes, Charsets.UTF_8)
 
         val endpoint = NativeModelCatalog.buildDiscoveryEndpoint(loaded.provider, loaded.apiBaseUrl)
-        SsrfGuard.validateOutboundHttpsUrl(endpoint)
+        SsrfGuard.validateProviderRequestUrl(loaded.provider, endpoint, loaded.apiBaseUrl)
 
         val headersMap = NativeHttpSecurityPolicy.buildOutboundHeaders(
           provider = loaded.provider,
@@ -544,11 +540,64 @@ class NativeKeyVaultPlugin : Plugin() {
   }
 
   private fun resolveDiscoveryFallback(
-    call: PluginCall,
-    row: EncryptedApiKeyRow,
-    err: Exception,
-    transientSecret: String?
+    call: PluginCall, row: EncryptedApiKeyRow, err: Exception, transientSecret: String?
   ) {
+    if (ActiveSessionOwnerHolder.getActiveOwner() != row.ownerUid) {
+      call.reject("The active session changed during model discovery.", "OWNER_UNAUTHORIZED")
+      return
+    }
+    val reason = err.message.orEmpty()
+    val unsupported = reason.contains("HTTP 404", true) || reason.contains("HTTP 405", true) ||
+      reason.contains("HTTP 501", true) || reason.contains("not supported", true) ||
+      reason.contains("unsupported", true) || reason.contains("no compatible chat models", true)
+    if (row.provider == "OpenAI" && row.apiBaseUrl != null && unsupported && !transientSecret.isNullOrBlank()) {
+      val modelId = call.getString("modelId")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 120 }
+        ?: NativeModelCatalog.curatedFallbackModelsJson("OpenAI").optJSONObject(0)?.optString("modelId") ?: "gpt-6.2-sol"
+      try {
+        val base = SsrfGuard.validateHttpsBaseUrl(row.apiBaseUrl, required = true)!!
+        val chatUrl = base.trimEnd('/') + "/chat/completions"
+        SsrfGuard.validateProviderRequestUrl("OpenAI", chatUrl, base)
+        val headers = NativeHttpSecurityPolicy.buildOutboundHeaders("OpenAI", transientSecret,
+          mapOf("Content-Type" to "application/json", "Accept" to "application/json"))
+        val body = JSONObject().put("model", modelId)
+          .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with OK.")))
+          .put("max_tokens", 1).toString()
+        val builder = Request.Builder().url(chatUrl)
+        headers.forEach { (key, value) -> builder.header(key, value) }
+        builder.post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        val probeId = "fallback-${UUID.randomUUID()}"
+        val probeCall = SsrfGuard.createPinnedOkHttpClient(timeoutMs = 15_000L).newCall(builder.build())
+        inFlightDiscoveryCalls[probeId] = probeCall
+        try {
+          probeCall.execute().use { response ->
+            SsrfGuard.ensureNoRedirectStatus(response.code)
+            if (response.isSuccessful) {
+              if (ActiveSessionOwnerHolder.getActiveOwner() != row.ownerUid) {
+                call.reject("The active session changed during model verification.", "OWNER_UNAUTHORIZED")
+                return
+              }
+              val models = NativeModelCatalog.curatedFallbackModelsJson("OpenAI")
+            if ((0 until models.length()).none { models.optJSONObject(it)?.optString("modelId") == modelId })
+              models.put(JSONObject().put("provider","OpenAI").put("modelId",modelId).put("displayName",modelId).put("isDefault",true))
+            val connected = dbHelper().upsertEncryptedApiKey(row.copy(connectionStatus="connected", lastTestedAt=Instant.now().toString(), updatedAt=Instant.now().toString()))
+            val result = JSObject().put("provider","OpenAI").put("keyId",row.keyId).put("source","chat_verified_fallback")
+              .put("connectionStatus","connected").put("models",JSArray(models.toString())).put("discoveredAt",Instant.now().toString())
+              .put("fallbackReason","The /models endpoint is unsupported; the configured /chat/completions endpoint was verified successfully.")
+              call.resolve(JSObject().put("result",result).put("key",connected.toPublicJsObject()))
+              return
+            }
+          }
+        } finally {
+          inFlightDiscoveryCalls.remove(probeId)
+        }
+      } catch (_: Exception) {
+        // Keep verification failed unless the chat endpoint itself returns success.
+      }
+    }
+    if (ActiveSessionOwnerHolder.getActiveOwner() != row.ownerUid) {
+      call.reject("The active session changed during model discovery.", "OWNER_UNAUTHORIZED")
+      return
+    }
     val now = Instant.now().toString()
     val updatedRow = try {
       dbHelper().upsertEncryptedApiKey(

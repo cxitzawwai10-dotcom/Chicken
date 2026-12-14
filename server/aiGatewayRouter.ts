@@ -116,6 +116,7 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
   // GET /api/ai/models/discover?keyId=... — Authenticated live provider model discovery with curated fallback
   router.get('/models/discover', async (req, res) => {
     const rawKeyId = typeof req.query.keyId === 'string' ? req.query.keyId.trim() : '';
+    const rawModelId = typeof req.query.modelId === 'string' ? req.query.modelId.trim() : '';
     if (!rawKeyId) {
       res.status(400).json({
         error: 'keyId query parameter is required.',
@@ -132,9 +133,13 @@ export function createAiGatewayRouter(options: CreateAiGatewayRouterOptions): ex
     }
 
     try {
+      if (rawModelId.length > 120 || /[\u0000-\u001F\u007F]/.test(rawModelId)) {
+        res.status(400).json({ error: 'Invalid modelId query parameter.', code: 'INVALID_REQUEST' });
+        return;
+      }
       const bypassCache = req.query.refresh === '1' || req.query.refresh === 'true';
       const discovery = await discoverModelsForUserKey(
-        { userId: req.authUser!.uid, keyId: rawKeyId },
+        { userId: req.authUser!.uid, keyId: rawKeyId, ...(rawModelId ? { modelId: rawModelId } : {}) },
         {
           masterKeyOverride: options.runtimeOverrides?.masterKeyOverride,
           fetchImpl: options.runtimeOverrides?.fetchImpl,

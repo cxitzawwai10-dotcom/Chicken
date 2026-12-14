@@ -187,9 +187,9 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
         return;
       }
 
-      if (provider !== 'Custom' && (providerLabelCheck.value || baseUrlCheck.value)) {
+      if (provider !== 'Custom' && provider !== 'OpenAI' && (providerLabelCheck.value || baseUrlCheck.value)) {
         res.status(400).json({
-          error: 'providerLabel and apiBaseUrl are only supported for Custom provider keys.',
+          error: 'providerLabel is only supported for Custom keys; apiBaseUrl is supported for OpenAI-compatible and Custom keys.',
         });
         return;
       }
@@ -220,7 +220,7 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
         maskedApiKey: maskApiKey(keyCheck.value),
         label: labelCheck.value,
         providerLabel: provider === 'Custom' ? providerLabelCheck.value : null,
-        apiBaseUrl: provider === 'Custom' ? baseUrlCheck.value : null,
+        apiBaseUrl: provider === 'Custom' || provider === 'OpenAI' ? baseUrlCheck.value : null,
         createdAt: now,
         updatedAt: now,
         lastTestedAt: null,
@@ -395,8 +395,8 @@ export function createKeyVaultRouter(options: CreateKeyVaultRouterOptions): expr
     }
 
     if ('apiBaseUrl' in body) {
-      if (access.record.provider !== 'Custom') {
-        res.status(400).json({ error: 'apiBaseUrl can only be updated for Custom provider keys.' });
+      if (access.record.provider !== 'Custom' && access.record.provider !== 'OpenAI') {
+        res.status(400).json({ error: 'apiBaseUrl can only be updated for OpenAI or Custom provider keys.' });
         return;
       }
       const urlCheck = sanitizeApiBaseUrl(body.apiBaseUrl);

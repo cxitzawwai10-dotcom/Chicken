@@ -6,6 +6,7 @@ import {
   createMissingApiKeyError,
 } from '../errors';
 import { isStrictOpenAiSchemaCompatible, toStandardJsonSchema } from '../models';
+import { resolveOpenAiApiBaseUrl } from '../../apiManager';
 import type { NativeAiHttpPlugin } from '../NativeAiHttpPlugin';
 import type {
   AiGenerationResult,
@@ -24,7 +25,9 @@ import {
   executeNativeBridgeStreamingRequest,
 } from './nativeBridgeHelper';
 
-const OPENAI_CHAT_COMPLETIONS_URL = 'https://api.openai.com/v1/chat/completions';
+export function resolveOpenAiChatCompletionsUrl(baseUrl?: string | null): string {
+  return `${resolveOpenAiApiBaseUrl(baseUrl)}/chat/completions`;
+}
 
 export interface OpenAiDirectRuntime extends DirectAiTransportRuntime {
   nativePlugin?: NativeAiHttpPlugin;
@@ -438,7 +441,7 @@ export const openaiClientAdapter: DirectAiProviderAdapter = {
   async generate(request, runtime) {
     return executeOpenAiCompatibleChat({
       provider: 'OpenAI',
-      endpointUrl: OPENAI_CHAT_COMPLETIONS_URL,
+      endpointUrl: resolveOpenAiChatCompletionsUrl(runtime.apiBaseUrl),
       request,
       runtime,
     });
