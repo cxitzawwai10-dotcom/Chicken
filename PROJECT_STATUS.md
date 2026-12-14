@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T18:11:00.476Z
-- **Current main commit:** [aa2117bce0ad](https://github.com/cxitzawwai10-dotcom/Chicken/commit/aa2117bce0adc484b3f3b7c2bfe94c7b2aa47ead)
+- **Last updated (UTC):** 2026-12-14T18:11:15.340Z
+- **Current main commit:** [b7b9e7743bd6](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b7b9e7743bd62890281ecb3224445ab4bcd0375f)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#215](https://github.com/cxitzawwai10-dotcom/Chicken/pull/215) | fix(e2e): capture sanitized chapter continuity diagnostics |
 | [#214](https://github.com/cxitzawwai10-dotcom/Chicken/pull/214) | fix(e2e): explicitly approve generated chapters before Process 02 |
 | [#213](https://github.com/cxitzawwai10-dotcom/Chicken/pull/213) | fix(ai): prevent full-story Blueprint JSON truncation |
 | [#212](https://github.com/cxitzawwai10-dotcom/Chicken/pull/212) | fix(custom): repair structured JSON and add E2E mode selection |
 | [#211](https://github.com/cxitzawwai10-dotcom/Chicken/pull/211) | fix(custom): harden JSON mode and response extraction |
-| [#210](https://github.com/cxitzawwai10-dotcom/Chicken/pull/210) | feat(e2e): start FreeModel pipeline with Generate Idea |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#215](https://github.com/cxitzawwai10-dotcom/Chicken/pull/215) | fix(e2e): capture sanitized chapter continuity diagnostics | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49356270414) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
