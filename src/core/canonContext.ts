@@ -509,7 +509,7 @@ export function resolveScreenplaySceneContext(
           // Approved Blueprint appearance is authoritative. Mutable legacy character data
           // must never fill a missing canonical visual attribute.
           appearance: c.appearance || '',
-          clothing: dyn?.current_state.clothing || c.clothing || '',
+          clothing: c.clothing || '',
           visual_identity_notes: c.visual_identity_notes || '',
         };
       })
@@ -585,11 +585,9 @@ function getCanonicalSceneCharacters(
         age: entry.age || '',
         // Never substitute mutable legacy identity data for an omitted approved attribute.
         appearance: entry.appearance || '',
-        clothing:
-          dynamic?.current_state.clothing ||
-          legacy?.current_state.clothing ||
-          entry.clothing ||
-          '',
+        // Dynamic wardrobe changes are not visual identity canon; the approved
+        // Blueprint wardrobe is the stable baseline for every Scene and Shot.
+        clothing: entry.clothing || '',
         speech_pattern:
           entry.speech_pattern || dynamic?.identity.speech_pattern || legacy?.identity.speech_pattern || '',
         voice_profile: dynamic?.identity.voice_profile || legacy?.identity.voice_profile,
