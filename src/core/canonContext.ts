@@ -162,7 +162,8 @@ export interface ScreenplaySceneContext {
   visual_style_direction: string;
 }
 
-export interface ShotProductionContext {\n  environment_identity_lock?: string;
+export interface ShotProductionContext {
+  environment_identity_lock?: string;
   provenance: CanonProvenance | null;
   scene: SceneRecord;
   characters: Array<{
@@ -1197,7 +1198,8 @@ function appendEnvironmentLock(prompt: string, lock: string): string {
   const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
   const canonicalCharacters = getCanonicalSceneCharacters(project, canon);
   const resolved = resolveSceneCharacterIdentity(scene, canonicalCharacters);
-  const previousShot = resolveApprovedShotNeighborsChronologically(project, scene, targetShotId).previous;\n  const environmentIdentityLock = canon && targetShotId ? buildApprovedEnvironmentIdentityLock(project, scene) : undefined;
+  const previousShot = resolveApprovedShotNeighborsChronologically(project, scene, targetShotId).previous;
+  const environmentIdentityLock = canon && targetShotId ? buildApprovedEnvironmentIdentityLock(project, scene) : undefined;
   const characters = resolved.characters.map((character) => ({
     character_id: character.character_id,
     name: character.name,
