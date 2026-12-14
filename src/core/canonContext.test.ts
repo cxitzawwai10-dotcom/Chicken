@@ -20,6 +20,7 @@ import { createEmptyProject } from './studioEngine';
 import type { SceneRecord, ShotRecord } from './types';
 import { formatShotThreeBoxes } from './shotPromptFormatter';
 import { validateShotForAutomation } from './autoPipeline';
+import { validateChapterContinuityAgainstMemory } from './continuityMemoryEngine';
 
 function createApprovedBlueprintProject() {
   const project = createEmptyProject('PROJECT_CANON_01', 'ရန်ကုန်မိုးည');
@@ -661,4 +662,40 @@ test('approved Blueprint deterministic pipeline contract produces a canon-locked
   assert.match(boxes.box3CompleteMotionAndCinematic, /No smartphone/);
   assert.match(boxes.box3CompleteMotionAndCinematic, /Steady rain against the window/);
   assert.ok(boxes.box1FirstFrame.length > 0 && boxes.box2LastFrame.length > 0 && boxes.box3CompleteMotionAndCinematic.length > 0);
+
+  // Story timeline metadata is read from the immutable approved Blueprint.
+  assert.match(approvedCanon.writing_preferences.timeline_era, /1998/);
+  assert.equal(approvedCanon.writing_preferences.chronology_notes, 'Three rainy nights');
+  assert.equal(sceneWithCanon.source_blueprint_version_id, blueprintVersionId);
+  assert.deepEqual(canonLockedShot.character_ids, [canonicalCharacter.character_id]);
+  assert.match(canonLockedShot.first_frame_prompt, /grey raincoat/);
+  assert.match(canonLockedShot.last_frame_prompt, /same grey raincoat/);
+  assert.match(canonLockedShot.continuity_notes, /left-hand canister ownership/);
+
+  // A Scene cannot introduce a character that has no identity in the approved canon.
+  const unsupportedCharacterScene: SceneRecord = {
+    ...scene,
+    scene_id: 'SCN_GOLDEN_UNSUPPORTED_CHARACTER',
+    characters: ['Unapproved Character'],
+    dialogue: [],
+  };
+  assert.throws(
+    () => stampSceneCanonicalCharacterIds(project, unsupportedCharacterScene),
+    /Unknown character/
+  );
+
+  // The real continuity engine blocks an anachronistic fact against the approved 1998 setting.
+  const eraContradiction = validateChapterContinuityAgainstMemory(
+    project,
+    chapterId,
+    'ကိုသက်နိုင်သည် smartphone ကို အသုံးပြုပြီး မိုးညအတွင်း သတင်းကို စစ်ဆေးခဲ့သည်။ '.repeat(8)
+  );
+  assert.equal(eraContradiction.continuityReport.status, 'blocked_critical');
+  assert.equal(eraContradiction.qualityCheckPassed, false);
+  assert.ok(
+    eraContradiction.continuityReport.issues.some(
+      (issue) => issue.issue_id === `CONT_ERA_${chapterId}` && issue.severity === 'CRITICAL'
+    ),
+    'Unsupported modern technology must be rejected against the approved historical canon'
+  );
 });
