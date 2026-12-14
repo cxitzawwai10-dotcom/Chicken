@@ -869,6 +869,8 @@ function createVoiceApprovedProject(options: { missingFirstVoice?: boolean } = {
   const draft = buildStoryBlueprintDraft(project);
   draft.characters.forEach((character, index) => {
     if (options.missingFirstVoice && index === 0) {
+      const legacy = project.characters.find((entry) => entry.character_id === character.character_id);
+      if (legacy) legacy.identity.voice_profile = testVoiceProfile('medium', 'Mutable legacy-only accent');
       delete character.voice_profile;
       return;
     }
