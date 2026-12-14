@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T08:31:02.714Z
-- **Current main commit:** [eb3ae9e21d01](https://github.com/cxitzawwai10-dotcom/Chicken/commit/eb3ae9e21d01bef93726b0e114aff190f5a638dd)
+- **Last updated (UTC):** 2026-12-14T08:36:45.526Z
+- **Current main commit:** [2b51f1071de0](https://github.com/cxitzawwai10-dotcom/Chicken/commit/2b51f1071de010fba01fbff6df4db3a38ad22901)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#196](https://github.com/cxitzawwai10-dotcom/Chicken/pull/196) | [CPQE P5.2] Persist voice profiles in approved Blueprint canon | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49245740211) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
