@@ -37,6 +37,117 @@ export function redactFreeModelSecret(value: string): string {
   return activeFreeModelSecret ? value.replaceAll(activeFreeModelSecret, '[REDACTED]') : value;
 }
 
+export type ChapterContinuityFinding = {
+  conflictId: string;
+  severity: string;
+  category: string;
+  rule: string | null;
+  message: string;
+  repairInstruction: string;
+  affectedEntityIds: Record<string, string[]>;
+  resolved: boolean;
+};
+
+function sanitizeDiagnosticText(value: string): string {
+  return redactFreeModelSecret(value)
+    .replace(/\\bBearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/\\b(?:fm_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{12,})\\b/g, '[REDACTED]')
+    .replace(/((?:api[_-]?key|access[_-]?token|secret)\\s*[:=]\\s*)["']?[^\\s,"'}]+/gi, '$1[REDACTED]');
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function collectAffectedEntityIds(issue: Record<string, unknown>): Record<string, string[]> {
+  const buckets: Record<string, Set<string>> = {
+    characterIds: new Set(), locationIds: new Set(), eventIds: new Set(),
+    ruleIds: new Set(), objectIds: new Set(), threadIds: new Set(),
+    chapterIds: new Set(), partIds: new Set(), entityIds: new Set(),
+  };
+  const visit = (value: unknown, key: string, depth: number): void => {
+    if (depth > 4) return;
+    const normalized = key.toLowerCase();
+    const bucketKey = normalized.includes('character') ? 'characterIds'
+      : normalized.includes('location') ? 'locationIds'
+      : normalized.includes('event') ? 'eventIds'
+      : normalized.includes('rule') ? 'ruleIds'
+      : normalized.includes('object') || normalized.includes('prop') ? 'objectIds'
+      : normalized.includes('thread') ? 'threadIds'
+      : normalized.includes('chapter') ? 'chapterIds'
+      : normalized.includes('part') ? 'partIds'
+      : normalized.includes('entity') || normalized.includes('violated') || normalized.includes('affected') ? 'entityIds'
+      : null;
+    if (bucketKey && /(?:^|_)(?:[a-z]+_)?ids?$/.test(normalized)) {
+      const values = Array.isArray(value) ? value : [value];
+      for (const item of values) {
+        if (typeof item === 'string' && item.trim()) buckets[bucketKey].add(sanitizeDiagnosticText(item.trim()));
+      }
+      return;
+    }
+    const record = asRecord(value);
+    if (record) {
+      for (const [childKey, child] of Object.entries(record)) visit(child, childKey, depth + 1);
+    } else if (Array.isArray(value)) {
+      for (const child of value) visit(child, key, depth + 1);
+    }
+  };
+  for (const [key, value] of Object.entries(issue)) visit(value, key, 0);
+  return Object.fromEntries(Object.entries(buckets)
+    .map(([key, values]) => [key, [...values].sort()])
+    .filter(([, values]) => (values as string[]).length > 0)) as Record<string, string[]>;
+}
+
+export function extractChapterContinuityFindings(projectValue: unknown, chapterId: string): ChapterContinuityFinding[] {
+  const project = asRecord(projectValue);
+  const chapters = Array.isArray(project?.chapters) ? project.chapters : [];
+  const chapter = chapters.map(asRecord).find((item) => item?.chapter_id === chapterId);
+  if (!chapter) return [];
+  const reports: unknown[] = [];
+  const versions = Array.isArray(chapter.versions) ? chapter.versions : [];
+  const latestVersion = asRecord(versions[versions.length - 1]);
+  if (latestVersion?.continuity_report) reports.push(latestVersion.continuity_report);
+  const parts = Array.isArray(chapter.parts) ? chapter.parts : [];
+  for (const partValue of parts) {
+    const part = asRecord(partValue);
+    if (part?.continuity_report) reports.push(part.continuity_report);
+    const partVersions = Array.isArray(part?.versions) ? part.versions : [];
+    const latestPartVersion = asRecord(partVersions[partVersions.length - 1]);
+    if (latestPartVersion?.continuity_report) reports.push(latestPartVersion.continuity_report);
+  }
+  const findings = new Map<string, ChapterContinuityFinding>();
+  for (const reportValue of reports) {
+    const report = asRecord(reportValue);
+    const issues = Array.isArray(report?.issues) ? report.issues : [];
+    for (const issueValue of issues) {
+      const issue = asRecord(issueValue);
+      if (!issue || typeof issue.severity !== 'string' || issue.severity.toUpperCase() !== 'CRITICAL' || issue.resolved === true) continue;
+      const conflictId = typeof issue.issue_id === 'string' ? issue.issue_id : 'UNKNOWN_CONFLICT';
+      const finding: ChapterContinuityFinding = {
+        conflictId: sanitizeDiagnosticText(conflictId),
+        severity: sanitizeDiagnosticText(issue.severity),
+        category: sanitizeDiagnosticText(typeof issue.category === 'string' ? issue.category : 'unspecified'),
+        rule: sanitizeDiagnosticText(typeof issue.rule === 'string' ? issue.rule : typeof issue.rule_id === 'string' ? issue.rule_id : ''),
+        message: sanitizeDiagnosticText(typeof issue.description === 'string' ? issue.description : typeof issue.message === 'string' ? issue.message : 'No continuity message supplied.'),
+        repairInstruction: sanitizeDiagnosticText(typeof issue.suggested_fix === 'string' ? issue.suggested_fix : typeof issue.repair_instruction === 'string' ? issue.repair_instruction : ''),
+        affectedEntityIds: collectAffectedEntityIds(issue),
+        resolved: false,
+      };
+      findings.set(finding.conflictId, finding);
+    }
+  }
+  return [...findings.values()];
+}
+
+export function buildChapterContinuityFailureSummary(findings: ChapterContinuityFinding[]): string {
+  if (!findings.length) return '';
+  return findings.map((item) =>
+    `- [${item.severity}] ${item.conflictId} (${item.category}${item.rule ? ` / ${item.rule}` : ''}): ${item.message} Repair: ${item.repairInstruction || 'No repair instruction supplied.'} Affected IDs: ${JSON.stringify(item.affectedEntityIds)}`
+  ).join('\\n');
+}
+
 function redactOutputSecrets<T>(value: T): T {
   if (typeof value === 'string') return redactFreeModelSecret(value) as T;
   if (Array.isArray(value)) return value.map((item) => redactOutputSecrets(item)) as T;
@@ -325,7 +436,7 @@ function createAiRuntime(apiKey: string, baseUrl: string, modelId: string, signa
   return { client: new DirectAiClient(runtime), runtime, byok };
 }
 
-function buildMarkdownReport(input: {
+export function buildMarkdownReport(input: {
   model: string;
   mode: FreeModelE2EMode;
   genre: string;
@@ -374,7 +485,7 @@ function buildMarkdownReport(input: {
     '|---|---:|---:|---:|---:|---|---|',
     rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A | N/A |',
     '',
-    '## Final Production Prompt Preview',
+    input.continuityFindings?.length ? [\n      '## Unresolved Critical Chapter Continuity Findings',\n      '',\n      ...input.continuityFindings.flatMap((finding) => [\n        `### [${finding.severity}] ${finding.conflictId}`,\n        `- Category / rule: ${finding.category}${finding.rule ? ` / ${finding.rule}` : ''}`,\n        `- Message: ${finding.message}`,\n        `- Repair instruction: ${finding.repairInstruction || 'Not supplied'}`,\n        `- Affected entity IDs: ${JSON.stringify(finding.affectedEntityIds)}`,\n        ''\n      ])\n    ].join('\\n') : '',\n    '## Final Production Prompt Preview',
     '',
     promptPreview || 'No final prompts were generated.',
     input.error ? `\n## Failure\n\n${input.error}` : '',
@@ -413,7 +524,7 @@ export async function runSmokeTest(): Promise<void> {
   const finalPrompts: Array<{ shotId: string; sceneTitle: string; boxes: ReturnType<typeof formatShotThreeBoxes> }> = [];
   let projectTitle: string | undefined;
   let generatedIdea: StoryIdeaItem | undefined;
-  let approvedChapterCount = 0;
+  let approvedChapterCount = 0;\n  let continuityFindings: ChapterContinuityFinding[] = [];
   let macroOutline: Awaited<ReturnType<typeof generateMacroOutlineDirect>> | undefined;
   let project: ReturnType<typeof createEmptyProject> | undefined;
   try {
@@ -527,7 +638,7 @@ export async function runSmokeTest(): Promise<void> {
     });
     const output = {
       result: 'success', provider: 'Custom / FreeModel', baseUrl, model, mode: selectedMode.mode, genre, ideaPrompt,
-      generatedIdea, approvedChapterCount, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
+      generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
       inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint,
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
@@ -539,8 +650,8 @@ export async function runSmokeTest(): Promise<void> {
     try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nMode: ${selectedMode.mode}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
     const message = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
-    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
-    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, error: message });
+    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
+    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings, error: message });
     await writeReport(report, output);
     try {
       const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
