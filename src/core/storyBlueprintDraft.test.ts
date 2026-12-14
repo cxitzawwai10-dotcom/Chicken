@@ -286,7 +286,8 @@ test('Blueprint reload does not infer an omitted approved voice profile from mut
   const approvedCharacter = approved.characters.find(
     (character) => character.character_id === draft.characters[0].character_id
   );
-  assert.deepEqual(approvedCharacter?.identity.voice_profile, targetCharacter.identity.voice_profile);
+  assert.ok(targetCharacter.identity.voice_profile, 'the mutable legacy profile must exist for this regression');
+  assert.equal(approvedCharacter?.identity.voice_profile, undefined);
   assert.equal(buildStoryBlueprintDraft(approved).characters[0].voice_profile, undefined);
 });
 
