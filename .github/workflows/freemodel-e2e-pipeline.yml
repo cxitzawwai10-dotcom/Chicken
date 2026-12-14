@@ -8,10 +8,15 @@ on:
         required: true
         default: gpt-6.2-astra
         type: string
-      premise:
-        description: Myanmar story premise
-        required: true
-        default: "မိုးရေစက်များကြားမှ စာမျက်နှာ — ရန်ကုန်မြို့ ရှေးဟောင်းစာအုပ်ဆိုင်လေးတွင် စာအုပ်ချုပ်သမား ခင်မေသက်နှင့် အသံဖန်တီးရှင် မင်းခန့်တို့ ဆုံတွေ့ခြင်း"
+      genre:
+        description: Genre for the generated story idea
+        required: false
+        default: Romance / Drama
+        type: string
+      idea_prompt:
+        description: Optional seed topic; leave blank for a fresh idea in the selected genre
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -45,7 +50,8 @@ jobs:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
           INPUT_MODEL: ${{ inputs.model }}
-          INPUT_PREMISE: ${{ inputs.premise }}
+          INPUT_GENRE: ${{ inputs.genre }}
+          INPUT_IDEA_PROMPT: ${{ inputs.idea_prompt }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_TOPIC_ID: ${{ secrets.TELEGRAM_TOPIC_ID }}
