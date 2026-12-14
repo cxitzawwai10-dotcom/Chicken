@@ -427,7 +427,12 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
 });
 
 test('multiple approved scene characters keep stable identity locks across all three prompt boxes', () => {
-  const project = createApprovedBlueprintProject();
+  const baseProject = createApprovedBlueprintProject();
+  const voiceDraft = buildStoryBlueprintDraft(baseProject);
+  voiceDraft.characters.forEach((character, index) => {
+    character.voice_profile = testVoiceProfile(index === 0 ? 'low-mid' : 'high-mid', index === 0 ? 'Yangon Burmese' : 'Mandalay Burmese');
+  });
+  const project = applyStoryBlueprintDraftToProject(baseProject, voiceDraft, { approve: true });
   const canonicalCharacters = resolveApprovedCanonContext(project).character_architecture.slice(0, 2);
   assert.equal(canonicalCharacters.length, 2, 'Fixture must contain at least two approved characters');
   const canonicalIds = canonicalCharacters.map((character) => character.character_id);
@@ -852,4 +857,108 @@ test('approved Blueprint deterministic pipeline contract produces a canon-locked
     ),
     'Unsupported modern technology must be rejected against the approved historical canon'
   );
+});
+
+function testVoiceProfile(pitch: string, accent: string) {
+  return {
+    pitch, timbre: 'warm, slightly husky', resonance: 'chest-focused',
+    speaking_pace: 'measured, 118 wpm', accent_and_dialect: accent,
+    articulation: 'precise consonants', emotional_baseline: 'restrained and observant',
+    vocal_signature: 'soft descending phrase endings',
+    consistency_constraints: ['Keep pitch stable', 'Do not imitate other characters'],
+  };
+}
+
+function createVoiceApprovedProject(options: { missingFirstVoice?: boolean } = {}) {
+  const project = createApprovedBlueprintProject();
+  const draft = buildStoryBlueprintDraft(project);
+  draft.characters.forEach((character, index) => {
+    if (options.missingFirstVoice && index === 0) {
+      delete character.voice_profile;
+      return;
+    }
+    character.voice_profile = testVoiceProfile(index === 0 ? 'low-mid' : 'high-mid', index === 0 ? 'Yangon Burmese' : 'Mandalay Burmese');
+  });
+  const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+  if (options.missingFirstVoice) {
+    const missingCharacterId = resolveApprovedCanonContext(approved).character_architecture[0]?.character_id;
+    const legacy = approved.characters.find((entry) => entry.character_id === missingCharacterId);
+    if (legacy) legacy.identity.voice_profile = testVoiceProfile('medium', 'Mutable legacy-only accent');
+  }
+  return approved;
+}
+
+function createVoiceScene(project: ReturnType<typeof createVoiceApprovedProject>, sceneId = 'SCN_VOICE_001', sceneNumber = 1, speakerIndexes = [0]): SceneRecord {
+  const characters = resolveApprovedCanonContext(project).character_architecture;
+  const speakers = speakerIndexes.map((index) => characters[index]).filter(Boolean);
+  return {
+    scene_id: sceneId, scene_number: sceneNumber, source_chapter_id: 'CH_001',
+    source_part_id: null, scene_title: 'Voice Identity Test', location: 'Yangon',
+    interior_or_exterior: 'INT', day_or_night: 'NIGHT',
+    characters: speakers.map((character) => character.name),
+    character_ids: speakers.map((character) => character.character_id),
+    action: 'The characters speak.',
+    dialogue: speakers.map((character) => ({ character: character.name, character_id: character.character_id, line: 'The truth remains.' })),
+    emotional_tone: 'Restrained', scene_description: 'A quiet room.',
+    approval_status: 'approved', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  };
+}
+
+test('Approved Blueprint voice profiles are locked by stable Character ID in every production prompt', () => {
+  const project = createVoiceApprovedProject();
+  const context = resolveShotProductionContext(project, createVoiceScene(project));
+  assert.match(context.voice_identity_lock, /character_id=.*pitch=low-mid/);
+  assert.match(context.voice_identity_lock, /accent_and_dialect=Yangon Burmese/);
+  const shot = stampShotCharacterIdentityLock({
+    shot_id: 'SHOT_VOICE_LOCK_001', character_ids: [...context.character_ids],
+    dialogue_character_ids: [...context.dialogue_character_ids],
+    first_frame_prompt: 'First frame.', motion_prompt: 'Motion.', last_frame_prompt: 'Last frame.',
+    voice_direction: 'Restrained delivery.',
+  } as ShotRecord, context);
+  for (const value of [shot.voice_direction, shot.first_frame_prompt, shot.motion_prompt, shot.last_frame_prompt]) {
+    assert.match(value, /APPROVED VOICE IDENTITY LOCK/);
+    assert.match(value, /character_id=.*pitch=low-mid/);
+  }
+});
+
+test('Missing approved Blueprint voice profile blocks dialogue production instead of using mutable legacy voice', () => {
+  const project = createVoiceApprovedProject({ missingFirstVoice: true });
+  const scene = createVoiceScene(project);
+  const canonical = resolveApprovedCanonContext(project).character_architecture[0];
+  const legacy = project.characters.find((character) => character.character_id === canonical.character_id);
+  assert.ok(legacy?.identity.voice_profile, 'mutable legacy voice exists for this regression');
+  assert.throws(() => resolveShotProductionContext(project, scene), /Missing approved Blueprint voice profile/);
+});
+
+test('Shot-to-shot voice drift against the previous approved Shot blocks production stamping', () => {
+  const project = createVoiceApprovedProject();
+  const previousScene = createVoiceScene(project, 'SCN_VOICE_PREVIOUS', 1);
+  const targetScene = createVoiceScene(project, 'SCN_VOICE_TARGET', 2);
+  const character = resolveApprovedCanonContext(project).character_architecture[0];
+  const wrongPreviousVoice = '[APPROVED VOICE IDENTITY LOCK]\n- character_id=' + character.character_id +
+    '; name=' + character.name + ' | pitch=high | timbre=changed | resonance=nasal | speaking_pace=fast | accent_and_dialect=Other | articulation=slurred | emotional_baseline=angry | vocal_signature=sharp\n[/APPROVED VOICE IDENTITY LOCK]';
+  project.scenes.push(previousScene);
+  project.shots.push({
+    shot_id: 'SHOT_VOICE_PREVIOUS', scene_id: previousScene.scene_id, shot_number: 1,
+    approval_status: 'approved', character_ids: [...(previousScene.character_ids ?? [])],
+    dialogue_character_ids: [...(previousScene.character_ids ?? [])], voice_direction: wrongPreviousVoice,
+  } as ShotRecord);
+  const context = resolveShotProductionContext(project, targetScene);
+  assert.throws(() => stampShotCharacterIdentityLock({
+    shot_id: 'SHOT_VOICE_TARGET', character_ids: [...context.character_ids],
+    dialogue_character_ids: [...context.dialogue_character_ids],
+    first_frame_prompt: 'First.', motion_prompt: 'Motion.', last_frame_prompt: 'Last.', voice_direction: 'Dialogue.',
+  } as ShotRecord, context), /voice identity drift detected/);
+});
+
+test('Multi-character dialogue speaker IDs cannot be reassigned to another character voice', () => {
+  const project = createVoiceApprovedProject();
+  const scene = createVoiceScene(project, 'SCN_VOICE_MULTI', 1, [0, 1]);
+  const context = resolveShotProductionContext(project, scene);
+  assert.equal(context.dialogue_character_ids.length, 2);
+  assert.throws(() => stampShotCharacterIdentityLock({
+    shot_id: 'SHOT_VOICE_MULTI', character_ids: [...context.character_ids],
+    dialogue_character_ids: [context.dialogue_character_ids[1]],
+    first_frame_prompt: 'First.', motion_prompt: 'Motion.', last_frame_prompt: 'Last.', voice_direction: 'Dialogue.',
+  } as ShotRecord, context), /multi-character voice mismatch/);
 });
