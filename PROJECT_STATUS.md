@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T15:40:31.832Z
-- **Current main commit:** [b80ead634d12](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b80ead634d12c61f789a8567d4f39f47bee1ee6a)
+- **Last updated (UTC):** 2026-12-14T15:42:50.726Z
+- **Current main commit:** [a6f2f2f291c4](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a6f2f2f291c4a3e9240d04e42ab89aa9d07382a5)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#209](https://github.com/cxitzawwai10-dotcom/Chicken/pull/209) | fix(ai): extend Custom provider completion timeout to 150s | success | failure | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49324145521) |
+| [#209](https://github.com/cxitzawwai10-dotcom/Chicken/pull/209) | fix(ai): extend Custom provider completion timeout to 150s | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49325186838) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
