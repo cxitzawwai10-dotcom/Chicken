@@ -202,14 +202,14 @@ export function buildGenerateIdeaHint(genreInput: string, ideaPromptInput: strin
   const genre = genreInput.trim() || 'Romance / Drama';
   const ideaPrompt = ideaPromptInput.trim();
   return ideaPrompt
-    ? `Selected genre: ${genre}\\nSeed topic: ${ideaPrompt}`
+    ? `Selected genre: ${genre}\nSeed topic: ${ideaPrompt}`
     : `Generate one fresh, original story idea in the selected genre: ${genre}. Do not reuse a prewritten premise.`;
 }
 
 export function buildStoryInputFromIdea(idea: StoryIdeaItem): Partial<StoryInputForm> {
   return {
     raw_idea: idea.core_premise,
-    creative_direction: [idea.unique_hook, idea.short_synopsis, idea.cinematic_appeal].filter(Boolean).join('\\n\\n'),
+    creative_direction: [idea.unique_hook, idea.short_synopsis, idea.cinematic_appeal].filter(Boolean).join('\n\n'),
     title: idea.title,
     genre: idea.genre,
     setting_and_era: idea.setting_and_era,
@@ -318,7 +318,7 @@ function buildMarkdownReport(input: {
           `**Unique hook:** ${input.generatedIdea.unique_hook}`,
           `**Synopsis:** ${input.generatedIdea.short_synopsis}`,
           `**Cinematic appeal:** ${input.generatedIdea.cinematic_appeal}`,
-        ].join('\\n\\n')
+        ].join('\n\n')
       : 'No idea was generated.',
     `- Result: **${input.error ? 'FAILED' : 'COMPLETED'}**`,
     '',
@@ -373,7 +373,7 @@ export async function runSmokeTest(): Promise<void> {
       throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
     }
     seedFreeModelCustomProvider(apiKey, baseUrl, model);
-    const stage0 = await runStage('Generate Idea', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
+    await runStage('Generate Idea', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       project = createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story');
       project.production_mode = 'direct_video';
@@ -464,7 +464,7 @@ export async function runSmokeTest(): Promise<void> {
     const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
     const ideaUsage = ideaStage?.tokenUsage;
     const ideaText = generatedIdea ? `${generatedIdea.title}: ${preview(generatedIdea.core_premise, 500)}` : 'Unavailable';
-    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\\nModel: ${model}\\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\\nGenerated idea: ${ideaText}\\nStory/Outline: ${stage1.chapters.length} chapters\\nBlueprint: ${stage2.versionId}\\nProduction: ${stage3.shotCount} shots\\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
+    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
     const message = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
     const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
@@ -474,7 +474,7 @@ export async function runSmokeTest(): Promise<void> {
       const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
       const ideaUsage = ideaStage?.tokenUsage;
       const ideaText = generatedIdea ? `${generatedIdea.title}: ${preview(generatedIdea.core_premise, 500)}` : 'Unavailable';
-      await sendTelegram(`Chicken FreeModel E2E မအောင်မြင်ပါ။\\nModel: ${model}\\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\\nGenerated idea: ${ideaText}\\nError: ${preview(message, 500)}\\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.status} ${s.latencyMs}ms`).join(' | ')}`);
+      await sendTelegram(`Chicken FreeModel E2E မအောင်မြင်ပါ။\nModel: ${model}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nError: ${preview(message, 500)}\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.status} ${s.latencyMs}ms`).join(' | ')}`);
     } catch (telegramError) {
       console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError));
     }
