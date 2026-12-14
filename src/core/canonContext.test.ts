@@ -8,7 +8,8 @@ import {
   stampSceneCanonProvenance,
   stampSceneCanonicalCharacterIds,
   stampShotCanonProvenance,
-  stampShotCharacterIdentityLock,\n  buildApprovedEnvironmentIdentityLock,
+  stampShotCharacterIdentityLock,
+  buildApprovedEnvironmentIdentityLock,
   tryResolveApprovedCanonContext,
 } from './canonContext';
 import {
