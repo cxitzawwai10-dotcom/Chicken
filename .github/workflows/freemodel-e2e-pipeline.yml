@@ -43,7 +43,7 @@ jobs:
       - name: Run live FreeModel E2E pipeline
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
-          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
           INPUT_MODEL: ${{ inputs.model }}
           INPUT_PREMISE: ${{ inputs.premise }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
