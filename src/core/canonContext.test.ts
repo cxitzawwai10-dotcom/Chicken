@@ -1054,6 +1054,7 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
     last_frame_prompt: 'The character reaches the doorway without changing identity.',
     voice_direction: 'No dialogue.',
   } as unknown as ShotRecord, context);
+  assert.ok(shot.character_identity_lock);
   assert.match(shot.character_identity_lock, /CANONICAL CHARACTER IDENTITY LOCK/);
   assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.ok(context.provenance?.blueprint_content_hash);
