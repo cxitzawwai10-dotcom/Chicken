@@ -1069,7 +1069,6 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
   } as unknown as ShotRecord);
   const characterId = context.character_ids[0];
   assert.ok(characterId);
-  assert.ok(characterId);
   const characterState = (stateId: string, physical: string, clothing: string, expression: string) => ({
     state_id: stateId, character_id: characterId, character_name: 'Approved Character',
     environment_id: 'ENV_P52', position: 'platform', body_orientation: 'facing doorway',
