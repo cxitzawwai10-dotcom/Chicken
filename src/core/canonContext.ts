@@ -155,6 +155,7 @@ export interface ScreenplaySceneContext {
   character_ids: string[];
   dialogue_character_ids: string[];
   character_identity_lock: string;
+  voice_identity_lock: string;
   locations: LocationRecord[];
   important_objects: ImportantObject[];
   world_rules: WorldRule[];
@@ -552,6 +553,10 @@ function normalizeCharacterIdentityKey(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
+type BlueprintCharacterArchitectureEntryWithVoiceProfile = BlueprintCharacterArchitectureEntry & {
+  voice_profile?: CharacterRecord['identity']['voice_profile'];
+};
+
 interface CanonicalSceneCharacter {
   character_id: string;
   name: string;
@@ -585,7 +590,10 @@ function getCanonicalSceneCharacters(
         clothing: entry.clothing || '',
         speech_pattern:
           entry.speech_pattern || dynamic?.identity.speech_pattern || legacy?.identity.speech_pattern || '',
-        voice_profile: dynamic?.identity.voice_profile || legacy?.identity.voice_profile,
+        // Approved voice is immutable production canon; never hydrate it from mutable memory or legacy data.
+        voice_profile: (entry as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile
+          ? structuredClone((entry as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile)
+          : undefined,
         visual_identity_notes: entry.visual_identity_notes || '',
       };
     });
@@ -718,6 +726,33 @@ export function stampSceneCanonicalCharacterIds(
   };
 }
 
+function buildVoiceIdentityLock(characters: CanonicalSceneCharacter[]): string {
+  if (characters.length === 0) return '';
+  const entries = characters.map((character) => {
+    const profile = character.voice_profile;
+    if (!profile) {
+      throw new Error(
+        'Missing approved Blueprint voice profile for dialogue character_id "' + character.character_id + '"; production voice identity cannot be inferred.'
+      );
+    }
+    return [
+      'character_id=' + character.character_id + '; name=' + character.name,
+      'pitch=' + profile.pitch,
+      'timbre=' + profile.timbre,
+      'resonance=' + profile.resonance,
+      'speaking_pace=' + profile.speaking_pace,
+      'accent_and_dialect=' + profile.accent_and_dialect,
+      'articulation=' + profile.articulation,
+      'emotional_baseline=' + profile.emotional_baseline,
+      'vocal_signature=' + profile.vocal_signature,
+      ...profile.consistency_constraints.map((rule) => 'constraint=' + rule),
+    ].join(' | ');
+  });
+  return '[APPROVED VOICE IDENTITY LOCK]\n' +
+    entries.map((entry) => '- ' + entry).join('\n') +
+    '\nEach voice belongs exclusively to its exact character_id. Preserve pitch, timbre, resonance, pace, accent, articulation, emotional baseline, and vocal signature across every Shot. Never swap, blend, imitate, or transfer voices between characters.\n[/APPROVED VOICE IDENTITY LOCK]';
+}
+
 function buildCanonicalCharacterIdentityLock(
   characters: CanonicalSceneCharacter[]
 ): string {
@@ -734,7 +769,7 @@ function buildCanonicalCharacterIdentityLock(
           `signature=${character.voice_profile.vocal_signature}`,
           ...character.voice_profile.consistency_constraints,
         ].filter(Boolean).join('; ')
-      : character.speech_pattern;
+      : 'Not specified in approved canon; do not infer or substitute another voice';
     return [
       `character_id=${character.character_id}; name=${character.name}`,
       `APPROVED AGE: ${character.age || 'Not specified in approved canon; do not infer'}`,
@@ -768,21 +803,76 @@ export function stampShotCharacterIdentityLock(
       );
     }
   }
+  const expectedDialogueIds = [...new Set(context.dialogue_character_ids)];
+  if (expectedDialogueIds.length !== context.dialogue_character_ids.length) {
+    throw new Error('Voice identity lock context contains duplicate dialogue speaker IDs.');
+  }
+  if (shot.dialogue_character_ids?.length) {
+    const suppliedDialogueIds = [...new Set(shot.dialogue_character_ids)];
+    if (
+      suppliedDialogueIds.length !== shot.dialogue_character_ids.length ||
+      suppliedDialogueIds.length !== expectedDialogueIds.length ||
+      expectedDialogueIds.some((id) => !suppliedDialogueIds.includes(id))
+    ) {
+      throw new Error(
+        'Shot ' + (shot.shot_id || '(unknown)') + ' dialogue_character_ids do not match the canonical dialogue speakers; refusing multi-character voice mismatch.'
+      );
+    }
+  }
+
+  const voiceLock = context.voice_identity_lock;
+  const voiceMarker = '[APPROVED VOICE IDENTITY LOCK]';
+  const validateExistingVoiceLock = (source: string, label: string) => {
+    const startIndex = source.indexOf(voiceMarker);
+    if (startIndex < 0) return;
+    const endMarker = '[/APPROVED VOICE IDENTITY LOCK]';
+    const endIndex = source.indexOf(endMarker, startIndex);
+    if (endIndex < 0 || source.slice(startIndex, endIndex + endMarker.length) !== voiceLock) {
+      throw new Error(label + ' contains voice identity drift against the immutable Approved Blueprint.');
+    }
+  };
+  if (voiceLock) {
+    validateExistingVoiceLock(shot.voice_direction || '', 'Shot ' + (shot.shot_id || '(unknown)'));
+    const previous = context.continuity_context.previous_approved_shot;
+    if (previous?.voice_direction?.includes(voiceMarker)) {
+      const previousIds = previous.dialogue_character_ids ?? [];
+      const sharedIds = expectedDialogueIds.filter((id) => previousIds.includes(id));
+      for (const id of sharedIds) {
+        const expectedEntry = voiceLock.split('\n').find((line) => line.includes('character_id=' + id + ';'));
+        const previousEntry = previous.voice_direction.split('\n').find((line) => line.includes('character_id=' + id + ';'));
+        if (expectedEntry && previousEntry !== expectedEntry) {
+          throw new Error('Shot ' + (shot.shot_id || '(unknown)') + ' voice identity drift detected for character_id "' + id + '" across adjacent Shots.');
+        }
+      }
+    }
+  }
+
   const appendLock = (prompt: string) => {
     if (!lock) return prompt;
     const marker = '[CANONICAL CHARACTER IDENTITY LOCK';
     const existingLockIndex = prompt.indexOf(marker);
     const cleanPrompt = existingLockIndex >= 0 ? prompt.slice(0, existingLockIndex).trimEnd() : prompt.trimEnd();
-    return `${cleanPrompt}\n\n${lock}`;
+    return cleanPrompt + '\n\n' + lock;
+  };
+  const appendVoiceLock = (source: string) => {
+    if (!voiceLock) return source;
+    const startIndex = source.indexOf(voiceMarker);
+    const endMarker = '[/APPROVED VOICE IDENTITY LOCK]';
+    const endIndex = startIndex >= 0 ? source.indexOf(endMarker, startIndex) : -1;
+    const clean = startIndex >= 0 && endIndex >= 0
+      ? (source.slice(0, startIndex).trimEnd() + source.slice(endIndex + endMarker.length).trimStart()).trim()
+      : source.trim();
+    return clean + (clean ? '\n\n' : '') + voiceLock;
   };
   return {
     ...shot,
     character_ids: [...context.character_ids],
     dialogue_character_ids: [...context.dialogue_character_ids],
     character_identity_lock: lock,
-    first_frame_prompt: appendLock(shot.first_frame_prompt),
-    motion_prompt: appendLock(shot.motion_prompt),
-    last_frame_prompt: appendLock(shot.last_frame_prompt),
+    voice_direction: appendVoiceLock(shot.voice_direction || ''),
+    first_frame_prompt: appendVoiceLock(appendLock(shot.first_frame_prompt)),
+    motion_prompt: appendVoiceLock(appendLock(shot.motion_prompt)),
+    last_frame_prompt: appendVoiceLock(appendLock(shot.last_frame_prompt)),
   };
 }
 
@@ -1004,6 +1094,9 @@ export function resolveShotProductionContext(
     character_ids: resolved.character_ids,
     dialogue_character_ids: resolved.dialogue_character_ids,
     character_identity_lock: buildCanonicalCharacterIdentityLock(resolved.characters),
+    voice_identity_lock: canon
+      ? buildVoiceIdentityLock(resolved.characters.filter((character) => resolved.dialogue_character_ids.includes(character.character_id)))
+      : '',
     locations: canon
       ? structuredClone(canon.world_building.locations ?? [])
       : structuredClone(project.world.locations ?? []),
