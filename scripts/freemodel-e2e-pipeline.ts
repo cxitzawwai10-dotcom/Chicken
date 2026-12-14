@@ -135,7 +135,8 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
     });
     const headers = new Headers(response.headers);
     headers.delete('content-length');
-    headers.delete('content-encoding');\n    return new Response(body, { status: response.status, statusText: response.statusText, headers });
+    headers.delete('content-encoding');
+    return new Response(body, { status: response.status, statusText: response.statusText, headers });
   };
 }
 
