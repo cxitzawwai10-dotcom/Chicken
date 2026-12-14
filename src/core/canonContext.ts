@@ -1233,6 +1233,7 @@ export function resolveShotProductionContext(
     voice_identity_lock: canon
       ? buildVoiceIdentityLock(resolved.characters.filter((character) => resolved.dialogue_character_ids.includes(character.character_id)))
       : '',
+    environment_identity_lock: environmentIdentityLock,
     locations: canon
       ? structuredClone(canon.world_building.locations ?? [])
       : structuredClone(project.world.locations ?? []),
