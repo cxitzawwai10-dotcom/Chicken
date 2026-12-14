@@ -44,12 +44,14 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 10. Workflow coverage: Generate Idea reaches Process 02; Short Novel and Long Novel approval-to-Process-02 regressions exist (PR #191). AI Novel Creation full deterministic Blueprint Approval → Chapter Generation → Process 02 Scene/Shot contract and approved-golden-sample semantic/contradiction assertions merged in PR #193 (CI #1578 PASS). PR #192 supplies the deterministic approved-Blueprint-to-Three-Box contract fixture.
 11. Cross-shot identity and continuity regression coverage exists in `canonContext.test.ts` and `cinematicIntelligence.test.ts`; keep it in the acceptance evidence.
 12. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
-13. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
+13. P5.1n adds deterministic structured-proposal grounding: unknown Blueprint locations and unsupported timeline event descriptions become unresolved CRITICAL issues; regression assertions cover both.
+14. P5.1 completion requires this PR's TypeScript, full test, web build, Android debug/release, and Android JVM CI checks to pass and merge to be verified.
 
 ## Latest atomic work
 
 - P5.1l: merged PR #192 (`a768e4b`); CI run #1572 passed TypeScript, full tests, web build, Android debug/release APK builds, Android JVM tests, and PR Safety Guards. Added approved-Blueprint deterministic Three-Box contract fixture.
-- P5.1m: merged PR #193 (`66adebe`); CI #1578 PASS. Added AI Novel Creation Blueprint-to-Chapter-to-Process-02 contract coverage and approved-golden-sample canon/contradiction assertions.\n- P5.1n: current atomic PR adds production blocking for unsupported structured Blueprint Location/Story Event proposals, regression assertions, and P5.1 acceptance tracker update. Next: P5.2 Character & Voice after CI and merge are verified.
+- P5.1m: merged PR #193 (`66adebe`); CI #1578 PASS. Added AI Novel Creation Blueprint-to-Chapter-to-Process-02 contract coverage and approved-golden-sample canon/contradiction assertions.
+- P5.1n: current atomic PR adds production blocking for unsupported structured Blueprint Location/Story Event proposals, regression assertions, and P5.1 acceptance tracker update. Next: P5.2 Character & Voice after CI and merge are verified.
 
 - P5.1d: merged PR #181 (`41e2b5f`); CI run #1538 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests.
 - P5.1e: merged PR #182 (`5685c6f`); CI run #1541 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests. PR Safety Guards, Sensitive-Area PR Alert, and Zero-Quota Auto Status workflows also completed successfully.
