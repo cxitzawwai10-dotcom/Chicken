@@ -951,6 +951,16 @@ test('chapter context includes approved facts, objects, locations and prior chro
     requireApprovedCanon: true,
     targetPartNumber: 1,
   });
+  const firstPartCharacter = firstPartContext.relevantCharacters.find(
+    (character) => character.character_id === firstCharacter.character_id
+  )!;
+  assert.equal(firstPartCharacter.current_location, '');
+  assert.equal(firstPartCharacter.emotional_state, '');
+  assert.ok(
+    firstPartContext.referenceWarnings.some((warning) =>
+      warning.includes('no verified snapshot at the target Chapter 3 Part 1 boundary')
+    )
+  );
   assert.equal(
     firstPartContext.priorApprovedParts[firstPartContext.priorApprovedParts.length - 1]?.ending_state,
     'Ending CH_002 Part 1'
