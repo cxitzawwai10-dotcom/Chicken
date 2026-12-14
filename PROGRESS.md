@@ -99,8 +99,9 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - PR #203 opened from `feat/openai-custom-base-url` against `main`.
 - Scope: OpenAI-compatible Base URL support for Local Mode, including Web Direct routing, Web key-vault/model discovery metadata, Android Native vault persistence and transport, custom model IDs, and authenticated chat-completions verification when a custom host does not support `/models`.
-- **Status:** Implementation submitted; CI acceptance pending. No live FreeModel API call or physical Android-device test is claimed.
-- **Next:** Verify PR #203 CI (TypeScript, full tests, web build, Android debug/release and JVM tests); fix any failures before merge.
+- **Status:** **Merged/completed** in PR #203 at 2026-12-14 14:00:51 UTC. Merge commit: `c2088c96cbb84804b44248d729864035929f4421`.
+- **Validation:** PR #203 is confirmed merged. Its scope and regression coverage are recorded above; no live FreeModel API call or physical Android-device test is claimed.
+- **Next:** No outstanding merge action for this feature; the Custom-provider response-start timeout follow-up is recorded below.
 
 
 ## Custom OpenAI-compatible provider response-start timeout
@@ -109,4 +110,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Custom first-response timeout: `60,000ms`; Gemini/OpenAI/Claude remain `10,000ms`; post-response overall timeout remains `60,000ms`.
 - Web Direct and Server Gateway use provider-aware timeout selection and matching timeout messages.
 - Android NativeAiHttp defaults Custom to `60,000ms`; OkHttp connect/write follow the supplied start timeout, read allows at least the overall timeout, and call timeout remains unbounded while plugin timers enforce cancellation.
-- Added TypeScript and Android JVM regression assertions. PR/CI validation pending.
+- Added TypeScript and Android JVM regression assertions.
+- **Status:** **Merged/completed** in PR #204 at 2026-12-14 14:24:36 UTC. Merge commit: `886b79bca8c87f1e676cd60314c73c6868caefc3`.
+- **CI:** Run [#49307773551](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49307773551) completed successfully; TypeScript checks, web production build, Android Debug/Release builds, Android JVM tests, and the full test suite passed (**484/484**). No live third-party API or physical Android-device test is claimed.
+- **Next:** Continue from the Phase tracker above; P5.3 — First Frame & Last Frame Quality remains the next CPQE phase.
