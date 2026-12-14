@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T05:00:58.571Z
-- **Current main commit:** [8f1eeb9864a9](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8f1eeb9864a9c3fc8bbf679498861abc68f80d0e)
+- **Last updated (UTC):** 2026-12-14T05:03:38.129Z
+- **Current main commit:** [fdcd85bebef3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/fdcd85bebef34e0078364630d17a765ef5d6d8a2)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#195](https://github.com/cxitzawwai10-dotcom/Chicken/pull/195) | [CPQE P5.2] Enforce Character Identity Lock across shots | IN_PROGRESS | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49216248500) |
+| [#195](https://github.com/cxitzawwai10-dotcom/Chicken/pull/195) | [CPQE P5.2] Enforce Character Identity Lock across shots | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49216248500) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
