@@ -126,7 +126,7 @@ test('Process 02 screenplay conversion still rejects chapters without explicit a
   chapter.chapter_lifecycle_status = 'DRAFT';
   chapter.explicitly_approved_by_user = false;
   assert.throws(() => resolveScreenplaySceneContext(project, chapter.chapter_id),
-    /Only explicitly approved chapters can be converted to screenplay scenes\\./);
+    /Only explicitly approved chapters can be converted to screenplay scenes\./);
 });
 
 test('approved chapter fixture is accepted by the canonical Process 02 context resolver', () => {
