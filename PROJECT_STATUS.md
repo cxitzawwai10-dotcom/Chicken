@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T12:33:09.866Z
-- **Current main commit:** [8490a24d21db](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8490a24d21db4c73fd3e7890a7ae203ebe918a8f)
+- **Last updated (UTC):** 2026-12-14T12:33:21.954Z
+- **Current main commit:** [d645540c3bc7](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d645540c3bc7a684c3768e37afb2189315e38848)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#198](https://github.com/cxitzawwai10-dotcom/Chicken/pull/198) | [CPQE P5.2] Enforce Character State Continuity in Quality Gate |
 | [#197](https://github.com/cxitzawwai10-dotcom/Chicken/pull/197) | [CPQE P5.2] Enforce Production Voice Identity Lock |
 | [#196](https://github.com/cxitzawwai10-dotcom/Chicken/pull/196) | [CPQE P5.2] Persist voice profiles in approved Blueprint canon |
 | [#195](https://github.com/cxitzawwai10-dotcom/Chicken/pull/195) | [CPQE P5.2] Enforce Character Identity Lock across shots |
 | [#194](https://github.com/cxitzawwai10-dotcom/Chicken/pull/194) | [CPQE P5.1] Block unsupported Blueprint locations and story events |
-| [#193](https://github.com/cxitzawwai10-dotcom/Chicken/pull/193) | [CPQE P5.1] Add AI Novel Creation deterministic E2E and canon contradiction tests |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#198](https://github.com/cxitzawwai10-dotcom/Chicken/pull/198) | [CPQE P5.2] Enforce Character State Continuity in Quality Gate | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49286524215) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
