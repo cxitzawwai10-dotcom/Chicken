@@ -40,7 +40,7 @@ function createApprovedBlueprintProject() {
     plot_structure: 'Mystery-Based',
     conflicts: ['Truth vs Secrecy'],
     themes: ['Justice'],
-    writing_style: 'Balanced Cinematic Novel',
+    writing_style: 'Cinematic film noir visual style',
     narrative_perspective: 'Third Person Limited',
     novel_length: 'Short Novel',
     timeline_era: '1998 Yangon',
@@ -55,6 +55,38 @@ function createApprovedBlueprintProject() {
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
   const bpDraft = buildStoryBlueprintDraft(outlined);
+  bpDraft.writing_style = 'Cinematic film noir visual style';
+  bpDraft.setting_and_era = 'Yangon, 1998; three rainy nights';
+  const ensureApprovedEnvironment = (
+    name: string,
+    description: string,
+    atmosphere: string,
+    visual_details: string,
+    location_id: string
+  ) => {
+    const existing = bpDraft.locations.find((location) => location.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (existing) {
+      existing.description = description;
+      existing.atmosphere = atmosphere;
+      existing.visual_details = visual_details;
+    } else {
+      bpDraft.locations.push({ location_id, name, description, atmosphere, visual_details });
+    }
+  };
+  ensureApprovedEnvironment(
+    'Yangon',
+    '1998 Yangon streets and adjoining old-city buildings.',
+    'Rainy night atmosphere with lantern light.',
+    'Old Yangon streets, brick building facades, timber doors, lantern-lit walkways; cinematic film noir visual style.',
+    'LOC_YANGON_APPROVED'
+  );
+  ensureApprovedEnvironment(
+    '၁၉၉၈ ရန်ကုန်၊ ဖလင်ပြုပြင်ခန်း',
+    'A small film repair room in 1998 Yangon.',
+    'Rainy night atmosphere with a single amber lantern.',
+    'Wooden worktable, shelves, rain-streaked window, single lantern-lit interior; cinematic film noir visual style.',
+    'LOC_YANGON_FILM_REPAIR_ROOM'
+  );
   bpDraft.characters[0].appearance = 'မျက်မှန်ဝိုင်း၊ ညိုသောမျက်နှာ';
   bpDraft.characters[0].clothing = 'မီးခိုးရောင် မိုးကာအင်္ကျီ';
   bpDraft.characters[0].visual_identity_notes = 'Film noir shadow lighting';
@@ -1010,7 +1042,7 @@ test('Approved Environment Identity Lock preserves approved location, layout, ni
   assert.match(lock, /approved_weather=rain/);
   assert.match(lock, /lighting_baseline=NIGHT, lantern/);
   assert.match(lock, /art_visual_style=Cinematic film noir visual style/);
-  const context = resolveShotProductionContext(project, scene, 'SHOT_ENV_001');
+  const context = resolveShotProductionContext(project, scene);
   const shot = stampShotCharacterIdentityLock({
     shot_id: 'SHOT_ENV_001', scene_id: scene.scene_id,
     character_ids: [...context.character_ids], dialogue_character_ids: [],
@@ -1030,13 +1062,13 @@ test('Missing Approved Blueprint environment blocks Shot production rather than 
   const scene = createEnvironmentScene(project);
   scene.location = 'Unapproved fantasy palace';
   assert.throws(() => buildApprovedEnvironmentIdentityLock(project, scene), /not an approved Location ID\/name/);
-  assert.throws(() => resolveShotProductionContext(project, scene, 'SHOT_ENV_MISSING'), /not an approved Location ID\/name/);
+  assert.throws(() => resolveShotProductionContext(project, scene), /not an approved Location ID\/name/);
 });
 
 test('Environment Identity Lock blocks weather, lighting, and visual-style drift within a Scene', () => {
   const project = createEnvironmentLockedProject();
   const scene = createEnvironmentScene(project);
-  const context = resolveShotProductionContext(project, scene, 'SHOT_ENV_DRIFT');
+  const context = resolveShotProductionContext(project, scene);
   const makeShot = (overrides: Partial<ShotRecord> = {}) => ({
     shot_id: 'SHOT_ENV_DRIFT', scene_id: scene.scene_id,
     character_ids: [...context.character_ids], dialogue_character_ids: [],
@@ -1053,7 +1085,7 @@ test('Environment Identity Lock blocks weather, lighting, and visual-style drift
 test('P5.2 combined Character, Voice, State, and Environment acceptance requires approved canon anchors', () => {
   const project = createEnvironmentLockedProject();
   const scene = createEnvironmentScene(project);
-  const context = resolveShotProductionContext(project, scene, 'SHOT_P52_ACCEPT');
+  const context = resolveShotProductionContext(project, scene);
   const shot = stampShotCharacterIdentityLock({
     shot_id: 'SHOT_P52_ACCEPT', scene_id: scene.scene_id,
     character_ids: [...context.character_ids], dialogue_character_ids: [],
