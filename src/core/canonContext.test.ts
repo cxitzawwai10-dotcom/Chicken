@@ -9,6 +9,7 @@ import {
   stampSceneCanonicalCharacterIds,
   stampShotCanonProvenance,
   stampShotCharacterIdentityLock,
+  buildApprovedEnvironmentIdentityLock,
   tryResolveApprovedCanonContext,
 } from './canonContext';
 import {
@@ -245,7 +246,13 @@ test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveSho
 
 
 test('shot production context resolves the true Chapter → Scene → Shot predecessor and carries its end-state forward', () => {
-  const project = createApprovedBlueprintProject();
+  let project = createApprovedBlueprintProject();
+  const environmentDraft = buildStoryBlueprintDraft(project);
+  environmentDraft.writing_style = 'Cinematic film noir visual style';
+  environmentDraft.setting_and_era = 'Yangon, 1998; three rainy nights';
+  environmentDraft.locations[0].atmosphere = 'Rainy night atmosphere with lantern light.';
+  environmentDraft.locations[0].visual_details = 'Old railway station building, timber platform, brick walls, arched windows, lantern-lit interior.';
+  project = applyStoryBlueprintDraftToProject(project, environmentDraft, { approve: true });
   const canonical = resolveApprovedCanonContext(project).character_architecture[0];
   const makeScene = (scene_id: string, source_chapter_id: string, scene_number: number): SceneRecord => ({
     scene_id,
@@ -407,6 +414,9 @@ test('shot production context resolves the true Chapter → Scene → Shot prede
     false
   );
 
+  const approvedEnvironment = resolveApprovedCanonContext(project).world_building.locations[0];
+  assert.ok(approvedEnvironment);
+  earlierScene.location = approvedEnvironment.name;
   const refinementContext = resolveShotProductionContext(
     project,
     earlierScene,
@@ -543,7 +553,7 @@ test('approved visual identity lock keeps age, appearance, and wardrobe bound to
     first_frame_prompt: `First frame.\n\n${staleLock}`,
     motion_prompt: 'Motion.',
     last_frame_prompt: 'Last frame.',
-  } as ShotRecord, context);
+  } as unknown as ShotRecord, context);
   assert.match(lockedShot.first_frame_prompt, /APPROVED AGE: 32/);
   assert.doesNotMatch(lockedShot.first_frame_prompt, /STALE|WRONG CHARACTER|gold armor/);
   assert.throws(
@@ -942,7 +952,7 @@ test('Shot-to-shot voice drift against the previous approved Shot blocks product
     shot_id: 'SHOT_VOICE_PREVIOUS', scene_id: previousScene.scene_id, shot_number: 1,
     approval_status: 'approved', character_ids: [...(previousScene.character_ids ?? [])],
     dialogue_character_ids: [...(previousScene.character_ids ?? [])], voice_direction: wrongPreviousVoice,
-  } as ShotRecord);
+  } as unknown as ShotRecord);
   const context = resolveShotProductionContext(project, targetScene);
   assert.throws(() => stampShotCharacterIdentityLock({
     shot_id: 'SHOT_VOICE_TARGET', character_ids: [...context.character_ids],
@@ -961,4 +971,148 @@ test('Multi-character dialogue speaker IDs cannot be reassigned to another chara
     dialogue_character_ids: [context.dialogue_character_ids[1]],
     first_frame_prompt: 'First.', motion_prompt: 'Motion.', last_frame_prompt: 'Last.', voice_direction: 'Dialogue.',
   } as ShotRecord, context), /multi-character voice mismatch/);
+});
+
+
+function createEnvironmentLockedProject() {
+  const project = createVoiceApprovedProject();
+  const draft = buildStoryBlueprintDraft(project);
+  draft.writing_style = 'Cinematic film noir visual style';
+  draft.setting_and_era = 'Yangon, 1998; three rainy nights';
+  draft.locations[0].atmosphere = 'Rainy night atmosphere with lantern light.';
+  draft.locations[0].visual_details = 'Old railway station building, long timber platform, brick walls, arched windows, lantern-lit interior.';
+  return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+}
+
+function createEnvironmentScene(project: ReturnType<typeof createEnvironmentLockedProject>, sceneId = 'SCN_ENV_001', sceneNumber = 1): SceneRecord {
+  const canon = resolveApprovedCanonContext(project);
+  const location = canon.world_building.locations[0];
+  return {
+    scene_id: sceneId, scene_number: sceneNumber, source_chapter_id: 'CH_001',
+    source_part_id: null, scene_title: 'Environment Lock Test', location: location.name,
+    interior_or_exterior: 'INT', day_or_night: 'NIGHT',
+    characters: [canon.character_architecture[0].name],
+    character_ids: [canon.character_architecture[0].character_id],
+    action: 'The character examines the old photograph.',
+    dialogue: [{ character: canon.character_architecture[0].name, character_id: canon.character_architecture[0].character_id, line: 'The truth remains.' }],
+    emotional_tone: 'Restrained', scene_description: 'Rain falls outside the old railway station.',
+    approval_status: 'approved', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  };
+}
+
+test('Approved Environment Identity Lock preserves approved location, layout, night, rain, lighting, and visual style', () => {
+  const project = createEnvironmentLockedProject();
+  const scene = createEnvironmentScene(project);
+  const lock = buildApprovedEnvironmentIdentityLock(project, scene);
+  assert.match(lock, /location_id=/);
+  assert.match(lock, /building_and_layout=Old railway station building/);
+  assert.match(lock, /day_or_night=NIGHT/);
+  assert.match(lock, /approved_weather=rain/);
+  assert.match(lock, /lighting_baseline=NIGHT, lantern/);
+  assert.match(lock, /art_visual_style=Cinematic film noir visual style/);
+  const context = resolveShotProductionContext(project, scene, 'SHOT_ENV_001');
+  const shot = stampShotCharacterIdentityLock({
+    shot_id: 'SHOT_ENV_001', scene_id: scene.scene_id,
+    character_ids: [...context.character_ids], dialogue_character_ids: [],
+    environment: 'Old railway station, rainy night, lantern light.',
+    lighting: 'Lantern light, low-key shadows.', color_palette: 'Muted monochrome film noir.',
+    first_frame_prompt: 'A rainy night at the old railway station.',
+    motion_prompt: 'The character walks slowly through the rainy station.',
+    last_frame_prompt: 'The character stops beneath the lantern.', voice_direction: 'No dialogue.',
+  } as unknown as ShotRecord, context);
+  assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+  assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+  assert.match(shot.last_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+});
+
+test('Missing Approved Blueprint environment blocks Shot production rather than accepting an invented location', () => {
+  const project = createEnvironmentLockedProject();
+  const scene = createEnvironmentScene(project);
+  scene.location = 'Unapproved fantasy palace';
+  assert.throws(() => buildApprovedEnvironmentIdentityLock(project, scene), /not an approved Location ID\/name/);
+  assert.throws(() => resolveShotProductionContext(project, scene, 'SHOT_ENV_MISSING'), /not an approved Location ID\/name/);
+});
+
+test('Environment Identity Lock blocks weather, lighting, and visual-style drift within a Scene', () => {
+  const project = createEnvironmentLockedProject();
+  const scene = createEnvironmentScene(project);
+  const context = resolveShotProductionContext(project, scene, 'SHOT_ENV_DRIFT');
+  const makeShot = (overrides: Partial<ShotRecord> = {}) => ({
+    shot_id: 'SHOT_ENV_DRIFT', scene_id: scene.scene_id,
+    character_ids: [...context.character_ids], dialogue_character_ids: [],
+    environment: 'Old railway station, rainy night.', lighting: 'Lantern light, low-key shadows.',
+    color_palette: 'Muted monochrome film noir.', first_frame_prompt: 'A rainy night at the station.',
+    motion_prompt: 'The character moves through the station.', last_frame_prompt: 'The character stops beneath a lantern.',
+    voice_direction: 'No dialogue.', ...overrides,
+  } as unknown as ShotRecord);
+  assert.throws(() => stampShotCharacterIdentityLock(makeShot({ environment: 'Old railway station in bright sunny daylight.' }), context), /weather outside|day\/night state/);
+  assert.throws(() => stampShotCharacterIdentityLock(makeShot({ lighting: 'Bright fluorescent lighting.' }), context), /unapproved lighting source/);
+  assert.throws(() => stampShotCharacterIdentityLock(makeShot({ color_palette: 'Anime cel-shaded saturated palette.' }), context), /unapproved art\/visual style/);
+});
+
+test('P5.2 combined Character, Voice, State, and Environment acceptance requires approved canon anchors', () => {
+  const project = createEnvironmentLockedProject();
+  const scene = createEnvironmentScene(project);
+  const context = resolveShotProductionContext(project, scene, 'SHOT_P52_ACCEPT');
+  const shot = stampShotCharacterIdentityLock({
+    shot_id: 'SHOT_P52_ACCEPT', scene_id: scene.scene_id,
+    character_ids: [...context.character_ids], dialogue_character_ids: [],
+    environment: 'Old railway station, rainy night, lantern light.', lighting: 'Lantern light.',
+    color_palette: 'Film noir monochrome.', first_frame_prompt: 'The character stands in the approved rainy station.',
+    motion_prompt: 'The character walks from the platform to the doorway.',
+    last_frame_prompt: 'The character reaches the doorway without changing identity.',
+    voice_direction: 'No dialogue.', shot_type: 'Medium Shot', camera_angle: 'Eye Level',
+    camera_movement: 'Static', lens: '35mm', sound_effects: 'Rain', ambient_sound: 'Rain ambience',
+    background_music: 'Low cello', negative_prompt: 'No modern objects',
+    transition_continuity: {
+      incoming_transition: 'Cut', outgoing_transition: 'Cut', transition_type: 'Hard Cut' as const,
+      transition_timing: 'At action completion', visual_continuity: 'Preserve character and environment positions',
+      audio_continuity: 'Rain ambience continues', previous_shot_id: 'SHOT_P52_PREVIOUS',
+      next_shot_id: null, validated: true,
+    },
+  } as unknown as ShotRecord, context);
+  assert.ok(shot.character_identity_lock);
+  assert.match(shot.character_identity_lock, /CANONICAL CHARACTER IDENTITY LOCK/);
+  assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+  assert.ok(context.provenance?.blueprint_content_hash);
+  assert.match(context.voice_identity_lock, /APPROVED VOICE IDENTITY LOCK/);
+  assert.match(shot.voice_direction, /APPROVED VOICE IDENTITY LOCK/);
+  assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+
+  const previousScene = { ...scene, scene_id: 'SCN_P52_PREVIOUS', scene_number: 1 };
+  project.scenes.push(previousScene, scene);
+  project.shots.push({
+    shot_id: 'SHOT_P52_PREVIOUS', scene_id: previousScene.scene_id, shot_number: 1,
+    approval_status: 'approved', character_ids: [...context.character_ids],
+  } as unknown as ShotRecord);
+  const characterId = context.character_ids[0];
+  assert.ok(characterId);
+  const characterState = (stateId: string, physical: string, clothing: string, expression: string) => ({
+    state_id: stateId, character_id: characterId, character_name: 'Approved Character',
+    environment_id: 'ENV_P52', position: 'platform', body_orientation: 'facing doorway',
+    pose: 'standing', clothing, appearance: 'approved appearance', facial_expression: expression,
+    held_prop_ids: [], physical_condition: physical, present_in_environment: true,
+  });
+  project.cinematic_intelligence = {
+    ...(project.cinematic_intelligence ?? {}),
+    frame_states: [
+      {
+        frame_state_id: 'FRAME_P52_PREVIOUS_END', shot_id: 'SHOT_P52_PREVIOUS',
+        scene_id: previousScene.scene_id, frame_role: 'end', environment_id: 'ENV_P52',
+        lighting_conditions: 'Lantern light', camera_framing: 'medium',
+        character_states: [characterState('STATE_P52_PREV', 'wounded arm', 'rain-soaked coat', 'afraid')],
+        prop_states: [], door_states: {}, must_remain_present_objects: [],
+      },
+      {
+        frame_state_id: 'FRAME_P52_TARGET_START', shot_id: shot.shot_id,
+        scene_id: scene.scene_id, frame_role: 'start', environment_id: 'ENV_P52',
+        lighting_conditions: 'Lantern light', camera_framing: 'medium',
+        character_states: [characterState('STATE_P52_TARGET', 'healthy', 'dry coat', 'calm')],
+        prop_states: [], door_states: {}, must_remain_present_objects: [],
+      },
+    ],
+  } as NonNullable<typeof project.cinematic_intelligence>;
+  const stateGate = validateShotForAutomation({ ...shot, shot_number: 2 } as ShotRecord, project);
+  assert.equal(stateGate.valid, false);
+  assert.ok(stateGate.reasons.some((reason) => /Character state continuity/.test(reason)));
 });
