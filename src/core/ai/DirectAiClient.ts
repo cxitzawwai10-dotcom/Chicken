@@ -107,17 +107,17 @@ export function cleanJsonModelResponseText(rawText: string): string {
     .trim();
 }
 
-export function buildJsonResponseDiagnostic(rawText: string): string {
-  const safe = scrubSecretsFromText(String(rawText || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim());
+export function buildJsonResponseDiagnostic(rawText: string, extraSecrets: Array<string | undefined | null> = []): string {
+  const safe = scrubSecretsFromText(String(rawText || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim(), extraSecrets);
   if (!safe) return '[empty response]';
   const first = safe.slice(0, 500);
   const last = safe.length > 500 ? safe.slice(-500) : '';
   return last && last !== first ? 'first 500 chars: ' + first + '\nlast 500 chars: ' + last : 'first 500 chars: ' + first;
 }
 
-export function parseStructuredJsonText<T>(rawText: string, provider: AiProviderId): T {
+export function parseStructuredJsonText<T>(rawText: string, provider: AiProviderId, extraSecrets: Array<string | undefined | null> = []): T {
   const cleaned = cleanJsonModelResponseText(rawText);
-  const diagnostic = buildJsonResponseDiagnostic(rawText);
+  const diagnostic = buildJsonResponseDiagnostic(rawText, extraSecrets);
   if (!cleaned) {
     throw new AiClientError({
       code: 'INVALID_PROVIDER_RESPONSE',
@@ -602,7 +602,7 @@ export class DirectAiClient {
           throw createAbortedRequestError(resolved.provider);
         }
 
-        return parseStructuredJsonText<T>(result.text, resolved.provider);
+        return parseStructuredJsonText<T>(result.text, resolved.provider, [runtimeOverrides?.ephemeralApiKey ?? this.defaults.ephemeralApiKey]);
       } catch (err) {
         lastError = err;
         if (err instanceof AiClientError) {
