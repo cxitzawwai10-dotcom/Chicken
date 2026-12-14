@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSmokeJson, redactFreeModelSecret, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 
 const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
+
+test('FreeModel E2E stage timeout leaves headroom above the 150s Custom completion timeout', () => {
+  assert.equal(FREEMODEL_E2E_STAGE_TIMEOUT_MS, 180_000);
+  assert.ok(FREEMODEL_E2E_STAGE_TIMEOUT_MS > 150_000);
+});
 
 test('strips model <think> blocks without changing the final JSON payload', () => {
   const raw = '<think>internal reasoning</think> ```json\n{"ok":true,"count":3}\n```';
