@@ -6,14 +6,14 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `3bcfbfccdde16f2c47f38cdadea314c03940f106` (after P5.1f2 PR #184 merge).
+- Main HEAD at review: `6c48fb391365ae79268e07f4e4f396260e3bb3ab` (after P5.1g PR #185 merge).
 
 ## Phase tracker
 
 | Phase | Status | Scope / evidence |
 |---|---|---|
 | P5.0 — Quality Requirements & Baseline Audit | **Complete (audit-only)** | Baseline audit recorded; no application source code changes are part of P5.0. |
-| P5.1 — Story & Canon Accuracy | **In progress** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`); P5.1d Gateway and Android Native Direct API integration merged in PR #181 (`41e2b5f`); P5.1e target-boundary character-state snapshot enforcement merged in PR #182 (`5685c6f`); P5.1f1 Part approval stable Character ID enforcement merged in PR #183 (`9d2c263`); P5.1f2 Chapter continuity and Blueprint memory stable-ID enforcement merged in PR #184 (`3bcfbfc`). P5.1g timeline canon-reference validation is in review. |
+| P5.1 — Story & Canon Accuracy | **In progress** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`); P5.1d Gateway and Android Native Direct API integration merged in PR #181 (`41e2b5f`); P5.1e target-boundary character-state snapshot enforcement merged in PR #182 (`5685c6f`); P5.1f1 Part approval stable Character ID enforcement merged in PR #183 (`9d2c263`); P5.1f2 Chapter continuity and Blueprint memory stable-ID enforcement merged in PR #184 (`3bcfbfc`). P5.1g timeline canon-reference validation merged in PR #185 (`6c48fb3`). P5.1h explicit world-rule enforcement is in review. |
 | P5.2 — Character, Voice & Environment Lock | Not started | Begin only after P5.1 acceptance. |
 | P5.3 — First Frame & Last Frame Quality | Not started | Begin only after P5.2 acceptance. |
 | P5.4 — Motion & Shot Continuity | Not started | Begin only after P5.3 acceptance. |
@@ -23,8 +23,8 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 ## GitHub review snapshot
 
-- Latest merged P5.1 implementation: [PR #184 — stable Character ID in Chapter continuity memory](https://github.com/cxitzawwai10-dotcom/Chicken/pull/184).
-- PR #177, #178, #180, #181, #182, #183, and #184 are merged atomic changes; PR #184 CI run #1548 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests.
+- Latest merged P5.1 implementation: [PR #185 — approved timeline canon-reference validation](https://github.com/cxitzawwai10-dotcom/Chicken/pull/185).
+- PR #177, #178, #180, #181, #182, #183, #184, and #185 are merged atomic changes; PR #185 CI run #1551 passed, alongside the previously recorded TypeScript, full tests, web build, Android APK builds, and Android JVM tests.
 - PR #179 updated this tracker after the P5.1b merge; later tracker entries supersede its older snapshot.
 - Legacy stacked PRs #165–#175 remain unmerged references. Do not merge them; transplant each required atomic change onto current `main` and run fresh CI.
 - PR #181 merged P5.1d production-generation integration across `server.ts`, `server/geminiService.ts`, and `src/core/ai/studioAiClient.ts`, plus its tracker update.
