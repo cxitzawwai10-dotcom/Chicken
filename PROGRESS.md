@@ -156,3 +156,13 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Regression tests cover fresh-idea genre prompting, optional seed topic handling, and full generated-idea handoff into Story Input. Production application source files are not modified.
 - **Status:** Implementation committed; PR and CI/actionlint validation pending.
 - **Next:** Open one atomic PR after local structural review; confirm TypeScript tests and actionlint in CI, then manually dispatch the workflow to validate live FreeModel generation and inspect its artifact/logs.
+
+
+## Custom provider JSON mode and response extraction
+
+- Branch: `fix/custom-json-extraction`, based on `main` at `3f9319b1c49e73cbc235e14a4e2326e8843d9f73`.
+- Custom OpenAI-compatible requests explicitly send `response_format: { type: "json_object" }` whenever JSON output is requested, independent of discovered-model capability metadata. Other providers retain their existing schema/capability behavior.
+- Server Gateway and Android Native Direct API extract the first balanced, valid JSON object/array from Custom JSON responses, including responses wrapped in Markdown fences or surrounding prose; streamed Custom JSON is normalized after stream completion.
+- Regression coverage exercises the FreeModel-style Custom model ID, forced JSON request mode, Markdown-decorated output, and Native Direct transport. Existing provider routing, keyId-only native bridge, SSRF pinning, timeout/cancellation, and non-Custom JSON behavior are preserved.
+- **Status:** PR #211 opened at https://github.com/cxitzawwai10-dotcom/Chicken/pull/211 from `fix/custom-json-extraction`; CI validation in progress. The JSON scanner escape correction is included in the PR head.
+- **Next:** Verify TypeScript, unit tests, Web build, Android Debug/Release builds, and Android JVM tests; report PASS only after all required checks complete.

@@ -22,6 +22,40 @@ import type {
 
 const OPENAI_CHAT_COMPLETIONS_URL = 'https://api.openai.com/v1/chat/completions';
 
+function extractCustomJsonResponse(text: string): string {
+  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fenced = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const source = fenced?.[1]?.trim() || cleaned;
+  const start = source.search(/[\[{]/);
+  if (start < 0) {
+    try { JSON.parse(source); return source; } catch { return cleaned; }
+  }
+  const opening = source[start];
+  const closing = opening === '{' ? '}' : ']';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < source.length; index += 1) {
+    const char = source[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') { inString = true; continue; }
+    if (char === opening) depth += 1;
+    else if (char === closing) {
+      depth -= 1;
+      if (depth === 0) {
+        const candidate = source.slice(start, index + 1);
+        try { JSON.parse(candidate); return candidate; } catch { return cleaned; }
+      }
+    }
+  }
+  return cleaned;
+}
+
 export async function executeOpenAiCompatibleChat(params: {
   provider: ApiKeyProvider;
   endpointUrl: string;
@@ -68,8 +102,10 @@ export async function executeOpenAiCompatibleChat(params: {
     }
   }
 
-  if (request.responseFormat === 'json' && request.model.capabilities.supportsJsonOutput) {
-    if (request.responseSchema && request.model.capabilities.supportsStructuredSchema) {
+  if (request.responseFormat === 'json' && (provider === 'Custom' || request.model.capabilities.supportsJsonOutput)) {
+    if (provider === 'Custom') {
+      payload.response_format = { type: 'json_object' };
+    } else if (request.responseSchema && request.model.capabilities.supportsStructuredSchema) {
       const standardSchema = toStandardJsonSchema(request.responseSchema);
       payload.response_format = {
         type: 'json_schema',
@@ -167,7 +203,7 @@ export async function executeOpenAiCompatibleChat(params: {
         provider,
         modelId: request.model.modelId,
         modelDisplayName: request.model.displayName,
-        text: fullText,
+        text: provider === 'Custom' && request.responseFormat === 'json' ? extractCustomJsonResponse(fullText) : fullText,
         finishReason,
         usage: { inputTokens, outputTokens, totalTokens },
         latencyMs: Date.now() - startedAt,
@@ -200,7 +236,7 @@ export async function executeOpenAiCompatibleChat(params: {
       provider,
       modelId: request.model.modelId,
       modelDisplayName: request.model.displayName,
-      text,
+      text: provider === 'Custom' && request.responseFormat === 'json' ? extractCustomJsonResponse(text) : text,
       finishReason: rawJson.choices?.[0]?.finish_reason ?? null,
       usage: {
         inputTokens: rawJson.usage?.prompt_tokens ?? null,
