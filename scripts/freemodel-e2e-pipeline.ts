@@ -708,7 +708,7 @@ export async function runSmokeTest(): Promise<void> {
       const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
       const ideaUsage = ideaStage?.tokenUsage;
       const ideaText = generatedIdea ? `${generatedIdea.title}: ${preview(generatedIdea.core_premise, 500)}` : 'Unavailable';
-      await sendTelegram(`Chicken FreeModel E2E မအောင်မြင်ပါ။\nModel: ${model}\nMode: ${selectedMode.mode}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nError: ${preview(message, 500)}\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.status} ${s.latencyMs}ms`).join(' | ')}`);
+      await sendTelegram(`Chicken FreeModel E2E မအောင်မြင်ပါ။\nModel: ${model}\nMode: ${selectedMode.mode}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nError: ${preview(baseMessage, 500)}\nCritical continuity findings:\n${preview(findingsSummary, 2500) || 'None captured.'}\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.status} ${s.latencyMs}ms`).join(' | ')}`);
     } catch (telegramError) {
       console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError));
     }
