@@ -22,6 +22,47 @@ import { formatShotThreeBoxes } from '../src/core/shotPromptFormatter';
 import { extractThreePromptBoxes } from '../src/core/twoStageProcess';
 import { validateShotForAutomation } from '../src/core/autoPipeline';
 import type { StudioByokContext } from '../src/core/ai/studioAiSession';
+import type { PublicApiKeyMetadata } from '../src/core/apiManager';
+import { setCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
+
+const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
+let seededCustomKey: PublicApiKeyMetadata | null = null;
+let activeFreeModelSecret = ''; 
+
+export function redactFreeModelSecret(value: string): string {
+  return activeFreeModelSecret ? value.replaceAll(activeFreeModelSecret, '[REDACTED]') : value;
+}
+
+function redactOutputSecrets<T>(value: T): T {
+  if (typeof value === 'string') return redactFreeModelSecret(value) as T;
+  if (Array.isArray(value)) return value.map((item) => redactOutputSecrets(item)) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactOutputSecrets(item)])) as T;
+  }
+  return value;
+}
+
+export function seedFreeModelCustomProvider(apiKeyInput: string, baseUrlInput: string | undefined, modelIdInput: string): PublicApiKeyMetadata {
+  const apiKey = apiKeyInput.trim();
+  if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required and must not be empty.');
+  activeFreeModelSecret = apiKey;
+  const baseUrl = (baseUrlInput?.trim() || 'https://freemodel.in/v1').replace(/\/+$/, '');
+  if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) {
+    throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
+  }
+  const modelId = modelIdInput.trim() || 'gpt-6.2-astra';
+  const timestamp = new Date().toISOString();
+  const metadata: PublicApiKeyMetadata = {
+    keyId: 'freemodel-e2e-ephemeral', userId: RUNNER_OWNER_UID, provider: 'Custom',
+    maskedApiKey: '••••••••', label: 'FreeModel E2E', keyName: 'FreeModel E2E',
+    providerLabel: `FreeModel (${modelId})`, apiBaseUrl: baseUrl, createdAt: timestamp, updatedAt: timestamp,
+    lastTestedAt: null, connectionStatus: 'untested',
+  };
+  // Raw credentials remain ephemeral and are never stored in API Manager metadata.
+  setCachedVaultKeysForUser(RUNNER_OWNER_UID, [metadata]);
+  seededCustomKey = metadata;
+  return metadata;
+}
 
 type Usage = { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null };
 type StageRecord = {
@@ -174,7 +215,7 @@ async function runStage<T>(
     return result.value;
   } catch (error) {
     record.status = 'failed';
-    record.error = error instanceof Error ? error.message : String(error);
+    record.error = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
     record.validation = 'FAIL';
     throw error;
   } finally {
@@ -200,11 +241,13 @@ function createAiRuntime(apiKey: string, baseUrl: string, modelId: string, signa
     fetchImpl: runtimeFetch,
   };
   const byok: StudioByokContext = {
-    keyId: 'freemodel-e2e-ephemeral',
+    keyId: seededCustomKey?.keyId ?? 'freemodel-e2e-ephemeral',
     keyName: 'FreeModel E2E',
+    ownerUid: RUNNER_OWNER_UID,
     providerId: 'Custom',
     modelId,
     apiBaseUrl: baseUrl,
+    poolKeys: seededCustomKey ? [seededCustomKey] : [],
     signal,
     publishToGlobalStore: false,
   };
@@ -245,9 +288,11 @@ function buildMarkdownReport(input: {
 }
 
 async function writeReport(report: string, output: unknown): Promise<void> {
-  await writeFile('freemodel-e2e-output.md', report, 'utf8');
-  await writeFile('freemodel-e2e-output.json', JSON.stringify(output, null, 2), 'utf8');
-  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${report}\n`, 'utf8');
+  const safeReport = redactFreeModelSecret(report);
+  const safeOutput = redactOutputSecrets(output);
+  await writeFile('freemodel-e2e-output.md', safeReport, 'utf8');
+  await writeFile('freemodel-e2e-output.json', JSON.stringify(safeOutput, null, 2), 'utf8');
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${safeReport}\n`, 'utf8');
 }
 
 async function sendTelegram(message: string): Promise<void> {
@@ -264,7 +309,8 @@ async function sendTelegram(message: string): Promise<void> {
 
 export async function runSmokeTest(): Promise<void> {
   const apiKey = process.env.FREEMODEL_API_KEY?.trim() ?? '';
-  const baseUrl = (process.env.FREEMODEL_BASE_URL?.trim() || '').replace(/\/+$/, '');
+  activeFreeModelSecret = apiKey;
+  const baseUrl = (process.env.FREEMODEL_BASE_URL?.trim() || 'https://freemodel.in/v1').replace(/\/+$/, '');
   const model = process.env.INPUT_MODEL?.trim() || 'gpt-6.2-astra';
   const premise = process.env.INPUT_PREMISE?.trim() ||
     'မိုးရေစက်များကြားမှ စာမျက်နှာ — ရန်ကုန်မြို့ ရှေးဟောင်းစာအုပ်ဆိုင်လေးတွင် စာအုပ်ချုပ်သမား ခင်မေသက်နှင့် အသံဖန်တီးရှင် မင်းခန့်တို့ ဆုံတွေ့ခြင်း';
@@ -274,11 +320,12 @@ export async function runSmokeTest(): Promise<void> {
   let macroOutline: Awaited<ReturnType<typeof generateMacroOutlineDirect>> | undefined;
   let project: ReturnType<typeof createEmptyProject> | undefined;
   try {
-    if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required.');
+    if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required and must not be empty.');
     if (!process.env.FREEMODEL_BASE_URL?.trim()) throw new Error('FREEMODEL_BASE_URL repository secret is required.');
     if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) {
       throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
     }
+    seedFreeModelCustomProvider(apiKey, baseUrl, model);
     const stage1 = await runStage('Story Input → Story Concept → Outline', 120_000, async (signal) => {
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       project = createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story');
@@ -366,7 +413,7 @@ export async function runSmokeTest(): Promise<void> {
     await writeReport(report, output);
     try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
     const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, premise, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, premise, projectTitle, finalPrompts, error: message });
     await writeReport(report, output);
@@ -375,13 +422,13 @@ export async function runSmokeTest(): Promise<void> {
     } catch (telegramError) {
       console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError));
     }
-    throw error;
+    throw new Error(message);
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runSmokeTest().catch((error) => {
-    console.error('FreeModel E2E pipeline failed:', error instanceof Error ? error.message : String(error));
+    console.error('FreeModel E2E pipeline failed:', redactFreeModelSecret(error instanceof Error ? error.message : String(error)));
     process.exitCode = 1;
   });
 }

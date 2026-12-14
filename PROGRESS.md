@@ -124,3 +124,13 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - **Validation:** Implementation CI run [#49314922768](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49314922768) PASS — TypeScript, **486/486 tests**, web build, Android Debug/Release APK builds and JVM tests. PR Safety Guards #358 PASS, including actionlint workflow-definition validation. Follow-up PR #207 runs the same checks on the finalized two-file diff. Live FreeModel generation remains a manual dispatch and has not been run as part of PR validation.
 - **Status:** PR #206 merged; PR #207 is the active finalization follow-up. No live FreeModel API execution is claimed.
 - **Next:** Continue CPQE Phase **P5.3 — First Frame & Last Frame Quality** after finalization PR #207 is merged.
+
+
+## FreeModel E2E Custom provider key-store seeding
+
+- Root cause: the isolated CI runner did not initialize Chicken's in-memory Custom provider API Manager key metadata before Stage 1, causing the provider pool to report no saved Custom keys.
+- Fix branch: `fix/freemodel-e2e-seed-key`; the runner validates and masks the environment key, seeds safe masked Custom-provider metadata into the in-memory vault cache, and binds that key pool plus the selected model into the Stage 1 provider context. The raw API key remains ephemeral in direct transport only and is excluded from reports/artifacts.
+- `FREEMODEL_BASE_URL` defaults to `https://freemodel.in/v1` in both workflow and runner. Production application files remain untouched.
+- Regression tests cover successful Custom-key seeding, default base URL, selected model metadata, masked-only storage, absence of raw secret in stored metadata, and missing-key rejection.
+- **Status:** PR pending; update this entry with PR number and exact CI/actionlint results after opening and validating the atomic PR.
+- **Next:** Re-run the manual FreeModel E2E workflow after merge to verify live provider execution.
