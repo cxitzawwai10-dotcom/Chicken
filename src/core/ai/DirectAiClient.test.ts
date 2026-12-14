@@ -421,6 +421,8 @@ test('Custom structured JSON adds a JSON-only guard and retries one malformed Bu
   const firstMessages = requestBodies[0].messages as Array<{ role: string; content: string }>;
   assert.match(firstMessages[0].content, /JSON-only response engine/i);
   assert.match(firstMessages[0].content, /No Markdown, code fences/i);
+  assert.match(firstMessages[0].content, /Required JSON schema/i);
+  assert.match(firstMessages[0].content, /\"ideas\"/);
   const secondMessages = requestBodies[1].messages as Array<{ role: string; content: string }>;
   assert.match(secondMessages[0].content, /JSON-only response engine/i);
   assert.match(secondMessages[1].content, /STRICT JSON REPAIR/i);
