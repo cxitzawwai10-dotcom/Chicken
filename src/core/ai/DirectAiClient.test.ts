@@ -392,6 +392,66 @@ test('Native bridge fails closed on missing or mismatched ownerUid and enforces 
   );
 });
 
+test('Custom structured JSON adds a JSON-only guard and retries one malformed Burmese response', async () => {
+  const client = new DirectAiClient();
+  const requestBodies: Array<Record<string, unknown>> = [];
+  let fetchCalls = 0;
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    fetchCalls += 1;
+    requestBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+    const content = fetchCalls === 1
+      ? 'ဇာတ်လမ်းအကြောင်း ရှင်းပြချက်သာဖြစ်ပြီး JSON မဟုတ်ပါ။'
+      : '{"ideas":[{"title":"Rain Letter","genre":"Drama"}]}';
+    return makeJsonResponse({ choices: [{ message: { content }, finish_reason: 'stop' }] });
+  };
+
+  const result = await client.generateStructuredJson<{ ideas: Array<{ title: string }> }>(
+    {
+      userPrompt: 'Return one idea',
+      systemInstruction: 'Chicken story generation.',
+      responseSchema: { type: 'object', properties: { ideas: { type: 'array' } }, required: ['ideas'] },
+      maxJsonRetries: 0,
+    },
+    { keyId: 'key_custom_json_repair', provider: 'Custom', modelId: 'claude-haiku-5.5', apiBaseUrl: 'https://freemodel.in/v1' },
+    { transportMode: 'direct_fetch', ephemeralApiKey: 'fm_repair_secret_value', fetchImpl }
+  );
+
+  assert.equal(fetchCalls, 2);
+  assert.equal(result.ideas[0].title, 'Rain Letter');
+  const firstMessages = requestBodies[0].messages as Array<{ role: string; content: string }>;
+  assert.match(firstMessages[0].content, /JSON-only response engine/i);
+  assert.match(firstMessages[0].content, /No Markdown, code fences/i);
+  const secondMessages = requestBodies[1].messages as Array<{ role: string; content: string }>;
+  assert.match(secondMessages[0].content, /JSON-only response engine/i);
+  assert.match(secondMessages[1].content, /STRICT JSON REPAIR/i);
+});
+
+test('Custom malformed JSON diagnostics include sanitized first/last snippets without ephemeral API keys', async () => {
+  const secret = 'fm_diagnostic_secret_value';
+  const raw = 'ဇ'.repeat(520) + secret + 'tail-marker';
+  const client = new DirectAiClient();
+  await assert.rejects(
+    client.generateStructuredJson(
+      { userPrompt: 'Return JSON', maxJsonRetries: 1 },
+      { keyId: 'key_custom_diag', provider: 'Custom', modelId: 'claude-haiku-5.5', apiBaseUrl: 'https://freemodel.in/v1' },
+      {
+        transportMode: 'direct_fetch',
+        ephemeralApiKey: secret,
+        fetchImpl: async () => makeJsonResponse({ choices: [{ message: { content: raw }, finish_reason: 'stop' }] }),
+      }
+    ),
+    (err: unknown) => {
+      assert.ok(err instanceof AiClientError);
+      assert.match(err.message, /Sanitized raw response:/);
+      assert.match(err.message, /first 500 chars:/);
+      assert.match(err.message, /last 500 chars:/);
+      assert.match(err.message, /tail-marker/);
+      assert.equal(err.message.includes(secret), false);
+      return true;
+    }
+  );
+});
+
 test('generateStructuredJson never replays malformed responses, ambiguous 5xx, or post-send timeouts', async () => {
   const context = { keyId: 'key_retry_guard', provider: 'OpenAI' as const, modelId: 'gpt-6.2-sol' };
 
