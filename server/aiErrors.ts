@@ -434,7 +434,7 @@ export function classifyUnknownProviderError(params: {
         timedOutPhase: resolvedPhase,
         message:
           resolvedPhase === 'response_start'
-            ? `${provider} did not start responding within 10 seconds.`
+            ? `${provider} did not start responding within ${provider === 'Custom' ? 60 : 10} seconds.`
             : `${provider} request timed out before completion.`,
       });
     }
@@ -518,7 +518,7 @@ export function classifyUnknownProviderError(params: {
       timedOutPhase: effectivePhase,
       message:
         effectivePhase === 'response_start'
-          ? `${provider} did not start responding within 10 seconds.`
+          ? `${provider} did not start responding within ${provider === 'Custom' ? 60 : 10} seconds.`
           : `${provider} request timed out.`,
     });
   }
