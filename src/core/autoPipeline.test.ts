@@ -1518,7 +1518,7 @@ test('Quality Gate preserves shot-to-shot injury, clothing condition, and emotio
       approval_status: 'approved' as const, created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
     };
-    const makeShot = (shot_id: string, shot_number: number, approval_status: 'approved' | 'draft') => ({
+    const makeShot = (shot_id: string, shot_number: number, approval_status: 'approved' | 'generated') => ({
       shot_id, scene_id: scene.scene_id, shot_number, shot_duration: '5s',
       shot_type: 'Medium Shot', camera_angle: 'Eye Level', camera_movement: 'Static',
       lens: '35mm', composition: 'Centered', character_position: 'Center frame',
@@ -1540,7 +1540,7 @@ test('Quality Gate preserves shot-to-shot injury, clothing condition, and emotio
       updated_at: '2026-01-01T00:00:00Z',
     });
     const previous = makeShot('SHOT_STATE_01', 1, 'approved');
-    const target = makeShot('SHOT_STATE_02', 2, 'draft');
+    const target = makeShot('SHOT_STATE_02', 2, 'generated');
     const characterState = (overrides: Record<string, string> = {}) => ({
       state_id: 'STATE_CHAR_01', character_id: 'CHAR_STATE_01', character_name: 'မေသူဇာ',
       environment_id: 'ENV_STATE_01', position: 'Center', body_orientation: 'Facing camera',
@@ -1614,7 +1614,7 @@ test('Quality Gate blocks a target Shot missing the continuing character start-f
     approval_status: 'approved' as const, created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
   };
-  const shot = (shot_id: string, shot_number: number, approval_status: 'approved' | 'draft') => ({
+  const shot = (shot_id: string, shot_number: number, approval_status: 'approved' | 'generated') => ({
     shot_id, scene_id: scene.scene_id, shot_number, shot_duration: '5s',
     shot_type: 'Medium Shot', camera_angle: 'Eye Level', camera_movement: 'Static',
     lens: '35mm', composition: 'Centered', character_position: 'Center',
@@ -1631,7 +1631,7 @@ test('Quality Gate blocks a target Shot missing the continuing character start-f
     }, updated_at: '2026-01-01T00:00:00Z',
   });
   const previous = shot('SHOT_MISSING_01', 1, 'approved');
-  const target = shot('SHOT_MISSING_02', 2, 'draft');
+  const target = shot('SHOT_MISSING_02', 2, 'generated');
   project.scenes = [scene];
   project.shots = [previous, target];
   const priorCharacterState = {
