@@ -393,6 +393,26 @@ test('continuity audit reads era and world rules from approved Blueprint, not mu
 });
 
 
+test('continuity audit enforces an explicit approved no-modern-technology world rule without relying on era labels', () => {
+  let project = createEmptyProject('PROJECT_WORLD_RULE_TECH', 'World Rule Technology');
+  const payload = makeBlueprintPayload();
+  payload.world_building.setting_and_era = 'Mythic kingdom';
+  payload.world_building.rules_and_constraints = [{
+    rule_id: 'RULE_NO_MODERN_TECH',
+    title: 'Technology Boundary',
+    description: 'ခေတ်မီနည်းပညာများ မပါဝင်ရ။',
+    scope: 'world',
+  }];
+  project = applyGeneratedStoryBlueprint(project, payload, 'Explicit world-rule fixture');
+  project = approveStoryBlueprintTransaction(project, 'Approve explicit world-rule fixture');
+
+  const prose = 'မေသူသည် smartphone ကို အသုံးပြုပြီး သတင်းကို စစ်ဆေးခဲ့သည်။ '.repeat(5);
+  const result = validateChapterContinuityAgainstMemory(project, 'CH_001', prose);
+
+  assert.equal(result.continuityReport.issues.some((issue) => issue.issue_id === 'CONT_ERA_CH_001'), true);
+  assert.equal(result.continuityReport.status, 'blocked_critical');
+});
+
 test('continuity audit ignores unapproved Blueprint drafts and their unapproved character memory', () => {
   let project = createEmptyProject('PROJECT_UNAPPROVED_AUDIT', 'Unapproved Audit');
   project = applyGeneratedStoryBlueprint(project, makeBlueprintPayload(), 'Unapproved only');
