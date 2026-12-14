@@ -13,6 +13,7 @@ import {
   generateStoryConceptDirect,
   generateMacroOutlineDirect,
   generateFullStoryBlueprintDirect,
+  generateSingleChapterStreamedDirect,
   convertChapterToScenesDirect,
   generateShotsForSceneDirect,
   createStudioPoolManager,
@@ -21,7 +22,8 @@ import { DirectAiClient, cleanJsonModelResponseText, parseStructuredJsonText } f
 import { resolveApprovedCanonContext } from '../src/core/canonContext';
 import { formatShotThreeBoxes } from '../src/core/shotPromptFormatter';
 import { extractThreePromptBoxes } from '../src/core/twoStageProcess';
-import { validateShotForAutomation } from '../src/core/autoPipeline';
+import { runSingleChapterPipeline, validateShotForAutomation } from '../src/core/autoPipeline';
+import { approveSingleChapterTransaction } from '../src/core/chapterGenerationEngine';
 import type { StudioByokContext } from '../src/core/ai/studioAiSession';
 import type { PublicApiKeyMetadata } from '../src/core/apiManager';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
@@ -331,6 +333,7 @@ function buildMarkdownReport(input: {
   generatedIdea?: StoryIdeaItem;
   projectTitle?: string;
   finalPrompts?: Array<{ shotId: string; sceneTitle: string; boxes: { box1FirstFrame: string; box2LastFrame: string; box3CompleteMotionAndCinematic: string } }>;
+  approvedChapterCount?: number;
   error?: string;
 }): string {
   const rows = stages.map((stage) =>
@@ -347,6 +350,7 @@ function buildMarkdownReport(input: {
     `- Selected genre: ${input.genre}`,
     `- Seed topic: ${input.ideaPrompt || 'Not supplied — fresh idea requested'}`,
     `- Story: ${input.projectTitle ?? 'Not generated'}`,
+    `- Explicitly approved chapters: ${input.approvedChapterCount ?? 0}`,
     '',
     '## Stage 0 — Generate Idea',
     '',
@@ -409,6 +413,7 @@ export async function runSmokeTest(): Promise<void> {
   const finalPrompts: Array<{ shotId: string; sceneTitle: string; boxes: ReturnType<typeof formatShotThreeBoxes> }> = [];
   let projectTitle: string | undefined;
   let generatedIdea: StoryIdeaItem | undefined;
+  let approvedChapterCount = 0;
   let macroOutline: Awaited<ReturnType<typeof generateMacroOutlineDirect>> | undefined;
   let project: ReturnType<typeof createEmptyProject> | undefined;
   try {
@@ -480,6 +485,27 @@ export async function runSmokeTest(): Promise<void> {
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       const firstChapterId = project.story_blueprint.chapter_outlines[0]?.chapter_id;
       if (!firstChapterId) throw new Error('Approved Blueprint has no chapter outline.');
+      const chapterDraft = await runSingleChapterPipeline(project, {
+        chapterId: firstChapterId,
+        mode: 'generate',
+        aiGenerators: {
+          generateSingleChapterStreamed: (chapterProject, chapterId, mode, options) =>
+            generateSingleChapterStreamedDirect(chapterProject, chapterId, mode, options, byok, client, runtime),
+        },
+      });
+      if (!chapterDraft.completed) {
+        throw new Error(chapterDraft.blockedReason || `Chapter ${firstChapterId} did not complete draft generation.`);
+      }
+      project = approveSingleChapterTransaction(chapterDraft.project, firstChapterId,
+        'Explicitly approved by isolated manual GitHub Actions E2E smoke-test harness after canonical chapter generation.');
+      const approvedChapter = project.chapters.find((chapter) => chapter.chapter_id === firstChapterId);
+      if (!approvedChapter || approvedChapter.approval_status !== 'approved' ||
+          approvedChapter.chapter_lifecycle_status !== 'APPROVED' || approvedChapter.explicitly_approved_by_user !== true) {
+        throw new Error(`Canonical approval transaction did not explicitly approve chapter ${firstChapterId}.`);
+      }
+      approvedChapterCount = project.chapters.filter((chapter) => chapter.approval_status === 'approved' &&
+        chapter.chapter_lifecycle_status === 'APPROVED' && chapter.explicitly_approved_by_user === true).length;
+      if (approvedChapterCount < 1) throw new Error('No explicitly approved chapters are available for Process 02.');
       const scenes = await convertChapterToScenesDirect(project, firstChapterId, byok, client, runtime);
       if (!Array.isArray(scenes) || scenes.length === 0) throw new Error('Screenplay conversion returned no scenes.');
       project.scenes.push(...scenes);
@@ -497,15 +523,15 @@ export async function runSmokeTest(): Promise<void> {
         }
       }
       if (finalPrompts.length === 0) throw new Error('No final 3-box prompts were generated.');
-      return { value: { sceneCount: scenes.length, shotCount: finalPrompts.length }, validation: `PASS — ${scenes.length} screenplay scenes; ${finalPrompts.length} shots with all 3 prompt boxes and shot quality validation` };
+      return { value: { sceneCount: scenes.length, shotCount: finalPrompts.length, approvedChapterCount }, validation: `PASS — ${scenes.length} screenplay scenes; ${finalPrompts.length} shots with all 3 prompt boxes and shot quality validation` };
     });
     const output = {
       result: 'success', provider: 'Custom / FreeModel', baseUrl, model, mode: selectedMode.mode, genre, ideaPrompt,
-      generatedIdea, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
+      generatedIdea, approvedChapterCount, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
       inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint,
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
-    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts });
+    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount });
     await writeReport(report, output);
     const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
     const ideaUsage = ideaStage?.tokenUsage;
@@ -513,8 +539,8 @@ export async function runSmokeTest(): Promise<void> {
     try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nMode: ${selectedMode.mode}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
     const message = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
-    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
-    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, error: message });
+    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
+    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, error: message });
     await writeReport(report, output);
     try {
       const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');

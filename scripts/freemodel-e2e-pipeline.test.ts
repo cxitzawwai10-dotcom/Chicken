@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { buildGenerateIdeaHint, buildStoryInputFromIdea, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
+import { resolveScreenplaySceneContext } from '../src/core/canonContext';
+import { createProductionSampleStudioProject } from '../src/core/testHelpers';
 
 const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
 
@@ -114,4 +116,24 @@ test('rejects a missing FreeModel API key before provider initialization', () =>
 test('redacts the ephemeral FreeModel secret from report-bound strings', () => {
   seedFreeModelCustomProvider('fm_test_secret_value', undefined, 'gpt-6.2-astra');
   assert.equal(redactFreeModelSecret('provider echoed fm_test_secret_value'), 'provider echoed [REDACTED]');
+});
+
+
+test('Process 02 screenplay conversion still rejects chapters without explicit approval', () => {
+  const project = createProductionSampleStudioProject('E2E_UNAPPROVED_CHAPTER');
+  const chapter = project.chapters[0];
+  chapter.approval_status = 'pending_user_approval';
+  chapter.chapter_lifecycle_status = 'DRAFT';
+  chapter.explicitly_approved_by_user = false;
+  assert.throws(() => resolveScreenplaySceneContext(project, chapter.chapter_id),
+    /Only explicitly approved chapters can be converted to screenplay scenes\\./);
+});
+
+test('approved chapter fixture is accepted by the canonical Process 02 context resolver', () => {
+  const project = createProductionSampleStudioProject('E2E_APPROVED_CHAPTER');
+  const chapter = project.chapters[0];
+  assert.equal(chapter.approval_status, 'approved');
+  const context = resolveScreenplaySceneContext(project, chapter.chapter_id);
+  assert.equal(context.chapter_id, chapter.chapter_id);
+  assert.equal(context.approved_parts.length, 1);
 });
