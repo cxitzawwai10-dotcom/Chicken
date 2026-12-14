@@ -133,7 +133,8 @@ function collectAffectedEntityIds(issue: Record<string, unknown>, project: Recor
 
 export function extractChapterContinuityFindings(projectValue: unknown, chapterId: string): ChapterContinuityFinding[] {
   const project = asRecord(projectValue);
-  const chapters = Array.isArray(project?.chapters) ? project.chapters : [];
+  if (!project) return [];
+  const chapters = Array.isArray(project.chapters) ? project.chapters : [];
   const chapter = chapters.map(asRecord).find((item) => item?.chapter_id === chapterId);
   if (!chapter) return [];
   const reports: unknown[] = [];
