@@ -629,6 +629,17 @@ test('approved Blueprint deterministic pipeline contract produces a canon-locked
     background_music: 'Low restrained cello sustained beneath the rain',
     negative_prompt: 'No smartphone, no modern digital equipment, no extra hands, no duplicate film canister, no wardrobe change, no daylight.',
     continuity_notes: 'The same character, grey raincoat, left-hand canister ownership, worktable, lantern position, and rainy-night lighting persist from first to last frame.',
+    transition_continuity: {
+      incoming_transition: 'Fade In from black at the opening of this shot',
+      outgoing_transition: 'Hold the final frame before the next shot',
+      transition_type: 'Fade In',
+      transition_timing: 'Fade in during the first 12 frames; hold the final image through the cut',
+      visual_continuity: 'Preserve the same character identity, grey raincoat, left-hand film-canister ownership, worktable, lantern position, and rainy-night lighting throughout the shot',
+      audio_continuity: 'Rain ambience and restrained cello continue without a level jump across the shot boundary',
+      previous_shot_id: null,
+      next_shot_id: null,
+      validated: true,
+    },
     character_ids: [canonicalCharacter.character_id],
     updated_at: '2026-12-14T00:00:00.000Z',
   };
