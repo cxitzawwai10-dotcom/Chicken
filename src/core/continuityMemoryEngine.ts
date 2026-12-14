@@ -224,7 +224,7 @@ export function initializeContinuityMemoryFromBlueprint(project: NovelProject): 
 
 
 function normalizeCanonEvidence(value: string): string {
-  return value.normalize('NFC').toLowerCase().replace(/[\\p{P}\\p{S}]+/gu, ' ').replace(/\\s+/g, ' ').trim();
+  return value.normalize('NFC').toLowerCase().replace(/[\p{P}\p{S}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function tokenizeCanonEvidence(value: string): string[] {
@@ -258,7 +258,7 @@ function isStoryEventSupportedByApprovedCanon(
   ]);
   const canonEvidence = [
     approvedBlueprint.main_story_info.title,
-        approvedBlueprint.main_story_info.premise,
+    approvedBlueprint.main_story_info.premise,
     approvedBlueprint.plot_architecture.central_conflict,
     approvedBlueprint.plot_architecture.main_plot,
     approvedBlueprint.story_structure.opening_hook,
