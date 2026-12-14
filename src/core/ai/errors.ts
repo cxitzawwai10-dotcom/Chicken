@@ -504,7 +504,7 @@ export function classifyUnknownProviderError(params: {
         message:
           resolvedPhase === 'response_start'
             ? `${provider} did not start responding within ${provider === 'Custom' ? 60 : 10} seconds.`
-            : `${provider} request timed out before completion.`,
+            : provider === 'Custom' ? 'Custom request timed out after 150 seconds before completion.' : `${provider} request timed out before completion.`,
       });
     }
     return error;
@@ -558,7 +558,7 @@ export function classifyUnknownProviderError(params: {
     structuredTimedOutPhase ??
     (lower.includes('response start') || lower.includes('10s threshold')
       ? 'response_start'
-      : lower.includes('60s overall')
+      : (lower.includes('60s overall') || lower.includes('150s overall') || lower.includes('150000ms'))
       ? 'overall'
       : undefined);
 
@@ -577,7 +577,7 @@ export function classifyUnknownProviderError(params: {
       message:
         effectivePhase === 'response_start'
           ? `${provider} did not start responding within ${provider === 'Custom' ? 60 : 10} seconds.`
-          : `${provider} request timed out before completion.`,
+          : provider === 'Custom' ? 'Custom request timed out after 150 seconds before completion.' : `${provider} request timed out before completion.`,
     });
   }
 
@@ -600,7 +600,7 @@ export function classifyUnknownProviderError(params: {
       message:
         effectivePhase === 'response_start'
           ? `${provider} did not start responding within ${provider === 'Custom' ? 60 : 10} seconds.`
-          : `${provider} request timed out.`,
+          : provider === 'Custom' ? 'Custom request timed out after 150 seconds.' : `${provider} request timed out.`,
     });
   }
 

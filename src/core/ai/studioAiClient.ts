@@ -67,7 +67,7 @@ import {
 } from './activeSelectionStore';
 import {
   ApiKeyPoolManager,
-  WORKFLOW_OVERALL_TIMEOUT_MS,
+  getWorkflowOverallTimeoutMs,
   getWorkflowResponseStartTimeoutMs,
 } from './apiKeyPoolManager';
 import { DirectAiClient, type DirectAiGenerateRequest, type DirectAiClientRuntimeOptions } from './DirectAiClient';
@@ -300,7 +300,7 @@ export function createStudioPoolManager(
     initialKeys,
     refreshKeys,
     responseStartTimeoutMs: getWorkflowResponseStartTimeoutMs(byok.providerId),
-    overallTimeoutMs: WORKFLOW_OVERALL_TIMEOUT_MS,
+    overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
     publishToGlobalStore: byok.publishToGlobalStore ?? !runtimeOverrides?.fetchImpl,
   });
 }

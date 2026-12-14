@@ -132,6 +132,7 @@ class NativeAiHttpPlugin : Plugin() {
       val timedOutPhase = AtomicReference<String?>(null)
       var startTimeoutJob: Job? = null
       var overallTimeoutJob: Job? = null
+      var overallTimeoutMs = NativeHttpSecurityPolicy.DEFAULT_STANDARD_OVERALL_TIMEOUT_MS
 
       try {
         val authorizedSession = ActiveSessionOwnerHolder.requireAuthorizedSession(call.getString("ownerUid"))
@@ -157,10 +158,10 @@ class NativeAiHttpPlugin : Plugin() {
           call, "responseStartTimeoutMs", 1_000L, 120_000L
         ) ?: legacyTimeoutMs?.coerceAtMost(120_000L)
           ?: if (provider == "Custom") NativeHttpSecurityPolicy.DEFAULT_CUSTOM_RESPONSE_START_TIMEOUT_MS else NativeHttpSecurityPolicy.DEFAULT_RESPONSE_START_TIMEOUT_MS
-        val overallTimeoutMs = readOptionalTimeout(
+        overallTimeoutMs = readOptionalTimeout(
           call, "overallTimeoutMs", 5_000L, 300_000L
         ) ?: legacyTimeoutMs?.coerceAtLeast(5_000L)
-          ?: NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS
+          ?: if (provider == "Custom") NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS else NativeHttpSecurityPolicy.DEFAULT_STANDARD_OVERALL_TIMEOUT_MS
 
         // Reject malformed request metadata before touching the encrypted key vault.
         val rawBodyJson = if (call.data.isNull("bodyJson")) {
@@ -348,7 +349,7 @@ class NativeAiHttpPlugin : Plugin() {
           if (phase == "response_start") {
             "Response did not start within 10s threshold."
           } else {
-            "Request exceeded 60s overall timeout after response began."
+            "Request exceeded the configured overall timeout after response began."
           }
         val msg = NativeKeyVaultPolicy.scrubSecretPatterns(
           timeout.message?.takeIf { it.isNotBlank() }?.let { "$defaultTimeoutMsg ($it)" } ?: defaultTimeoutMsg,
@@ -379,7 +380,7 @@ class NativeAiHttpPlugin : Plugin() {
         val fallbackMsg = when {
           sessionInvalidated -> "Authenticated session changed during native HTTPS request."
           timeoutPhase == "response_start" -> "Response did not start within 10s threshold."
-          timeoutPhase == "overall" -> "Request exceeded 60s overall timeout after response began."
+          timeoutPhase == "overall" -> "Request exceeded ${overallTimeoutMs / 1000L}s overall timeout after response began."
           wasCancelled -> "Request cancelled."
           else -> "Native HTTPS network failure."
         }

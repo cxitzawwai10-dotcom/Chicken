@@ -1,7 +1,7 @@
 import type { PublicApiKeyMetadata } from '../apiManager';
 import type { AiProviderId, ClientGenerationExecutionContext, ModelDefinition } from './types';
 import { getActiveAiSelection, getCachedDiscoveredModelsForKey, getCachedVaultKeysForUser } from './activeSelectionStore';
-import { ApiKeyPoolManager, getWorkflowResponseStartTimeoutMs, WORKFLOW_OVERALL_TIMEOUT_MS } from './apiKeyPoolManager';
+import { ApiKeyPoolManager, getWorkflowOverallTimeoutMs, getWorkflowResponseStartTimeoutMs } from './apiKeyPoolManager';
 import type { DirectAiClientRuntimeOptions } from './DirectAiClient';
 import { createMissingApiKeyError } from './errors';
 import { listVaultKeys } from './keyVaultClient';
@@ -191,7 +191,7 @@ export function createStudioPoolManager(
     initialKeys,
     refreshKeys,
     responseStartTimeoutMs: getWorkflowResponseStartTimeoutMs(byok.providerId),
-    overallTimeoutMs: WORKFLOW_OVERALL_TIMEOUT_MS,
+    overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
     publishToGlobalStore: byok.publishToGlobalStore ?? !runtimeOverrides?.fetchImpl,
   });
 }

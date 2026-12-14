@@ -126,6 +126,16 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - **Next:** Continue CPQE Phase **P5.3 — First Frame & Last Frame Quality** after finalization PR #207 is merged.
 
 
+## Custom provider overall completion timeout extension
+
+- Branch: `fix/custom-completion-timeout`.
+- Custom overall completion timeout is 150,000ms; Gemini, OpenAI, and Claude remain at 60,000ms. Custom response-start timeout remains 60,000ms.
+- Web fetch AbortController supports the configured 150,000ms overall window (its existing cap is 180,000ms). Android native read timeout is at least 160,000ms and native call timeout remains unbounded while the plugin timer enforces 150,000ms cancellation.
+- FreeModel E2E stage limits are 180,000ms to leave transport/completion headroom.
+- Regression coverage asserts provider-specific timeout selection, accurate Custom completion-timeout messaging, Android native defaults, and E2E stage timeout.
+- **Status:** PR pending CI validation.
+- **Next:** Re-run the manual FreeModel E2E workflow and inspect its generated artifact/logs.
+
 ## FreeModel E2E Custom provider key-store seeding
 
 - Root cause: the isolated CI runner did not initialize Chicken's in-memory Custom provider API Manager key metadata before Stage 1, causing the provider pool to report no saved Custom keys.

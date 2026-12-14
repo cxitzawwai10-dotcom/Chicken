@@ -10,6 +10,10 @@ export function getWorkflowResponseStartTimeoutMs(provider: AiProviderId): numbe
   return provider === 'Custom' ? WORKFLOW_CUSTOM_RESPONSE_START_TIMEOUT_MS : WORKFLOW_RESPONSE_START_TIMEOUT_MS;
 }
 export const WORKFLOW_OVERALL_TIMEOUT_MS = 60_000;
+export const WORKFLOW_CUSTOM_OVERALL_TIMEOUT_MS = 150_000;
+export function getWorkflowOverallTimeoutMs(provider: AiProviderId): number {
+  return provider === 'Custom' ? WORKFLOW_CUSTOM_OVERALL_TIMEOUT_MS : WORKFLOW_OVERALL_TIMEOUT_MS;
+}
 export const WORKFLOW_TRANSIENT_RETRY_DELAYS_MS: readonly [number, number] = [1000, 2000];
 export const WORKFLOW_RECOVERY_POLL_INTERVAL_MS = 10_000;
 
@@ -349,7 +353,7 @@ export class ApiKeyPoolManager {
     this.sleepFn = options.sleep ?? defaultSleep;
     this.responseStartTimeoutMs =
       options.responseStartTimeoutMs ?? getWorkflowResponseStartTimeoutMs(options.provider);
-    this.overallTimeoutMs = options.overallTimeoutMs ?? WORKFLOW_OVERALL_TIMEOUT_MS;
+    this.overallTimeoutMs = options.overallTimeoutMs ?? getWorkflowOverallTimeoutMs(options.provider);
     this.recoveryPollIntervalMs =
       options.recoveryPollIntervalMs ?? WORKFLOW_RECOVERY_POLL_INTERVAL_MS;
     this.transientRetryDelaysMs =
