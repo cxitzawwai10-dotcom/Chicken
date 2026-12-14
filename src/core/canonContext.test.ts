@@ -5,6 +5,7 @@ import {
   resolveChapterWriterContext,
   resolveScreenplaySceneContext,
   resolveShotProductionContext,
+  validateShotCharacterStateContinuity,
   stampSceneCanonProvenance,
   stampSceneCanonicalCharacterIds,
   stampShotCanonProvenance,
@@ -962,3 +963,135 @@ test('Multi-character dialogue speaker IDs cannot be reassigned to another chara
     first_frame_prompt: 'First.', motion_prompt: 'Motion.', last_frame_prompt: 'Last.', voice_direction: 'Dialogue.',
   } as ShotRecord, context), /multi-character voice mismatch/);
 });
+
+test('shot-to-shot character state continuity preserves injuries, clothing condition, and emotional state', () => {
+  const project = createVoiceApprovedProject();
+  const previousScene = createVoiceScene(project, 'SCN_STATE_PREVIOUS', 1);
+  const targetScene = createVoiceScene(project, 'SCN_STATE_TARGET', 2);
+  const characterId = resolveApprovedCanonContext(project).character_architecture[0].character_id;
+  project.scenes.push(previousScene, targetScene);
+  const previousShot = {
+    shot_id: 'SHOT_STATE_PREVIOUS', scene_id: previousScene.scene_id, shot_number: 1,
+    approval_status: 'approved', character_ids: [characterId],
+  } as ShotRecord;
+  const targetShot = {
+    shot_id: 'SHOT_STATE_TARGET', scene_id: targetScene.scene_id, shot_number: 1,
+    approval_status: 'draft', character_ids: [characterId],
+  } as ShotRecord;
+  project.shots.push(previousShot, targetShot);
+
+  const makeCharacterState = (overrides: Record<string, string> = {}) => ({
+    state_id: 'STATE_' + (overrides.physical_condition ?? 'base'),
+    character_id: characterId,
+    character_name: 'Approved Character',
+    environment_id: 'ENV_STATE',
+    position: 'Center',
+    body_orientation: 'Facing camera',
+    pose: 'Standing',
+    clothing: 'Grey coat, torn and rain-soaked',
+    appearance: 'Approved appearance',
+    facial_expression: 'Afraid and tense',
+    held_prop_ids: [],
+    physical_condition: 'Bleeding cut on left arm; exhausted',
+    present_in_environment: true,
+    ...overrides,
+  });
+  const previousEnd = {
+    frame_state_id: 'FRAME_PREVIOUS_END', shot_id: previousShot.shot_id,
+    scene_id: previousScene.scene_id, frame_role: 'end', environment_id: 'ENV_STATE',
+    lighting_conditions: 'Night', camera_framing: 'Medium',
+    character_states: [makeCharacterState()], prop_states: [], door_states: {},
+    must_remain_present_objects: [],
+  };
+  const targetStart = {
+    frame_state_id: 'FRAME_TARGET_START', shot_id: targetShot.shot_id,
+    scene_id: targetScene.scene_id, frame_role: 'start', environment_id: 'ENV_STATE',
+    lighting_conditions: 'Night', camera_framing: 'Medium',
+    character_states: [makeCharacterState()], prop_states: [], door_states: {},
+    must_remain_present_objects: [],
+  };
+  project.cinematic_intelligence = {
+    schema_version: '1.0', generated_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z', environments: [], initial_character_states: [],
+    props: [], prop_changes: [], action_sequences: [], action_beats: [],
+    frame_states: [previousEnd, targetStart], continuity_findings: [],
+    unresolved_ambiguities_count: 0, last_validated_at: null,
+  };
+
+  assert.doesNotThrow(() => validateShotCharacterStateContinuity(project, previousShot, targetShot));
+
+  const invalidStates = [
+    { physical_condition: 'Healthy; no visible injury or fatigue' },
+    { clothing: 'Clean, dry, undamaged grey coat' },
+    { facial_expression: 'Calm and happy' },
+  ];
+  for (const invalidState of invalidStates) {
+    const invalidProject = structuredClone(project);
+    const frame = invalidProject.cinematic_intelligence!.frame_states.find(
+      (item) => item.shot_id === targetShot.shot_id && item.frame_role === 'start'
+    )!;
+    frame.character_states[0] = makeCharacterState(invalidState);
+    assert.throws(
+      () => validateShotCharacterStateContinuity(invalidProject, previousShot, targetShot),
+      /Character state continuity blocked/
+    );
+  }
+
+  const justifiedProject = structuredClone(project);
+  const justifiedFrame = justifiedProject.cinematic_intelligence!.frame_states.find(
+    (item) => item.shot_id === targetShot.shot_id && item.frame_role === 'start'
+  )!;
+  justifiedFrame.character_states[0] = makeCharacterState({
+    physical_condition: 'Cut treated and bandaged; rested after recovery',
+    clothing: 'Clean, dry, repaired grey coat',
+    facial_expression: 'Calm and relieved',
+  });
+  justifiedFrame.justified_transition_note =
+    'After medical treatment and rest, the wound is bandaged, the coat is cleaned, and the character regains composure.';
+  assert.doesNotThrow(() =>
+    validateShotCharacterStateContinuity(justifiedProject, previousShot, targetShot)
+  );
+});
+
+test('shot-to-shot character state gate blocks a missing start-frame character state', () => {
+  const project = createVoiceApprovedProject();
+  const previousScene = createVoiceScene(project, 'SCN_STATE_MISSING_PREVIOUS', 1);
+  const targetScene = createVoiceScene(project, 'SCN_STATE_MISSING_TARGET', 2);
+  const characterId = resolveApprovedCanonContext(project).character_architecture[0].character_id;
+  const previousShot = {
+    shot_id: 'SHOT_STATE_MISSING_PREVIOUS', scene_id: previousScene.scene_id, shot_number: 1,
+    approval_status: 'approved', character_ids: [characterId],
+  } as ShotRecord;
+  const targetShot = {
+    shot_id: 'SHOT_STATE_MISSING_TARGET', scene_id: targetScene.scene_id, shot_number: 1,
+    approval_status: 'draft', character_ids: [characterId],
+  } as ShotRecord;
+  const state = {
+    state_id: 'STATE_MISSING', character_id: characterId, character_name: 'Approved Character',
+    environment_id: 'ENV_STATE', position: 'Center', body_orientation: 'Front', pose: 'Standing',
+    clothing: 'Wet coat', appearance: 'Approved appearance', facial_expression: 'Afraid',
+    held_prop_ids: [], physical_condition: 'Bleeding wound', present_in_environment: true,
+  };
+  project.cinematic_intelligence = {
+    schema_version: '1.0', generated_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z', environments: [], initial_character_states: [],
+    props: [], prop_changes: [], action_sequences: [], action_beats: [],
+    frame_states: [{
+      frame_state_id: 'FRAME_MISSING_END', shot_id: previousShot.shot_id,
+      scene_id: previousScene.scene_id, frame_role: 'end', environment_id: 'ENV_STATE',
+      lighting_conditions: 'Night', camera_framing: 'Medium', character_states: [state],
+      prop_states: [], door_states: {}, must_remain_present_objects: [],
+    }, {
+      frame_state_id: 'FRAME_MISSING_START', shot_id: targetShot.shot_id,
+      scene_id: targetScene.scene_id, frame_role: 'start', environment_id: 'ENV_STATE',
+      lighting_conditions: 'Night', camera_framing: 'Medium', character_states: [],
+      prop_states: [], door_states: {}, must_remain_present_objects: [],
+    }],
+    continuity_findings: [], unresolved_ambiguities_count: 0, last_validated_at: null,
+  };
+  assert.throws(
+    () => validateShotCharacterStateContinuity(project, previousShot, targetShot),
+    /has no start-frame state/
+  );
+});
+
