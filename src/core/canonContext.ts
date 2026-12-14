@@ -1066,7 +1066,6 @@ function characterStateMarkers(value: string, kind: 'physical' | 'clothing' | 'e
 function hasExplicitStateTransitionReason(
   previous: CharacterVisualState,
   current: CharacterVisualState,
-  previousShot: ShotRecord,
   currentShot: ShotRecord,
   project: NovelProject
 ): boolean {
@@ -1139,7 +1138,7 @@ export function validateShotCharacterStateContinuity(
     }
 
     if (changed.length && !hasExplicitStateTransitionReason(
-      previousState, currentState, previousShot, targetShot, project
+      previousState, currentState, targetShot, project
     )) {
       throw new Error(
         `Character state continuity blocked: ${previousState.character_id} has unexplained ${changed.join(', ')} change between ${previousShot.shot_id} and ${targetShot.shot_id}. Preserve the prior state or add a specific, visible action/transition reason to the target Shot.`
