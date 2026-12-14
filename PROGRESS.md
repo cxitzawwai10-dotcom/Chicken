@@ -122,7 +122,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - The workflow uses the existing Chicken story-input interpreter, Story Concept, Macro Outline, full Blueprint builder/approval transaction, Process 02 screenplay scene conversion, shot prompt builder, Three-Box formatter, approved-canon checks, and shot automation quality gate. It records per-stage latency, HTTP status, token usage, output validation, strips streamed `<think>` blocks before core JSON parsing, writes a Markdown step summary, and uploads the complete JSON/Markdown artifact as `freemodel-e2e-output`.
 - `FREEMODEL_API_KEY` and `FREEMODEL_BASE_URL` are required repository secrets; the API key is masked and never serialized into outputs. Optional Telegram completion/failure notifications use existing Telegram secrets. Production app source remains unchanged; no mock fallback or embedded key was added.
 - **Validation:** Implementation CI run [#49314922768](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49314922768) PASS — TypeScript, **486/486 tests**, web build, Android Debug/Release APK builds and JVM tests. PR Safety Guards #358 PASS, including actionlint workflow-definition validation. Follow-up PR #207 runs the same checks on the finalized two-file diff. Live FreeModel generation remains a manual dispatch and has not been run as part of PR validation.
-- **Status:** PR #206 merged; PR #207 is the active finalization follow-up. No live FreeModel API execution is claimed.
+- **Status:** PR #206 and finalization follow-up PR #207 are both merged. The finalized manual workflow is ready for live dispatch; no live FreeModel API execution is claimed.
 - **Next:** Continue CPQE Phase **P5.3 — First Frame & Last Frame Quality** after finalization PR #207 is merged.
 
 
@@ -133,7 +133,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Web fetch AbortController supports the configured 150,000ms overall window (its existing cap is 180,000ms). Android native read timeout is at least 160,000ms and native call timeout remains unbounded while the plugin timer enforces 150,000ms cancellation.
 - FreeModel E2E stage limits are 180,000ms to leave transport/completion headroom.
 - Regression coverage asserts provider-specific timeout selection, accurate Custom completion-timeout messaging, Android native defaults, and E2E stage timeout.
-- **Status:** PR pending CI validation.
+- **Status:** PR #209 merged after CI Run #49325186838 passed TypeScript, 490/490 unit tests, Web production build, Android Debug/Release APK builds, and Android JVM tests.
 - **Next:** Re-run the manual FreeModel E2E workflow and inspect its generated artifact/logs.
 
 ## FreeModel E2E Custom provider key-store seeding
@@ -144,3 +144,15 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Regression tests cover successful Custom-key seeding, default base URL, selected model metadata, masked-only storage, absence of raw secret in stored metadata, and missing-key rejection.
 - **Status:** PR pending; update this entry with PR number and exact CI/actionlint results after opening and validating the atomic PR.
 - **Next:** Re-run the manual FreeModel E2E workflow after merge to verify live provider execution.
+
+
+## FreeModel E2E Generate Idea Stage 0
+
+- Branch: `feat/freemodel-e2e-generate-idea-stage0`, based on current `main` after PR #209 merge.
+- `scripts/freemodel-e2e-pipeline.ts` now starts with Chicken's production `generateStoryIdeasDirect()` engine and requires exactly one quality-checked idea before Story Input → Story Concept → Outline → Blueprint approval → Process 02 / final Three-Box prompts.
+- The generated idea's premise, title, genre, setting, theme, character concept, conflict, ending, unique hook, synopsis, and cinematic appeal are handed forward into the existing pipeline. No fixed premise or invented story defaults are substituted.
+- Manual workflow inputs: optional `genre` (default `Romance / Drama`) and optional `idea_prompt`; blank seed requests a fresh idea in the selected genre. Model default remains `gpt-6.2-astra`.
+- Stage 0 latency, token usage, and generated idea text are included in the GitHub Step Summary, Telegram success/failure summaries, and `freemodel-e2e-output` JSON/Markdown artifacts. Existing 180,000ms stage timeout and secret masking remain intact.
+- Regression tests cover fresh-idea genre prompting, optional seed topic handling, and full generated-idea handoff into Story Input. Production application source files are not modified.
+- **Status:** Implementation committed; PR and CI/actionlint validation pending.
+- **Next:** Open one atomic PR after local structural review; confirm TypeScript tests and actionlint in CI, then manually dispatch the workflow to validate live FreeModel generation and inspect its artifact/logs.
