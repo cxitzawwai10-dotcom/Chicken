@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T14:00:55.059Z
-- **Current main commit:** [5c442c0a4eb2](https://github.com/cxitzawwai10-dotcom/Chicken/commit/5c442c0a4eb282a20594b58a73090f4cebb51fe8)
+- **Last updated (UTC):** 2026-12-14T14:01:11.813Z
+- **Current main commit:** [ab276052299f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/ab276052299fad210cc021d631a8d5a228c00dde)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#203](https://github.com/cxitzawwai10-dotcom/Chicken/pull/203) | feat(openai): support custom Base URLs in Local Mode |
 | [#201](https://github.com/cxitzawwai10-dotcom/Chicken/pull/201) | feat(ci): add Smart Telegram Command Center |
 | [#200](https://github.com/cxitzawwai10-dotcom/Chicken/pull/200) | [CPQE P5.2] Enforce environment lock in production contexts |
 | [#199](https://github.com/cxitzawwai10-dotcom/Chicken/pull/199) | [CPQE P5.2] Lock approved environment identity across shots |
 | [#198](https://github.com/cxitzawwai10-dotcom/Chicken/pull/198) | [CPQE P5.2] Enforce Character State Continuity in Quality Gate |
-| [#197](https://github.com/cxitzawwai10-dotcom/Chicken/pull/197) | [CPQE P5.2] Enforce Production Voice Identity Lock |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#203](https://github.com/cxitzawwai10-dotcom/Chicken/pull/203) | feat(openai): support custom Base URLs in Local Mode | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49302969373) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
