@@ -1164,6 +1164,12 @@ function validateEnvironmentShotAgainstLock(shot: ShotRecord, lock: string, prev
   if (environmentMarkers(block, 'style').some((marker) => !approvedStyleMarkers.includes(marker))) {
     throw new Error(`Shot ${shot.shot_id} introduces an unapproved art/visual style.`);
   }
+  const approvedLighting = (lock.match(/lighting_baseline=([^\\n]+)/)?.[1] ?? '');
+  const approvedLightingMarkers = environmentMarkers(approvedLighting, 'lighting');
+  const shotLightingMarkers = environmentMarkers(shot.lighting || '', 'lighting');
+  if (shotLightingMarkers.some((marker) => !approvedLightingMarkers.includes(marker))) {
+    throw new Error(`Shot ${shot.shot_id} introduces an unapproved lighting source.`);
+  }
   if (previousShot) {
     const previousText = [previousShot.environment, previousShot.lighting, previousShot.color_palette].filter(Boolean).join(' ');
     const currentText = [shot.environment, shot.lighting, shot.color_palette].filter(Boolean).join(' ');
