@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T12:51:15.261Z
-- **Current main commit:** [2237928c076c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/2237928c076c0d6b3f173cb98461c1b2bcb48e32)
+- **Last updated (UTC):** 2026-12-14T12:54:02.231Z
+- **Current main commit:** [08d4ce515c96](https://github.com/cxitzawwai10-dotcom/Chicken/commit/08d4ce515c96df2bf1ddbd917a2f3db6eedef093)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#199](https://github.com/cxitzawwai10-dotcom/Chicken/pull/199) | [CPQE P5.2] Lock approved environment identity across shots |
 | [#198](https://github.com/cxitzawwai10-dotcom/Chicken/pull/198) | [CPQE P5.2] Enforce Character State Continuity in Quality Gate |
 | [#197](https://github.com/cxitzawwai10-dotcom/Chicken/pull/197) | [CPQE P5.2] Enforce Production Voice Identity Lock |
 | [#196](https://github.com/cxitzawwai10-dotcom/Chicken/pull/196) | [CPQE P5.2] Persist voice profiles in approved Blueprint canon |
 | [#195](https://github.com/cxitzawwai10-dotcom/Chicken/pull/195) | [CPQE P5.2] Enforce Character Identity Lock across shots |
-| [#194](https://github.com/cxitzawwai10-dotcom/Chicken/pull/194) | [CPQE P5.1] Block unsupported Blueprint locations and story events |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#199](https://github.com/cxitzawwai10-dotcom/Chicken/pull/199) | [CPQE P5.2] Lock approved environment identity across shots | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49290244656) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
