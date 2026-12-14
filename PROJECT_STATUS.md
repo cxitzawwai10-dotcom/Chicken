@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T13:51:43.987Z
-- **Current main commit:** [a6603ee7325d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a6603ee7325d24be57741fc03781b7a33d0dddb0)
+- **Last updated (UTC):** 2026-12-14T13:52:04.711Z
+- **Current main commit:** [18cb75c61ce2](https://github.com/cxitzawwai10-dotcom/Chicken/commit/18cb75c61ce2edf9e51b09a14a2816c9ce3ec295)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#203](https://github.com/cxitzawwai10-dotcom/Chicken/pull/203) | feat(openai): support custom Base URLs in Local Mode | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49301740749) |
+| [#203](https://github.com/cxitzawwai10-dotcom/Chicken/pull/203) | feat(openai): support custom Base URLs in Local Mode | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49301806161) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
