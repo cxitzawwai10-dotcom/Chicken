@@ -150,7 +150,7 @@ function usageFromText(text: string): Usage {
 
 function finishReasonFromText(text: string): string | null {
   let finishReason: string | null = null;
-  for (const line of text.split(/\\r?\\n/)) {
+  for (const line of text.split(/\r?\n/)) {
     const raw = line.startsWith('data:') ? line.slice(5).trim() : line.trim();
     if (!raw || raw === '[DONE]') continue;
     try {
