@@ -18,6 +18,8 @@ import {
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 import { createEmptyProject } from './studioEngine';
 import type { SceneRecord, ShotRecord } from './types';
+import { formatShotThreeBoxes } from './shotPromptFormatter';
+import { validateShotForAutomation } from './autoPipeline';
 
 function createApprovedBlueprintProject() {
   const project = createEmptyProject('PROJECT_CANON_01', 'ရန်ကုန်မိုးည');
@@ -547,4 +549,116 @@ test('approved canon writing preferences ignore mutable legacy project writing_p
     canon.plot_architecture.central_conflict ? [canon.plot_architecture.central_conflict] : []
   );
   assert.notDeepEqual(canon.writing_preferences.genres, ['UNAPPROVED GENRE']);
+});
+
+
+test('approved Blueprint deterministic pipeline contract produces a canon-locked Three-Box golden sample', () => {
+  // This contract deliberately exercises the real Blueprint/canon/context/formatter
+  // engines. It does not invoke an external provider or install a production fallback.
+  const project = createApprovedBlueprintProject();
+  const approvedCanon = resolveApprovedCanonContext(project);
+  const blueprintVersionId = approvedCanon.provenance.blueprint_version_id;
+  const chapterId = approvedCanon.chapter_outlines[0]?.chapter_id;
+  assert.ok(chapterId, 'Approved Blueprint must contain a Chapter outline');
+
+  const chapterContext = resolveChapterWriterContext(project, chapterId);
+  assert.equal(chapterContext.provenance.blueprint_version_id, blueprintVersionId);
+  assert.equal(chapterContext.blueprint_summary.title, 'ရန်ကုန်မိုးည');
+  assert.equal(chapterContext.relevant_characters[0]?.character_id, approvedCanon.character_architecture[0]?.character_id);
+  assert.equal(chapterContext.relevant_characters[0]?.clothing, 'မီးခိုးရောင် မိုးကာအင်္ကျီ');
+
+  // The canonical fixture's first Chapter is explicitly advanced to the approved
+  // state before screenplay/shot contexts are resolved, matching the real gate.
+  const chapter = project.chapters.find((entry) => entry.chapter_id === chapterId);
+  assert.ok(chapter, 'Approved Blueprint Chapter must exist in the project');
+  chapter.approval_status = 'approved';
+  chapter.chapter_lifecycle_status = 'APPROVED';
+
+  const sceneContext = resolveScreenplaySceneContext(project, chapterId);
+  const canonicalCharacter = approvedCanon.character_architecture[0];
+  assert.ok(canonicalCharacter, 'Approved Blueprint must define a canonical character');
+  const scene: SceneRecord = {
+    scene_id: 'SCN_GOLDEN_001',
+    scene_number: 1,
+    source_chapter_id: chapterId,
+    source_part_id: null,
+    scene_title: 'မိုးညထဲက ဖလင်အလင်း',
+    location: '၁၉၉၈ ရန်ကုန်၊ ဖလင်ပြုပြင်ခန်း',
+    interior_or_exterior: 'INT',
+    day_or_night: 'NIGHT',
+    characters: [canonicalCharacter.name],
+    action: 'ကိုသက်နိုင်သည် ဖလင်ဘူးကို ဘယ်လက်ဖြင့် ကိုင်ထားပြီး မီးအိမ်အောက်သို့ ဖြည်းညင်းစွာ ရွှေ့သည်။',
+    dialogue: [],
+    emotional_tone: 'သတိထားစူးစမ်းမှု',
+    scene_description: 'မိုးစက်များ ပြတင်းပေါက်ပေါ်တွင် စီးကျနေပြီး ဖလင်ပြုပြင်ခန်းတွင် မီးအိမ်အလင်းတစ်ခုသာ လင်းနေသည်။',
+    approval_status: 'approved',
+    created_at: '2026-12-14T00:00:00.000Z',
+    updated_at: '2026-12-14T00:00:00.000Z',
+  };
+  const stampedScene = stampSceneCanonicalCharacterIds(project, scene);
+  const sceneWithCanon = stampSceneCanonProvenance(stampedScene, sceneContext.provenance);
+  assert.equal(sceneWithCanon.source_chapter_id, chapterId);
+  assert.equal(sceneWithCanon.source_blueprint_version_id, blueprintVersionId);
+  assert.deepEqual(sceneWithCanon.character_ids, [canonicalCharacter.character_id]);
+
+  const shotContext = resolveShotProductionContext(project, sceneWithCanon);
+  assert.equal(shotContext.provenance?.blueprint_version_id, blueprintVersionId);
+  const shot: ShotRecord = {
+    shot_id: 'SHOT_GOLDEN_001',
+    scene_id: sceneWithCanon.scene_id,
+    shot_number: 1,
+    shot_duration: '6s',
+    shot_type: 'Medium Close-Up',
+    camera_angle: 'Eye Level',
+    camera_movement: 'Slow Push-In',
+    lens: '35mm',
+    composition: 'Film canister foreground, character centered behind it',
+    character_position: 'Center frame, shoulders angled toward the amber lantern',
+    character_action: 'Keeps the same film canister in the left hand and slowly tilts it toward the lantern',
+    facial_expression: 'Focused, restrained concern',
+    environment: '1998 Yangon film repair room, rain-streaked window, old wooden worktable',
+    lighting: 'Single warm amber lantern from screen-left, deep film-noir shadows',
+    color_palette: 'Deep navy, muted brown, and amber',
+    first_frame_prompt: 'Opening state: the canonical character wears the approved grey raincoat and stands beside the wooden worktable; the same dented film canister rests in the left hand; amber lantern at screen-left; rain-streaked window behind; medium close-up, eye-level.',
+    last_frame_prompt: 'Ending state of this same shot: the canonical character remains in the same grey raincoat and position beside the same worktable; the same film canister is still in the left hand, now tilted toward the amber lantern; camera remains a medium close-up at eye-level.',
+    motion_prompt: 'Over 6 seconds, the character steadies the canister in the left hand, slowly raises it toward the lantern, and tilts it to inspect the film edge; the right hand remains clear of the canister.',
+    dialogue: '',
+    voice_direction: 'No spoken dialogue; restrained breathing only',
+    sound_effects: 'Soft metal film-canister movement',
+    ambient_sound: 'Steady rain against the window',
+    background_music: 'Low restrained cello sustained beneath the rain',
+    negative_prompt: 'No smartphone, no modern digital equipment, no extra hands, no duplicate film canister, no wardrobe change, no daylight.',
+    continuity_notes: 'The same character, grey raincoat, left-hand canister ownership, worktable, lantern position, and rainy-night lighting persist from first to last frame.',
+    transition_continuity: {
+      incoming_transition: 'Fade In from black at the opening of this shot',
+      outgoing_transition: 'Hold the final frame before the next shot',
+      transition_type: 'Fade In',
+      transition_timing: 'Fade in during the first 12 frames; hold the final image through the cut',
+      visual_continuity: 'Preserve the same character identity, grey raincoat, left-hand film-canister ownership, worktable, lantern position, and rainy-night lighting throughout the shot',
+      audio_continuity: 'Rain ambience and restrained cello continue without a level jump across the shot boundary',
+      previous_shot_id: null,
+      next_shot_id: null,
+      validated: true,
+    },
+    character_ids: [canonicalCharacter.character_id],
+    updated_at: '2026-12-14T00:00:00.000Z',
+  };
+  const canonLockedShot = stampShotCanonProvenance(
+    stampShotCharacterIdentityLock(shot, shotContext),
+    shotContext.provenance
+  );
+  assert.equal(canonLockedShot.source_blueprint_version_id, blueprintVersionId);
+  assert.deepEqual(canonLockedShot.character_ids, [canonicalCharacter.character_id]);
+  assert.equal(validateShotForAutomation(canonLockedShot).valid, true);
+
+  const boxes = formatShotThreeBoxes(canonLockedShot, sceneWithCanon);
+  assert.equal(boxes.box1FirstFrame, canonLockedShot.first_frame_prompt);
+  assert.equal(boxes.box2LastFrame, canonLockedShot.last_frame_prompt);
+  assert.match(boxes.box1FirstFrame, /grey raincoat/);
+  assert.match(boxes.box2LastFrame, /same film canister is still in the left hand/);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /Motion Prompt/);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /Shot Transition & Continuity/);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /No smartphone/);
+  assert.match(boxes.box3CompleteMotionAndCinematic, /Steady rain against the window/);
+  assert.ok(boxes.box1FirstFrame.length > 0 && boxes.box2LastFrame.length > 0 && boxes.box3CompleteMotionAndCinematic.length > 0);
 });
