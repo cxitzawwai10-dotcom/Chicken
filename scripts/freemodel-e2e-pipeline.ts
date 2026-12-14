@@ -45,6 +45,7 @@ function redactOutputSecrets<T>(value: T): T {
 export function seedFreeModelCustomProvider(apiKeyInput: string, baseUrlInput: string | undefined, modelIdInput: string): PublicApiKeyMetadata {
   const apiKey = apiKeyInput.trim();
   if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required and must not be empty.');
+  activeFreeModelSecret = apiKey;
   const baseUrl = (baseUrlInput?.trim() || 'https://freemodel.in/v1').replace(/\/+$/, '');
   if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) {
     throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
