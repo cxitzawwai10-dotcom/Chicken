@@ -6,7 +6,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `b79d3ecbfcf62440f13363d73ed680c779ec9f51` (verified before P5.2 PR 1/4).
+- Main HEAD at review: `dd11771f27c00db512a4f09a4e8dacac1dfdb4de` (verified before P5.2 PR 3/4).
 
 ## Phase tracker
 
@@ -14,7 +14,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 |---|---|---|
 | P5.0 — Quality Requirements & Baseline Audit | **Complete (audit-only)** | Baseline audit recorded; no application source code changes are part of P5.0. |
 | P5.1 — Story & Canon Accuracy | **Completed** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`); P5.1d Gateway and Android Native Direct API integration merged in PR #181 (`41e2b5f`); P5.1e target-boundary character-state snapshot enforcement merged in PR #182 (`5685c6f`); P5.1f1 Part approval stable Character ID enforcement merged in PR #183 (`9d2c263`); P5.1f2 Chapter continuity and Blueprint memory stable-ID enforcement merged in PR #184 (`3bcfbfc`). P5.1g timeline canon-reference validation merged in PR #185 (`6c48fb3`). P5.1h explicit world-rule enforcement merged in PR #186 (`48bd41c`; CI #1554 PASS). P5.1i scene-to-chapter traceability correction merged in PR #187 (`6b15ddd`; CI #1557 PASS). P5.1j Process 02 Scene-output Chapter linkage enforcement merged in PR #188 (`0540b3a`; CI #1560 PASS). P5.1l deterministic approved-Blueprint Three-Box contract merged in PR #192 (`a768e4b`; CI #1572 PASS); P5.1m AI Novel Creation end-to-end and approved-golden semantic assertions merged in PR #193 (`66adebe`; CI #1578 PASS); P5.1n approved-canon unsupported Location and Story Event blocking merged in PR #194 (`c63cfff`; CI #1586 PASS). |
-| P5.2 — Character, Voice & Environment Lock | **In Progress (PR 2B - Voice Identity Lock)** | PR #195 merged as `cc28ba97dc101517c60fd9622e4c01e244a70fa8`; CI #1591 PASS. PR #196 merged as `ed009d23746b6e8dc898021c2958bc9ae7841273`; CI #1605 PASS (TypeScript, full tests, web build, Android build). PR #196 persists optional voice profiles in immutable Approved Blueprint canon and prevents mutable legacy fallback when approved voice is omitted. PR 2B adds production voice identity enforcement and regression coverage; acceptance awaits fresh CI. |
+| P5.2 — Character, Voice & Environment Lock | **In Progress (PR 3/4 - Character State Continuity)** | PR #195 merged as `cc28ba97dc101517c60fd9622e4c01e244a70fa8`; CI #1591 PASS. PR #196 merged as `ed009d23746b6e8dc898021c2958bc9ae7841273`; CI #1605 PASS (TypeScript, full tests, web build, Android build). PR #196 persists optional voice profiles in immutable Approved Blueprint canon and prevents mutable legacy fallback when approved voice is omitted. PR #197 merged as `6bf0e8839bee660ecf2724a3f7c816610ee83a8e`; CI #1611 PASS (run [49283843224](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49283843224)). PR #197 adds production voice identity enforcement and regression coverage. |
 | P5.3 — First Frame & Last Frame Quality | Not started | Begin only after P5.2 acceptance. |
 | P5.4 — Motion & Shot Continuity | Not started | Begin only after P5.3 acceptance. |
 | P5.5 — Cinematic & Audio Quality | Not started | Begin only after P5.4 acceptance. |
@@ -30,7 +30,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - PR #181 merged P5.1d production-generation integration across `server.ts`, `server/geminiService.ts`, and `src/core/ai/studioAiClient.ts`, plus its tracker update.
 - PR #182 merged P5.1e target-boundary character-state enforcement across `src/core/apiBudgetEngine.ts`, `src/core/apiBudgetEngine.test.ts`, and this tracker.
 
-## P5.1 acceptance work
+- P5.2 PR 3/4 (in progress): Character State Continuity validates prior approved Shot end-frame physical condition, clothing condition, and emotional expression against the target Shot start frame; unexplained resets/changes and missing character start states block production context. Regression tests cover preservation, unexplained injury/clothing/emotion changes, explicit transition justification, and missing state.\n\n## P5.1 acceptance work
 
 1. Keep the approved immutable Blueprint as the sole production canon source.
 2. P5.1d complete: use selected-part approved context consistently in Server Gateway and Android Native Direct API generation.
@@ -54,7 +54,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - P5.1n: merged PR #194 (`c63cfff`); CI #1586 PASS. Unsupported structured Blueprint Location/Story Event proposals are blocked as unresolved CRITICAL issues.
 - P5.2 PR 1/4: PR #195 merged (`cc28ba97dc101517c60fd9622e4c01e244a70fa8`); CI #1591 PASS. Adds Character ID-bound age/appearance/wardrobe locks, rejects Scene-cast/Shot-ID mismatches, replaces stale identity-lock blocks, and prevents missing approved appearance from being filled by mutable legacy profile data. Regression coverage is in `src/core/canonContext.test.ts`.
 - P5.2 PR 2A: PR #196 merged (`ed009d23746b6e8dc898021c2958bc9ae7841273`); CI #1605 PASS. Adds optional voice-profile capture into Blueprint character architecture during initial creation, preserves immutable Approved Blueprint voice data on reload, and prevents mutable legacy voice-profile fallback when an existing Blueprint omits voice. Regression coverage is in `src/core/storyBlueprintDraft.test.ts`.
-- P5.2 PR 2B: Production Voice Identity Lock implemented in `src/core/canonContext.ts` with regression coverage in `src/core/canonContext.test.ts`. CI #1608 exposed two test-fixture defects (multi-character approved voices absent; legacy voice seeded before approval and discarded by approval persistence). Corrected both fixtures on the existing PR branch in commits `079592a` and `3a1b191`; enforcement code remains unchanged. Next: verify fresh CI and merge only after all required checks pass.
+- P5.2 PR 2B: Production Voice Identity Lock implemented in `src/core/canonContext.ts` with regression coverage in `src/core/canonContext.test.ts`. CI #1608 exposed two test-fixture defects (multi-character approved voices absent; legacy voice seeded before approval and discarded by approval persistence). Corrected both fixtures on the existing PR branch in commits `079592a` and `3a1b191`; enforcement code remains unchanged. Merged as PR #197 (`6bf0e8839bee660ecf2724a3f7c816610ee83a8e`); CI #1611 PASS.
 
 - P5.1d: merged PR #181 (`41e2b5f`); CI run #1538 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests.
 - P5.1e: merged PR #182 (`5685c6f`); CI run #1541 passed TypeScript, full tests, web build, Android APK builds, and Android JVM tests. PR Safety Guards, Sensitive-Area PR Alert, and Zero-Quota Auto Status workflows also completed successfully.
