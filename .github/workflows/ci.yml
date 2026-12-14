@@ -63,6 +63,7 @@ jobs:
     needs: [detect-dispatch-scope]
     outputs:
       telegram_message_id: ${{ steps.telegram-start.outputs.message_id }}
+      telegram_started_at: ${{ steps.telegram-start.outputs.started_at }}
     if: >-
       ${{ github.event_name != 'workflow_dispatch' || needs.detect-dispatch-scope.outputs.status_only != 'true' }}
     runs-on: ubuntu-latest
@@ -83,8 +84,9 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, os, urllib.request
+          import datetime, json, os, urllib.request
           output = os.environ["GITHUB_OUTPUT"]
+          started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
           message_id = ""
           token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
           chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
@@ -172,7 +174,7 @@ jobs:
           token, chat, message_id = (os.environ.get(k, "") for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MESSAGE_ID"))
           if token and chat and message_id:
               payload = {"chat_id": chat, "message_id": int(message_id), "parse_mode": "HTML", "disable_web_page_preview": True,
-                         "text": "🟡 <b>CHICKEN • CI BUILD IN PROGRESS</b>\\n<b>Stage:</b> Web / TypeScript checks <b>PASS</b>\\n<b>Next:</b> Android APK build\\n<a href=\\\"" + os.environ["RUN_URL"] + "\\\">Open GitHub Actions run</a>"}
+                         "text": "🟡 <b>CHICKEN • CI BUILD IN PROGRESS</b>\n<b>Stage:</b> Web / TypeScript checks <b>PASS</b>\n<b>Next:</b> Android APK build\n<a href=\"" + os.environ["RUN_URL"] + "\">Open GitHub Actions run</a>"}
               try:
                   request = urllib.request.Request(f"https://api.telegram.org/bot{token}/editMessageText", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json"}, method="POST")
                   with urllib.request.urlopen(request, timeout=20) as response: json.load(response)
@@ -452,7 +454,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MESSAGE_ID: ${{ needs.verify.outputs.telegram_message_id }}
           COMMIT_SHA: ${{ github.sha }}
-          RUN_STARTED_AT: ${{ github.run_started_at }}
+          RUN_STARTED_AT: ${{ needs.verify.outputs.telegram_started_at }}
           BUILD_NUMBER: ${{ github.run_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ARTIFACT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts
