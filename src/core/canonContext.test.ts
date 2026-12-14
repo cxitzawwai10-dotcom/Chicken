@@ -555,6 +555,9 @@ test('approved visual identity lock keeps age, appearance, and wardrobe bound to
 
 test('missing approved visual attributes remain unspecified instead of borrowing legacy identity guesses', () => {
   const project = createApprovedBlueprintProject();
+  // The source project must genuinely lack this legacy value before the Blueprint is approved.
+  // Clearing only the draft would trigger the editor's intentional legacy-value preservation.
+  project.characters[0].identity.appearance = '';
   const draft = buildStoryBlueprintDraft(project);
   draft.characters[0].appearance = '';
   const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
