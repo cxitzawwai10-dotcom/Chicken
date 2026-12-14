@@ -216,6 +216,7 @@ export function createEmptyBlueprintObjectDraft(
 
 export function buildStoryBlueprintDraft(project: NovelProject): StoryBlueprintDraft {
   const bp = project.story_blueprint ?? buildBlueprintFromProjectFields(project);
+  const approvedCanon = resolveApprovedBlueprintVersion(bp);
   const genreList =
     bp.main_story_info.genre.length > 0 ? bp.main_story_info.genre : project.project.genre;
 
@@ -239,8 +240,11 @@ export function buildStoryBlueprintDraft(project: NovelProject): StoryBlueprintD
             motivation_goal: c.motivation_goal || c.character_arc || core?.identity.arc_goal || '',
             backstory: c.background || core?.identity.backstory || '',
             visual_identity_notes: c.visual_identity_notes || '',
-            // Approved Blueprint is authoritative once a character architecture exists.
-            voice_profile: (c as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile,
+            // Read immutable approved voice data when available; never trust mutable Blueprint mirrors.
+            voice_profile: approvedCanon
+              ? approvedCanon.character_architecture.find((entry) => entry.character_id === c.character_id)
+                  ?.voice_profile
+              : (c as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile,
           };
         })
       : project.characters.map((c) => ({
