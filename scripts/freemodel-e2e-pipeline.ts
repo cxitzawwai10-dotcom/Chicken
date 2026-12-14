@@ -358,7 +358,8 @@ export async function runSmokeTest(): Promise<void> {
     });
     const output = {
       result: 'success', provider: 'Custom / FreeModel', baseUrl, model, premise,
-      stages, projectTitle, blueprint: project?.story_blueprint,
+      stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
+      inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint,
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
     const report = buildMarkdownReport({ model, premise, projectTitle, finalPrompts });
@@ -366,7 +367,7 @@ export async function runSmokeTest(): Promise<void> {
     try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, premise, stages, projectTitle, finalPrompts, error: message };
+    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, premise, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, premise, projectTitle, finalPrompts, error: message });
     await writeReport(report, output);
     try {
