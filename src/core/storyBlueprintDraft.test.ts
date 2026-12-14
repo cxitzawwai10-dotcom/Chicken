@@ -264,7 +264,12 @@ test('Approved Blueprint stores and reloads the exact CharacterRecord voice prof
 
 test('Blueprint reload does not infer an omitted approved voice profile from mutable legacy data', () => {
   const outlined = seedProjectWithOutline();
-  outlined.characters[0].identity.voice_profile = {
+  const draft = buildStoryBlueprintDraft(outlined);
+  const targetCharacter = outlined.characters.find(
+    (character) => character.character_id === draft.characters[0].character_id
+  );
+  assert.ok(targetCharacter, 'the Blueprint character must resolve to its stable Character ID');
+  targetCharacter.identity.voice_profile = {
     pitch: 'medium',
     timbre: 'clear',
     resonance: 'balanced',
@@ -276,10 +281,12 @@ test('Blueprint reload does not infer an omitted approved voice profile from mut
     consistency_constraints: [],
   };
 
-  const draft = buildStoryBlueprintDraft(outlined);
   delete draft.characters[0].voice_profile;
   const approved = applyStoryBlueprintDraftToProject(outlined, draft, { approve: true });
-  assert.ok(approved.characters[0].identity.voice_profile);
+  const approvedCharacter = approved.characters.find(
+    (character) => character.character_id === draft.characters[0].character_id
+  );
+  assert.deepEqual(approvedCharacter?.identity.voice_profile, targetCharacter.identity.voice_profile);
   assert.equal(buildStoryBlueprintDraft(approved).characters[0].voice_profile, undefined);
 });
 
