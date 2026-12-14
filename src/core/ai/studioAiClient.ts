@@ -72,6 +72,7 @@ import {
 } from './apiKeyPoolManager';
 import { DirectAiClient, type DirectAiGenerateRequest, type DirectAiClientRuntimeOptions } from './DirectAiClient';
 import { AiClientError, createAbortedRequestError, createMissingApiKeyError } from './errors';
+import { resolveProviderModel } from './models';
 import { listVaultKeys } from './keyVaultClient';
 import {
   ANIMATION_CLASSIFICATION_SCHEMA,
@@ -1822,6 +1823,11 @@ ${notes || 'None'}`;
   };
 }
 
+export function resolveBlueprintOutputTokenBudget(model: ModelDefinition): number {
+  const providerLimit = model.capabilities.maxOutputTokensLimit;
+  return Math.max(1, Math.min(16_384, providerLimit > 0 ? providerLimit : model.capabilities.defaultMaxTokens));
+}
+
 export async function generateFullStoryBlueprintDirect(
   project: NovelProject,
   notes: string | undefined,
@@ -1831,12 +1837,15 @@ export async function generateFullStoryBlueprintDirect(
 ): Promise<BlueprintPayloadInput> {
   const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
+  const blueprintModel = resolveProviderModel(byok.providerId, byok.modelId, byok.discoveredModels);
+  const maxTokens = resolveBlueprintOutputTokenBudget(blueprintModel);
   const prompt = `Execute V5 FULL STORY BLUEPRINT ARCHITECT for this Burmese novel project.
 IMPORTANT:
 - Design the ENTIRE novel plan from beginning to planned ending BEFORE any chapter prose is written.
 - Do NOT write full chapter prose. Produce the structured Blueprint and ALL ${targetChapters} chapter outlines in natural literary Burmese.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
-- Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must cover purpose, key events, important scenes, characters involved, location, conflict, emotional progression, new information revealed, foreshadowing, continuity dependencies, ending hook, and connection to next chapter.
+- Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must include concise purpose, 2–4 key events, 1–3 scenes, involved Character IDs, location ID, conflict, emotional change, one reveal/foreshadowing item where relevant, continuity dependency, and ending hook/next-chapter link.
+- Keep every string short (one concise sentence or phrase); use compact arrays and IDs. Do not repeat story input or outline text. Complete all chapters and close the JSON object.
 
 STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
@@ -1907,6 +1916,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
       userPrompt: prompt,
       responseSchema: FULL_STORY_BLUEPRINT_SCHEMA,
       thinkingLevel: 'MEDIUM',
+      maxTokens,
       maxJsonRetries: 0,
       signal: byok.signal,
       processScope: 'process_01',
