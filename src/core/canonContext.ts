@@ -162,7 +162,7 @@ export interface ScreenplaySceneContext {
   visual_style_direction: string;
 }
 
-export interface ShotProductionContext {
+export interface ShotProductionContext {\n  environment_identity_lock?: string;
   provenance: CanonProvenance | null;
   scene: SceneRecord;
   characters: Array<{
@@ -820,6 +820,12 @@ export function stampShotCharacterIdentityLock(
     }
   }
 
+  const environmentLock = context.environment_identity_lock;
+  if (context.provenance && !environmentLock) {
+    throw new Error('Missing approved Blueprint environment identity lock; refusing to generate an ungrounded environment.');
+  }
+  if (environmentLock) validateEnvironmentShotAgainstLock(shot, environmentLock, context.continuity_context.previous_approved_shot);
+
   const voiceLock = context.voice_identity_lock;
   const voiceMarker = '[APPROVED VOICE IDENTITY LOCK]';
   const validateExistingVoiceLock = (source: string, label: string) => {
@@ -870,9 +876,13 @@ export function stampShotCharacterIdentityLock(
     dialogue_character_ids: [...context.dialogue_character_ids],
     character_identity_lock: lock,
     voice_direction: appendVoiceLock(shot.voice_direction || ''),
+    environment: environmentLock ? appendEnvironmentLock(shot.environment || '', environmentLock) : shot.environment,
+    lighting: environmentLock ? appendEnvironmentLock(shot.lighting || '', environmentLock) : shot.lighting,
     first_frame_prompt: appendVoiceLock(appendLock(shot.first_frame_prompt)),
     motion_prompt: appendVoiceLock(appendLock(shot.motion_prompt)),
-    last_frame_prompt: appendVoiceLock(appendLock(shot.last_frame_prompt)),
+    first_frame_prompt: environmentLock ? appendEnvironmentLock(appendVoiceLock(appendLock(shot.first_frame_prompt)), environmentLock) : appendVoiceLock(appendLock(shot.first_frame_prompt)),
+    motion_prompt: environmentLock ? appendEnvironmentLock(appendVoiceLock(appendLock(shot.motion_prompt)), environmentLock) : appendVoiceLock(appendLock(shot.motion_prompt)),
+    last_frame_prompt: environmentLock ? appendEnvironmentLock(appendVoiceLock(appendLock(shot.last_frame_prompt)), environmentLock) : appendVoiceLock(appendLock(shot.last_frame_prompt)),
   };
 }
 
@@ -1059,7 +1069,123 @@ function buildPreviousShotEndStateHandoff(
   ].join('\\n');
 }
 
-export function resolveShotProductionContext(
+
+export interface ApprovedEnvironmentIdentityLock {
+  location_id: string;
+  location_name: string;
+  building_and_layout: string;
+  day_or_night: string;
+  weather: string;
+  lighting_baseline: string;
+  art_visual_style: string;
+  blueprint_version_id: string;
+}
+
+function environmentMarkers(value: string, kind: 'weather' | 'time' | 'style' | 'lighting'): string[] {
+  const patterns: Record<typeof kind, Array<[string, RegExp]>> = {
+    weather: [
+      ['rain', /rain(?:y|ing)?|မိုးရွာ|မိုးစို|မိုးသည်း/i], ['snow', /snow(?:y|ing)?|နှင်းကျ/i],
+      ['fog', /fog(?:gy)?|mist(?:y)?|မြူ/i], ['wind', /wind(?:y)?|လေပြင်း|လေတိုက်/i],
+      ['storm', /storm|မုန်တိုင်း|မိုးကြိုး/i], ['clear', /clear sky|clear weather|ကြည်လင်သောကောင်းကင်/i],
+    ],
+    time: [
+      ['DAY', /\bday(?:light|time)?\b|နေ့ခင်း|နေ့အချိန်/i], ['NIGHT', /\bnight(?:time)?\b|ညအချိန်|ညဘက်/i],
+      ['DAWN', /\bdawn\b|အရုဏ်/i], ['DUSK', /\bdusk\b|ဆည်းဆာ|နေဝင်ချိန်/i],
+    ],
+    style: [
+      ['anime', /anime|manga/i], ['cartoon', /cartoon|toon/i], ['watercolor', /watercolou?r/i],
+      ['photorealistic', /photoreal(?:istic)?|hyperreal(?:istic)?/i], ['film-noir', /film\s*noir|noir/i],
+      ['2d', /\b2d\b|two[- ]dimensional/i], ['3d', /\b3d\b|three[- ]dimensional|cgi/i],
+      ['stop-motion', /stop[- ]motion/i],
+    ],
+    lighting: [
+      ['sunlight', /sunlight|sunlit|daylight|နေရောင်/i], ['moonlight', /moonlight|လရောင်/i],
+      ['lantern', /lantern|မီးအိမ်/i], ['candle', /candlelight|candle-lit|ဖယောင်းတိုင်/i],
+      ['neon', /neon/i], ['fluorescent', /fluorescent/i], ['torch', /torchlight|torch-lit|မီးတုတ်/i],
+    ],
+  };
+  return patterns[kind].filter(([, pattern]) => pattern.test(value)).map(([name]) => name);
+}
+
+/** Resolve environment identity only from the immutable Approved Blueprint. */
+export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scene: SceneRecord): string {
+  const canon = resolveApprovedCanonContext(project);
+  const requested = scene.location.trim().toLowerCase();
+  const location = canon.world_building.locations.find((entry) =>
+    requested === entry.name.trim().toLowerCase() || requested === entry.location_id.trim().toLowerCase()
+  );
+  if (!location) {
+    throw new Error(`Missing approved Blueprint environment for Scene ${scene.scene_id}: location "${scene.location}" is not an approved Location ID/name.`);
+  }
+  const layout = location.visual_details?.trim();
+  if (!layout) throw new Error(`Missing approved Blueprint environment layout for Location "${location.name}".`);
+  const style = canon.main_story_info.writing_style?.trim();
+  if (!style) throw new Error('Missing approved Blueprint art/visual style; refusing to infer a production style.');
+  const approvedText = [
+    canon.main_story_info.story_setting, canon.main_story_info.chronology_notes,
+    canon.main_story_info.special_instructions, canon.world_building.setting_and_era,
+    canon.world_building.atmosphere_and_culture, location.atmosphere, location.visual_details,
+  ].filter(Boolean).join(' ');
+  const times = environmentMarkers(approvedText, 'time');
+  if (!times.includes(scene.day_or_night)) {
+    throw new Error(`Missing or conflicting approved Blueprint day/night state for Scene ${scene.scene_id}; expected explicit ${scene.day_or_night} canon.`);
+  }
+  const weather = environmentMarkers(approvedText, 'weather');
+  if (!weather.length) throw new Error(`Missing approved Blueprint weather for Scene ${scene.scene_id}; do not invent weather conditions.`);
+  const lighting = environmentMarkers(location.atmosphere + ' ' + layout, 'lighting');
+  const styleMarkers = environmentMarkers(style + ' ' + layout, 'style');
+  return [
+    '[APPROVED ENVIRONMENT IDENTITY LOCK]',
+    `blueprint_version_id=${canon.provenance.blueprint_version_id}`,
+    `location_id=${location.location_id}; location=${location.name}`,
+    `building_and_layout=${layout}`,
+    `day_or_night=${scene.day_or_night}`,
+    `approved_weather=${weather.join(', ')}`,
+    `lighting_baseline=${scene.day_or_night}, ${lighting.join(', ')}`,
+    `art_visual_style=${style}`,
+    `style_markers=${styleMarkers.join(', ') || 'no additional style marker'}`,
+    'Keep this environment identity unchanged across every Shot in this Scene. Do not add unapproved locations, architecture, weather, lighting sources, or visual styles.',
+    '[/APPROVED ENVIRONMENT IDENTITY LOCK]',
+  ].join('\\n');
+}
+
+function validateEnvironmentShotAgainstLock(shot: ShotRecord, lock: string, previousShot: ShotRecord | null): void {
+  const block = [shot.environment, shot.lighting, shot.color_palette, shot.first_frame_prompt, shot.motion_prompt, shot.last_frame_prompt].filter(Boolean).join(' ');
+  const approvedWeather = (lock.match(/approved_weather=([^\\n]+)/)?.[1] ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+  if (environmentMarkers(block, 'weather').some((marker) => !approvedWeather.includes(marker))) {
+    throw new Error(`Shot ${shot.shot_id} introduces weather outside the Approved Blueprint environment lock.`);
+  }
+  const expectedTime = lock.match(/day_or_night=([^\\n]+)/)?.[1]?.trim();
+  if (environmentMarkers(block, 'time').some((marker) => marker !== expectedTime)) {
+    throw new Error(`Shot ${shot.shot_id} changes day/night state against the Approved Blueprint environment lock.`);
+  }
+  const approvedStyle = lock.match(/art_visual_style=([^\\n]+)/)?.[1]?.trim() ?? '';
+  const approvedStyleMarkers = environmentMarkers(approvedStyle, 'style');
+  if (environmentMarkers(block, 'style').some((marker) => !approvedStyleMarkers.includes(marker))) {
+    throw new Error(`Shot ${shot.shot_id} introduces an unapproved art/visual style.`);
+  }
+  if (previousShot) {
+    const previousText = [previousShot.environment, previousShot.lighting, previousShot.color_palette].filter(Boolean).join(' ');
+    const currentText = [shot.environment, shot.lighting, shot.color_palette].filter(Boolean).join(' ');
+    const previousLighting = environmentMarkers(previousText, 'lighting');
+    const currentLighting = environmentMarkers(currentText, 'lighting');
+    if (previousLighting.length && currentLighting.length &&
+      (previousLighting.some((m) => !currentLighting.includes(m)) || currentLighting.some((m) => !previousLighting.includes(m)))) {
+      throw new Error(`Shot ${shot.shot_id} has unexplained lighting-source drift within Scene ${shot.scene_id}.`);
+    }
+    if (environmentMarkers(previousText, 'weather').some((m) => !approvedWeather.includes(m))) {
+      throw new Error(`Previous Shot ${previousShot.shot_id} conflicts with the Approved Blueprint weather lock.`);
+    }
+  }
+}
+
+function appendEnvironmentLock(prompt: string, lock: string): string {
+  const marker = '[APPROVED ENVIRONMENT IDENTITY LOCK]';
+  const index = prompt.indexOf(marker);
+  const clean = index >= 0 ? prompt.slice(0, index).trimEnd() : prompt.trimEnd();
+  return clean + (clean ? '\\n\\n' : '') + lock;
+}
+\nexport function resolveShotProductionContext(
   project: NovelProject,
   scene: SceneRecord,
   targetShotId?: string
@@ -1067,7 +1193,7 @@ export function resolveShotProductionContext(
   const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
   const canonicalCharacters = getCanonicalSceneCharacters(project, canon);
   const resolved = resolveSceneCharacterIdentity(scene, canonicalCharacters);
-  const previousShot = resolveApprovedShotNeighborsChronologically(project, scene, targetShotId).previous;
+  const previousShot = resolveApprovedShotNeighborsChronologically(project, scene, targetShotId).previous;\n  const environmentIdentityLock = canon && targetShotId ? buildApprovedEnvironmentIdentityLock(project, scene) : undefined;
   const characters = resolved.characters.map((character) => ({
     character_id: character.character_id,
     name: character.name,
