@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSmokeJson, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { parseSmokeJson, redactFreeModelSecret, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 
 const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
@@ -32,4 +32,10 @@ test('seeds the Custom provider key store from FreeModel inputs without retainin
 
 test('rejects a missing FreeModel API key before provider initialization', () => {
   assert.throws(() => seedFreeModelCustomProvider('  ', undefined, 'gpt-6.2-astra'), /FREEMODEL_API_KEY.*required/);
+});
+
+
+test('redacts the ephemeral FreeModel secret from report-bound strings', () => {
+  seedFreeModelCustomProvider('fm_test_secret_value', undefined, 'gpt-6.2-astra');
+  assert.equal(redactFreeModelSecret('provider echoed fm_test_secret_value'), 'provider echoed [REDACTED]');
 });
