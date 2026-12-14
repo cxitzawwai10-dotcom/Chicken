@@ -675,3 +675,26 @@ test('adapters normalize 401/402/403/404/429/503, network, timeout, abort errors
     (err: unknown) => err instanceof AiGatewayError && err.code === 'REQUEST_ABORTED'
   );
 });
+
+
+test('Custom provider forces JSON mode and extracts fenced or decorated JSON', async () => {
+  const model = resolveProviderModel('Custom', 'claude-haiku-5.5');
+  let payload: Record<string, unknown> = {};
+  const result = await customOpenAiAdapter.generate(
+    'custom-json-test-key',
+    { model, userPrompt: 'Return JSON', responseFormat: 'json' },
+    {
+      apiBaseUrl: 'https://freemodel.in/v1',
+      dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchImpl: async (_url, init) => {
+        payload = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: '*Here is the result:*\\n```json\\n{"ok":true,"items":[1,2]}\\n```*' }, finish_reason: 'stop' }],
+        }), { status: 200 });
+      },
+    }
+  );
+  assert.deepEqual(payload.response_format, { type: 'json_object' });
+  assert.equal(result.text, '{"ok":true,"items":[1,2]}');
+  assert.doesNotThrow(() => JSON.parse(result.text));
+});
