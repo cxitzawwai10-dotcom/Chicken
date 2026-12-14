@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T16:56:38.774Z
-- **Current main commit:** [0221252feedf](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0221252feedf6c7b71bbd89cdce91b734b98a969)
+- **Last updated (UTC):** 2026-12-14T17:16:24.635Z
+- **Current main commit:** [b0bc13b05695](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b0bc13b05695b6ed59115bce0d95aba78d895d25)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#213](https://github.com/cxitzawwai10-dotcom/Chicken/pull/213) | fix(ai): prevent full-story Blueprint JSON truncation | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49345513177) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
