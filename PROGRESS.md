@@ -164,5 +164,5 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Custom OpenAI-compatible requests explicitly send `response_format: { type: "json_object" }` whenever JSON output is requested, independent of discovered-model capability metadata. Other providers retain their existing schema/capability behavior.
 - Server Gateway and Android Native Direct API extract the first balanced, valid JSON object/array from Custom JSON responses, including responses wrapped in Markdown fences or surrounding prose; streamed Custom JSON is normalized after stream completion.
 - Regression coverage exercises the FreeModel-style Custom model ID, forced JSON request mode, Markdown-decorated output, and Native Direct transport. Existing provider routing, keyId-only native bridge, SSRF pinning, timeout/cancellation, and non-Custom JSON behavior are preserved.
-- **Status:** Implementation and regression tests committed on `fix/custom-json-extraction`; CI validation pending PR.
-- **Next:** Open the atomic PR and verify TypeScript, unit tests, Web build, Android Debug/Release builds, and Android JVM tests before reporting PASS.
+- **Status:** PR #211 opened at https://github.com/cxitzawwai10-dotcom/Chicken/pull/211 from `fix/custom-json-extraction`; CI validation in progress. The JSON scanner escape correction is included in the PR head.
+- **Next:** Verify TypeScript, unit tests, Web build, Android Debug/Release builds, and Android JVM tests; report PASS only after all required checks complete.
