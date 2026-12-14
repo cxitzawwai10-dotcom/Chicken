@@ -30,7 +30,9 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - PR #181 merged P5.1d production-generation integration across `server.ts`, `server/geminiService.ts`, and `src/core/ai/studioAiClient.ts`, plus its tracker update.
 - PR #182 merged P5.1e target-boundary character-state enforcement across `src/core/apiBudgetEngine.ts`, `src/core/apiBudgetEngine.test.ts`, and this tracker.
 
-- P5.2 PR 3/4 (in progress): Character State Continuity validates prior approved Shot end-frame physical condition, clothing condition, and emotional expression against the target Shot start frame; unexplained resets/changes and missing character start states block production context. Regression tests cover preservation, unexplained injury/clothing/emotion changes, explicit transition justification, and missing state.\n\n## P5.1 acceptance work
+- P5.2 PR 3/4 (in progress): Character State Continuity is enforced in the Process 02 Quality Gate. The prior chronological Shot's end-frame physical condition, clothing condition, and emotional expression are checked against the target Shot's start frame; unexplained resets/changes and missing character start states block validation and automatic approval. Regression tests cover preserved state, unexplained injury/clothing/emotion changes, explicit transition justification, and missing state.
+
+## P5.1 acceptance work
 
 1. Keep the approved immutable Blueprint as the sole production canon source.
 2. P5.1d complete: use selected-part approved context consistently in Server Gateway and Android Native Direct API generation.
