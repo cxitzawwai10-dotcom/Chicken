@@ -659,14 +659,21 @@ export function applyCinematicIntelligenceToScenesAndShots(
   const styleCfg = normalizeVisualStyleConfig(project.visualStyleConfig);
   const cs = styleCfg.continuitySettings;
 
-  // When master continuity switch is disabled, preserve raw shots without decomposing or injecting continuity state tags
+  // Optional continuity features may be disabled, but critical frame-pair integrity is never bypassed.
   if (!cs.enabled) {
+    const criticalFrameFindings = validateCinematicContinuity(
+      baseData,
+      { shots, scenes },
+      { enabled: false, startEndFrameValidation: false }
+    );
     return {
       cinematicIntelligence: {
         ...baseData,
         updated_at: ts,
-        continuity_findings: [],
-        unresolved_ambiguities_count: 0,
+        continuity_findings: criticalFrameFindings,
+        unresolved_ambiguities_count: criticalFrameFindings.filter(
+          (finding) => finding.requires_user_review && !finding.resolved
+        ).length,
         last_validated_at: ts,
       },
       scenes,
@@ -1119,16 +1126,14 @@ export function applyCinematicIntelligenceToScenesAndShots(
     }
   }
 
-  finalIntelligence.continuity_findings = cs.startEndFrameValidation
-    ? validateCinematicContinuity(
-        finalIntelligence,
-        {
-          shots: enrichedShots,
-          scenes,
-        },
-        cs
-      )
-    : [];
+  finalIntelligence.continuity_findings = validateCinematicContinuity(
+    finalIntelligence,
+    {
+      shots: enrichedShots,
+      scenes,
+    },
+    cs
+  );
 
   finalIntelligence.unresolved_ambiguities_count = finalIntelligence.continuity_findings.filter(
     (f) => f.requires_user_review && !f.resolved
@@ -1472,15 +1477,18 @@ export function validateCinematicContinuity(
   context: { shots?: ShotRecord[]; scenes?: SceneRecord[] } = {},
   settings?: Partial<ActionMotionContinuitySettings>
 ): CinematicContinuityFinding[] {
-  if (settings?.enabled === false) {
-    return [];
-  }
-  const checkAction = settings?.actionDecomposition !== false;
-  const checkChar = settings?.characterStateTracking !== false;
-  const checkObj = settings?.objectStateTracking !== false;
-  const checkEnv = settings?.environmentStateTracking !== false;
-  const checkFrames = settings?.startEndFrameValidation !== false;
-  const checkInheritance = settings?.shotToShotInheritance !== false;
+  // Frame State Integrity is a production-critical gate. User settings may disable
+  // optional continuity analysis, but never the existence, identity, or completeness of
+  // a Shot's actual First/Last Frame records.
+  const checkAction = settings?.enabled === false || settings?.actionDecomposition === false
+    ? false
+    : true;
+  const optionalChecksEnabled = settings?.enabled !== false;
+  const checkChar = optionalChecksEnabled && settings?.characterStateTracking !== false;
+  const checkObj = optionalChecksEnabled && settings?.objectStateTracking !== false;
+  const checkEnv = optionalChecksEnabled && settings?.environmentStateTracking !== false;
+  const checkFrames = settings?.enabled !== false && settings?.startEndFrameValidation !== false;
+  const checkInheritance = optionalChecksEnabled && settings?.shotToShotInheritance !== false;
 
   const findings: CinematicContinuityFinding[] = [];
   let counter = 1;
@@ -1517,6 +1525,119 @@ export function validateCinematicContinuity(
 
   const envMap = new Map(data.environments.map((e) => [e.environment_id, e]));
   const shotMap = new Map((context.shots ?? []).map((s) => [s.shot_id, s]));
+
+  // P5.3 critical gate: resolve real records, not merely non-empty Shot ID strings.
+  const frameStateCounts = new Map<string, number>();
+  const frameStateById = new Map<string, FrameVisualState>();
+  for (const frame of data.frame_states) {
+    frameStateCounts.set(frame.frame_state_id, (frameStateCounts.get(frame.frame_state_id) ?? 0) + 1);
+    if (!frameStateById.has(frame.frame_state_id)) frameStateById.set(frame.frame_state_id, frame);
+  }
+  const referencedFrameIds = new Map<string, string[]>();
+  const addFrameReference = (frameId: string | null | undefined, shotId: string) => {
+    if (!frameId) return;
+    const refs = referencedFrameIds.get(frameId) ?? [];
+    refs.push(shotId);
+    referencedFrameIds.set(frameId, refs);
+  };
+  for (const shot of context.shots ?? []) {
+    addFrameReference(shot.start_frame_state_id, shot.shot_id);
+    addFrameReference(shot.end_frame_state_id, shot.shot_id);
+  }
+
+  const criticalFrameFinding = (
+    shotId: string,
+    sceneId: string | null,
+    message: string,
+    suggestedFix: string
+  ) => pushFinding('INVALID_FRAME_TRANSITION', 'CRITICAL', 'First/Last Frame State Integrity', message, {
+    sceneId,
+    shotId,
+    suggestedFix,
+    requiresUserReview: true,
+  });
+
+  for (const [frameId, count] of frameStateCounts) {
+    if (count > 1) {
+      criticalFrameFinding(
+        frameStateById.get(frameId)?.shot_id ?? 'UNKNOWN_SHOT',
+        frameStateById.get(frameId)?.scene_id ?? null,
+        `Frame State ID "${frameId}" is duplicated across ${count} records.`,
+        'Assign a unique Frame State ID to each actual First/Last Frame record and update its Shot reference.'
+      );
+    }
+  }
+  for (const [frameId, shotIds] of referencedFrameIds) {
+    if (shotIds.length > 1) {
+      for (const shotId of new Set(shotIds)) {
+        const shot = shotMap.get(shotId);
+        criticalFrameFinding(
+          shotId,
+          shot?.scene_id ?? '',
+          `Frame State ID "${frameId}" is reused by multiple Shot boundaries.`,
+          'Give each Shot boundary its own Frame State record and unique ID.'
+        );
+      }
+    }
+  }
+
+  for (const shot of context.shots ?? []) {
+    const pair: Array<{ role: 'start' | 'end'; id: string | null | undefined }> = [
+      { role: 'start', id: shot.start_frame_state_id },
+      { role: 'end', id: shot.end_frame_state_id },
+    ];
+    for (const boundary of pair) {
+      if (!boundary.id) {
+        criticalFrameFinding(
+          shot.shot_id,
+          shot.scene_id,
+          `Shot "${shot.shot_id}" is missing its ${boundary.role} Frame State reference.`,
+          `Create and link an actual ${boundary.role === 'start' ? 'First' : 'Last'} Frame State record for this Shot.`
+        );
+        continue;
+      }
+      const frame = frameStateById.get(boundary.id);
+      if (!frame) {
+        criticalFrameFinding(
+          shot.shot_id,
+          shot.scene_id,
+          `Shot "${shot.shot_id}" references missing/dangling ${boundary.role} Frame State ID "${boundary.id}".`,
+          'Restore the referenced Frame State record or relink the Shot to an existing record from the same Shot and Scene.'
+        );
+        continue;
+      }
+      if (frame.shot_id !== shot.shot_id || frame.scene_id !== shot.scene_id || frame.frame_role !== boundary.role) {
+        criticalFrameFinding(
+          shot.shot_id,
+          shot.scene_id,
+          `${boundary.role} Frame State "${boundary.id}" must match shot_id "${shot.shot_id}", scene_id "${shot.scene_id}", and frame_role "${boundary.role}" (actual: "${frame.shot_id}", "${frame.scene_id}", "${frame.frame_role}").`,
+          'Relink the boundary to a record whose Shot ID, Scene ID, and frame role exactly match this Shot.'
+        );
+      }
+      const missing: string[] = [];
+      if (!frame.environment_id?.trim()) missing.push('environment_id');
+      if (!frame.lighting_conditions?.trim()) missing.push('lighting_conditions');
+      if (!frame.camera_framing?.trim()) missing.push('camera_framing');
+      if (frame.character_states.length === 0) missing.push('character_states');
+      for (const character of frame.character_states) {
+        if (!character.position?.trim()) missing.push(`character ${character.character_id} position`);
+        if (!character.pose?.trim()) missing.push(`character ${character.character_id} pose`);
+        if (!character.facial_expression?.trim()) missing.push(`character ${character.character_id} facial_expression`);
+        if (!Array.isArray(character.held_prop_ids)) missing.push(`character ${character.character_id} held_prop_ids`);
+        if (!character.hand_body_position?.trim() && character.held_prop_ids.length === 0) {
+          missing.push(`character ${character.character_id} hand_body_position or explicit held props`);
+        }
+      }
+      if (missing.length > 0) {
+        criticalFrameFinding(
+          shot.shot_id,
+          shot.scene_id,
+          `${boundary.role} Frame State "${boundary.id}" is missing essential visual state: ${missing.join(', ')}.`,
+          'Complete the approved character position, pose, facial expression, hand/prop ownership, lighting, environment, and camera framing fields; do not substitute generic values.'
+        );
+      }
+    }
+  }
 
   // Check A: Essential Environment & Initial Character Ambiguities (Rule: UNRESOLVED_AMBIGUITY)
   if (checkChar) {
