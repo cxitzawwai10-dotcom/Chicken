@@ -69,7 +69,7 @@ function collectAffectedEntityIds(issue: Record<string, unknown>): Record<string
   };
   const visit = (value: unknown, key: string, depth: number): void => {
     if (depth > 4) return;
-    const normalized = key.toLowerCase();
+    const normalized = key.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
     const bucketKey = normalized.includes('character') ? 'characterIds'
       : normalized.includes('location') ? 'locationIds'
       : normalized.includes('event') ? 'eventIds'
@@ -80,7 +80,7 @@ function collectAffectedEntityIds(issue: Record<string, unknown>): Record<string
       : normalized.includes('part') ? 'partIds'
       : normalized.includes('entity') || normalized.includes('violated') || normalized.includes('affected') ? 'entityIds'
       : null;
-    if (bucketKey && /(?:^|_)(?:[a-z]+_)?ids?$/.test(normalized)) {
+    if (bucketKey && /(?:^|_)(?:[a-z]+_)*ids?$/.test(normalized)) {
       const values = Array.isArray(value) ? value : [value];
       for (const item of values) {
         if (typeof item === 'string' && item.trim()) buckets[bucketKey].add(sanitizeDiagnosticText(item.trim()));
@@ -658,14 +658,16 @@ export async function runSmokeTest(): Promise<void> {
       inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint,
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
-    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount });
+    const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings });
     await writeReport(report, output);
     const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
     const ideaUsage = ideaStage?.tokenUsage;
     const ideaText = generatedIdea ? `${generatedIdea.title}: ${preview(generatedIdea.core_premise, 500)}` : 'Unavailable';
     try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nMode: ${selectedMode.mode}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
-    const message = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
+    const baseMessage = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
+    const findingsSummary = buildChapterContinuityFailureSummary(continuityFindings);
+    const message = sanitizeDiagnosticText([baseMessage, findingsSummary].filter(Boolean).join('\n'));
     const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings, error: message });
     await writeReport(report, output);
