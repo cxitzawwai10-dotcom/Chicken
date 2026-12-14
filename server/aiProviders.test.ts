@@ -15,6 +15,9 @@ import { customOpenAiAdapter } from './aiProviders/customOpenAiAdapter';
 import { geminiAdapter, type GeminiClientFactory } from './aiProviders/geminiAdapter';
 import { openaiAdapter } from './aiProviders/openaiAdapter';
 import { createPinnedHttpsFetch } from './pinnedHttpsFetch';
+import { DirectAiClient } from '../src/core/ai/DirectAiClient';
+import type { NativeAiHttpPlugin, NativeAiHttpRequest } from '../src/core/ai/NativeAiHttpPlugin';
+import { inferCapabilitiesForDiscoveredModel } from '../src/core/ai/models';
 import { buildOpenAiModelsEndpoint, discoverOpenAiModels } from './aiModelDiscovery';
 import {
   assertSafeCustomBaseUrlForOutboundFetch,
@@ -689,7 +692,7 @@ test('Custom provider forces JSON mode and extracts fenced or decorated JSON', a
       fetchImpl: async (_url, init) => {
         payload = JSON.parse(String(init?.body));
         return new Response(JSON.stringify({
-          choices: [{ message: { content: '*Here is the result:*\\n```json\\n{"ok":true,"items":[1,2]}\\n```*' }, finish_reason: 'stop' }],
+          choices: [{ message: { content: '*Here is the result:*\n```json\n{"ok":true,"items":[1,2]}\n```*' }, finish_reason: 'stop' }],
         }), { status: 200 });
       },
     }
@@ -697,4 +700,44 @@ test('Custom provider forces JSON mode and extracts fenced or decorated JSON', a
   assert.deepEqual(payload.response_format, { type: 'json_object' });
   assert.equal(result.text, '{"ok":true,"items":[1,2]}');
   assert.doesNotThrow(() => JSON.parse(result.text));
+});
+
+
+test('Custom Native Direct forces JSON mode and extracts JSON from markdown-decorated output', async () => {
+  const captured: NativeAiHttpRequest[] = [];
+  const nativePlugin: NativeAiHttpPlugin = {
+    async executeRequest(options) {
+      captured.push(options);
+      return {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          choices: [{ message: { content: '*```json\n{"scene":"opening","ok":true}\n```*' }, finish_reason: 'stop' }],
+        }),
+      };
+    },
+    async cancelRequest() { return { cancelled: true }; },
+  };
+  const modelId = 'claude-haiku-5.5';
+  const client = new DirectAiClient();
+  const result = await client.generate(
+    { userPrompt: 'Return JSON', responseFormat: 'json' },
+    {
+      keyId: 'key_custom_json',
+      ownerUid: 'device_local_owner_123',
+      provider: 'Custom',
+      modelId,
+      apiBaseUrl: 'https://freemodel.in/v1',
+      discoveredModels: [{
+        provider: 'OpenAI',
+        modelId,
+        displayName: modelId,
+        capabilities: inferCapabilitiesForDiscoveredModel('OpenAI', modelId),
+      }],
+    },
+    { transportMode: 'native', nativeAvailable: () => true, nativePlugin }
+  );
+  assert.equal(result.text, '{"scene":"opening","ok":true}');
+  const requestBody = JSON.parse(captured[0].bodyJson ?? '{}');
+  assert.deepEqual(requestBody.response_format, { type: 'json_object' });
 });
