@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T15:45:55.193Z
-- **Current main commit:** [7c911e3b0179](https://github.com/cxitzawwai10-dotcom/Chicken/commit/7c911e3b017913879d9ce50bfb77d0f913564808)
+- **Last updated (UTC):** 2026-12-14T15:46:08.890Z
+- **Current main commit:** [0766306f855c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0766306f855ca423dc5973d2b2242787967929db)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#209](https://github.com/cxitzawwai10-dotcom/Chicken/pull/209) | fix(ai): extend Custom provider completion timeout to 150s |
 | [#208](https://github.com/cxitzawwai10-dotcom/Chicken/pull/208) | fix(ci): seed FreeModel Custom provider key store before E2E |
 | [#207](https://github.com/cxitzawwai10-dotcom/Chicken/pull/207) | fix(ci): finalize FreeModel E2E output and progress tracking |
 | [#206](https://github.com/cxitzawwai10-dotcom/Chicken/pull/206) | ci: add manual FreeModel E2E pipeline smoke test |
 | [#205](https://github.com/cxitzawwai10-dotcom/Chicken/pull/205) | docs: sync progress for merged PRs #203 and #204 |
-| [#204](https://github.com/cxitzawwai10-dotcom/Chicken/pull/204) | fix(ai): allow Custom providers 60s to start responding |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#209](https://github.com/cxitzawwai10-dotcom/Chicken/pull/209) | fix(ai): extend Custom provider completion timeout to 150s | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49325186838) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
