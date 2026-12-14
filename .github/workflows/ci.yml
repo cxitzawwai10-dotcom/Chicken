@@ -175,7 +175,7 @@ jobs:
           token, chat, message_id = (os.environ.get(k, "") for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MESSAGE_ID"))
           if token and chat and message_id:
               payload = {"chat_id": chat, "message_id": int(message_id), "parse_mode": "HTML", "disable_web_page_preview": True,
-                         "text": "🟡 <b>CHICKEN • CI BUILD IN PROGRESS</b>\n<b>Stage:</b> Web / TypeScript checks <b>PASS</b>\n<b>Next:</b> Android APK build\n<a href=\"" + os.environ["RUN_URL"] + "\">Open GitHub Actions run</a>"}
+                         "text": "🟡 <b>CHICKEN • CI BUILD IN PROGRESS</b>\n<b>Stage:</b> Web / TypeScript checks <b>PASS</b>\n<b>Stage:</b> Android APK build running\n<a href=\"" + os.environ["RUN_URL"] + "\">Open GitHub Actions run</a>"}
               try:
                   request = urllib.request.Request(f"https://api.telegram.org/bot{token}/editMessageText", data=json.dumps(payload).encode(), headers={"Content-Type":"application/json"}, method="POST")
                   with urllib.request.urlopen(request, timeout=20) as response: json.load(response)
@@ -450,7 +450,7 @@ jobs:
 
       - name: Generate Burmese success summary and update the live card
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN || github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MESSAGE_ID: ${{ needs.verify.outputs.telegram_message_id }}
