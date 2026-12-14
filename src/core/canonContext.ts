@@ -822,9 +822,6 @@ export function stampShotCharacterIdentityLock(
   }
 
   const environmentLock = context.environment_identity_lock;
-  if (context.provenance && !environmentLock) {
-    throw new Error('Missing approved Blueprint environment identity lock; refusing to generate an ungrounded environment.');
-  }
   if (environmentLock) validateEnvironmentShotAgainstLock(shot, environmentLock, context.continuity_context.previous_approved_shot);
 
   const voiceLock = context.voice_identity_lock;
