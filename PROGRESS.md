@@ -6,7 +6,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `08d4ce515c96df2bf1ddbd917a2f3db6eedef093` (P5.2 PR 4/4 merge commit).
+- Main HEAD at review: `d5166e8c7aaec4ca1c6290f598f9c1f89d30b194` (P5.2 production-wiring follow-up PR #200 merge commit).
 
 ## Phase tracker
 
@@ -14,7 +14,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 |---|---|---|
 | P5.0 — Quality Requirements & Baseline Audit | **Complete (audit-only)** | Baseline audit recorded; no application source code changes are part of P5.0. |
 | P5.1 — Story & Canon Accuracy | **Completed** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`); P5.1d Gateway and Android Native Direct API integration merged in PR #181 (`41e2b5f`); P5.1e target-boundary character-state snapshot enforcement merged in PR #182 (`5685c6f`); P5.1f1 Part approval stable Character ID enforcement merged in PR #183 (`9d2c263`); P5.1f2 Chapter continuity and Blueprint memory stable-ID enforcement merged in PR #184 (`3bcfbfc`). P5.1g timeline canon-reference validation merged in PR #185 (`6c48fb3`). P5.1h explicit world-rule enforcement merged in PR #186 (`48bd41c`; CI #1554 PASS). P5.1i scene-to-chapter traceability correction merged in PR #187 (`6b15ddd`; CI #1557 PASS). P5.1j Process 02 Scene-output Chapter linkage enforcement merged in PR #188 (`0540b3a`; CI #1560 PASS). P5.1l deterministic approved-Blueprint Three-Box contract merged in PR #192 (`a768e4b`; CI #1572 PASS); P5.1m AI Novel Creation end-to-end and approved-golden semantic assertions merged in PR #193 (`66adebe`; CI #1578 PASS); P5.1n approved-canon unsupported Location and Story Event blocking merged in PR #194 (`c63cfff`; CI #1586 PASS). |
-| P5.2 — Character, Voice & Environment Lock | **In Progress (Production Wiring Follow-up)** | PR #195 Character Identity Lock merged (`cc28ba97dc101517c60fd9622e4c01e244a70fa8`), CI #1591 PASS. PR #196 Approved Blueprint Voice Profile persistence merged (`ed009d23746b6e8dc898021c2958bc9ae7841273`), CI #1605 PASS. PR #197 Production Voice Identity Lock merged (`6bf0e8839bee660ecf2724a3f7c816610ee83a8e`), CI #1611 PASS. PR #198 Character State Continuity Quality Gate merged (`15b331dbfbaa800ccbe4cd29416816b20f64b42e`), CI #1616 PASS. PR #199 Approved Environment Identity Lock merged (`08d4ce515c96df2bf1ddbd917a2f3db6eedef093`), CI #1631 PASS (run [49290244656](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49290244656)): TypeScript, full tests, web build, Android debug/release APK build and JVM tests all passed. Exact three-file PR. |
+| P5.2 — Character, Voice & Environment Lock | **Completed (100%)** | PR #195 Character Identity Lock merged (`cc28ba97dc101517c60fd9622e4c01e244a70fa8`), CI #1591 PASS. PR #196 Approved Blueprint Voice Profile persistence merged (`ed009d23746b6e8dc898021c2958bc9ae7841273`), CI #1605 PASS. PR #197 Production Voice Identity Lock merged (`6bf0e8839bee660ecf2724a3f7c816610ee83a8e`), CI #1611 PASS. PR #198 Character State Continuity Quality Gate merged (`15b331dbfbaa800ccbe4cd29416816b20f64b42e`), CI #1616 PASS. PR #199 Environment Identity Lock merged (`08d4ce515c96df2bf1ddbd917a2f3db6eedef093`), CI #1631 PASS. PR #200 wired Environment Lock into the default two-argument production context used by Server Gateway and Android Native Direct API (`d5166e8c7aaec4ca1c6290f598f9c1f89d30b194`), CI #1636 PASS: TypeScript, 479/479 tests, web build, Android debug/release APK build, and JVM tests. Both follow-up PRs changed exactly three files each. |
 | P5.3 — First Frame & Last Frame Quality | **Next** | Begin after P5.2 acceptance. |
 | P5.4 — Motion & Shot Continuity | Not started | Begin only after P5.3 acceptance. |
 | P5.5 — Cinematic & Audio Quality | Not started | Begin only after P5.4 acceptance. |
@@ -33,7 +33,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - P5.2 PR 3/4: PR #198 merged (`15b331dbfbaa800ccbe4cd29416816b20f64b42e`); CI #1616 PASS. Character State Continuity is enforced in the Process 02 Quality Gate. The prior chronological Shot's end-frame physical condition, clothing condition, and emotional expression are checked against the target Shot's start frame; unexplained resets/changes and missing character start states block validation and automatic approval. Regression tests cover preserved state, unexplained injury/clothing/emotion changes, explicit transition justification, and missing state.
 - P5.2 PR 4/4: PR #199 merged (`08d4ce515c96df2bf1ddbd917a2f3db6eedef093`); CI #1631 PASS (run [49290244656](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49290244656)). Approved Blueprint environment location, architecture/layout, explicit day/night, weather, lighting source, and visual style are locked into production context and Shot prompt boxes. Missing approved environment anchors and unapproved weather/day-night/lighting/style drift fail closed. Regression tests cover missing canon, drift, combined Character/Voice/State/Environment acceptance, and existing continuity behavior.
 
-**P5.2: In Progress — PR #199's Environment Lock must be wired into both production entry points before final acceptance. Next: P5.2 production wiring follow-up.**
+**P5.2: Completed (100%). Next: P5.3.**
 
 ## P5.2 acceptance work
 
@@ -41,7 +41,8 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 2. Voice Identity Lock — PRs #196 and #197; optional approved voice profiles persist in immutable Blueprint canon and production prompts cannot fall back to mutable legacy voice data.
 3. Character State Continuity Lock — PR #198; previous Shot end-frame physical condition, clothing, and emotional state are checked against the next Shot start frame; unexplained changes and missing states block Process 02 validation and auto-approval.
 4. Environment Identity Lock — PR #199; approved location, building/layout, day/night, weather, lighting and art/visual style are locked; missing approved anchors and unapproved drift are rejected.
-5. Final acceptance evidence — CI #1631 passed TypeScript, full test suite, web build, Android debug/release APK build, and Android JVM tests. Live AI generation and physical-device testing are not claimed.
+5. Production wiring — PR #200; the Environment Lock is enforced by default in both Server Gateway and Android Native Direct API production context paths without requiring an optional target Shot ID.
+6. Final acceptance evidence — CI #1636 passed TypeScript, 479/479 tests, web build, Android debug/release APK build, and Android JVM tests. Live AI generation and physical-device testing are not claimed.
 
 **P5.2: Completed (100%). Next: P5.3.**
 
@@ -64,7 +65,10 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 ## Latest atomic work
 
-- P5.2 PR 4/4 — Environment Identity Lock merged in PR #199 (`08d4ce515c96df2bf1ddbd917a2f3db6eedef093`); CI #1631 PASS. Exactly three files changed: `src/core/canonContext.ts`, `src/core/canonContext.test.ts`, and `PROGRESS.md`. **P5.2: In Progress — PR #199's Environment Lock must be wired into both production entry points before final acceptance. Next: P5.2 production wiring follow-up.**
+- P5.2 PR 4/4 — Environment Identity Lock merged in PR #199 (`08d4ce515c96df2bf1ddbd917a2f3db6eedef093`); CI #1631 PASS. Exactly three files changed: `src/core/canonContext.ts`, `src/core/canonContext.test.ts`, and `PROGRESS.md`.
+- P5.2 production-wiring follow-up — PR #200 merged (`d5166e8c7aaec4ca1c6290f598f9c1f89d30b194`); CI #1636 PASS (run [49291629064](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49291629064)). The Environment Lock is now built by default in the two-argument production context called by both `server/geminiService.ts` and `src/core/ai/studioAiClient.ts`. CI passed TypeScript, 479/479 tests, web build, Android Debug/Release APK build, and JVM tests. Exactly three files changed.
+
+**P5.2: Completed (100%). Next: P5.3.**
 
 
 - P5.1l: merged PR #192 (`a768e4b`); CI run #1572 passed TypeScript, full tests, web build, Android debug/release APK builds, Android JVM tests, and PR Safety Guards. Added approved-Blueprint deterministic Three-Box contract fixture.
