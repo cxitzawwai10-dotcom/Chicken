@@ -50,9 +50,9 @@ export type ChapterContinuityFinding = {
 
 function sanitizeDiagnosticText(value: string): string {
   return redactFreeModelSecret(value)
-    .replace(/\\bBearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/\\b(?:fm_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{12,})\\b/g, '[REDACTED]')
-    .replace(/((?:api[_-]?key|access[_-]?token|secret)\\s*[:=]\\s*)["']?[^\\s,"'}]+/gi, '$1[REDACTED]');
+    .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/\b(?:fm_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{12,})\b/g, '[REDACTED]')
+    .replace(/((?:api[_-]?key|access[_-]?token|secret)\s*[:=]\s*)["']?[^\s,"'}]+/gi, '$1[REDACTED]');
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -176,7 +176,7 @@ export function buildChapterContinuityFailureSummary(findings: ChapterContinuity
   if (!findings.length) return '';
   return findings.map((item) =>
     `- [${item.severity}] ${item.conflictId} (${item.category}${item.rule ? ` / ${item.rule}` : ''}): ${item.message} Repair: ${item.repairInstruction || 'No repair instruction supplied.'} Affected IDs: ${JSON.stringify(item.affectedEntityIds)}`
-  ).join('\\n');
+  ).join('\n');
 }
 
 function redactOutputSecrets<T>(value: T): T {
