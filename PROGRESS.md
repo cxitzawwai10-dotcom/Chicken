@@ -6,7 +6,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `6f536d9e9d1523b1d0b7b0a0ac66f2dddfc3d918` (after PR #192 merge and subsequent automated status refresh).
+- Main HEAD at review: `e9ebf66caa68498843ebfe5081f8b0a5ead54035` (latest `main` base SHA verified when PR #193 was opened, after PR #192 merge and automated status refresh).
 
 ## Phase tracker
 
