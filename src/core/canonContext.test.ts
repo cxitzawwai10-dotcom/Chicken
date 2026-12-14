@@ -482,6 +482,111 @@ test('multiple approved scene characters keep stable identity locks across all t
   const unknown = { ...scene, characters: ['Unknown Character'], dialogue: [] };
   assert.throws(() => stampSceneCanonicalCharacterIds(project, unknown), /Unknown character/);
 });
+test('approved visual identity lock keeps age, appearance, and wardrobe bound to each stable Character ID', () => {
+  const project = createApprovedBlueprintProject();
+  const draft = buildStoryBlueprintDraft(project);
+  assert.ok(draft.characters.length >= 2, 'Fixture must contain two approved characters');
+  draft.characters[0].age = '32';
+  draft.characters[0].appearance = 'Round face, short black hair, lean build';
+  draft.characters[0].clothing = 'Grey raincoat';
+  draft.characters[1].age = '27';
+  draft.characters[1].appearance = 'Oval face, long brown hair, broad shoulders';
+  draft.characters[1].clothing = 'Blue jacket';
+  const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+  const canonCharacters = resolveApprovedCanonContext(approved).character_architecture.slice(0, 2);
+  const ids = canonCharacters.map((character) => character.character_id);
+
+  // Mutable legacy profile values must not override the immutable approved visual canon.
+  approved.characters.find((character) => character.character_id === ids[0])!.identity.appearance =
+    'UNAPPROVED PURPLE HAIR AND GOLD ARMOR';
+  approved.characters.find((character) => character.character_id === ids[0])!.current_state.clothing =
+    'UNAPPROVED GOLD ARMOR';
+
+  const scene: SceneRecord = {
+    scene_id: 'SCN_VISUAL_LOCK_001',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Two Character Identity Lock',
+    location: 'Yangon',
+    interior_or_exterior: 'EXT',
+    day_or_night: 'NIGHT',
+    characters: canonCharacters.map((character) => character.name),
+    character_ids: ids,
+    action: 'Both characters stand beneath the lantern.',
+    dialogue: [],
+    emotional_tone: 'Tense',
+    scene_description: 'Two characters in the rain.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  const context = resolveShotProductionContext(approved, scene);
+  const lock = context.character_identity_lock;
+  assert.match(lock, /APPROVED AGE: 32/);
+  assert.match(lock, /APPROVED AGE: 27/);
+  assert.ok(lock.indexOf(ids[0]) < lock.indexOf('Round face, short black hair, lean build'));
+  assert.ok(lock.indexOf(ids[1]) < lock.indexOf('Oval face, long brown hair, broad shoulders'));
+  assert.ok(lock.includes('Grey raincoat'));
+  assert.ok(lock.includes('Blue jacket'));
+  assert.doesNotMatch(lock, /UNAPPROVED PURPLE HAIR|UNAPPROVED GOLD ARMOR/);
+
+  const staleLock = '[CANONICAL CHARACTER IDENTITY LOCK — STALE]\n- WRONG CHARACTER: red hair and gold armor';
+  const lockedShot = stampShotCharacterIdentityLock({
+    shot_id: 'SHOT_VISUAL_LOCK_001',
+    character_ids: ids,
+    first_frame_prompt: `First frame.\n\n${staleLock}`,
+    motion_prompt: 'Motion.',
+    last_frame_prompt: 'Last frame.',
+  } as ShotRecord, context);
+  assert.match(lockedShot.first_frame_prompt, /APPROVED AGE: 32/);
+  assert.doesNotMatch(lockedShot.first_frame_prompt, /STALE|WRONG CHARACTER|gold armor/);
+  assert.throws(
+    () => stampShotCharacterIdentityLock({
+      shot_id: 'SHOT_ATTRIBUTE_BLEED',
+      character_ids: [ids[0], 'CHARACTER_NOT_IN_SCENE'],
+      first_frame_prompt: 'First frame.',
+      motion_prompt: 'Motion.',
+      last_frame_prompt: 'Last frame.',
+    } as ShotRecord, context),
+    /do not match the canonical Scene cast/
+  );
+});
+
+test('missing approved visual attributes remain unspecified instead of borrowing legacy identity guesses', () => {
+  const project = createApprovedBlueprintProject();
+  const draft = buildStoryBlueprintDraft(project);
+  draft.characters[0].appearance = '';
+  const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+  const canonical = resolveApprovedCanonContext(approved).character_architecture[0];
+  assert.ok(canonical);
+  const legacy = approved.characters.find((character) => character.character_id === canonical.character_id);
+  assert.ok(legacy);
+  legacy.identity.appearance = 'INVENTED LONG SILVER HAIR AND SCAR';
+  const scene: SceneRecord = {
+    scene_id: 'SCN_MISSING_VISUAL_CANON',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Missing Visual Canon',
+    location: 'Yangon',
+    interior_or_exterior: 'INT',
+    day_or_night: 'DAY',
+    characters: [canonical.name],
+    character_ids: [canonical.character_id],
+    action: 'The character waits.',
+    dialogue: [],
+    emotional_tone: 'Neutral',
+    scene_description: 'A quiet room.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  const context = resolveShotProductionContext(approved, scene);
+  assert.match(context.character_identity_lock, /IMMUTABLE APPEARANCE.*Not specified in approved canon; do not invent or alter/);
+  assert.doesNotMatch(context.character_identity_lock, /INVENTED LONG SILVER HAIR AND SCAR/);
+});
+
 test('canonical character resolution rejects ambiguous names instead of selecting a positional fallback', () => {
   const project = createEmptyProject('PROJECT_AMBIGUOUS', 'Ambiguous');
   const makeCharacter = (character_id: string) => ({
