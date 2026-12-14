@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGenerateIdeaHint, buildStoryInputFromIdea, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
@@ -136,4 +136,83 @@ test('approved chapter fixture is accepted by the canonical Process 02 context r
   const context = resolveScreenplaySceneContext(project, chapter.chapter_id);
   assert.equal(context.chapter_id, chapter.chapter_id);
   assert.equal(context.approved_parts.length, 1);
+});
+
+
+test('captures sanitized unresolved Critical continuity findings in failure JSON and Markdown artifacts', () => {
+  const secret = 'fm_diagnostic_secret_123456789';
+  seedFreeModelCustomProvider(secret, undefined, 'gpt-6.2-astra');
+  const project = {
+    chapters: [{
+      chapter_id: 'CH_001',
+      versions: [{
+        continuity_report: {
+          issues: [{
+            issue_id: 'CONFLICT_CHARACTER_STATE_01',
+            severity: 'CRITICAL',
+            category: 'character_state',
+            rule_id: 'RULE_CHARACTER_STATE_LOCK',
+            description: `Character state mismatch echoed ${secret}`,
+            suggested_fix: `Restore the approved state; token=${secret}`,
+            violated_character_ids: ['CHAR_001'],
+            affected_location_ids: ['LOC_002'],
+            event_id: 'EVENT_003',
+            resolved: false,
+          }],
+        },
+      }],
+      parts: [],
+    }],
+  };
+  const findings = extractChapterContinuityFindings(project, 'CH_001');
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].conflictId, 'CONFLICT_CHARACTER_STATE_01');
+  assert.equal(findings[0].severity, 'CRITICAL');
+  assert.equal(findings[0].category, 'character_state');
+  assert.equal(findings[0].rule, 'RULE_CHARACTER_STATE_LOCK');
+  assert.match(findings[0].message, /\\[REDACTED\\]/);
+  assert.match(findings[0].repairInstruction, /\\[REDACTED\\]/);
+  assert.deepEqual(findings[0].affectedEntityIds.characterIds, ['CHAR_001']);
+  assert.deepEqual(findings[0].affectedEntityIds.locationIds, ['LOC_002']);
+  assert.deepEqual(findings[0].affectedEntityIds.eventIds, ['EVENT_003']);
+
+  const failureSummary = buildChapterContinuityFailureSummary(findings);
+  assert.match(failureSummary, /CONFLICT_CHARACTER_STATE_01/);
+  assert.match(failureSummary, /Restore the approved state/);
+  assert.equal(failureSummary.includes(secret), false);
+
+  const jsonArtifact = JSON.stringify({ result: 'failed', continuityFindings: findings, error: failureSummary });
+  assert.equal(jsonArtifact.includes(secret), false);
+  assert.match(jsonArtifact, /repairInstruction/);
+
+  const markdownArtifact = buildMarkdownReport({
+    model: 'gpt-6.2-astra',
+    mode: 'generate_ideas_direct_video',
+    genre: 'Drama',
+    ideaPrompt: '',
+    continuityFindings: findings,
+    error: failureSummary,
+  });
+  assert.match(markdownArtifact, /Unresolved Critical Chapter Continuity Findings/);
+  assert.match(markdownArtifact, /CONFLICT_CHARACTER_STATE_01/);
+  assert.match(markdownArtifact, /Repair instruction/);
+  assert.equal(markdownArtifact.includes(secret), false);
+});
+
+test('does not report resolved or non-Critical continuity issues as blocking findings', () => {
+  const project = {
+    chapters: [{
+      chapter_id: 'CH_002',
+      versions: [{
+        continuity_report: {
+          issues: [
+            { issue_id: 'RESOLVED_CRITICAL', severity: 'CRITICAL', category: 'timeline', description: 'Resolved', suggested_fix: 'N/A', resolved: true },
+            { issue_id: 'HIGH_ONLY', severity: 'HIGH', category: 'visual', description: 'High severity', suggested_fix: 'Review', resolved: false },
+          ],
+        },
+      }],
+      parts: [],
+    }],
+  };
+  assert.deepEqual(extractChapterContinuityFindings(project, 'CH_002'), []);
 });
