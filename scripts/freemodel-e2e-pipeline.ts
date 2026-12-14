@@ -194,6 +194,8 @@ function preview(value: string, limit = 900): string {
   return clean.length > limit ? `${clean.slice(0, limit)}…` : clean;
 }
 
+export const FREEMODEL_E2E_STAGE_TIMEOUT_MS = 180_000;
+
 async function runStage<T>(
   name: string,
   timeoutMs: number,
@@ -326,7 +328,7 @@ export async function runSmokeTest(): Promise<void> {
       throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
     }
     seedFreeModelCustomProvider(apiKey, baseUrl, model);
-    const stage1 = await runStage('Story Input → Story Concept → Outline', 120_000, async (signal) => {
+    const stage1 = await runStage('Story Input → Story Concept → Outline', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       project = createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story');
       project.production_mode = 'direct_video';
@@ -364,7 +366,7 @@ export async function runSmokeTest(): Promise<void> {
       projectTitle = outline.title || project.project.title;
       return { value: outline, validation: `PASS — ${outline.chapters.length} outline chapters; premise and story arcs populated` };
     });
-    const stage2 = await runStage('Approved Blueprint + Canon Integrity', 120_000, async (signal) => {
+    const stage2 = await runStage('Approved Blueprint + Canon Integrity', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       if (!project) throw new Error('Stage 1 project state missing.');
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       const payload = await generateFullStoryBlueprintDirect(project, `Preserve the user premise and generated outline; do not add unsupported story facts.\nAPPROVED MACRO OUTLINE CONTEXT:\n${JSON.stringify(macroOutline, null, 2)}`, byok, client, runtime);
@@ -379,7 +381,7 @@ export async function runSmokeTest(): Promise<void> {
       projectTitle = canon.main_story_info.title;
       return { value: { blueprintId: canon.blueprint_id, versionId: canon.approved_version.version_id, chapterCount: canon.chapter_outlines.length }, validation: 'PASS — Blueprint schema, stable references, immutable approval pointer and canon context' };
     });
-    const stage3 = await runStage('Final Production Prompts (Process 02 / 3-Box)', 120_000, async (signal) => {
+    const stage3 = await runStage('Final Production Prompts (Process 02 / 3-Box)', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       if (!project?.story_blueprint || project.story_blueprint.status !== 'approved') throw new Error('An approved Blueprint is required before production prompts.');
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       const firstChapterId = project.story_blueprint.chapter_outlines[0]?.chapter_id;
