@@ -170,8 +170,8 @@ test('captures sanitized unresolved Critical continuity findings in failure JSON
   assert.equal(findings[0].severity, 'CRITICAL');
   assert.equal(findings[0].category, 'character_state');
   assert.equal(findings[0].rule, 'RULE_CHARACTER_STATE_LOCK');
-  assert.match(findings[0].message, /\\[REDACTED\\]/);
-  assert.match(findings[0].repairInstruction, /\\[REDACTED\\]/);
+  assert.match(findings[0].message, /\[REDACTED\]/);
+  assert.match(findings[0].repairInstruction, /\[REDACTED\]/);
   assert.deepEqual(findings[0].affectedEntityIds.characterIds, ['CHAR_001']);
   assert.deepEqual(findings[0].affectedEntityIds.locationIds, ['LOC_002']);
   assert.deepEqual(findings[0].affectedEntityIds.eventIds, ['EVENT_003']);
