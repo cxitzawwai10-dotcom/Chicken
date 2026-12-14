@@ -179,3 +179,109 @@ test('approved part commits stamp plot-thread introduction and updates with chap
   assert.equal(advanced.last_updated_part_id, 'CH_001_PART_002');
   assert.ok(advanced.description.includes('The date is written on the back'));
 });
+test('approved Part character memory updates resolve by stable ID when the supplied name conflicts', () => {
+  const project = createEmptyProject('PART_CHARACTER_ID_LOCK', 'Part Character ID Lock');
+  project.chapters = [{
+    chapter_id: 'CH_001',
+    chapter_number: 1,
+    title: 'Chapter 1',
+    objective: 'Test stable character identity.',
+    status: 'in_progress',
+    approval_status: 'pending_user_approval',
+    parts: [],
+    chapter_summary: '',
+    chapter_ending: '',
+    approved_version_id: null,
+    approved_at: null,
+  } as unknown as (typeof project.chapters)[number]];
+
+  const makeCharacterState = (
+    characterId: string,
+    characterName: string
+  ): (typeof project.story_memory.character_states)[number] => ({
+    character_id: characterId,
+    character_name: characterName,
+    identity: {
+      age: null,
+      role: '',
+      appearance: '',
+      personality: '',
+      backstory: '',
+      speech_pattern: '',
+      arc_goal: '',
+    },
+    current_state: {
+      location_id: null,
+      location_name: `${characterName} baseline location`,
+      physical_condition: 'Healthy',
+      emotional_condition: 'Calm',
+      knowledge: [],
+      relationships: [],
+      possessions: [],
+      clothing: '',
+    },
+    state_history: [],
+  });
+  project.story_memory.character_states = [
+    makeCharacterState('CHAR_001', 'မေသူ'),
+    makeCharacterState('CHAR_002', 'ဦးသိန်း'),
+  ];
+
+  const payload: PartPayload = {
+    part_number: 1,
+    title: 'Part 1',
+    narrative_objective: 'Verify the stable character target.',
+    estimated_length: 'Short',
+    novel_text: 'မိုးရွာသောညတွင် ဓာတ်ပုံဟောင်းတစ်ပုံကို တွေ့ရှိခဲ့သည်။ '.repeat(5),
+    opening_state: 'The archive is quiet.',
+    ending_state: 'The clue is found.',
+    part_summary: 'The clue is found.',
+    continuity_report: { status: 'passed', checked_at: null, issues: [] },
+    quality_report: {
+      score: 90,
+      status: 'evaluated',
+      overall_result: 'GOOD',
+      strengths: [],
+      weaknesses: [],
+      required_corrections: [],
+      optional_improvements: [],
+    },
+    memory_update_proposal: {
+      new_facts: [],
+      character_changes: [{
+        character_id: 'CHAR_002',
+        character_name: 'မေသူ',
+        location_id: null,
+        location_name: 'Updated by CHAR_002',
+        physical_condition: null,
+        emotional_condition: 'Updated by CHAR_002',
+        new_knowledge: [],
+        new_possessions: [],
+        removed_possessions: [],
+        clothing: null,
+        relationship_updates: [],
+        visual_change_note: null,
+      }],
+      timeline_events: [],
+      plot_thread_changes: [],
+      location_changes: [],
+      object_changes: [],
+    },
+  };
+
+  const draft = applyPartDraft(project, 'CH_001', payload, 'generated');
+  const approved = approvePartTransaction(draft, 'CH_001', 'CH_001_PART_001');
+  const firstCharacter = approved.story_memory.character_states.find(
+    (character) => character.character_id === 'CHAR_001'
+  );
+  const secondCharacter = approved.story_memory.character_states.find(
+    (character) => character.character_id === 'CHAR_002'
+  );
+  assert.ok(firstCharacter);
+  assert.ok(secondCharacter);
+  assert.equal(firstCharacter.current_state.location_name, 'မေသူ baseline location');
+  assert.equal(firstCharacter.current_state.emotional_condition, 'Calm');
+  assert.equal(secondCharacter.current_state.location_name, 'Updated by CHAR_002');
+  assert.equal(secondCharacter.current_state.emotional_condition, 'Updated by CHAR_002');
+});
+
