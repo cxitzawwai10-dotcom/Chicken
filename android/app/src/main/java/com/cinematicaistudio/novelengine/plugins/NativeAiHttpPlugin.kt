@@ -348,7 +348,7 @@ class NativeAiHttpPlugin : Plugin() {
           if (phase == "response_start") {
             "Response did not start within 10s threshold."
           } else {
-            "Request exceeded 60s overall timeout after response began."
+            "Request exceeded ${overallTimeoutMs / 1000L}s overall timeout after response began."
           }
         val msg = NativeKeyVaultPolicy.scrubSecretPatterns(
           timeout.message?.takeIf { it.isNotBlank() }?.let { "$defaultTimeoutMsg ($it)" } ?: defaultTimeoutMsg,
@@ -379,7 +379,7 @@ class NativeAiHttpPlugin : Plugin() {
         val fallbackMsg = when {
           sessionInvalidated -> "Authenticated session changed during native HTTPS request."
           timeoutPhase == "response_start" -> "Response did not start within 10s threshold."
-          timeoutPhase == "overall" -> "Request exceeded 60s overall timeout after response began."
+          timeoutPhase == "overall" -> "Request exceeded ${overallTimeoutMs / 1000L}s overall timeout after response began."
           wasCancelled -> "Request cancelled."
           else -> "Native HTTPS network failure."
         }
