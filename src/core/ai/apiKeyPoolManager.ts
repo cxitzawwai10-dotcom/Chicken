@@ -5,6 +5,10 @@ import type { AiGenerationResult, AiProviderId, WorkflowErrorDetails } from './t
 import { sharedApiKeyLeaseRegistry, type ApiKeyLease } from './keyLeaseManager';
 
 export const WORKFLOW_RESPONSE_START_TIMEOUT_MS = 10_000;
+export const WORKFLOW_CUSTOM_RESPONSE_START_TIMEOUT_MS = 60_000;
+export function getWorkflowResponseStartTimeoutMs(provider: AiProviderId): number {
+  return provider === 'Custom' ? WORKFLOW_CUSTOM_RESPONSE_START_TIMEOUT_MS : WORKFLOW_RESPONSE_START_TIMEOUT_MS;
+}
 export const WORKFLOW_OVERALL_TIMEOUT_MS = 60_000;
 export const WORKFLOW_TRANSIENT_RETRY_DELAYS_MS: readonly [number, number] = [1000, 2000];
 export const WORKFLOW_RECOVERY_POLL_INTERVAL_MS = 10_000;
@@ -344,7 +348,7 @@ export class ApiKeyPoolManager {
     this.now = options.now ?? (() => Date.now());
     this.sleepFn = options.sleep ?? defaultSleep;
     this.responseStartTimeoutMs =
-      options.responseStartTimeoutMs ?? WORKFLOW_RESPONSE_START_TIMEOUT_MS;
+      options.responseStartTimeoutMs ?? getWorkflowResponseStartTimeoutMs(options.provider);
     this.overallTimeoutMs = options.overallTimeoutMs ?? WORKFLOW_OVERALL_TIMEOUT_MS;
     this.recoveryPollIntervalMs =
       options.recoveryPollIntervalMs ?? WORKFLOW_RECOVERY_POLL_INTERVAL_MS;

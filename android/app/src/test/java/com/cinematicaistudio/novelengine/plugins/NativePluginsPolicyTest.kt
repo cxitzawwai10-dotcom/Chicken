@@ -419,6 +419,7 @@ class NativePluginsPolicyTest {
   @Test
   fun httpSecurityPolicy_streamsSseLinesIncrementallyWithScrubbingAndCancellation() {
     assertEquals(10_000L, NativeHttpSecurityPolicy.DEFAULT_RESPONSE_START_TIMEOUT_MS)
+    assertEquals(60_000L, NativeHttpSecurityPolicy.DEFAULT_CUSTOM_RESPONSE_START_TIMEOUT_MS)
     assertEquals(60_000L, NativeHttpSecurityPolicy.DEFAULT_OVERALL_TIMEOUT_MS)
 
     val ssePayload = (

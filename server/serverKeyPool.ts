@@ -2,7 +2,7 @@ import {
   ApiKeyPoolManager,
   type WorkflowLiveSnapshot,
   WORKFLOW_OVERALL_TIMEOUT_MS,
-  WORKFLOW_RESPONSE_START_TIMEOUT_MS,
+  getWorkflowResponseStartTimeoutMs,
 } from '../src/core/ai/apiKeyPoolManager';
 import { AiClientError } from '../src/core/ai/errors';
 import type { PublicApiKeyMetadata as ClientPublicApiKeyMetadata } from '../src/core/apiManager';
@@ -274,7 +274,7 @@ export function createServerGatewayPoolManager(params: {
     modelId: params.modelId ?? null,
     initialKeys,
     refreshKeys: async () => toClientKeyMetadata(listApiKeyMetadataForUser(params.userId), provider),
-    responseStartTimeoutMs: WORKFLOW_RESPONSE_START_TIMEOUT_MS,
+    responseStartTimeoutMs: getWorkflowResponseStartTimeoutMs(provider),
     overallTimeoutMs: WORKFLOW_OVERALL_TIMEOUT_MS,
     publishToGlobalStore: false,
     onEvent: (event) => {
