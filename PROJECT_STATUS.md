@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-14T10:25:38.082Z
-- **Current main commit:** [c0915cf0c850](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c0915cf0c850ebfca75f7aea39390be1efd65e89)
+- **Last updated (UTC):** 2026-12-14T10:25:54.477Z
+- **Current main commit:** [ed009d23746b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/ed009d23746b6e8dc898021c2958bc9ae7841273)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#196](https://github.com/cxitzawwai10-dotcom/Chicken/pull/196) | [CPQE P5.2] Persist voice profiles in approved Blueprint canon |
 | [#195](https://github.com/cxitzawwai10-dotcom/Chicken/pull/195) | [CPQE P5.2] Enforce Character Identity Lock across shots |
 | [#194](https://github.com/cxitzawwai10-dotcom/Chicken/pull/194) | [CPQE P5.1] Block unsupported Blueprint locations and story events |
 | [#193](https://github.com/cxitzawwai10-dotcom/Chicken/pull/193) | [CPQE P5.1] Add AI Novel Creation deterministic E2E and canon contradiction tests |
 | [#192](https://github.com/cxitzawwai10-dotcom/Chicken/pull/192) | [CPQE P5.1] Add approved Blueprint deterministic Three-Box golden contract |
-| [#191](https://github.com/cxitzawwai10-dotcom/Chicken/pull/191) | P5.1k: cover Long Novel and exact multi-shot workflow |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#196](https://github.com/cxitzawwai10-dotcom/Chicken/pull/196) | [CPQE P5.2] Persist voice profiles in approved Blueprint canon | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49264238305) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
