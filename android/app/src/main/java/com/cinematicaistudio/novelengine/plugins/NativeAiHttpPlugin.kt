@@ -348,7 +348,7 @@ class NativeAiHttpPlugin : Plugin() {
           if (phase == "response_start") {
             "Response did not start within 10s threshold."
           } else {
-            "Request exceeded ${overallTimeoutMs / 1000L}s overall timeout after response began."
+            "Request exceeded the configured overall timeout after response began."
           }
         val msg = NativeKeyVaultPolicy.scrubSecretPatterns(
           timeout.message?.takeIf { it.isNotBlank() }?.let { "$defaultTimeoutMsg ($it)" } ?: defaultTimeoutMsg,
