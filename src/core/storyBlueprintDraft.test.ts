@@ -214,3 +214,80 @@ test('resolveStoryBlueprintGateState strictly locks fresh outline projects until
   assert.equal(unlockedByCanon.isApproved, true);
 });
 
+test('Approved Blueprint stores and reloads the exact CharacterRecord voice profile without legacy drift', () => {
+  const outlined = seedProjectWithOutline();
+  const voiceProfile = {
+    pitch: 'low-mid',
+    timbre: 'warm, slightly husky',
+    resonance: 'chest-focused',
+    speaking_pace: 'measured, 118 wpm',
+    accent_and_dialect: 'Yangon Burmese',
+    articulation: 'precise consonants',
+    emotional_baseline: 'restrained and observant',
+    vocal_signature: 'soft descending phrase endings',
+    consistency_constraints: ['Keep pitch stable', 'Do not imitate other characters'],
+  } satisfies NonNullable<typeof outlined.characters[0]['identity']['voice_profile']>;
+  outlined.characters[0].identity.voice_profile = structuredClone(voiceProfile);
+
+  const draft = buildStoryBlueprintDraft(outlined);
+  assert.deepEqual(draft.characters[0].voice_profile, voiceProfile);
+
+  const approved = applyStoryBlueprintDraftToProject(outlined, draft, { approve: true });
+  const approvedVersionId = approved.story_blueprint?.approved_version_id;
+  assert.ok(approvedVersionId);
+  const approvedVersion = approved.story_blueprint?.versions?.find(
+    (version) => version.version_id === approvedVersionId
+  );
+  const approvedCharacter = approvedVersion?.character_architecture[0] as
+    | { voice_profile?: typeof voiceProfile }
+    | undefined;
+  assert.deepEqual(approvedCharacter?.voice_profile, voiceProfile);
+
+  // A later mutable profile edit must not rewrite or replace approved voice canon.
+  approved.characters[0].identity.voice_profile = {
+    ...voiceProfile,
+    pitch: 'high',
+    accent_and_dialect: 'Unapproved alternate accent',
+  };
+  const mutableBlueprintEntry = approved.story_blueprint?.character_architecture[0] as
+    | { voice_profile?: typeof voiceProfile }
+    | undefined;
+  if (mutableBlueprintEntry) {
+    mutableBlueprintEntry.voice_profile = {
+      ...voiceProfile,
+      pitch: 'unapproved mirror mutation',
+    };
+  }
+  const reloadedDraft = buildStoryBlueprintDraft(approved);
+  assert.deepEqual(reloadedDraft.characters[0].voice_profile, voiceProfile);
+});
+
+test('Blueprint reload does not infer an omitted approved voice profile from mutable legacy data', () => {
+  const outlined = seedProjectWithOutline();
+  const draft = buildStoryBlueprintDraft(outlined);
+  const targetCharacter = outlined.characters.find(
+    (character) => character.character_id === draft.characters[0].character_id
+  );
+  assert.ok(targetCharacter, 'the Blueprint character must resolve to its stable Character ID');
+  targetCharacter.identity.voice_profile = {
+    pitch: 'medium',
+    timbre: 'clear',
+    resonance: 'balanced',
+    speaking_pace: 'steady',
+    accent_and_dialect: 'Yangon Burmese',
+    articulation: 'crisp',
+    emotional_baseline: 'calm',
+    vocal_signature: 'even cadence',
+    consistency_constraints: [],
+  };
+
+  delete draft.characters[0].voice_profile;
+  const approved = applyStoryBlueprintDraftToProject(outlined, draft, { approve: true });
+  const approvedCharacter = approved.characters.find(
+    (character) => character.character_id === draft.characters[0].character_id
+  );
+  assert.ok(targetCharacter.identity.voice_profile, 'the mutable legacy profile must exist for this regression');
+  assert.equal(approvedCharacter?.identity.voice_profile, undefined);
+  assert.equal(buildStoryBlueprintDraft(approved).characters[0].voice_profile, undefined);
+});
+
