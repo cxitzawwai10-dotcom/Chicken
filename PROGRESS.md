@@ -6,14 +6,14 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `b8863d9fef69e3b97a3ebb46fa1379d4f9f115d7` (includes P5.1b PR #178 merge).
+- Main HEAD at review: `9931c05824cd5c537a07a5224ea6bc4cb88893ad` (includes P5.1c PR #180 merge).
 
 ## Phase tracker
 
 | Phase | Status | Scope / evidence |
 |---|---|---|
-| P5.0 — Quality Requirements & Baseline Audit | **Complete (audit-only)** | Baseline audit recorded; no application source code changes are part of P5.0. This is a phase-gate status, not a claim that later semantic quality work is complete. |
-| P5.1 — Story & Canon Accuracy | **In progress** | P5.1a approved plot-thread Chapter/Part provenance merged in PR #177 (`61d6d39`). P5.1b approved continuity-memory provenance merged in PR #178 (`9afa58d`). Remaining canon/identity work is still pending. |
+| P5.0 — Quality Requirements & Baseline Audit | **Complete (audit-only)** | Baseline audit recorded; no application source code changes are part of P5.0. |
+| P5.1 — Story & Canon Accuracy | **In progress** | P5.1a provenance merged in PR #177 (`61d6d39`); P5.1b continuity-memory provenance merged in PR #178 (`9afa58d`); P5.1c approved selective canon context merged in PR #180 (`9d44702`). P5.1d Gateway and Android Native Direct API integration is under review in PR #181. |
 | P5.2 — Character, Voice & Environment Lock | Not started | Begin only after P5.1 acceptance. |
 | P5.3 — First Frame & Last Frame Quality | Not started | Begin only after P5.2 acceptance. |
 | P5.4 — Motion & Shot Continuity | Not started | Begin only after P5.3 acceptance. |
@@ -23,24 +23,25 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 
 ## GitHub review snapshot
 
-- The latest merged Phase 5 PR is [#177 — persist approved plot-thread provenance](https://github.com/cxitzawwai10-dotcom/Chicken/pull/177).
-- PRs #157–#164 were closed without a merge timestamp; they are not counted as merged work.
-- Open PRs at this review: #166–#175 remain on the legacy stacked branch chain; do not merge them until each is transplanted/rebased and CI-validated against current `main`. PR #178 is merged; its predecessor PR #166 remains an unmerged legacy reference.
-- PR #177 (main-aligned P5.1a) and PR #178 (main-aligned P5.1b) merged after full TypeScript, test, web-build, Android APK, and Android JVM CI passed. PR #166 remains open/draft as a legacy predecessor and must not be merged.
-- The repository's generated `PROJECT_STATUS.md` reports an earlier main commit than the live `main` HEAD observed during this review. This progress file records the live HEAD from the GitHub API review rather than treating that generated snapshot as current.
+- Latest merged P5.1 implementation: [PR #180 — selective approved canon context](https://github.com/cxitzawwai10-dotcom/Chicken/pull/180).
+- PR #177, #178, and #180 are main-aligned replacements for earlier staged work and each passed required TypeScript, test, web-build, Android APK, and Android JVM CI before merge.
+- PR #179 updated this tracker after the P5.1b merge; this entry supersedes its older snapshot.
+- Legacy stacked PRs #165–#175 remain unmerged references. Do not merge them; transplant each required atomic change onto current `main` and run fresh CI.
+- PR #181 is the main-aligned P5.1d production-generation integration, limited to `server.ts`, `server/geminiService.ts`, and `src/core/ai/studioAiClient.ts`, plus this tracker.
 
-## P5.1 entry criteria and next actions
+## P5.1 acceptance work
 
-1. Continue from the approved immutable Blueprint as the sole production canon source.
-2. Continue transplanting the staged P5.1 changes in dependency order onto current `main`; retain legacy PRs as unmerged references until their replacements pass CI.
-3. Validate story → scene → shot traceability, approved-event provenance, world rules, timeline, character identity, and selected-part context.
-4. Add or verify regression coverage for unsupported canon, stale/future state leakage, missing provenance, and Character ID collisions.
-5. Run the required web and Android CI checks for each atomic PR. Record exact results; do not claim semantic golden-sample review, live AI generation, or physical Android testing without evidence.
-6. Mark P5.1 complete only after its acceptance criteria and required tests pass and no unresolved Critical issue remains.
+1. Keep the approved immutable Blueprint as the sole production canon source.
+2. Complete P5.1d: use selected-part approved context consistently in Server Gateway and Android Native Direct API generation.
+3. Next: P5.1e — enforce target-boundary character-state snapshots and prevent future-state leakage.
+4. Continue stable Character ID, unsupported canon-reference, Chapter/Part provenance, world-rule, timeline, and story-to-scene-to-shot traceability checks.
+5. Add/verify regression tests for every confirmed defect, including Generate Idea and AI Novel Creation paths, short/long stories, multi-scene/multi-shot cases, and cross-shot identity where applicable.
+6. Complete golden-sample semantic review separately from structural tests. Do not claim live AI generation or physical Android testing without evidence.
+7. Mark P5.1 complete only after all acceptance criteria pass and no unresolved Critical issue remains.
 
 ## Guardrails
 
 - Preserve Local-First behavior, Android Native Direct API, optional Server Gateway, Local Mode, persistence, existing APIs, and mobile workflows.
-- Do not silently rewrite approved Blueprint content or replace missing essential canon with generic defaults.
+- Do not silently rewrite approved Blueprint content or conceal missing canon with generic defaults.
 - Keep PRs atomic (2–4 files where practical), preserve backward compatibility, and do not weaken retry, cancellation, API security, or no-replay safeguards.
 - P5.0 remains audit-only; source-code implementation belongs to later approved phases.
