@@ -1,5 +1,6 @@
 import { appendFile, writeFile } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';\nimport process from 'node:process';
+import { pathToFileURL } from 'node:url';
+import process from 'node:process';
 import { createEmptyProject } from '../src/core/studioEngine';
 import {
   applyGeneratedStoryBlueprint,
@@ -132,7 +133,9 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
       },
       cancel(reason) { return reader.cancel(reason); },
     });
-    const headers = new Headers(response.headers);\n    headers.delete('content-length');\n    headers.delete('content-encoding');\n    return new Response(body, { status: response.status, statusText: response.statusText, headers });
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    headers.delete('content-encoding');\n    return new Response(body, { status: response.status, statusText: response.statusText, headers });
   };
 }
 
