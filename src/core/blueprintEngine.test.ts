@@ -738,6 +738,7 @@ test('Blueprint scene-time prompt and schemas require one explicit canonical DAY
 test('Blueprint scene-time normalization maps English and Burmese cues and rejects missing or conflicting cues', () => {
   const project = seedReadyBlueprintProject();
   const blueprint = structuredClone(project.story_blueprint!);
+  blueprint.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   blueprint.chapter_outlines[0].important_scenes = [
     'Early morning at the old bookshop',
     'မနက်ပိုင်းတွင် စာအုပ်ဆိုင်သို့ ဝင်လာခြင်း',
@@ -786,11 +787,13 @@ test('generated Blueprint with unresolved scene time remains an unapproved repai
 
 test('Blueprint approval blocks missing or conflicting scene time canon before approval', () => {
   const missing = seedReadyBlueprintProject();
+  missing.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   missing.story_blueprint!.chapter_outlines[0].important_scenes = ['A quiet room'];
   assert.throws(() => approveStoryBlueprintTransaction(missing), /missing an explicit time-of-day cue/);
   assert.equal(missing.story_blueprint!.approved_version_id, null);
 
   const conflicting = seedReadyBlueprintProject();
+  conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise in the evening after midnight'];
   assert.throws(() => approveStoryBlueprintTransaction(conflicting), /conflicting DAY\/NIGHT cues/);
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
@@ -800,6 +803,7 @@ test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without w
   const project = seedReadyBlueprintProject();
   project.production_mode = 'direct_video';
   const blueprint = project.story_blueprint!;
+  blueprint.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   blueprint.main_story_info.writing_style = 'Cinematic film noir visual style';
   blueprint.world_building.locations[0].atmosphere = 'Rainy morning atmosphere with warm lantern light.';
   blueprint.world_building.locations[0].visual_details = 'Old bookshop with timber shelves, brick walls, and tall arched windows.';
