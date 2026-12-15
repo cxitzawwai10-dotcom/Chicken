@@ -1172,8 +1172,10 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
 function validateEnvironmentShotAgainstLock(shot: ShotRecord, lock: string, previousShot: ShotRecord | null): void {
   const block = [shot.environment, shot.lighting, shot.color_palette, shot.first_frame_prompt, shot.motion_prompt, shot.last_frame_prompt].filter(Boolean).join(' ');
   const approvedWeather = (lock.match(/approved_weather=([^\n]+)/)?.[1] ?? '').split(',').map((v) => v.trim()).filter(Boolean);
-  if (environmentMarkers(block, 'weather').some((marker) => !approvedWeather.includes(marker))) {
-    throw new Error(`Shot ${shot.shot_id} introduces weather outside the Approved Blueprint environment lock.`);
+  const shotWeather = environmentMarkers(block, 'weather');
+  const unapprovedWeather = shotWeather.filter((marker) => !approvedWeather.includes(marker));
+  if (unapprovedWeather.length) {
+    throw new Error(`Shot ${shot.shot_id} introduces weather outside the Approved Blueprint environment lock. Detected: ${unapprovedWeather.join(', ')}; approved: ${approvedWeather.join(', ')}.`);
   }
   const expectedTime = lock.match(/day_or_night=([^\n]+)/)?.[1]?.trim();
   if (environmentMarkers(block, 'time').some((marker) => marker !== expectedTime)) {
