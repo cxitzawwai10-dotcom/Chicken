@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T03:33:09.093Z
-- **Current main commit:** [c3b1465113bf](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c3b1465113bf16ed062ed7cb2fde291a952252c0)
+- **Last updated (UTC):** 2026-12-15T03:33:26.913Z
+- **Current main commit:** [eaa04d7bea5a](https://github.com/cxitzawwai10-dotcom/Chicken/commit/eaa04d7bea5a21808a945a332da402b250fd569a)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#219](https://github.com/cxitzawwai10-dotcom/Chicken/pull/219) | fix(blueprint): canonical weather and deterministic time normalization |
 | [#218](https://github.com/cxitzawwai10-dotcom/Chicken/pull/218) | fix(blueprint): require canonical DAY/NIGHT state per scene |
 | [#217](https://github.com/cxitzawwai10-dotcom/Chicken/pull/217) | fix: authorize Direct Video screenplay from Approved Blueprint |
 | [#216](https://github.com/cxitzawwai10-dotcom/Chicken/pull/216) | fix(e2e): route Direct Video from approved Blueprint |
 | [#215](https://github.com/cxitzawwai10-dotcom/Chicken/pull/215) | fix(e2e): capture sanitized chapter continuity diagnostics |
-| [#214](https://github.com/cxitzawwai10-dotcom/Chicken/pull/214) | fix(e2e): explicitly approve generated chapters before Process 02 |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#219](https://github.com/cxitzawwai10-dotcom/Chicken/pull/219) | fix(blueprint): canonical weather and deterministic time normalization | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49455380374) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
