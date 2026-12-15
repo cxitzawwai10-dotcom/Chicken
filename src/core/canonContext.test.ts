@@ -1201,7 +1201,7 @@ test('Shared canonical time parser resolves Burmese and English intervals consis
 test('Environment visual style uses dedicated art_visual_style instead of prose writing_style', () => {
   const project = createEnvironmentLockedProject();
   const mainInfo = project.story_blueprint!.main_story_info as unknown as Record<string, unknown>;
-  mainInfo.art_visual_style = 'Photorealistic cinematic rendering';
+  mainInfo.art_visual_style = 'Photorealistic cinematic rendering, warm lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.';
   project.story_bible.writing_style = 'Literary Burmese prose';
   const draft = buildStoryBlueprintDraft(project);
   draft.writing_style = 'Literary Burmese prose';
