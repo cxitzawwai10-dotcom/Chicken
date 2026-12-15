@@ -588,6 +588,86 @@ export function syncBlueprintToProjectCore(
   return next;
 }
 
+/**
+ * Normalize each Blueprint scene's explicit time-of-day canon before approval.
+ * Localized descriptions remain intact; a single canonical token is appended.
+ * Ambiguous or missing cues are rejected instead of being guessed.
+ */
+export function normalizeBlueprintSceneTimeCanon<T extends {
+  chapter_outlines: ChapterOutlineItem[];
+  world_building: BlueprintWorldBuilding;
+}>(blueprint: T): T {
+  const next = structuredClone(blueprint);
+  const chapterStates: string[] = [];
+  const enforceSceneTimeCanon =
+    /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
+      next.world_building.atmosphere_and_culture
+    );
+  if (!enforceSceneTimeCanon) return next;
+
+  next.chapter_outlines = next.chapter_outlines.map((chapter) => {
+    if (!Array.isArray(chapter.important_scenes) || chapter.important_scenes.length === 0) {
+      if (enforceSceneTimeCanon) {
+        throw new Error(`Blueprint Chapter ${chapter.chapter_id} is missing important_scenes; every generated chapter requires explicit DAY/NIGHT scene canon before approval.`);
+      }
+      return chapter;
+    }
+    const states: string[] = [];
+    const importantScenes = chapter.important_scenes.map((scene, index) => {
+      const text = String(scene ?? '').trim();
+      const dayCue = /\b(?:day|daytime|daylight|morning|afternoon|noon|sunrise|dawn)\b|sunlight|sunlit|မနက်(?:ပိုင်း)?|နံနက်(?:ပိုင်း)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|အရုဏ်|နေရောင်/i.test(text);
+      const nightCue = /\b(?:night|nighttime|evening|midnight|dusk|sunset)\b|moonlight|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညနေ|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(text);
+      if (dayCue && nightCue) {
+        throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has conflicting DAY/NIGHT cues; repair the scene description before approval.`);
+      }
+      if (!dayCue && !nightCue) {
+        throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} is missing an explicit time-of-day cue; add an unambiguous DAY or NIGHT cue before approval.`);
+      }
+      const state = dayCue ? 'DAY' : 'NIGHT';
+      states.push(state);
+      const canonical = /\[(?:CANONICAL TIME:\s*)?(?:DAY|NIGHT)\]/i;
+      const clean = text.replace(canonical, '').trim();
+      return `${clean} [${state}]`;
+    });
+    chapterStates.push(`${chapter.chapter_id}: ${states.join(', ')}`);
+    return { ...chapter, important_scenes: importantScenes };
+  });
+
+  if (chapterStates.length > 0) {
+    const existing = next.world_building.atmosphere_and_culture
+      .replace(/(?:^|\n)Approved Blueprint scene time canon:.*$/m, '')
+      .trim();
+    next.world_building.atmosphere_and_culture = [
+      existing,
+      `Approved Blueprint scene time canon: ${chapterStates.join('; ')}`,
+    ].filter(Boolean).join('\n');
+  }
+  return next;
+}
+
+function preserveBlueprintSceneTimeCanonRequirement(
+  source: BlueprintWorldBuilding,
+  target: BlueprintWorldBuilding
+): BlueprintWorldBuilding {
+  const requiresSceneTimeCanon =
+    /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
+      source.atmosphere_and_culture
+    );
+  if (!requiresSceneTimeCanon) return structuredClone(target);
+
+  const atmosphere = target.atmosphere_and_culture
+    .replace(/(?:^|\n)Approved Blueprint scene time canon:.*$/m, '')
+    .replace(/(?:^|\n)Blueprint scene time canon required: true$/m, '')
+    .trim();
+  return {
+    ...structuredClone(target),
+    atmosphere_and_culture: [
+      atmosphere,
+      'Blueprint scene time canon required: true',
+    ].filter(Boolean).join('\n'),
+  };
+}
+
 export function applyGeneratedStoryBlueprint(
   project: NovelProject,
   payload: BlueprintPayloadInput,
@@ -600,7 +680,7 @@ export function applyGeneratedStoryBlueprint(
   const prevVersion = prevBlueprint?.current_version_number ?? 0;
   const newVersionNum = prevVersion + 1;
 
-  const constructed = buildBlueprintFromProjectFields(next, payload);
+  let constructed = buildBlueprintFromProjectFields(next, payload);
   constructed.current_version_number = newVersionNum;
   constructed.status = 'under_review';
   // Preserve existing verified canon pointer while new draft is under review!
@@ -1360,6 +1440,11 @@ export function validateBlueprintReadyForApproval(
   if (bp.chapter_outlines.length === 0) {
     return { valid: false, reason: 'Blueprint requires at least one chapter outline.' };
   }
+  try {
+    normalizeBlueprintSceneTimeCanon(bp);
+  } catch (error) {
+    return { valid: false, reason: error instanceof Error ? error.message : 'Blueprint scene time canon is invalid.' };
+  }
   const references = validateBlueprintReferenceIntegrity(bp);
   if (!references.valid) {
     return { valid: false, reason: references.errors[0] || 'Blueprint contains invalid Canon references.' };
@@ -1373,8 +1458,9 @@ export function approveStoryBlueprintTransaction(
 ): NovelProject {
   let next = structuredClone(project);
   const ts = isoNow();
-  const baseBp =
+  let baseBp =
     next.story_blueprint ?? buildBlueprintFromProjectFields(next);
+  baseBp = normalizeBlueprintSceneTimeCanon(baseBp);
 
   next.story_blueprint = baseBp;
   const check = validateBlueprintReadyForApproval(next);
@@ -1639,6 +1725,7 @@ export function restoreBlueprintVersionTransaction(
   const nextVersionNum =
     Math.max(baseBp.current_version_number, ...baseBp.versions.map((v) => v.version_number)) + 1;
   const restoredVersionId = nextUniqueId(next, 'BVER');
+  const restoredWorldBuilding = preserveBlueprintSceneTimeCanonRequirement(baseBp.world_building, targetVer.world_building);
 
   const restoredRecord = stampVersionHash({
     version_id: restoredVersionId,
@@ -1650,7 +1737,7 @@ export function restoreBlueprintVersionTransaction(
     main_story_info: structuredClone(targetVer.main_story_info),
     story_structure: structuredClone(targetVer.story_structure),
     character_architecture: structuredClone(targetVer.character_architecture),
-    world_building: structuredClone(targetVer.world_building),
+    world_building: structuredClone(restoredWorldBuilding),
     plot_architecture: structuredClone(targetVer.plot_architecture),
     ending_architecture: structuredClone(targetVer.ending_architecture),
     chapter_outlines: structuredClone(targetVer.chapter_outlines),
@@ -1668,7 +1755,7 @@ export function restoreBlueprintVersionTransaction(
     main_story_info: structuredClone(targetVer.main_story_info),
     story_structure: structuredClone(targetVer.story_structure),
     character_architecture: structuredClone(targetVer.character_architecture),
-    world_building: structuredClone(targetVer.world_building),
+    world_building: structuredClone(restoredWorldBuilding),
     plot_architecture: structuredClone(targetVer.plot_architecture),
     ending_architecture: structuredClone(targetVer.ending_architecture),
     chapter_outlines: structuredClone(targetVer.chapter_outlines),
@@ -1720,6 +1807,7 @@ export function saveCompleteStoryBlueprintDraft(
     1
   );
 
+  const draftWorldBuilding = preserveBlueprintSceneTimeCanonRequirement(baseBlueprint.world_building, draft.world_building);
   const normalizedOutlines = draft.chapter_outlines.map((co, idx) => ({
     ...co,
     chapter_number: idx + 1,
@@ -1741,7 +1829,7 @@ export function saveCompleteStoryBlueprintDraft(
     main_story_info: structuredClone(draft.main_story_info),
     story_structure: structuredClone(draft.story_structure),
     character_architecture: structuredClone(draft.character_architecture),
-    world_building: structuredClone(draft.world_building),
+    world_building: structuredClone(draftWorldBuilding),
     plot_architecture: structuredClone(draft.plot_architecture),
     ending_architecture: structuredClone(draft.ending_architecture),
     chapter_outlines: structuredClone(normalizedOutlines),
@@ -1757,6 +1845,7 @@ export function saveCompleteStoryBlueprintDraft(
 
   const nextBlueprint: StoryBlueprintRecord = {
     ...structuredClone(draft),
+    world_building: structuredClone(draftWorldBuilding),
     blueprint_id:
       baseBlueprint.blueprint_id || draft.blueprint_id || `BP_${next.project.project_id}`,
     current_version_number: nextVersionNum,
