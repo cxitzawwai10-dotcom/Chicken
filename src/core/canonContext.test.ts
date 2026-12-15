@@ -1010,12 +1010,12 @@ test('Multi-character dialogue speaker IDs cannot be reassigned to another chara
 });
 
 
-function createEnvironmentLockedProject() {
+function createEnvironmentLockedProject(weatherCue = 'rainy') {
   const project = createVoiceApprovedProject();
   const draft = buildStoryBlueprintDraft(project);
   draft.writing_style = 'Cinematic film noir visual style';
-  draft.setting_and_era = 'Yangon, 1998; three rainy nights';
-  draft.locations[0].atmosphere = 'Rainy night atmosphere with lantern light.';
+  draft.setting_and_era = 'Yangon, 1998';
+  draft.locations[0].atmosphere = `Night scene; lantern light; ${weatherCue}`;
   draft.locations[0].visual_details = 'Old railway station building, long timber platform, brick walls, arched windows, lantern-lit interior.';
   return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
 }
@@ -1061,6 +1061,55 @@ test('Approved Environment Identity Lock preserves approved location, layout, ni
   assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.match(shot.last_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+});
+
+test('Approved Environment Identity Lock recognizes canonical weather tags and Burmese weather vocabulary', () => {
+  const cases: Array<[string, string]> = [
+    ['[WEATHER: CLEAR]', 'clear'],
+    ['[WEATHER: OVERCAST]', 'overcast'],
+    ['[WEATHER: RAIN]', 'rain'],
+    ['[WEATHER: STORM]', 'storm'],
+    ['[WEATHER: FOG]', 'fog'],
+    ['[WEATHER: SNOW]', 'snow'],
+    ['[WEATHER: WINDY]', 'wind'],
+    ['မိုးမှုန်', 'rain'],
+    ['မိုးရွာ', 'rain'],
+    ['မိုးဖွဲ', 'rain'],
+    ['မိုးသည်း', 'rain'],
+    ['မိုးအုံ့', 'overcast'],
+    ['မိုးခြိမ်း', 'storm'],
+    ['လျှပ်စီး', 'storm'],
+    ['မြူ', 'fog'],
+    ['မြူခိုး', 'fog'],
+    ['မြူမှုန်', 'fog'],
+    ['နှင်း', 'snow'],
+    ['နှင်းမှုန်', 'snow'],
+    ['ဆီးနှင်း', 'snow'],
+    ['နေသာ', 'clear'],
+    ['နေပူ', 'clear'],
+    ['ပူပြင်း', 'clear'],
+    ['တိမ်ထူ', 'overcast'],
+    ['တိမ်ဖုံး', 'overcast'],
+    ['တိမ်ကင်းစင်', 'clear'],
+    ['လေပြင်း', 'wind'],
+    ['လေအေး', 'wind'],
+    ['မုန်တိုင်း', 'storm'],
+    ['ခြောက်သွေ့', 'clear'],
+    ['စိုစွတ်', 'rain'],
+  ];
+  for (const [cue, expected] of cases) {
+    const project = createEnvironmentLockedProject(cue);
+    const lock = buildApprovedEnvironmentIdentityLock(project, createEnvironmentScene(project));
+    assert.match(lock, new RegExp(\`approved_weather=.*\\\\b\${expected}\\\\b\`), cue);
+  }
+});
+
+test('Approved Environment Identity Lock still rejects genuinely missing weather', () => {
+  const project = createEnvironmentLockedProject('');
+  assert.throws(
+    () => buildApprovedEnvironmentIdentityLock(project, createEnvironmentScene(project)),
+    /Missing approved Blueprint weather for Scene SCN_ENV_001/
+  );
 });
 
 test('Missing Approved Blueprint environment blocks Shot production rather than accepting an invented location', () => {
