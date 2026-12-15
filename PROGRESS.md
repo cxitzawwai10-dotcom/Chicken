@@ -239,6 +239,6 @@ _Last reviewed: 2026-12-15 (UTC+07:00)_
 - Current `main` at this PR's start: `2034cbe9d04a8eeb745fe45a0ca88d1af17c6f8b`.
 - Part 2 changes: chapter-outline and full-Blueprint generation now use the requested `target_chapters` value directly and reject non-integer/out-of-range values (2–12) with operation-specific diagnostics; the E2E runner explicitly bounds smoke runs to 2 chapters; Markdown retains a three-shot quick preview and includes complete untruncated prompt boxes for every generated shot.
 - Regression tests cover smoke-run bounds and full Markdown output beyond three shots.
-- **PR:** [fix/chapter-limit-and-e2e-report-completeness](https://github.com/cxitzawwai10-dotcom/Chicken/pull/NEW) — implementation and CI validation pending.
+- **PR:** [fix/chapter-limit-and-e2e-report-completeness](https://github.com/cxitzawwai10-dotcom/Chicken/pull/224) — implementation and CI validation pending.
 - **P5.3 status remains unchanged: Next.** This E2E and chapter-limit work does not claim First Frame & Last Frame Quality completion.
 - **Next:** Complete TypeScript, full unit tests, Web production build, Android Debug/Release APK builds, JVM tests, and actionlint for this PR.
