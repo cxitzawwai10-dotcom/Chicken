@@ -14,6 +14,21 @@ export const STORY_IDEAS_SCHEMA: Record<string, unknown> = {
           setting_and_era: { type: 'STRING' },
           main_theme: { type: 'STRING' },
           main_character_concept: { type: 'STRING' },
+          character_id: { type: 'STRING' },
+          character_name: { type: 'STRING' },
+          localized_name_my: { type: 'STRING' },
+          character_architecture: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                character_id: { type: 'STRING' },
+                character_name: { type: 'STRING' },
+                localized_name_my: { type: 'STRING' },
+              },
+              required: ['character_id', 'character_name'],
+            },
+          }, 
           central_conflict: { type: 'STRING' },
           planned_ending: { type: 'STRING' },
           unique_hook: { type: 'STRING' },
@@ -46,8 +61,20 @@ export const STORY_CONCEPT_SCHEMA: Record<string, unknown> = {
     logline: { type: 'STRING' },
     target_tone: { type: 'STRING' },
     visual_direction: { type: 'STRING' },
+    character_architecture: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                character_id: { type: 'STRING' },
+                character_name: { type: 'STRING' },
+                localized_name_my: { type: 'STRING' },
+              },
+              required: ['character_id', 'character_name'],
+            },
+          },
   },
-  required: ['concept_summary', 'logline', 'target_tone', 'visual_direction'],
+  required: ['concept_summary', 'logline', 'target_tone', 'visual_direction'], 
 };
 
 export const INTERPRET_STORY_INPUT_SCHEMA: Record<string, unknown> = {
@@ -713,7 +740,8 @@ const BLUEPRINT_CHARACTER_ARCH_LIST_SCHEMA: Record<string, unknown> = {
     properties: {
       character_id: { type: 'STRING' },
       name: { type: 'STRING' },
-      role: { type: 'STRING' },
+      localized_name_my: { type: 'STRING' },
+      role: { type: 'STRING' }, 
       background: { type: 'STRING' },
       personality: { type: 'STRING' },
       motivation_goal: { type: 'STRING' },
@@ -879,7 +907,19 @@ export const SINGLE_CHAPTER_OUTLINE_SCHEMA: Record<string, unknown> = {
   type: 'OBJECT',
   properties: {
     chapter_id: { type: 'STRING' },
-    chapter_number: { type: 'INTEGER' },
+    character_identities: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                character_id: { type: 'STRING' },
+                character_name: { type: 'STRING' },
+                localized_name_my: { type: 'STRING' },
+              },
+              required: ['character_id', 'character_name'],
+            },
+          },
+    chapter_number: { type: 'INTEGER' }, 
     title: { type: 'STRING' },
     objective: { type: 'STRING' },
     key_turning_point: { type: 'STRING' },
@@ -950,6 +990,18 @@ export const MACRO_OUTLINE_SCHEMA: Record<string, unknown> = {
     climax_arc: { type: 'STRING' },
     planned_ending: { type: 'STRING' },
     central_conflict: { type: 'STRING' },
+    character_architecture: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                character_id: { type: 'STRING' },
+                character_name: { type: 'STRING' },
+                localized_name_my: { type: 'STRING' },
+              },
+              required: ['character_id', 'character_name'],
+            },
+          },
     plot_threads: {
       type: 'ARRAY',
       items: {
@@ -974,6 +1026,18 @@ export const MACRO_OUTLINE_SCHEMA: Record<string, unknown> = {
           objective: { type: 'STRING' },
           chapter_summary: { type: 'STRING' },
           characters_involved: { type: 'ARRAY', items: { type: 'STRING' } },
+          character_identities: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                character_id: { type: 'STRING' },
+                character_name: { type: 'STRING' },
+                localized_name_my: { type: 'STRING' },
+              },
+              required: ['character_id', 'character_name'],
+            },
+          }, 
           location: { type: 'STRING' },
           conflict: { type: 'STRING' },
           key_turning_point: { type: 'STRING' },
