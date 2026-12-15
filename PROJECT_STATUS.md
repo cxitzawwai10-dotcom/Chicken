@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T10:55:13.387Z
-- **Current main commit:** [cf654bf93b07](https://github.com/cxitzawwai10-dotcom/Chicken/commit/cf654bf93b077daa940a9e278b7f5d743e56430d)
+- **Last updated (UTC):** 2026-12-15T10:57:47.360Z
+- **Current main commit:** [b97c838e17bd](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b97c838e17bd69a459e14e6de8f406af0b8a822d)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#230](https://github.com/cxitzawwai10-dotcom/Chicken/pull/230) | feat(i18n): use Burmese character names with English-core prompts |
 | [#229](https://github.com/cxitzawwai10-dotcom/Chicken/pull/229) | feat(i18n): localize Burmese character names across stages |
 | [#228](https://github.com/cxitzawwai10-dotcom/Chicken/pull/228) | feat(i18n): add zero-token Burmese plot translator and local cache |
 | [#227](https://github.com/cxitzawwai10-dotcom/Chicken/pull/227) | fix: remove artificial Process 02 output caps |
 | [#226](https://github.com/cxitzawwai10-dotcom/Chicken/pull/226) | fix: enforce deterministic Process 02 output caps |
-| [#225](https://github.com/cxitzawwai10-dotcom/Chicken/pull/225) | fix: enforce architecture chapter limits and bound schema retries |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#230](https://github.com/cxitzawwai10-dotcom/Chicken/pull/230) | feat(i18n): use Burmese character names with English-core prompts | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49523618137) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
