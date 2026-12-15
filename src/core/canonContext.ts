@@ -1,4 +1,5 @@
 import { validateBlueprintPointerIntegrity } from './blueprintHash';
+import { resolveCanonicalTimeOfDay } from './blueprintEngine';
 import type {
   BlueprintCharacterArchitectureEntry,
   BlueprintEndingArchitecture,
@@ -1102,10 +1103,7 @@ function environmentMarkers(value: string, kind: 'weather' | 'time' | 'style' | 
       ['overcast', /\[WEATHER:\s*OVERCAST\]|မိုးအုံ့|တိမ်ထူ|တိမ်ဖုံး|\b(?:overcast|cloudy)\b/i],
       ['clear', /\[WEATHER:\s*CLEAR\]|တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|ကြည်လင်သောကောင်းကင်|\b(?:clear sky|clear weather|sunny|sunshine|hot weather|dry weather)\b/i],
     ],
-    time: [
-      ['DAY', /\bday(?:light|time)?\b|နေ့ခင်း|နေ့အချိန်/i], ['NIGHT', /\bnight(?:time)?\b|ညအချိန်|ညဘက်/i],
-      ['DAWN', /\bdawn\b|အရုဏ်/i], ['DUSK', /\bdusk\b|ဆည်းဆာ|နေဝင်ချိန်/i],
-    ],
+    time: [],
     style: [
       ['anime', /anime|manga/i], ['cartoon', /cartoon|toon/i], ['watercolor', /watercolou?r/i],
       ['photorealistic', /photoreal(?:istic)?|hyperreal(?:istic)?/i], ['film-noir', /film\s*noir|noir/i],
@@ -1118,6 +1116,7 @@ function environmentMarkers(value: string, kind: 'weather' | 'time' | 'style' | 
       ['neon', /neon/i], ['fluorescent', /fluorescent/i], ['torch', /torchlight|torch-lit|မီးတုတ်/i],
     ],
   };
+  if (kind === 'time') return resolveCanonicalTimeOfDay(value);
   return patterns[kind].filter(([, pattern]) => pattern.test(value)).map(([name]) => name);
 }
 
@@ -1133,12 +1132,25 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
   }
   const layout = location.visual_details?.trim();
   if (!layout) throw new Error(`Missing approved Blueprint environment layout for Location "${location.name}".`);
-  const style = canon.main_story_info.writing_style?.trim();
+  const mainInfo = canon.main_story_info as BlueprintMainStoryInfo & Record<string, unknown>;
+  const worldInfo = canon.world_building as BlueprintWorldBuilding & Record<string, unknown>;
+  const dedicatedVisualStyle = [
+    mainInfo.art_visual_style, mainInfo.visual_style, mainInfo.animation_style,
+    worldInfo.art_visual_style, worldInfo.visual_style, worldInfo.animation_style,
+  ].find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+  // Legacy approved Blueprints predate a dedicated visual-style field.
+  const style = (dedicatedVisualStyle ?? canon.main_story_info.writing_style)?.trim();
   if (!style) throw new Error('Missing approved Blueprint art/visual style; refusing to infer a production style.');
+  const chapter = canon.chapter_outlines.find((entry) => entry.chapter_id === scene.source_chapter_id);
+  const importantScenes = chapter?.important_scenes ?? [];
+  const sceneCanon = importantScenes.length === 1
+    ? importantScenes[0]
+    : importantScenes[scene.scene_number - 1] ?? '';
   const approvedText = [
     canon.main_story_info.story_setting, canon.main_story_info.chronology_notes,
     canon.main_story_info.special_instructions, canon.world_building.setting_and_era,
     canon.world_building.atmosphere_and_culture, location.atmosphere, location.visual_details,
+    sceneCanon,
   ].filter(Boolean).join(' ');
   const times = environmentMarkers(approvedText, 'time');
   if (!times.includes(scene.day_or_night)) {
