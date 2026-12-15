@@ -644,13 +644,32 @@ function createAiRuntime(apiKey: string, baseUrl: string, modelId: string, signa
 }
 
 
-export function assertCanonicalProcess02Completed(result: Pick<AutomatedPipelineResult, 'completed' | 'project'>): void {
+export function assertCanonicalProcess02Completed(
+  result: Pick<AutomatedPipelineResult, 'completed' | 'project' | 'blockedReason'>
+): void {
   const run = result.project.process_architecture?.process_02_run;
-  const completedIds = new Set((run?.stages ?? []).filter((stage) => stage.status === 'completed').map((stage) => stage.stage_id));
+  const runStages = run?.stages ?? [];
+  const completedIds = new Set(
+    runStages.filter((stage) => stage.status === 'completed').map((stage) => stage.stage_id)
+  );
   const missing = PROCESS_02_STAGES.filter((stage) => !completedIds.has(stage.stage_id));
   if (!result.completed || run?.status !== 'COMPLETED' || missing.length > 0) {
     const labels = missing.map((stage) => `Stage ${stage.stage_number} ${stage.label}`);
-    throw new Error(`Canonical Process 02 did not complete Stages 7–16: ${labels.join(', ') || 'pipeline status is not COMPLETED'}.`);
+    const failedStageDetails = runStages
+      .filter((stage) => stage.status === 'failed' || stage.status === 'blocked')
+      .map((stage) => {
+        const definition = PROCESS_02_STAGES.find((item) => item.stage_id === stage.stage_id);
+        return `Stage ${definition?.stage_number ?? stage.stage_id} ${definition?.label ?? ''} detail: ${stage.detail || 'No stage detail recorded.'}`;
+      });
+    const diagnostics = [
+      run?.error_message ? `process02Run.error_message: ${run.error_message}` : '',
+      ...failedStageDetails,
+      result.blockedReason ? `blockedReason: ${result.blockedReason}` : '',
+    ].filter((value, index, all) => Boolean(value) && all.indexOf(value) === index);
+    throw new Error([
+      `Canonical Process 02 did not complete Stages 7–16: ${labels.join(', ') || 'pipeline status is not COMPLETED'}.`,
+      ...diagnostics,
+    ].join('\n'));
   }
 }
 
@@ -690,7 +709,11 @@ export async function runCanonicalProcess02ForE2E(
     const stageCaptures = captures.filter((capture) => capture.stageName === record.name);
     record.status = state?.status === 'completed' ? 'success' : 'failed';
     record.latencyMs = Math.max(0, Date.now() - (stageStartedAt.get(definition.stage_id) ?? Date.now()));
-    record.validation = state?.status === 'completed' ? 'PASS — canonical Process 02 stage completed' : `FAIL — canonical stage status: ${state?.status ?? 'not reached'}`;
+    const stageDetail = typeof state?.detail === 'string' ? sanitizeDiagnosticText(state.detail) : '';
+    record.validation = state?.status === 'completed'
+      ? 'PASS — canonical Process 02 stage completed'
+      : `FAIL — canonical stage status: ${state?.status ?? 'not reached'}${stageDetail ? ` — ${stageDetail}` : ''}`;
+    if (stageDetail) record.error = stageDetail;
     record.requests = activeE2ERequestBudget.summary().perStageRequests[record.name] ?? 0;
     record.httpStatus = stageCaptures.length
       ? stageCaptures.every((capture) => capture.status >= 200 && capture.status < 300)
@@ -701,7 +724,7 @@ export async function runCanonicalProcess02ForE2E(
     record.finishReasons = [...new Set((await Promise.all(stageCaptures.map((capture) => capture.finishReasonPromise))).filter((reason): reason is string => Boolean(reason)))];
   }
   activeE2EStageName = '';
-  assertCanonicalProcess02Completed(result);
+  // Return the complete failed result so the caller can persist its project snapshot before gating.
   return result;
 }
 export function buildMarkdownReport(input: {
@@ -978,7 +1001,9 @@ export async function runSmokeTest(): Promise<void> {
             generateShotsForSceneDirect(chapterProject, scene, byok, client, runtime),
         }
       );
+      // Persist the canonical runner's latest state before any failure assertion can throw.
       project = process02.project;
+      assertCanonicalProcess02Completed(process02);
       const chapterScenes = project.scenes.filter((scene) => scene.source_chapter_id === firstChapterId);
       const chapterSceneIds = new Set(chapterScenes.map((scene) => scene.scene_id));
       const chapterShots = project.shots.filter((shot) => chapterSceneIds.has(shot.scene_id));
@@ -1009,7 +1034,23 @@ export async function runSmokeTest(): Promise<void> {
     const baseMessage = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
     const findingsSummary = buildChapterContinuityFailureSummary(continuityFindings);
     const message = sanitizeDiagnosticText([baseMessage, findingsSummary].filter(Boolean).join('\n'));
-    const output = { result: 'failed', requestBudget: activeE2ERequestBudget.summary(), provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
+    const process02Run = project?.process_architecture?.process_02_run;
+    const process02Diagnostics = process02Run ? {
+      status: process02Run.status,
+      error_message: process02Run.error_message,
+      failedStages: process02Run.stages
+        .filter((stage) => stage.status === 'failed' || stage.status === 'blocked')
+        .map((stage) => {
+          const definition = PROCESS_02_STAGES.find((item) => item.stage_id === stage.stage_id);
+          return {
+            stage_id: stage.stage_id,
+            stage_number: definition?.stage_number ?? null,
+            label: definition?.label ?? stage.stage_id,
+            detail: stage.detail,
+          };
+        }),
+    } : undefined;
+    const output = { result: 'failed', requestBudget: activeE2ERequestBudget.summary(), provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, blueprint: project?.story_blueprint, process02Diagnostics, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings, error: message });
     await writeReport(report, output);
     try {

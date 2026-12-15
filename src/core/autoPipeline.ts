@@ -3265,6 +3265,10 @@ export async function runCinematicProductionPipeline(
         };
       });
       replaceChapterScenes(updatedChapterScenes);
+      // Keep the styled generator view aligned with the newly committed Stage 8 scene array.
+      styledProjectView.scenes = project.scenes;
+      styledProjectView.shots = project.shots;
+      styledProjectView.used_ids = project.used_ids;
 
       await emitStage(
         'breaking_down_scenes',
@@ -3289,10 +3293,27 @@ export async function runCinematicProductionPipeline(
       );
 
       const chapterScenes = getChapterScenes();
-      for (const sc of chapterScenes) {
-        if (completedShotSceneIds.has(sc.scene_id)) {
-          continue;
-        }
+      const invalidChapterScene = chapterScenes.find(
+        (scene) =>
+          scene.source_chapter_id !== selectedSnapCh.chapter_id ||
+          typeof scene.scene_id !== 'string' ||
+          !scene.scene_id.trim()
+      );
+      const eligibleScenes = chapterScenes.filter(
+        (scene) => !completedShotSceneIds.has(scene.scene_id)
+      );
+      const skippedScenes = chapterScenes.length - eligibleScenes.length;
+      let generatedShotCount = 0;
+
+      if (invalidChapterScene) {
+        return await failStage(
+          'breaking_down_shots',
+          'failed',
+          `Stage 9 Scene ownership pre-check failed: chapterScenes=${chapterScenes.length}, eligibleScenes=${eligibleScenes.length}, skippedScenes=${skippedScenes}; invalidSceneId=${invalidChapterScene.scene_id || '(missing)'}, sourceChapterId=${invalidChapterScene.source_chapter_id || '(missing)'}, expectedChapterId=${selectedSnapCh.chapter_id}.`
+        );
+      }
+
+      for (const sc of eligibleScenes) {
         const taskDesc = `Designing shots for Scene ${sc.scene_number}: ${sc.scene_title}`;
         const currentChShots = getChapterShots();
         const scCheck = await checkControlInterrupt(
@@ -3312,8 +3333,27 @@ export async function runCinematicProductionPipeline(
         );
         if (postScCheck) return postScCheck;
 
-        const genShots = requireLiveGenerator(options.aiGenerators?.generateShotsForScene, `designing shots for Scene ${sc.scene_number}`);
-        const rawGeneratedShots = await genShots(styledProjectView, sc);
+        let rawGeneratedShots: ShotRecord[];
+        try {
+          const genShots = requireLiveGenerator(
+            options.aiGenerators?.generateShotsForScene,
+            `designing shots for Scene ${sc.scene_number}`
+          );
+          // Stage 7/8 replace project.scenes; the original shallow view predates that handoff.
+          styledProjectView.scenes = project.scenes;
+          styledProjectView.shots = project.shots;
+          styledProjectView.used_ids = project.used_ids;
+          rawGeneratedShots = await genShots(styledProjectView, sc);
+        } catch (error) {
+          if (isAbortOrCancellationError(error)) throw error;
+          const generatorReason = error instanceof Error ? error.message : String(error);
+          return await failStage(
+            'breaking_down_shots',
+            'failed',
+            `Stage 9 shot generator failed for Scene ${sc.scene_id}: chapterScenes=${chapterScenes.length}, eligibleScenes=${eligibleScenes.length}, skippedScenes=${skippedScenes}; generatorError=${generatorReason}`
+          );
+        }
+
         const afterShotsCheck = await checkControlInterrupt(
           'breaking_down_shots',
           taskDesc,
@@ -3325,9 +3365,21 @@ export async function runCinematicProductionPipeline(
           return await failStage(
             'breaking_down_shots',
             'failed',
-            `Shot generation returned no valid shots for Scene ${sc.scene_id}; existing chapter shots were preserved.`
+            `Stage 9 shot generator returned 0 shots for Scene ${sc.scene_id}: chapterScenes=${chapterScenes.length}, eligibleScenes=${eligibleScenes.length}, skippedScenes=${skippedScenes}, generatedShots=0; existing chapter shots were preserved.`
           );
         }
+
+        const invalidSceneShot = rawGeneratedShots.find(
+          (shot) => shot.scene_id !== sc.scene_id
+        );
+        if (invalidSceneShot) {
+          return await failStage(
+            'breaking_down_shots',
+            'failed',
+            `Stage 9 rejected Shot ${invalidSceneShot.shot_id || '(missing ID)'} because scene_id=${invalidSceneShot.scene_id || '(missing)'} does not match owning Scene ${sc.scene_id}: chapterScenes=${chapterScenes.length}, eligibleScenes=${eligibleScenes.length}, skippedScenes=${skippedScenes}. No generated Shots were committed.`
+          );
+        }
+
         const approvedBpVerForShots = !project.story_blueprint?.migration_review_required
           ? resolveApprovedBlueprintVersion(project.story_blueprint)
           : null;
@@ -3339,10 +3391,10 @@ export async function runCinematicProductionPipeline(
               recorded_at: project.story_blueprint?.approved_at || nowIso(),
             }
           : null;
-        const generatedShots = rawGeneratedShots.map((sh) =>
+        const generatedShots = rawGeneratedShots.map((shot) =>
           stampShotCanonProvenance(
             {
-              ...sh,
+              ...shot,
               source_tag: (hasRawIdea ? 'USER INPUT' : 'AI GENERATED') as
                 | 'USER INPUT'
                 | 'AI GENERATED',
@@ -3350,9 +3402,11 @@ export async function runCinematicProductionPipeline(
             shotBpProvenance
           )
         );
-        const existingOtherShots = project.shots.filter((sh) => sh.scene_id !== sc.scene_id);
+        const existingOtherShots = project.shots.filter((shot) => shot.scene_id !== sc.scene_id);
         project.shots = [...existingOtherShots, ...generatedShots];
+        styledProjectView.shots = project.shots;
         completedShotSceneIds.add(sc.scene_id);
+        generatedShotCount += generatedShots.length;
 
         const lastShot = generatedShots[generatedShots.length - 1];
         await emitStage('breaking_down_shots', 'processing', taskDesc, {
@@ -3364,17 +3418,22 @@ export async function runCinematicProductionPipeline(
 
       const chapterShotsAfterStage9 = getChapterShots();
       if (chapterShotsAfterStage9.length === 0) {
+        const noShotReason = chapterScenes.length === 0
+          ? 'no Chapter-owned Scenes reached Stage 9'
+          : eligibleScenes.length === 0
+            ? 'all Chapter Scenes were already marked completed in the Process 02 checkpoint, but no Chapter-owned Shots are present'
+            : 'eligible Scene processing completed without persisting a Chapter-owned Shot';
         return await failStage(
           'breaking_down_shots',
           'failed',
-          `Shot breakdown produced 0 shots for Chapter ${selectedSnapCh.chapter_id}.`
+          `Stage 9 produced 0 Chapter-owned Shots for Chapter ${selectedSnapCh.chapter_id}: chapterScenes=${chapterScenes.length}, eligibleScenes=${eligibleScenes.length}, skippedScenes=${skippedScenes}, generatedShots=${generatedShotCount}; reason=${noShotReason}.`
         );
       }
 
       await emitStage(
         'breaking_down_shots',
         'completed',
-        `Planned ${chapterShotsAfterStage9.length} individual cinematic shots across ${chapterScenes.length} scenes`
+        `Planned ${chapterShotsAfterStage9.length} individual cinematic shots across ${chapterScenes.length} scenes (eligible=${eligibleScenes.length}, skipped=${skippedScenes})`
       );
     }
 
