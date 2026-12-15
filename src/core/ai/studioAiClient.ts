@@ -577,7 +577,7 @@ function normalizeStoryIdeaLocation(title: string, premise: string, setting: str
   const namedPlace = /\b(Thanlyin|Yangon|Mandalay|Bagan|Inle Lake|Naypyidaw|Mawlamyine|Pathein|Taunggyi)\b/i.exec(source)?.[1];
   if (!namedPlace) return setting.trim();
   const cleanSetting = setting.trim().replace(new RegExp(`\\b${namedPlace}[- ]inspired\\b`, 'ig'), namedPlace);
-  const withoutContradictoryQualifier = cleanSetting.replace(/\binspired\\s+(?:by|version\\s+of)\\s+/ig, '');
+  const withoutContradictoryQualifier = cleanSetting.replace(/\binspired\s+(?:by|version\s+of)\s+/ig, '');
   return new RegExp(`\\b${namedPlace}\\b`, 'i').test(withoutContradictoryQualifier)
     ? withoutContradictoryQualifier
     : `Grounded in the real-world location of ${namedPlace}; ${withoutContradictoryQualifier}`;
