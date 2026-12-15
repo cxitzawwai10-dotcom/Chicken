@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T16:13:54.274Z
-- **Current main commit:** [efee1fa6bb0f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/efee1fa6bb0f41ee61b9ce1fed4f2c093d769fc8)
+- **Last updated (UTC):** 2026-12-15T16:16:41.991Z
+- **Current main commit:** [f0c46db9061b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/f0c46db9061bcb96d6cc8c713b8a6e5ca8070e30)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#242](https://github.com/cxitzawwai10-dotcom/Chicken/pull/242) | fix(process02): repair Stage 9 handoff and preserve failure diagnostics |
 | [#241](https://github.com/cxitzawwai10-dotcom/Chicken/pull/241) | feat(e2e): align smoke test with canonical Process 02 |
 | [#240](https://github.com/cxitzawwai10-dotcom/Chicken/pull/240) | feat(ai): structured plot hooks and bounded causal resolution |
 | [#239](https://github.com/cxitzawwai10-dotcom/Chicken/pull/239) | fix(ai): distinguish mystery hooks from contradictions |
 | [#238](https://github.com/cxitzawwai10-dotcom/Chicken/pull/238) | fix: unify story input quality gate and structured fact handoff |
-| [#237](https://github.com/cxitzawwai10-dotcom/Chicken/pull/237) | fix(ai): distinguish climax resolution and require backstory accounting |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#242](https://github.com/cxitzawwai10-dotcom/Chicken/pull/242) | fix(process02): repair Stage 9 handoff and preserve failure diagnostics | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49586284601) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
