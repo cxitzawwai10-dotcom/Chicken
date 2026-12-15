@@ -451,7 +451,28 @@ export function resolveScreenplaySceneContext(
   if (!chapter) {
     throw new Error(`Chapter ${chapterId} not found.`);
   }
-  if (chapter.approval_status !== 'approved' && chapter.chapter_lifecycle_status !== 'APPROVED') {
+
+  // Direct Video authorizes screenplay conversion from the immutable Approved Blueprint,
+  // not from a novel-prose Chapter approval transaction. Resolve and verify canon first.
+  const isDirectVideo = project.production_mode === 'direct_video';
+  const canon = isDirectVideo
+    ? resolveApprovedCanonContext(project)
+    : project.story_blueprint
+      ? resolveApprovedCanonContext(project)
+      : null;
+  const directVideoChapterOutline = isDirectVideo
+    ? canon?.chapter_outlines.find((item) => item.chapter_id === chapterId)
+    : undefined;
+  if (isDirectVideo && !directVideoChapterOutline) {
+    throw new Error(
+      `Chapter "${chapterId}" was not found in the approved Story Blueprint.`
+    );
+  }
+
+  // Novel Mode retains the explicit Chapter Approval Gate unchanged.
+  if (!isDirectVideo &&
+      chapter.approval_status !== 'approved' &&
+      chapter.chapter_lifecycle_status !== 'APPROVED') {
     throw new Error('Only explicitly approved chapters can be converted to screenplay scenes.');
   }
 
@@ -459,45 +480,36 @@ export function resolveScreenplaySceneContext(
     .filter((p) => p.approval_status === 'approved' || p.novel_text.trim().length > 0)
     .sort((a, b) => a.part_number - b.part_number);
 
-  const canon = project.story_blueprint ? resolveApprovedCanonContext(project) : null;
   const previousApprovedChapter = project.story_memory.approved_chapter_summaries
     .filter((summary) => summary.chapter_number < chapter.chapter_number)
     .sort((a, b) => b.chapter_number - a.chapter_number)[0] ?? null;
-  const directVideoContext =
-    project.production_mode === 'direct_video'
-      ? (() => {
-          if (!canon) {
-            throw new Error('Direct Video Scene Breakdown requires an explicitly approved Story Blueprint.');
-          }
-          const chapterOutline = canon.chapter_outlines.find(
-            (item) => item.chapter_id === chapterId
-          );
-          if (!chapterOutline) {
-            throw new Error(
-              `Chapter "${chapterId}" was not found in the approved Story Blueprint.`
-            );
-          }
-          return {
-            source_mode: 'direct_video' as const,
-            provenance: canon.provenance,
-            chapter_outline: structuredClone(chapterOutline),
-            previous_approved_chapter: previousApprovedChapter
-              ? {
-                  chapter_number: previousApprovedChapter.chapter_number,
-                  title: previousApprovedChapter.title,
-                  summary: previousApprovedChapter.summary,
-                  chapter_ending: previousApprovedChapter.chapter_ending,
-                }
-              : null,
-            main_story_info: structuredClone(canon.main_story_info),
-            story_structure: structuredClone(canon.story_structure),
-            characters: structuredClone(canon.character_architecture),
-            world_building: structuredClone(canon.world_building),
-            plot_architecture: structuredClone(canon.plot_architecture),
-            ending_architecture: structuredClone(canon.ending_architecture),
-          };
-        })()
-      : undefined;
+  const directVideoContext = isDirectVideo
+    ? (() => {
+        if (!canon || !directVideoChapterOutline) {
+          throw new Error('Direct Video Scene Breakdown requires an explicitly approved Story Blueprint.');
+        }
+        const chapterOutline = directVideoChapterOutline;
+        return {
+          source_mode: 'direct_video' as const,
+          provenance: canon.provenance,
+          chapter_outline: structuredClone(chapterOutline),
+          previous_approved_chapter: previousApprovedChapter
+            ? {
+                chapter_number: previousApprovedChapter.chapter_number,
+                title: previousApprovedChapter.title,
+                summary: previousApprovedChapter.summary,
+                chapter_ending: previousApprovedChapter.chapter_ending,
+              }
+            : null,
+          main_story_info: structuredClone(canon.main_story_info),
+          story_structure: structuredClone(canon.story_structure),
+          characters: structuredClone(canon.character_architecture),
+          world_building: structuredClone(canon.world_building),
+          plot_architecture: structuredClone(canon.plot_architecture),
+          ending_architecture: structuredClone(canon.ending_architecture),
+        };
+      })()
+    : undefined;
   const characters = canon
     ? canon.character_architecture.map((c) => {
         return {
