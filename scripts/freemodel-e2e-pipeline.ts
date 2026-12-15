@@ -235,7 +235,7 @@ const ZERO_USAGE: Usage = { inputTokens: null, outputTokens: null, totalTokens: 
 const stages: StageRecord[] = [];
 const captures: RequestCapture[] = [];
 let activeE2EStageName = '';
-let activeE2ERequestBudget = new E2ERequestBudgetGuard();
+let activeE2ERequestBudget: E2ERequestBudgetGuard;
 
 export const MAX_CONSECUTIVE_IDENTICAL_FAILURES = 3;
 export const DEFAULT_MAX_E2E_LLM_CALLS = 45;
@@ -325,6 +325,8 @@ export class E2ERequestBudgetGuard {
     };
   }
 }
+
+activeE2ERequestBudget = new E2ERequestBudgetGuard();
 
 function requestIdentity(input: RequestInfo | URL, init?: RequestInit): string {
   const rawUrl = input instanceof Request ? input.url : String(input);
@@ -769,7 +771,7 @@ export async function runSmokeTest(): Promise<void> {
   const ideaPrompt = process.env.INPUT_IDEA_PROMPT?.trim() || '';
   const rawStoryInput = process.env.INPUT_STORY_INPUT?.trim() || '';
   if (apiKey) console.log(`::add-mask::${apiKey}`);
-  activeE2ERequestBudget = new E2ERequestBudgetGuard(resolveE2ERequestBudgetLimits());
+  activeE2ERequestBudget = new E2ERequestBudgetGuard();
   activeE2EStageName = '';
   stages.length = 0;
   captures.length = 0;
@@ -781,6 +783,7 @@ export async function runSmokeTest(): Promise<void> {
   let macroOutline: Awaited<ReturnType<typeof generateMacroOutlineDirect>> | undefined;
   let project: ReturnType<typeof createEmptyProject> | undefined;
   try {
+    activeE2ERequestBudget = new E2ERequestBudgetGuard(resolveE2ERequestBudgetLimits());
     if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required and must not be empty.');
     if (!process.env.FREEMODEL_BASE_URL?.trim()) throw new Error('FREEMODEL_BASE_URL repository secret is required.');
     if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) {
