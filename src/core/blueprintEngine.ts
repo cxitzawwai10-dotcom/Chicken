@@ -599,13 +599,10 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
 }>(blueprint: T): T {
   const next = structuredClone(blueprint);
   const chapterStates: string[] = [];
-  const hasExistingSceneTimeCanon = /Approved Blueprint scene time canon:/.test(
-    next.world_building.atmosphere_and_culture
-  );
-  const hasSceneEntries = next.chapter_outlines.some(
-    (chapter) => Array.isArray(chapter.important_scenes) && chapter.important_scenes.length > 0
-  );
-  const enforceSceneTimeCanon = hasExistingSceneTimeCanon || hasSceneEntries;
+  const enforceSceneTimeCanon =
+    /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
+      next.world_building.atmosphere_and_culture
+    );
 
   next.chapter_outlines = next.chapter_outlines.map((chapter) => {
     if (!Array.isArray(chapter.important_scenes) || chapter.important_scenes.length === 0) {
@@ -660,6 +657,10 @@ export function applyGeneratedStoryBlueprint(
   const newVersionNum = prevVersion + 1;
 
   let constructed = buildBlueprintFromProjectFields(next, payload);
+  constructed.world_building.atmosphere_and_culture = [
+    constructed.world_building.atmosphere_and_culture.trim(),
+    'Blueprint scene time canon required: true',
+  ].filter(Boolean).join('\n');
   constructed.current_version_number = newVersionNum;
   constructed.status = 'under_review';
   // Preserve existing verified canon pointer while new draft is under review!
