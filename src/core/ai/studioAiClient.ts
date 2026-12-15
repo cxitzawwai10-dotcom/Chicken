@@ -434,13 +434,17 @@ async function executeStudioStructuredJson<T>(
       return standalone;
     })();
   const { onStreamReset, onChunk, ...forwardRequest } = request;
+  // Avoid paid JSON-repair retries by default. Custom providers retain their existing
+  // single bounded repair attempt in DirectAiClient; transient pool retries remain
+  // limited to two pre-dispatch failures and never retry schema/HTTP 400 errors.
+  const boundedRequest = { ...forwardRequest, maxJsonRetries: forwardRequest.maxJsonRetries ?? 0 };
   const wrapped = await pool.executeRequest<{ text?: string; parsed: T }>(
     async ({ key, signal, responseStartTimeoutMs, overallTimeoutMs, onChunkSafe, onResponseStart }) => {
       onStreamReset?.();
       const parsed = await client.generateStructuredJson<T>(
         {
-          ...forwardRequest,
-          stream: forwardRequest.stream ?? true,
+          ...boundedRequest,
+          stream: boundedRequest.stream ?? true,
           preserveVaultStatus: true,
           retryTransientErrors: false,
           responseStartTimeoutMs,
@@ -677,7 +681,7 @@ export async function buildStoryArchitectureDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<ArchitectureBuildResult> {
-  const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
+  const targetChapters = resolveApprovedTargetChapterCount(project, 'Build Story Architecture');
   const prompt = `Execute MODULE 02 (STORY ARCHITECT) for this Burmese novel project.
 Create a complete, cohesive Story Architecture BEFORE any novel writing begins:
 - Story Bible (in Burmese)
@@ -1805,7 +1809,7 @@ CRITICAL ANALYSIS RULES:
 }
 
 export function resolveApprovedTargetChapterCount(project: NovelProject, operationLabel: string): number {
-  const requested = project.story_input.target_chapters || 4;
+  const requested = project.story_input.target_chapters ?? 4;
   if (!Number.isInteger(requested) || requested < 2 || requested > 12) {
     throw new Error(`${operationLabel}: target_chapters must be an integer between 2 and 12; received ${String(requested)}.`);
   }
