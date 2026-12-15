@@ -5,6 +5,7 @@ import type { StoryIdeaItem } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from '../src/core/storyBlueprintDraft';
+import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from '../src/core/novelOutlineEngine';
 import { createProductionSampleStudioProject } from '../src/core/testHelpers';
 
 const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
@@ -256,8 +257,10 @@ function createDirectVideoBlueprintProject() {
   project.story_input.planned_ending = 'The original film reel reveals the hidden truth.';
   project.story_bible.central_conflict = project.story_input.central_conflict;
   project.story_bible.planned_ending = project.story_input.planned_ending;
-  const draft = buildStoryBlueprintDraft(project);
-  return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+  const outlineDraft = buildInitialNovelOutlineDraft(project);
+  const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
+  const draft = buildStoryBlueprintDraft(outlined);
+  return applyStoryBlueprintDraftToProject(outlined, draft, { approve: true });
 }
 
 test('Direct Video screenplay authorization uses verified Approved Blueprint without Chapter approval', () => {
