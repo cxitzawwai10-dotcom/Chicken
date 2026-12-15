@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
-import type { StoryIdeaItem } from '../src/core/types';
+import { assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from '../src/core/storyBlueprintDraft';
@@ -36,6 +36,7 @@ test('FreeModel E2E exposes every active Chicken story-creation and production m
     'generate_ideas_direct_video',
     'ai_novel_creation_novel',
     'ai_novel_creation_direct_video',
+    'story_input_direct_video',
   ]);
   assert.deepEqual(resolveFreeModelE2EMode('generate_ideas_novel'), {
     mode: 'generate_ideas_novel',
@@ -47,15 +48,63 @@ test('FreeModel E2E exposes every active Chicken story-creation and production m
     storyCreationMode: 'ai_novel_creation',
     productionMode: 'direct_video',
   });
-  assert.equal(resolveFreeModelE2EMode('invalid').mode, 'generate_ideas_direct_video');
+  assert.equal(resolveFreeModelE2EMode('story_input_direct_video').mode, 'story_input_direct_video');
+  assert.throws(() => resolveFreeModelE2EMode('invalid'), /Unsupported FreeModel E2E mode/);
+  assert.throws(() => resolveFreeModelE2EMode(undefined), /Unsupported FreeModel E2E mode/);
 });
 
 test('Direct Video mode aliases resolve to the Blueprint-only production route', () => {
-  for (const mode of ['direct_video', 'generate_ideas_direct_video', 'story_input_direct_video']) {
+  for (const mode of ['direct_video', 'generate_ideas_direct_video']) {
     assert.equal(resolveFreeModelE2EMode(mode).productionMode, 'direct_video');
   }
   assert.equal(resolveFreeModelE2EMode('novel').productionMode, 'novel');
   assert.equal(resolveFreeModelE2EMode('ai_novel_creation_direct_video').productionMode, 'direct_video');
+});
+
+test('story_input_direct_video bypasses Stage 0 and preserves the raw Story Input premise', async () => {
+  const calls: string[] = [];
+  const premise = 'ရန်ကုန်မြို့တွင် မိုးရာသီအတွင်း ပျောက်ဆုံးသွားသော မိသားစုစာတစ်စောင်ကို ရှာဖွေသည့် ဇာတ်လမ်း။';
+  const base: StoryInputForm = {
+    raw_idea: '', creative_direction: '', title: '', genre: '', setting_and_era: '', theme: '',
+    main_characters: '', central_conflict: '', tone_and_pov: '', target_audience: '',
+    language: '', planned_ending: '', target_chapters: 0,
+  };
+  const routedIdea = await runGenerateIdeaStageForMode('story_input_direct_video', async () => {
+    calls.push('Generate Idea');
+    return SAMPLE_IDEA;
+  });
+  const rawInput = buildRawStoryInput(base, premise);
+  assert.equal(routedIdea, null);
+  assert.deepEqual(calls, []);
+  assert.equal(rawInput.raw_idea, premise);
+});
+
+test('story_input_direct_video rejects an empty raw premise instead of substituting defaults', () => {
+  const base: StoryInputForm = {
+    raw_idea: '', creative_direction: '', title: '', genre: '', setting_and_era: '', theme: '',
+    main_characters: '', central_conflict: '', tone_and_pov: '', target_audience: '',
+    language: '', planned_ending: '', target_chapters: 0,
+  };
+  assert.throws(() => buildRawStoryInput(base, '  '), /INPUT_STORY_INPUT is required/);
+});
+
+test('Story Input quality gate blocks unresolved required fields and contradictions before Concept/Outline', () => {
+  assert.throws(() => assertStoryInputQualityGate({
+    missing_information_report: [
+      { field: 'main_characters', question_my: 'ဇာတ်ကောင်များက ဘယ်သူတွေလဲ။', importance: 'required', status: 'missing', user_answer: null },
+    ],
+    contradictions_detected: [],
+  }), /required information unresolved: main_characters/);
+  assert.throws(() => assertStoryInputQualityGate({
+    missing_information_report: [],
+    contradictions_detected: ['ဇာတ်ကောင်၏ အသက်အရွယ် အချက်အလက် မတူညီပါ။'],
+  }), /contradictions detected/);
+  assert.doesNotThrow(() => assertStoryInputQualityGate({
+    missing_information_report: [
+      { field: 'visual_tone', question_my: 'အမြင်ပုံစံက ဘာလဲ။', importance: 'recommended', status: 'missing', user_answer: null },
+    ],
+    contradictions_detected: [],
+  }));
 });
 
 test('Direct Video skips novel chapter generation and chapter approval callbacks', async () => {

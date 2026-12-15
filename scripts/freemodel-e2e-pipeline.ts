@@ -26,7 +26,7 @@ import { runSingleChapterPipeline, validateShotForAutomation } from '../src/core
 import { approveSingleChapterTransaction } from '../src/core/chapterGenerationEngine';
 import type { StudioByokContext } from '../src/core/ai/studioAiSession';
 import type { PublicApiKeyMetadata } from '../src/core/apiManager';
-import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
+import type { StoryIdeaItem, StoryInputForm, StoryInputProfile } from '../src/core/types';
 import { setCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 
 const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
@@ -365,6 +365,7 @@ export const FREEMODEL_E2E_MODES = [
   'generate_ideas_direct_video',
   'ai_novel_creation_novel',
   'ai_novel_creation_direct_video',
+  'story_input_direct_video',
 ] as const;
 
 export type FreeModelE2EMode = (typeof FREEMODEL_E2E_MODES)[number];
@@ -388,17 +389,52 @@ export function resolveFreeModelE2EMode(value: string | undefined): {
   const normalized = value?.trim().toLowerCase();
   const aliases: Record<string, FreeModelE2EMode> = {
     direct_video: 'generate_ideas_direct_video',
-    story_input_direct_video: 'generate_ideas_direct_video',
     novel: 'generate_ideas_novel',
   };
-  const mode: FreeModelE2EMode = FREEMODEL_E2E_MODES.includes(normalized as FreeModelE2EMode)
+  const mode = FREEMODEL_E2E_MODES.includes(normalized as FreeModelE2EMode)
     ? normalized as FreeModelE2EMode
-    : aliases[normalized ?? ''] ?? 'generate_ideas_direct_video';
+    : aliases[normalized ?? ''];
+  if (!mode) {
+    throw new Error(`Unsupported FreeModel E2E mode "${value ?? ''}". Choose one of: ${FREEMODEL_E2E_MODES.join(', ')}.`);
+  }
   return {
     mode,
     storyCreationMode: mode.startsWith('ai_novel_creation_') ? 'ai_novel_creation' : 'generate_ideas',
     productionMode: mode.endsWith('_novel') ? 'novel' : 'direct_video',
   };
+}
+ 
+export function buildRawStoryInput(base: StoryInputForm, rawInput: string): StoryInputForm {
+  const premise = rawInput.trim();
+  if (!premise) throw new Error('INPUT_STORY_INPUT is required for story_input_direct_video mode.');
+  return { ...base, raw_idea: premise };
+}
+
+export async function runGenerateIdeaStageForMode<T>(
+  mode: FreeModelE2EMode,
+  generateIdea: () => Promise<T>
+): Promise<T | null> {
+  if (mode === 'story_input_direct_video') return null;
+  return generateIdea();
+}
+
+export function assertStoryInputQualityGate(
+  profile: Pick<StoryInputProfile, 'missing_information_report' | 'contradictions_detected'>
+): void {
+  const report = Array.isArray(profile.missing_information_report) ? profile.missing_information_report : null;
+  const contradictions = Array.isArray(profile.contradictions_detected) ? profile.contradictions_detected : null;
+  if (!report || !contradictions) {
+    throw new Error('Story Input quality gate blocked: missing-information or contradiction report is unavailable.');
+  }
+  const unresolvedRequired = report.filter((item) => item.importance === 'required' && item.status !== 'resolved');
+  const unresolvedContradictions = contradictions.map((item) => item.trim()).filter(Boolean);
+  if (unresolvedRequired.length || unresolvedContradictions.length) {
+    const details = [
+      unresolvedRequired.length ? `required information unresolved: ${unresolvedRequired.map((item) => item.field).join(', ')}` : '',
+      unresolvedContradictions.length ? `contradictions detected: ${unresolvedContradictions.join('; ')}` : '',
+    ].filter(Boolean).join('; ');
+    throw new Error(`Story Input quality gate blocked before Concept/Outline: ${details}.`);
+  }
 }
 
 export function buildGenerateIdeaHint(genreInput: string, ideaPromptInput: string): string {
@@ -582,6 +618,7 @@ export async function runSmokeTest(): Promise<void> {
   const selectedMode = resolveFreeModelE2EMode(process.env.INPUT_MODE?.trim());
   const genre = process.env.INPUT_GENRE?.trim() || 'Romance / Drama';
   const ideaPrompt = process.env.INPUT_IDEA_PROMPT?.trim() || '';
+  const rawStoryInput = process.env.INPUT_STORY_INPUT?.trim() || '';
   if (apiKey) console.log(`::add-mask::${apiKey}`);
   const finalPrompts: Array<{ shotId: string; sceneTitle: string; boxes: ReturnType<typeof formatShotThreeBoxes> }> = [];
   let projectTitle: string | undefined;
@@ -597,33 +634,41 @@ export async function runSmokeTest(): Promise<void> {
       throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
     }
     seedFreeModelCustomProvider(apiKey, baseUrl, model);
-    await runStage('Generate Idea', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
-      const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
-      project = createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story');
-      project.story_creation_mode = selectedMode.storyCreationMode;
-      project.production_mode = selectedMode.productionMode;
-      const ideas = await generateStoryIdeasDirect(
-        project, buildGenerateIdeaHint(genre, ideaPrompt), 0, byok, client, runtime
-      );
-      if (ideas.length !== 1) throw new Error(`Generate Idea must return exactly one idea; received ${ideas.length}.`);
-      generatedIdea = ideas[0];
-      project.novel_ideas = [generatedIdea];
-      project.selected_idea_id = generatedIdea.idea_id;
-      project.story_input = { ...project.story_input, ...buildStoryInputFromIdea(generatedIdea) };
-      project.project.title = generatedIdea.title;
-      project.project.genre = [generatedIdea.genre || genre];
-      return {
-        value: generatedIdea,
-        validation: `PASS — exactly one quality-checked idea generated for ${generatedIdea.genre}; premise, setting, characters, conflict and ending populated`,
-      };
-    });
+    project = createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story');
+    project.story_creation_mode = selectedMode.storyCreationMode;
+    project.production_mode = selectedMode.productionMode;
+    if (selectedMode.mode === 'story_input_direct_video') {
+      project.story_input = buildRawStoryInput(project.story_input, rawStoryInput);
+    }
+    generatedIdea = (await runGenerateIdeaStageForMode(selectedMode.mode, async () => runStage(
+      'Generate Idea', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
+        const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
+        const ideas = await generateStoryIdeasDirect(
+          project!, buildGenerateIdeaHint(genre, ideaPrompt), 0, byok, client, runtime
+        );
+        if (ideas.length !== 1) throw new Error(`Generate Idea must return exactly one idea; received ${ideas.length}.`);
+        const idea = ideas[0];
+        project!.novel_ideas = [idea];
+        project!.selected_idea_id = idea.idea_id;
+        project!.story_input = { ...project!.story_input, ...buildStoryInputFromIdea(idea) };
+        project!.project.title = idea.title;
+        project!.project.genre = [idea.genre || genre];
+        return {
+          value: idea,
+          validation: `PASS — exactly one quality-checked idea generated for ${idea.genre}; premise, setting, characters, conflict and ending populated`,
+        };
+      }
+    ))) ?? undefined;
     const stage1 = await runStage('Story Input → Story Concept → Outline', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
-      if (!project || !generatedIdea) throw new Error('Stage 0 generated idea is missing.');
+      if (!project || (!generatedIdea && selectedMode.mode !== 'story_input_direct_video')) {
+        throw new Error('The selected mode did not provide a valid Story Input source.');
+      }
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
       project.input_profile = await (await import('../src/core/ai/studioAiClient')).interpretStoryInputDirect(
         project.story_input, byok, client, runtime
       );
-      project.story_concept = await generateStoryConceptDirect(project, generatedIdea, byok, client, runtime);
+      assertStoryInputQualityGate(project.input_profile);
+      project.story_concept = await generateStoryConceptDirect(project, generatedIdea ?? null, byok, client, runtime);
       const outline = await generateMacroOutlineDirect(project, 'Keep the story intimate, filmable, and canon-consistent.', byok, client, runtime);
       macroOutline = outline;
       project.story_bible = {

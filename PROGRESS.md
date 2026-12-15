@@ -1,12 +1,12 @@
 # Chicken — Phase 5 Progress
 
-_Last reviewed: 2026-12-14 (UTC+07:00)_
+_Last reviewed: 2026-12-15 (UTC+07:00)_
 
 ## Repository baseline
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `0d9ba1cc796d0db6940f77868322462034f4a2f2` (status refresh after merged PR #211).
+- Main HEAD at review: `f8e8088f88a0e1a5a29804be0d0e9ad65c06082e` (two status-only commits after PR #221 merge commit `9b44148beb7af4ddde00b50d44616b5b5e41c6f6`).
 
 ## Phase tracker
 
@@ -209,5 +209,24 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Scene-time normalization preserves the original description and deterministically maps Burmese/English intervals plus clock times: DAY `05:00–18:29`, NIGHT `18:30–04:59`. Conflicting or absent time cues remain approval-blocking.
 - Regression coverage added for canonical weather tags, Burmese weather vocabulary including `မိုးမှုန်`, genuine missing-weather rejection, Burmese/English time cues, and clock-time boundaries.
 - **P5.3 tracker status remains unchanged: Next.** This follow-up does not claim P5.3 completion or advance the phase.
-- **Status:** PR #219 opened: https://github.com/cxitzawwai10-dotcom/Chicken/pull/219. CI Run #49454910646 completed successfully: TypeScript, 519/519 unit tests, Web production build, Android Debug/Release APKs, JVM unit tests, and actionlint all passed. The PR remains open and unmerged.
-- **Next:** Keep PR #219 open for review/merge; after merge, continue with P5.3 First Frame & Last Frame Quality. P5.3 remains the next CPQE phase.
+- **Status:** PR #219 was squash-merged into `main` at `a4808c14a49d97cbba4459ba45e10abe906f527d`. CI Run #49454910646 completed successfully: TypeScript, 519/519 unit tests, Web production build, Android Debug/Release APKs, JVM unit tests, and actionlint all passed.
+- **Next:** P5.3 — First Frame & Last Frame Quality remains `Next`.
+
+
+## Merged canon follow-ups after PR #218
+
+- PR #219 — canonical weather and deterministic time normalization — **merged** at `a4808c14a49d97cbba4459ba45e10abe906f527d`.
+- PR #220 — scene-level environment canon handoff — **merged** at `c93339a6958cdca1e81a912c4daf171ffa513c6c`.
+- PR #221 — Burmese character-state negation semantics — **merged** at `9b44148beb7af4ddde00b50d44616b5b5e41c6f6`. CI Run [#49478910389](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49478910389) passed TypeScript, full unit tests, Web production build, Android Debug/Release APKs, and JVM tests; PR Safety Guards Run [#49478910310](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49478910310) passed actionlint.
+- **P5.3 status remains unchanged: Next.** These canon/E2E routing follow-ups do not claim First Frame & Last Frame Quality completion.
+
+## FreeModel E2E raw Story Input routing and tracker synchronization
+
+- PR #222 — [Route raw Story Input and fail closed on invalid E2E modes](https://github.com/cxitzawwai10-dotcom/Chicken/pull/222), branch `fix/e2e-story-input-routing-and-tracker`, based on current `main` HEAD `f8e8088f88a0e1a5a29804be0d0e9ad65c06082e`.
+- Adds the distinct `story_input_direct_video` route: raw `INPUT_STORY_INPUT` initializes the project and bypasses Stage 0 `generateStoryIdeasDirect()`; the remaining modes preserve the existing Generate Idea route.
+- Unknown mode strings now fail closed with an explicit supported-mode error. Story Concept and Macro Outline are blocked until the interpreter's Missing Information Report has no unresolved required fields and its contradiction report is empty.
+- The manual workflow accepts `story_input`, provides a Burmese premise default, and forwards it as `INPUT_STORY_INPUT`. Regression tests cover Stage 0 bypass, raw premise preservation, empty-input rejection, unknown-mode rejection, and missing-information/contradiction blocking.
+- **Files:** exactly `scripts/freemodel-e2e-pipeline.ts`, `.github/workflows/freemodel-e2e-pipeline.yml`, `scripts/freemodel-e2e-pipeline.test.ts`, and `PROGRESS.md`. No `src/core/` files changed.
+- **Status:** PR #222 opened; CI and actionlint validation pending. No live FreeModel generation or physical Android-device test is claimed.
+- **P5.3 tracker status remains unchanged: Next.**
+- **Next:** Complete PR #222 TypeScript, full unit test, Web production build, Android Debug/Release APK, JVM test, and actionlint verification.
