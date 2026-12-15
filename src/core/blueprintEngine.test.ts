@@ -704,19 +704,28 @@ test('normalizeProject legacy migration blocks incomplete story_bible.status=app
 
 test('normalizeProject cleanly migrates complete legacy project and fails closed on corrupted pointers', () => {
   const completeLegacy = seedReadyBlueprintProject();
-  completeLegacy.story_blueprint = null;
   completeLegacy.story_bible.status = 'approved';
   completeLegacy.world.status = 'approved';
   completeLegacy.workflow.architecture_approved = true;
 
-  const migrated = normalizeProject(completeLegacy);
-  assert.equal(migrated.story_blueprint?.status, 'under_review');
-  assert.equal(Boolean(migrated.story_blueprint?.migration_review_required), true);
-  assert.equal(migrated.story_blueprint?.approved_version_id, null);
-  assert.equal(migrated.story_blueprint?.versions[0]?.migrated_from_legacy, true);
-  assert.equal(resolveApprovedBlueprintVersion(migrated.story_blueprint), null);
+  // Recreate the pre-pointer legacy Blueprint shape with explicit visual style.
+  // This fixture represents a complete legacy project, not a missing-style negative case.
+  const legacyBlueprint = buildBlueprintFromProjectFields(completeLegacy);
+  legacyBlueprint.status = 'approved';
+  legacyBlueprint.versions = [];
+  (legacyBlueprint as unknown as Record<string, unknown>).approved_version_id = undefined;
+  (legacyBlueprint as unknown as Record<string, unknown>).approved_content_hash = undefined;
+  (legacyBlueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
+  completeLegacy.story_blueprint = legacyBlueprint;
 
-  // Legacy migration without explicit visual style must remain review-blocked.
+  const migrated = normalizeProject(completeLegacy);
+  assert.equal(migrated.story_blueprint?.status, 'approved');
+  assert.equal(Boolean(migrated.story_blueprint?.migration_review_required), false);
+  assert.ok(migrated.story_blueprint?.approved_version_id);
+  assert.equal(migrated.story_blueprint?.versions[0]?.migrated_from_legacy, true);
+  assert.ok(resolveApprovedBlueprintVersion(migrated.story_blueprint));
+
   // Corrupted pointer validation is exercised against a separately approved, style-complete Blueprint.
   const corrupted = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Approved fixture for pointer integrity');
   corrupted.story_blueprint!.approved_content_hash = 'bph_tampered_hash';
