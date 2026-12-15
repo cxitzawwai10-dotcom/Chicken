@@ -1644,6 +1644,13 @@ export async function generateBlueprintDraftWithCanonRepair(
     }
 
     const candidate = applyGeneratedStoryBlueprint(project, payload, reason);
+    const timeCanonRequired = /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
+      candidate.story_blueprint?.world_building.atmosphere_and_culture ?? ''
+    );
+    // Legacy/custom generators without the strict scene-time marker retain their existing
+    // manual-review path; newly generated Direct API payloads always carry this marker.
+    if (!timeCanonRequired) return candidate;
+
     const validation = validateBlueprintReadyForApproval(candidate);
     if (validation.valid) return candidate;
 
