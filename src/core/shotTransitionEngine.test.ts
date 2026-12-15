@@ -129,7 +129,10 @@ function createTestAiGenerators(): Partial<PipelineAiGenerators> {
       }
       const blueprint = buildBlueprintFromProjectFields(seeded);
       return {
-        main_story_info: blueprint.main_story_info, story_structure: blueprint.story_structure,
+        main_story_info: {
+          ...blueprint.main_story_info,
+          art_visual_style: 'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.',
+        }, story_structure: blueprint.story_structure,
         character_architecture: blueprint.character_architecture,
         world_building: blueprint.world_building, plot_architecture: blueprint.plot_architecture,
         ending_architecture: blueprint.ending_architecture, chapter_outlines: blueprint.chapter_outlines,
