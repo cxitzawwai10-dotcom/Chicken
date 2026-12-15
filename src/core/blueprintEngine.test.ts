@@ -771,6 +771,19 @@ test('Blueprint scene-time normalization maps English and Burmese cues and rejec
   assert.throws(() => normalizeBlueprintSceneTimeCanon(missing), /missing an explicit time-of-day cue/);
 });
 
+test('generated Blueprint with unresolved scene time remains an unapproved repairable draft', () => {
+  const project = seedReadyBlueprintProject();
+  const payload = buildBlueprintFromProjectFields(project);
+  payload.chapter_outlines[0].important_scenes = ['A quiet room with an old desk'];
+  payload.chapter_outlines[1].important_scenes = ['Night at the newspaper archive'];
+
+  const draft = applyGeneratedStoryBlueprint(project, payload);
+  assert.equal(draft.story_blueprint!.status, 'under_review');
+  assert.equal(draft.story_blueprint!.approved_version_id, null);
+  assert.throws(() => approveStoryBlueprintTransaction(draft), /missing an explicit time-of-day cue/);
+  assert.equal(draft.story_blueprint!.approved_version_id, null);
+});
+
 test('Blueprint approval blocks missing or conflicting scene time canon before approval', () => {
   const missing = seedReadyBlueprintProject();
   missing.story_blueprint!.chapter_outlines[0].important_scenes = ['A quiet room'];
