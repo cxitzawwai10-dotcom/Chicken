@@ -814,6 +814,10 @@ test('Blueprint weather and expanded time canon normalize Burmese and clock-time
   conflictingWeather.chapter_outlines[0]!.important_scenes![0] = 'မိုးမှုန်ကျနေပြီး နေပူနေသည်';
   assert.throws(() => normalizeBlueprintSceneTimeCanon(conflictingWeather), /conflicting weather cues/);
 
+  const invalidWeatherTag = structuredClone(blueprint);
+  invalidWeatherTag.chapter_outlines[0]!.important_scenes![0] = '06:00 AM at the station [WEATHER: HAIL]';
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(invalidWeatherTag), /unsupported canonical weather tag/);
+
   assert.match(BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, /\[WEATHER: CLEAR\]/);
   assert.match(BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, /မိုးမှုန်/);
   const sceneSchema = (BLUEPRINT_SCENE_TIME_CANON_SCHEMA.properties as Record<string, unknown>).chapter_outlines as Record<string, unknown>;
