@@ -90,6 +90,8 @@ export const INTERPRET_STORY_INPUT_SCHEMA: Record<string, unknown> = {
     user_defined_facts: { type: 'ARRAY', items: { type: 'STRING' } },
     ai_suggestions: { type: 'ARRAY', items: { type: 'STRING' } },
     contradictions_detected: { type: 'ARRAY', items: { type: 'STRING' } },
+    open_plot_hooks: { type: 'ARRAY', items: { type: 'STRING' } },
+    narrative_questions: { type: 'ARRAY', items: { type: 'STRING' } },
     initial_story_concept: { type: 'STRING' },
     missing_information_report: {
       type: 'ARRAY',
@@ -116,6 +118,8 @@ export const INTERPRET_STORY_INPUT_SCHEMA: Record<string, unknown> = {
     'user_defined_facts',
     'ai_suggestions',
     'contradictions_detected',
+    'open_plot_hooks',
+    'narrative_questions',
     'initial_story_concept',
     'missing_information_report',
   ],
