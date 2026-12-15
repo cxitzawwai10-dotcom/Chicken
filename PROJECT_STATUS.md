@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T13:28:16.024Z
-- **Current main commit:** [0aa1bf27fae3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0aa1bf27fae39d1557db6e911b957931d0d12aea)
+- **Last updated (UTC):** 2026-12-15T13:28:28.624Z
+- **Current main commit:** [0beb1ad4175d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0beb1ad4175d93830401a759b5ca17f08a4dc2ba)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#236](https://github.com/cxitzawwai10-dotcom/Chicken/pull/236) | fix(e2e): make authorized comment reactions non-blocking |
 | [#235](https://github.com/cxitzawwai10-dotcom/Chicken/pull/235) | fix(ai): ensure story idea semantic consistency |
 | [#234](https://github.com/cxitzawwai10-dotcom/Chicken/pull/234) | feat(e2e): add owner-only main comment dispatch |
 | [#233](https://github.com/cxitzawwai10-dotcom/Chicken/pull/233) | fix: guard FreeModel E2E request and retry budgets |
 | [#232](https://github.com/cxitzawwai10-dotcom/Chicken/pull/232) | feat: add zero-token Burmese plot reader across story stages |
-| [#231](https://github.com/cxitzawwai10-dotcom/Chicken/pull/231) | feat: natural spoken Burmese dialogue in final video output |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#236](https://github.com/cxitzawwai10-dotcom/Chicken/pull/236) | fix(e2e): make authorized comment reactions non-blocking | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49550642317) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
