@@ -660,7 +660,6 @@ export function applyGeneratedStoryBlueprint(
   const newVersionNum = prevVersion + 1;
 
   let constructed = buildBlueprintFromProjectFields(next, payload);
-  constructed = normalizeBlueprintSceneTimeCanon(constructed);
   constructed.current_version_number = newVersionNum;
   constructed.status = 'under_review';
   // Preserve existing verified canon pointer while new draft is under review!
