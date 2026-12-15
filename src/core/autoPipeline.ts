@@ -329,7 +329,6 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
     ['Character Position', shot.character_position], ['Character Action', shot.character_action],
     ['Facial Expression', shot.facial_expression], ['Color Palette', shot.color_palette],
     ['Negative Prompt', shot.negative_prompt], ['Continuity Notes', shot.continuity_notes],
-    ['Voice Direction', shot.voice_direction],
   ];
   return fields.flatMap(([label, prompt]) => {
     const visualText = identityLabels.reduce(
@@ -345,11 +344,12 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
 function validateBurmeseSpokenDialogue(project: NovelProject, shot: ShotRecord): string[] {
   const language = project.story_input.language?.trim().toLocaleLowerCase() ?? '';
   if (!/^(myanmar|burmese|မြန်မာ)(?:\b|$)/iu.test(language)) return [];
-  if (!shot.dialogue.trim()) return [];
-  if (!containsMyanmarScript(shot.dialogue)) {
+  const dialogue = shot.dialogue ?? '';
+  if (!dialogue.trim()) return [];
+  if (!containsMyanmarScript(dialogue)) {
     return [`Burmese spoken dialogue: Shot ${shot.shot_id} must retain spoken lines in natural Burmese script.`];
   }
-  const stiffLiteraryPhrasing = /ကျွန်ုပ်|သင့်အား|ဖြစ်ပွားခဲ့သည်|၎င်း၏/u.test(shot.dialogue);
+  const stiffLiteraryPhrasing = /ကျွန်ုပ်|သင့်အား|ဖြစ်ပွားခဲ့သည်|၎င်း၏/u.test(dialogue);
   return stiffLiteraryPhrasing
     ? [`Burmese spoken dialogue: Shot ${shot.shot_id} contains stiff literary phrasing; use natural spoken Burmese.`]
     : [];
