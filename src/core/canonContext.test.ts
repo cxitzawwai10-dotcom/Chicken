@@ -1081,11 +1081,11 @@ test('Approved Environment Identity Lock preserves approved location, layout, ni
 
 test('Environment lock consumes scene-level canonical time and weather tags from the matching approved chapter scene', () => {
   const project = createEnvironmentLockedProject();
-  const draft = buildStoryBlueprintDraft(project);
-  draft.chapter_outlines[0].important_scenes = [
+  project.story_blueprint!.chapter_outlines[0].important_scenes = [
     'A morning scene at the station [DAY] [WEATHER: CLEAR]',
     'A night scene at the station [NIGHT] [WEATHER: RAIN]',
   ];
+  const draft = buildStoryBlueprintDraft(project);
   const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
   const scene = createEnvironmentScene(approved, 'SCN_ENV_DAY', 1);
   scene.day_or_night = 'DAY';
@@ -1111,7 +1111,7 @@ test('Shared canonical time parser resolves Burmese and English intervals consis
 
 test('Environment visual style uses dedicated art_visual_style instead of prose writing_style', () => {
   const project = createEnvironmentLockedProject();
-  const mainInfo = project.story_blueprint!.main_story_info as typeof project.story_blueprint.main_story_info & Record<string, unknown>;
+  const mainInfo = project.story_blueprint!.main_story_info as unknown as Record<string, unknown>;
   mainInfo.art_visual_style = 'Photorealistic cinematic rendering';
   project.story_bible.writing_style = 'Literary Burmese prose';
   const draft = buildStoryBlueprintDraft(project);
