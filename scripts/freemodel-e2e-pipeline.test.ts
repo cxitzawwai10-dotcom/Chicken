@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, resolveApprovedTargetChapterCount, assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
@@ -396,4 +396,18 @@ test('Markdown report includes every generated shot beyond the three-shot quick 
     assert.ok(report.includes(prompt.boxes.box2LastFrame), `Truncated last frame for ${prompt.shotId}`);
     assert.ok(report.includes(prompt.boxes.box3CompleteMotionAndCinematic), `Truncated motion for ${prompt.shotId}`);
   }
+});
+
+
+test('requested chapter limit rejects values outside the approved 2–12 range without clamping', () => {
+  const project = createEmptyProject('E2E_CHAPTER_LIMIT', 'Chapter Limit');
+  for (const invalid of [1, 13, 2.5]) {
+    project.story_input.target_chapters = invalid;
+    assert.throws(
+      () => resolveApprovedTargetChapterCount(project, 'Test chapter limit'),
+      /target_chapters must be an integer between 2 and 12/
+    );
+  }
+  project.story_input.target_chapters = 7;
+  assert.equal(resolveApprovedTargetChapterCount(project, 'Test chapter limit'), 7);
 });
