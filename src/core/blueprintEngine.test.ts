@@ -811,7 +811,7 @@ test('Blueprint weather and expanded time canon normalize Burmese and clock-time
   assert.throws(() => normalizeBlueprintSceneTimeCanon(missingWeather), /missing an explicit weather cue/);
 
   const conflictingWeather = structuredClone(blueprint);
-  conflictingWeather.chapter_outlines[0]!.important_scenes![0] = 'မိုးမှုန်ကျနေပြီး နေပူနေသည်';
+  conflictingWeather.chapter_outlines[0]!.important_scenes![0] = 'မနက်ပိုင်းတွင် မိုးမှုန်ကျနေပြီး နေပူနေသည်';
   assert.throws(() => normalizeBlueprintSceneTimeCanon(conflictingWeather), /conflicting weather cues/);
 
   const invalidWeatherTag = structuredClone(blueprint);
