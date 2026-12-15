@@ -343,7 +343,6 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
       return [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`];
     }
     return [];
-      : [];
   });
 }
 
