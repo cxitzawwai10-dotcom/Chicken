@@ -735,6 +735,13 @@ test('normalizeProject cleanly migrates complete legacy project and fails closed
     chapter_outlines: legacyVersion.chapter_outlines,
   });
   completeLegacy.story_blueprint = legacyBlueprint;
+  const legacyReadiness = validateBlueprintReadyForApproval(completeLegacy);
+  assert.equal(legacyReadiness.valid, true, legacyReadiness.reason);
+  assert.equal(
+    legacyVersion.content_hash,
+    computeBlueprintContentHash(legacyVersion),
+    'Legacy version hash must match its explicit visual-style payload.'
+  );
 
   const migrated = normalizeProject(completeLegacy);
   assert.equal(migrated.story_blueprint?.status, 'approved');
