@@ -661,6 +661,30 @@ function resolveCanonicalCharacterId(
 ): string {
   const key = normalizeCharacterIdentityKey(label);
   if (!key) throw new Error(`Character identity is missing in ${context}.`);
+
+  // Accept combined references only when ID and full canonical name independently resolve to the same approved character.
+  const combinedReference = label.trim().match(
+    new RegExp('^([A-Za-z][A-Za-z0-9_-]*)(?::\\s*|\\s*\\(\\s*|\\s+)(.+?)\\s*\\)?$')
+  );
+  if (combinedReference) {
+    const [, rawId, rawName] = combinedReference;
+    const idKey = normalizeCharacterIdentityKey(rawId);
+    const nameKey = normalizeCharacterIdentityKey(rawName);
+    const idMatches = candidates.filter((entry) => normalizeCharacterIdentityKey(entry.character_id) === idKey);
+    const looksLikeCharacterId = /^CHAR(?:ACTER)?[_-]/i.test(rawId) || idMatches.length > 0;
+    if (looksLikeCharacterId) {
+      if (idMatches.length !== 1) throw new Error('Unknown canonical character_id "' + rawId + '" in ' + context + '; use an ID from the Approved Blueprint.');
+      const nameMatches = candidates.filter((entry) =>
+        normalizeCharacterIdentityKey(entry.name) === nameKey ||
+        normalizeCharacterIdentityKey(entry.localized_name_my) === nameKey
+      );
+      if (nameMatches.length !== 1 || nameMatches[0].character_id !== idMatches[0].character_id) {
+        throw new Error('Character reference "' + label + '" in ' + context + ' has a canonical ID/name mismatch or ambiguous name; use the exact approved character_id.');
+      }
+      return idMatches[0].character_id;
+    }
+  }
+
   const matches = candidates.filter(
     (entry) =>
       normalizeCharacterIdentityKey(entry.character_id) === key ||

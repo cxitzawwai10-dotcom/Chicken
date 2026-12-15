@@ -676,6 +676,59 @@ test('missing approved visual attributes remain unspecified instead of borrowing
   assert.doesNotMatch(context.character_identity_lock, /INVENTED LONG SILVER HAIR AND SCAR/);
 });
 
+test('canonical character ID plus name references resolve only when both identify the same approved character', () => {
+  const project = createApprovedBlueprintProject();
+  const canonical = resolveApprovedCanonContext(project).character_architecture[0];
+  assert.ok(canonical);
+
+  const makeScene = (characterLabel: string, dialogueLabel = characterLabel): SceneRecord => ({
+    scene_id: 'SCN_COMBINED_CANON_REFERENCE',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Combined Canon Reference',
+    location: 'Yangon',
+    interior_or_exterior: 'INT',
+    day_or_night: 'DAY',
+    characters: [characterLabel],
+    character_ids: [],
+    action: 'The character speaks.',
+    dialogue: [{ character: dialogueLabel, line: 'မင်္ဂလာပါ။' }],
+    emotional_tone: 'Neutral',
+    scene_description: 'A quiet room.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  });
+
+  for (const reference of [
+    canonical.character_id + ' ' + canonical.name,
+    canonical.character_id + ': ' + canonical.name,
+    canonical.character_id + ' (' + canonical.name + ')',
+  ]) {
+    const stamped = stampSceneCanonicalCharacterIds(project, makeScene(reference));
+    assert.deepEqual(stamped.character_ids, [canonical.character_id]);
+    assert.deepEqual(stamped.dialogue.map((line) => line.character_id), [canonical.character_id]);
+    assert.equal(stamped.dialogue[0]?.character, canonical.name);
+  }
+
+  assert.throws(
+    () => stampSceneCanonicalCharacterIds(project, makeScene(canonical.character_id + ' Wrong Name')),
+    /ID\/name mismatch|does not match/
+  );
+  assert.throws(
+    () => stampSceneCanonicalCharacterIds(project, makeScene('CHAR_UNKNOWN Ma Thiri Aung')),
+    /Unknown canonical character_id/
+  );
+  assert.throws(
+    () => stampSceneCanonicalCharacterIds(
+      project,
+      makeScene(canonical.character_id, canonical.character_id + ' Wrong Name')
+    ),
+    /ID\/name mismatch|does not match/
+  );
+});
+
 test('canonical character resolution rejects ambiguous names instead of selecting a positional fallback', () => {
   const project = createEmptyProject('PROJECT_AMBIGUOUS', 'Ambiguous');
   const makeCharacter = (character_id: string) => ({
