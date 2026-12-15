@@ -589,7 +589,7 @@ export function normalizeStoryIdeaDecisionTiming(premise: string, ending: string
   const trimmedEnding = ending.trim();
   const normalizedEnding = /^\s*at the climax\b/i.test(trimmedEnding)
     ? trimmedEnding
-    : \`At the climax, \${trimmedEnding.replace(/^[,:\s]+/, '')}\`;
+    : `At the climax, ${trimmedEnding.replace(/^[,:\s]+/, '')}`;
   return { premise, ending: normalizedEnding, conflict };
 }
 
@@ -611,10 +611,10 @@ export function assertStoryInputQualityGate(
   const unresolvedContradictions = contradictions.map((item) => item.trim()).filter(Boolean);
   if (unresolvedRequired.length || unresolvedContradictions.length) {
     const details = [
-      unresolvedRequired.length ? \`required information unresolved: \${unresolvedRequired.map((item) => item.field).join(', ')}\` : '',
-      unresolvedContradictions.length ? \`contradictions detected: \${unresolvedContradictions.join('; ')}\` : '',
+      unresolvedRequired.length ? `required information unresolved: ${unresolvedRequired.map((item) => item.field).join(', ')}` : '',
+      unresolvedContradictions.length ? `contradictions detected: ${unresolvedContradictions.join('; ')}` : '',
     ].filter(Boolean).join('; ');
-    throw new Error(\`Story Input quality gate blocked before Concept/Outline: \${details}.\`);
+    throw new Error(`Story Input quality gate blocked before Concept/Outline: ${details}.`);
   }
 }
 
@@ -622,11 +622,11 @@ export function buildStoryInputProfilePromptContext(profile: StoryInputProfile |
   return JSON.stringify(profile ?? null, null, 2);
 }
 
-const STORY_INPUT_FACT_PRESERVATION_RULES = \`AUTHOR FACT PRESERVATION (MANDATORY):
+const STORY_INPUT_FACT_PRESERVATION_RULES = `AUTHOR FACT PRESERVATION (MANDATORY):
 - Treat extracted facts and user_defined_facts from INPUT PROFILE as authoritative user-provided facts; preserve meaning and causal relationships through Concept, Macro Outline, and Blueprint.
 - Preserve stated funding/resource source, legal asset ownership and shares, transfer/consent authority, debt/lien status, antagonist/buyer motive, intended action, constraints, and causal climax resolution.
 - AI suggestions are not user-confirmed canon. Never promote them to facts.
-- Never invent missing funding, ownership rights, debt/lien status, motives, permissions, or causal outcomes. Keep unknowns unresolved and do not contradict the Interpreter report.\`;
+- Never invent missing funding, ownership rights, debt/lien status, motives, permissions, or causal outcomes. Keep unknowns unresolved and do not contradict the Interpreter report.`;
 
 
 export async function generateStoryIdeasDirect(
@@ -741,18 +741,18 @@ export async function generateStoryConceptDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<StoryConceptState> {
-  const prompt = \`Develop a cohesive Story Concept for Cinematic AI Studio.
-\${buildBurmeseCharacterEnglishCoreInstruction()}
-\${STORY_INPUT_FACT_PRESERVATION_RULES}
+  const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
+${buildBurmeseCharacterEnglishCoreInstruction()}
+${STORY_INPUT_FACT_PRESERVATION_RULES}
 STORY INPUT:
-\${JSON.stringify(project.story_input, null, 2)}
+${JSON.stringify(project.story_input, null, 2)}
 INPUT PROFILE & USER-DEFINED FACTS:
-\${buildStoryInputProfilePromptContext(project.input_profile)}
+${buildStoryInputProfilePromptContext(project.input_profile)}
 SELECTED IDEA:
-\${JSON.stringify(selectedIdea ?? null, null, 2)}
+${JSON.stringify(selectedIdea ?? null, null, 2)}
 VISUAL STYLE DIRECTION:
-\${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
-Write concept_summary, logline, target_tone, and visual_direction in concise canonical English. Return natural Burmese character names only in character_architecture.localized_name_my.\`;
+${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
+Write concept_summary, logline, target_tone, and visual_direction in concise canonical English. Return natural Burmese character names only in character_architecture.localized_name_my.`;
 
   const raw = await executeStudioStructuredJson<{
     concept_summary: string;
