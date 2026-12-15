@@ -333,7 +333,7 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
   return fields.flatMap(([label, prompt]) => {
     const visualText = identityLabels.reduce(
       (text, labelValue) => text.split(labelValue).join(' '),
-      stripNonVisualIdentityMetadata(prompt)
+      stripNonVisualIdentityMetadata(prompt ?? '')
     );
     return containsMyanmarScript(visualText)
       ? [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`]
