@@ -590,14 +590,17 @@ function normalizeStoryIdeaDecisionTiming(premise: string, ending: string, confl
 } {
   const hasUnresolvedChoice = /\b(must choose|must decide|faces a choice|cannot decide|whether to)\b/i.test(premise);
   const endingResolvesChoice = /\b(chooses|decides|chooses to|ultimately|in the climax|at the climax|finally)\b/i.test(ending);
-  if (!hasUnresolvedChoice || !endingResolvesChoice) return { premise, ending, conflict };
+  const normalizedEnding = /^\\s*at the climax\\b/i.test(ending.trim())
+    ? ending.trim()
+    : `At the climax, ${ending.trim().replace(/^[,:\\s]+/, '')}`;
+  if (!hasUnresolvedChoice || !endingResolvesChoice) return { premise, ending: normalizedEnding, conflict };
   const alignedPremise = /\b(unresolved until the climax|resolved during the climax)\b/i.test(premise)
     ? premise
     : `${premise.trim()} The central decision remains unresolved until the climax and is made only when the climax threat becomes immediate.`;
   const alignedConflict = /same immediate threat/i.test(conflict)
     ? conflict
     : `${conflict.trim()} The story-clock deadline culminates in the same immediate threat resolved by the protagonist's climactic decision.`;
-  return { premise: alignedPremise, ending: ending.trim(), conflict: alignedConflict };
+  return { premise: alignedPremise, ending: normalizedEnding, conflict: alignedConflict };
 }
 
 export async function generateStoryIdeasDirect(
@@ -619,7 +622,8 @@ FIELD REQUIREMENTS:
 - setting_and_era: a concrete, internally consistent world, place, and time. If title or premise names a real place, setting_and_era must identify that same real place directly and must not call it "-inspired"; if the setting is fictional/inspired, title and premise must label it consistently as fictional/inspired.
 - main_character_concept: protagonist identity, goal, motivation, and agency.
 - central_conflict: the main obstacle, stakes, opposing forces, and an explicit story-clock deadline whose consequence is the same threat faced in the climax.
-- planned_ending: a plausible resolution direction consistent with the premise; resolve the premise's open decision during the climax, never describe it as already decided before the climax.
+- planned_ending: MUST begin with the exact format "At the climax, ...". It describes the final climax/ending resolution of the premise's unresolved dilemma, not an earlier decision; keep the protagonist's choice genuinely unresolved through Acts 1–2 and state the actual choice only at the climax.
+- self_contained_backstory_accounting: explicitly establish the exact source and ownership of every sum of money, funding, tools, transport, property, or other resource used by any character; never introduce unexplained funds/resources later. If an asset is disputed, state its legal owner, ownership shares, transfer/consent authority, and any relevant debt or lien status. State the antagonist/buyer's concrete motive, intended action, constraints, and the causal reason their plan succeeds, fails, or is abandoned in the ending. Do not leave the ending dependent on an unexplained buyer withdrawal or unexplained change of motive.
 - unique_hook: the distinctive element that makes this story unlike a generic genre template.
 - short_synopsis: beginning, development, climax direction, and ending in a concise arc.
 - cinematic_appeal: specific filmable environments, actions, visual moments, and atmosphere.
@@ -763,8 +767,8 @@ export async function interpretStoryInputDirect(
 Perform MODULE 01 (INPUT INTERPRETER) tasks:
 1. Extract title, genre, setting, theme, characters, conflict, and ending. Put "unknown" if not specified by the user.
 2. Separate strict user_defined_facts from optional ai_suggestions (in Burmese).
-3. Detect any contradictions or gaps.
-4. Produce a Missing Information Report with helpful Burmese questions so the user can clarify missing elements before building Story Architecture.
+3. Detect genuine contradictions and gaps. IMPORTANT TIMELINE RULE: planned_ending describes the climax/ending resolution of the premise's unresolved dilemma. It is NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2 and planned_ending states the choice they finally make at the climax. Treat that as a coherent unresolved-to-resolved timeline. Report a decision-timing contradiction only when the premise already makes the supposedly unresolved choice before the climax, the ending places the choice before its stated climax, or the ending does not resolve the dilemma consistently. This timeline rule does NOT excuse contradictions in other facts or missing essential information.
+4. Produce a Missing Information Report with helpful Burmese questions so the user can clarify missing elements before building Story Architecture. Keep the Story Input Quality Gate fail-closed: unresolved genuine contradictions and missing required facts must remain reported and must not be silently inferred, defaulted, or waived.
 5. Summarize an Initial Story Concept in Burmese (DO NOT write novel chapters or prose yet).
 
 USER STORY INPUT:
