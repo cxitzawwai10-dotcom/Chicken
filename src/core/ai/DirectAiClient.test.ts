@@ -986,8 +986,8 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   });
 
   // Regression: an unresolved Acts 1–2 dilemma plus its planned climax choice is coherent, not contradictory.
-  project.story_input.raw_idea = 'The protagonist remains undecided during Acts 1–2 about whether to expose the port fraud or protect her brother.';
-  project.story_input.planned_ending = 'At the climax, she exposes the fraud and protects her brother through the evidence.';
+  project.story_input.raw_idea = 'Act 1 mystery hook: the tea shop deed is recorded under the late husband’s brother, but the widow has operated the shop for years and discovers a debt entry that appears to pledge it twice. She investigates the original ledger and competing deed records; the discrepancy is the central mystery, not an established transfer.';
+  project.story_input.planned_ending = 'At the climax, the original registry and signed loan ledger prove the widow holds legal title, her late husband alone owed the lender, and the brother’s duplicate pledge was unauthorized; the characters expose the forgery and clear the valid debt.';
   const interpreted = await interpretStoryInputDirect(project.story_input, byok, client, {
     transportMode: 'web_gateway',
     fetchImpl: makeCapturingFetch({
@@ -1006,6 +1006,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     }),
   });
   assert.deepEqual(interpreted.contradictions_detected, []);
+  assert.doesNotThrow(() => assertStoryInputQualityGate(interpreted), 'a disputed deed/debt hook resolved by planned_ending must not block Concept/Outline');
   assert.match(String(seenContexts[2]?.prompt), /planned_ending[\s\S]*climax\/ending resolution/i);
   assert.match(String(seenContexts[2]?.prompt), /NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2/i);
   assert.match(String(seenContexts[2]?.prompt), /must remain reported.*must not be silently inferred/i);
