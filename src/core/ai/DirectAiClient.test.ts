@@ -1991,6 +1991,7 @@ test('Story Input quality gate accepts resolved Act 1 deed/debt mystery hooks bu
     missing_information_report: [{
       field: 'asset_legal_ownership',
       question_my: 'ပိုင်ဆိုင်မှုစာချုပ်အရ တရားဝင်ပိုင်ရှင်က မည်သူနည်း။',
+      user_answer: null,
       importance: 'required' as const,
       status: 'missing' as const,
     }],
