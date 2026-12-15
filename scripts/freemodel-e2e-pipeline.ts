@@ -234,6 +234,128 @@ type RequestCapture = { status: number; usagePromise: Promise<Usage>; finishReas
 const ZERO_USAGE: Usage = { inputTokens: null, outputTokens: null, totalTokens: null };
 const stages: StageRecord[] = [];
 const captures: RequestCapture[] = [];
+let activeE2EStageName = '';
+let activeE2ERequestBudget = new E2ERequestBudgetGuard();
+
+export const MAX_CONSECUTIVE_IDENTICAL_FAILURES = 3;
+export const DEFAULT_MAX_E2E_LLM_CALLS = 45;
+export const DEFAULT_MAX_E2E_STAGE_CALLS = 15;
+
+export type E2ERequestBudgetLimits = {
+  maxTotalCalls: number;
+  maxStageCalls: number;
+  maxConsecutiveIdenticalFailures: number;
+};
+
+export function resolveE2ERequestBudgetLimits(
+  env: NodeJS.ProcessEnv = process.env
+): E2ERequestBudgetLimits {
+  const readLimit = (name: string, fallback: number): number => {
+    const raw = env[name]?.trim();
+    if (!raw) return fallback;
+    const parsed = Number(raw);
+    if (!Number.isSafeInteger(parsed) || parsed < 1) {
+      throw new Error(`${name} must be a positive safe integer; received an invalid value.`);
+    }
+    return parsed;
+  };
+  return {
+    maxTotalCalls: readLimit('MAX_E2E_LLM_CALLS', DEFAULT_MAX_E2E_LLM_CALLS),
+    maxStageCalls: readLimit('MAX_E2E_STAGE_CALLS', DEFAULT_MAX_E2E_STAGE_CALLS),
+    maxConsecutiveIdenticalFailures: MAX_CONSECUTIVE_IDENTICAL_FAILURES,
+  };
+}
+
+export class E2ERequestBudgetGuard {
+  readonly limits: E2ERequestBudgetLimits;
+  private totalRequests = 0;
+  private readonly stageRequests = new Map<string, number>();
+  private lastFailureSignature: string | null = null;
+  private consecutiveIdenticalFailures = 0;
+
+  constructor(limits: E2ERequestBudgetLimits = resolveE2ERequestBudgetLimits()) {
+    this.limits = { ...limits };
+  }
+
+  beforeDispatch(stage: string): void {
+    const stageCount = this.stageRequests.get(stage) ?? 0;
+    if (this.consecutiveIdenticalFailures >= this.limits.maxConsecutiveIdenticalFailures) {
+      throw new Error(
+        `E2E request budget blocked dispatch: circuit breaker reached ${this.consecutiveIdenticalFailures} consecutive identical failures (limit ${this.limits.maxConsecutiveIdenticalFailures}); stage=${stage}, total=${this.totalRequests}.`
+      );
+    }
+    if (this.totalRequests >= this.limits.maxTotalCalls) {
+      throw new Error(
+        `E2E request budget exhausted: total LLM request limit ${this.limits.maxTotalCalls} reached before dispatch; stage=${stage}, actual=${this.totalRequests}.`
+      );
+    }
+    if (stageCount >= this.limits.maxStageCalls) {
+      throw new Error(
+        `E2E request budget exhausted: stage "${stage}" request limit ${this.limits.maxStageCalls} reached before dispatch; stageActual=${stageCount}, totalActual=${this.totalRequests}.`
+      );
+    }
+    this.totalRequests += 1;
+    this.stageRequests.set(stage, stageCount + 1);
+  }
+
+  recordSuccess(): void {
+    this.lastFailureSignature = null;
+    this.consecutiveIdenticalFailures = 0;
+  }
+
+  recordFailure(signature: string): void {
+    if (signature === this.lastFailureSignature) this.consecutiveIdenticalFailures += 1;
+    else {
+      this.lastFailureSignature = signature;
+      this.consecutiveIdenticalFailures = 1;
+    }
+  }
+
+  summary(): {
+    limits: E2ERequestBudgetLimits;
+    totalActualRequests: number;
+    perStageRequests: Record<string, number>;
+    consecutiveIdenticalFailures: number;
+  } {
+    return {
+      limits: { ...this.limits },
+      totalActualRequests: this.totalRequests,
+      perStageRequests: Object.fromEntries([...this.stageRequests.entries()].sort(([a], [b]) => a.localeCompare(b))),
+      consecutiveIdenticalFailures: this.consecutiveIdenticalFailures,
+    };
+  }
+}
+
+function requestIdentity(input: RequestInfo | URL, init?: RequestInit): string {
+  const rawUrl = input instanceof Request ? input.url : String(input);
+  let path = '[invalid-url]';
+  try { path = new URL(rawUrl, 'https://e2e.invalid').pathname; } catch { /* Keep a sanitized fallback. */ }
+  const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+  return `${method} ${path}`;
+}
+
+export function createBudgetedFetch(
+  baseFetch: typeof fetch,
+  guard: E2ERequestBudgetGuard,
+  getStageName: () => string
+): typeof fetch {
+  return async (input, init) => {
+    const stage = getStageName() || 'Unassigned';
+    const identity = requestIdentity(input, init);
+    guard.beforeDispatch(stage);
+    try {
+      const response = await baseFetch(input, init);
+      if (response.status >= 200 && response.status < 300) guard.recordSuccess();
+      else guard.recordFailure(`${identity} HTTP ${response.status}`);
+      return response;
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'Error';
+      const message = sanitizeDiagnosticText(error instanceof Error ? error.message : String(error));
+      guard.recordFailure(`${identity} NETWORK ${name}: ${message}`);
+      throw error;
+    }
+  };
+}
 
 export function stripThinkTags(value: string): string {
   return value.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
@@ -315,8 +437,9 @@ function finishReasonFromText(text: string): string | null {
 }
 
 function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
+  const budgetedFetch = createBudgetedFetch(baseFetch, activeE2ERequestBudget, () => activeE2EStageName);
   return async (input, init) => {
-    const response = await baseFetch(input, init);
+    const response = await budgetedFetch(input, init);
     const bodyCopy = response.clone();
     const responseTextPromise = bodyCopy.text();
     const usagePromise = responseTextPromise.then(usageFromText).catch(() => ZERO_USAGE);
@@ -480,6 +603,7 @@ async function runStage<T>(
   stages.push(record);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`${name} exceeded ${timeoutMs}ms`)), timeoutMs);
+  activeE2EStageName = name;
   try {
     const result = await task(controller.signal);
     record.status = 'success';
@@ -492,6 +616,7 @@ async function runStage<T>(
     throw error;
   } finally {
     clearTimeout(timer);
+    activeE2EStageName = '';
     const stageCaptures = captures.slice(firstCapture);
     record.latencyMs = Date.now() - start;
     record.requests = stageCaptures.length;
@@ -540,6 +665,7 @@ export function buildMarkdownReport(input: {
   continuityFindings?: ChapterContinuityFinding[];
   error?: string;
 }): string {
+  const requestBudget = activeE2ERequestBudget.summary();
   const rows = stages.map((stage) =>
     `| ${stage.name} | ${stage.status.toUpperCase()} | ${stage.latencyMs} ms | ${stage.httpStatus ?? 'N/A'} | ${stage.tokenUsage.inputTokens ?? 'N/A'} / ${stage.tokenUsage.outputTokens ?? 'N/A'} / ${stage.tokenUsage.totalTokens ?? 'N/A'} | ${stage.finishReasons.join(', ') || 'N/A'} | ${stage.validation.replaceAll('|', '\\|')} |`
   ).join('\n');
@@ -580,6 +706,15 @@ export function buildMarkdownReport(input: {
     '| Stage | Status | Latency | HTTP | Tokens (in / out / total) | finish_reason | Validation |',
     '|---|---:|---:|---:|---:|---|---|',
     rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A | N/A |',
+    '',
+    '## LLM Request Budget',
+    '',
+    `- Configured total limit: ${requestBudget.limits.maxTotalCalls}`,
+    `- Configured per-stage limit: ${requestBudget.limits.maxStageCalls}`,
+    `- Consecutive identical-failure limit: ${requestBudget.limits.maxConsecutiveIdenticalFailures}`,
+    `- Total actual provider requests: ${requestBudget.totalActualRequests}`,
+    `- Per-stage request counts: ${JSON.stringify(requestBudget.perStageRequests)}`,
+    `- Current identical-failure streak: ${requestBudget.consecutiveIdenticalFailures}`,
     '',
     input.continuityFindings?.length ? [
       '## Unresolved Critical Chapter Continuity Findings',
@@ -634,6 +769,10 @@ export async function runSmokeTest(): Promise<void> {
   const ideaPrompt = process.env.INPUT_IDEA_PROMPT?.trim() || '';
   const rawStoryInput = process.env.INPUT_STORY_INPUT?.trim() || '';
   if (apiKey) console.log(`::add-mask::${apiKey}`);
+  activeE2ERequestBudget = new E2ERequestBudgetGuard(resolveE2ERequestBudgetLimits());
+  activeE2EStageName = '';
+  stages.length = 0;
+  captures.length = 0;
   const finalPrompts: Array<{ shotId: string; sceneTitle: string; boxes: ReturnType<typeof formatShotThreeBoxes> }> = [];
   let projectTitle: string | undefined;
   let generatedIdea: StoryIdeaItem | undefined;
@@ -812,7 +951,7 @@ export async function runSmokeTest(): Promise<void> {
     });
     const output = {
       result: 'success', provider: 'Custom / FreeModel', baseUrl, model, mode: selectedMode.mode, genre, ideaPrompt,
-      generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
+      generatedIdea, approvedChapterCount, continuityFindings, stages, requestBudget: activeE2ERequestBudget.summary(), projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
       inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint,
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
@@ -826,7 +965,7 @@ export async function runSmokeTest(): Promise<void> {
     const baseMessage = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
     const findingsSummary = buildChapterContinuityFailureSummary(continuityFindings);
     const message = sanitizeDiagnosticText([baseMessage, findingsSummary].filter(Boolean).join('\n'));
-    const output = { result: 'failed', provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
+    const output = { result: 'failed', requestBudget: activeE2ERequestBudget.summary(), provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings, error: message });
     await writeReport(report, output);
     try {
