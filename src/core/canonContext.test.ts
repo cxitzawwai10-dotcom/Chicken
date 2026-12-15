@@ -1122,7 +1122,7 @@ test('Approved Environment Identity Lock recognizes canonical weather tags and B
 });
 
 test('Approved Environment Identity Lock still rejects genuinely missing weather', () => {
-  const project = createEnvironmentLockedProject('');
+  const project = createEnvironmentLockedProject('clear of debris');
   assert.throws(
     () => buildApprovedEnvironmentIdentityLock(project, createEnvironmentScene(project)),
     /Missing approved Blueprint weather for Scene SCN_ENV_001/
