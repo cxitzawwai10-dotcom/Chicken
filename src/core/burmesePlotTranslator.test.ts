@@ -217,3 +217,32 @@ test('translation never mutates canonical English story or Blueprint fields', as
   assert.equal(repository.projectWrites, 0);
   assert.equal(repository.state?.ui_preferences.plot_translation_cache !== undefined, true);
 });
+
+test('keeps cache owner-scoped and evicts least-recently-used entries above the bound', async () => {
+  const repository = new MemoryWorkspaceRepository();
+  let tick = 0;
+  const cache = new PlotTranslationCache(
+    repository as unknown as StorageRepository,
+    2,
+    () => new Date(1_800_000_000_000 + tick++ * 1000).toISOString(),
+  );
+  const base = {
+    ownerId: 'owner-a',
+    projectId: 'project-a',
+    targetId: 'target',
+    packVersion: BURMESE_LANGUAGE_PACK_VERSION,
+  };
+  await cache.set({ ...base, sourceHash: 'hash-1' }, 'စာတစ်');
+  await cache.set({ ...base, sourceHash: 'hash-2' }, 'စာနှစ်');
+  await cache.set({ ...base, sourceHash: 'hash-3' }, 'စာသုံး');
+
+  assert.equal(await cache.get({ ...base, sourceHash: 'hash-1' }), null);
+  assert.equal(await cache.get({ ...base, sourceHash: 'hash-2' }), 'စာနှစ်');
+  assert.equal(await cache.get({ ...base, sourceHash: 'hash-3' }), 'စာသုံး');
+  assert.equal(await cache.get({ ...base, ownerId: 'owner-b', sourceHash: 'hash-2' }), null);
+
+  const stored = repository.state?.ui_preferences.plot_translation_cache as {
+    entries: Record<string, unknown>;
+  };
+  assert.equal(Object.keys(stored.entries).length, 2);
+});
