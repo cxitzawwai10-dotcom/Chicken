@@ -642,7 +642,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
       let weatherState: string | undefined;
 
       if (enforceSceneTimeCanon) {
-        const invalidMeridiemClock = [...text.matchAll(/\b(\d{1,2})\s*(AM|PM)\b/gi)]
+        const invalidMeridiemClock = [...text.matchAll(/(?<![:\d])\b(\d{1,2})(?::[0-5]\d)?\s*(AM|PM)\b/gi)]
           .some((match) => Number(match[1]) < 1 || Number(match[1]) > 12);
         if (invalidMeridiemClock) {
           throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains an invalid clock time; repair it before approval.`);
