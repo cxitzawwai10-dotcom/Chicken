@@ -11,8 +11,12 @@ import {
   syncBlueprintToProjectCore,
   updateBlueprintSectionTransaction,
   validateBlueprintReferenceIntegrity,
+  normalizeBlueprintSceneTimeCanon,
 } from './blueprintEngine';
 import { resolveApprovedBlueprintVersion } from './blueprintHash';
+import { buildApprovedEnvironmentIdentityLock } from './canonContext';
+import { validateApprovedNovelSnapshotForProcess02Sync } from './twoStageProcess';
+import { BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES, BLUEPRINT_SCENE_TIME_CANON_SCHEMA, BLUEPRINT_CHAPTER_OUTLINES_SECTION_TIME_SCHEMA, PROCESS02_SCENE_TIME_CANON_SCHEMA } from './ai/studioAiClient';
 import { initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
 import {
   applyCompleteNovelEditsTransaction,
@@ -23,7 +27,7 @@ import {
   createEmptyProject,
   normalizeProject,
 } from './studioEngine';
-import type { NovelProject } from './types';
+import type { NovelProject, SceneRecord } from './types';
 
 function seedReadyBlueprintProject(): NovelProject {
   const project = createEmptyProject('PROJECT_BP_TEST', 'မိုးနှောင်းရွာသော ရန်ကုန်ည');
@@ -708,4 +712,108 @@ test('normalizeProject cleanly migrates complete legacy project and fails closed
   assert.equal(recovered.story_blueprint?.approved_version_id, null);
   assert.equal(recovered.story_blueprint?.migration_review_required, true);
   assert.equal(resolveApprovedBlueprintVersion(recovered.story_blueprint), null);
+});
+
+
+test('Blueprint scene-time prompt and schemas require one explicit canonical DAY or NIGHT token', () => {
+  assert.match(BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES, /important_scenes entry MUST contain exactly one explicit canonical time token/);
+  assert.match(BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES, /မနက်/);
+  assert.match(BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES, /ညဉ့်/);
+
+  const outlineArray = (BLUEPRINT_SCENE_TIME_CANON_SCHEMA.properties as Record<string, unknown>).chapter_outlines as Record<string, unknown>;
+  const outlineItem = outlineArray.items as Record<string, unknown>;
+  const outlineProperties = outlineItem.properties as Record<string, unknown>;
+  const required = outlineItem.required as string[];
+  assert.ok(required.includes('important_scenes'));
+  assert.equal((outlineProperties.important_scenes as Record<string, unknown>).minItems, 1);
+  const sectionValue = (BLUEPRINT_CHAPTER_OUTLINES_SECTION_TIME_SCHEMA.properties as Record<string, unknown>).section_value as Record<string, unknown>;
+  const sectionItem = sectionValue.items as Record<string, unknown>;
+  assert.ok((sectionItem.required as string[]).includes('important_scenes'));
+
+  const processItems = PROCESS02_SCENE_TIME_CANON_SCHEMA.items as Record<string, unknown>;
+  const processProperties = processItems.properties as Record<string, unknown>;
+  assert.deepEqual((processProperties.day_or_night as Record<string, unknown>).enum, ['DAY', 'NIGHT']);
+});
+
+test('Blueprint scene-time normalization maps English and Burmese cues and rejects missing or conflicting cues', () => {
+  const project = seedReadyBlueprintProject();
+  const blueprint = structuredClone(project.story_blueprint!);
+  blueprint.chapter_outlines[0].important_scenes = [
+    'Early morning at the old bookshop',
+    'မနက်ပိုင်းတွင် စာအုပ်ဆိုင်သို့ ဝင်လာခြင်း',
+    'ညဉ့်နက်တွင် ရုံဟောင်း၌ တွေ့ဆုံခြင်း',
+  ];
+  blueprint.chapter_outlines[1].important_scenes = ['ညဘက် သတင်းစာတိုက်တွင် မှတ်တမ်းရှာခြင်း'];
+
+  const normalized = normalizeBlueprintSceneTimeCanon(blueprint);
+  assert.deepEqual(normalized.chapter_outlines[0].important_scenes, [
+    'Early morning at the old bookshop [DAY]',
+    'မနက်ပိုင်းတွင် စာအုပ်ဆိုင်သို့ ဝင်လာခြင်း [DAY]',
+    'ညဉ့်နက်တွင် ရုံဟောင်း၌ တွေ့ဆုံခြင်း [NIGHT]',
+  ]);
+  assert.deepEqual(normalized.chapter_outlines[1].important_scenes, [
+    'ညဘက် သတင်းစာတိုက်တွင် မှတ်တမ်းရှာခြင်း [NIGHT]',
+  ]);
+  assert.match(normalized.world_building.atmosphere_and_culture, /CH_001: DAY, DAY, NIGHT/);
+  assert.match(normalized.world_building.atmosphere_and_culture, /CH_002: NIGHT/);
+
+  const conflicting = structuredClone(blueprint);
+  conflicting.chapter_outlines[0].important_scenes = ['Sunrise meeting that continues until midnight'];
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(conflicting), /conflicting DAY\/NIGHT cues/);
+
+  const missing = structuredClone(blueprint);
+  missing.chapter_outlines[0].important_scenes = ['A quiet room with an old desk'];
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(missing), /missing an explicit time-of-day cue/);
+});
+
+test('Blueprint approval blocks missing or conflicting scene time canon before approval', () => {
+  const missing = seedReadyBlueprintProject();
+  missing.story_blueprint!.chapter_outlines[0].important_scenes = ['A quiet room'];
+  assert.throws(() => approveStoryBlueprintTransaction(missing), /missing an explicit time-of-day cue/);
+  assert.equal(missing.story_blueprint!.approved_version_id, null);
+
+  const conflicting = seedReadyBlueprintProject();
+  conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise in the evening after midnight'];
+  assert.throws(() => approveStoryBlueprintTransaction(conflicting), /conflicting DAY\/NIGHT cues/);
+  assert.equal(conflicting.story_blueprint!.approved_version_id, null);
+});
+
+test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without weakening Environment Identity Lock', () => {
+  const project = seedReadyBlueprintProject();
+  project.production_mode = 'direct_video';
+  const blueprint = project.story_blueprint!;
+  blueprint.main_story_info.writing_style = 'Cinematic film noir visual style';
+  blueprint.world_building.locations[0].atmosphere = 'Rainy morning atmosphere with warm lantern light.';
+  blueprint.world_building.locations[0].visual_details = 'Old bookshop with timber shelves, brick walls, and tall arched windows.';
+  blueprint.chapter_outlines[0].important_scenes = ['Morning at the old bookshop as the film canister is discovered'];
+  blueprint.chapter_outlines[1].important_scenes = ['ညဘက် သတင်းစာတိုက်တွင် မှတ်တမ်းရှာခြင်း'];
+
+  const approved = approveStoryBlueprintTransaction(project, 'Approve normalized scene time canon');
+  const process02 = validateApprovedNovelSnapshotForProcess02Sync(approved);
+  assert.equal(process02.valid, true);
+  if (!process02.valid) throw new Error(process02.reason);
+
+  const scene = {
+    scene_id: 'SCENE_CANON_DAY_001',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Morning at the old bookshop',
+    location: 'ပန်းဆိုးတန်း စာအုပ်ဆိုင်',
+    interior_or_exterior: 'INT',
+    day_or_night: 'DAY',
+    characters: ['ကိုသက်နိုင်'],
+    character_ids: ['CHAR_001'],
+    action: 'The character discovers the film canister.',
+    dialogue: [],
+    emotional_tone: 'Curious',
+    scene_description: 'Morning light enters the bookshop.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  } as SceneRecord;
+  const lock = buildApprovedEnvironmentIdentityLock(approved, scene);
+  assert.match(lock, /day_or_night=DAY/);
+  assert.match(lock, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+  assert.match(approved.story_blueprint!.chapter_outlines[0].important_scenes![0], /\[DAY\]$/);
 });

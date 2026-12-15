@@ -10,7 +10,7 @@ import {
   normalizeGenerationBudgetSettings,
 } from '../apiBudgetEngine';
 import type { PublicApiKeyMetadata } from '../apiManager';
-import type { BlueprintPayloadInput } from '../blueprintEngine';
+import { normalizeBlueprintSceneTimeCanon, type BlueprintPayloadInput } from '../blueprintEngine';
 import { assertBlueprintPayloadSchema, assertBlueprintSectionSchema } from '../blueprintSchemaValidation';
 import {
   createEmptyMemoryUpdateProposal,
@@ -98,6 +98,80 @@ import type {
   ClientGenerationExecutionContext,
   ModelDefinition,
 } from './types';
+
+export const BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES = `- Every important_scenes entry MUST contain exactly one explicit canonical time token: [DAY] or [NIGHT]. Never omit the token and never use DUSK, DAWN, morning/evening, or localized time words as substitutes.
+- Preserve the original Burmese scene description and append the canonical token, for example "မနက်ပိုင်းတွင် စာအုပ်ဆိုင်သို့ ဝင်လာခြင်း [DAY]" or "ညဉ့်နက်တွင် ရုံဟောင်း၌ တွေ့ဆုံခြင်း [NIGHT]".
+- Classify morning, dawn, sunrise, daytime, noon, afternoon, and Burmese မနက်/နံနက်/နေ့ခင်း/နေ့လယ်/အရုဏ် as DAY. Classify night, evening, dusk, sunset, midnight, and Burmese ညဉ့်/ညဘက်/ညပိုင်း/ညနေ/သန်းခေါင် as NIGHT.
+- If a scene's time is genuinely ambiguous or contains conflicting DAY and NIGHT cues, do not guess: the Blueprint must be repaired before approval.`;
+
+function requireBlueprintSceneTimeCanon(schema: Record<string, unknown>): Record<string, unknown> {
+  const next = structuredClone(schema);
+  const properties = next.properties as Record<string, unknown>;
+  const outlineArray = properties.chapter_outlines as Record<string, unknown> | undefined;
+  const itemSchema = outlineArray?.items as Record<string, unknown> | undefined;
+  if (!itemSchema) return next;
+  const itemProperties = itemSchema.properties as Record<string, unknown>;
+  itemProperties.important_scenes = {
+    type: 'ARRAY',
+    minItems: 1,
+    description: 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token.',
+    items: { type: 'STRING', description: 'One scene with exactly one explicit [DAY] or [NIGHT] suffix.' },
+  };
+  const required = Array.isArray(itemSchema.required) ? itemSchema.required as string[] : [];
+  itemSchema.required = Array.from(new Set([...required, 'important_scenes']));
+  return next;
+}
+
+export const BLUEPRINT_SCENE_TIME_CANON_SCHEMA = requireBlueprintSceneTimeCanon(FULL_STORY_BLUEPRINT_SCHEMA);
+
+function requireChapterOutlineSceneTimeCanon(schema: Record<string, unknown>): Record<string, unknown> {
+  const next = structuredClone(schema);
+  const properties = next.properties as Record<string, unknown>;
+  const scenes = properties.important_scenes as Record<string, unknown>;
+  scenes.minItems = 1;
+  scenes.description = 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token.';
+  const required = Array.isArray(next.required) ? next.required as string[] : [];
+  next.required = Array.from(new Set([...required, 'important_scenes']));
+  return next;
+}
+
+const BLUEPRINT_CHAPTER_OUTLINE_SCENE_TIME_SCHEMA = requireChapterOutlineSceneTimeCanon(SINGLE_CHAPTER_OUTLINE_SCHEMA);
+
+function requireProcess02SceneTimeCanon(schema: Record<string, unknown>): Record<string, unknown> {
+  const next = structuredClone(schema);
+  const items = next.items as Record<string, unknown>;
+  const properties = items.properties as Record<string, unknown>;
+  properties.day_or_night = {
+    type: 'STRING',
+    enum: ['DAY', 'NIGHT'],
+    description: 'Required exact canonical value DAY or NIGHT. Never return DUSK, DAWN, localized prose, or an empty value.',
+  };
+  return next;
+}
+
+export const PROCESS02_SCENE_TIME_CANON_SCHEMA = requireProcess02SceneTimeCanon(CHAPTER_TO_SCENES_SCHEMA);
+
+
+function requireChapterOutlinesSectionSceneTimeCanon(schema: Record<string, unknown>): Record<string, unknown> {
+  const next = structuredClone(schema);
+  const properties = next.properties as Record<string, unknown>;
+  const sectionValue = properties.section_value as Record<string, unknown>;
+  const itemSchema = sectionValue.items as Record<string, unknown>;
+  const itemProperties = itemSchema.properties as Record<string, unknown>;
+  itemProperties.important_scenes = {
+    type: 'ARRAY',
+    minItems: 1,
+    description: 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token.',
+    items: { type: 'STRING', description: 'One scene with exactly one explicit [DAY] or [NIGHT] suffix.' },
+  };
+  const required = Array.isArray(itemSchema.required) ? itemSchema.required as string[] : [];
+  itemSchema.required = Array.from(new Set([...required, 'important_scenes']));
+  return next;
+}
+
+export const BLUEPRINT_CHAPTER_OUTLINES_SECTION_TIME_SCHEMA = requireChapterOutlinesSectionSceneTimeCanon(
+  getBlueprintSectionSchema('chapter_outlines')
+);
 
 export interface StudioByokContext {
   keyId: string;
@@ -1278,6 +1352,7 @@ ${JSON.stringify(
 
   const prompt = `Convert this ${ctx.direct_video_context ? 'APPROVED STORY BLUEPRINT' : 'APPROVED Burmese novel chapter'} into distinct film Screenplay Scenes.
 Create a new scene whenever location, time of day, dramatic character grouping, or a major action beat changes.
+For Direct Video mode, every scene MUST inherit the single matching [DAY] or [NIGHT] token from its Approved Blueprint important_scenes entry. Return day_or_night as exactly DAY or NIGHT; do not substitute localized prose, DUSK, DAWN, or a guess. For Novel mode, derive DAY/NIGHT only from unambiguous approved prose cues; ambiguous or missing time must trigger a repair error, never default to NIGHT.
 Keep action, dialogue, and scene titles in rich Burmese (with concise English cinematic descriptors in scene_description).
 Preserve all approved Story Bible, character, world, and visual continuity rules.
 ${ctx.direct_video_context ? 'Carry forward the previous approved chapter summary and ending as continuity context. Do not replay resolved events or contradict its established ending.' : ''}
@@ -1316,7 +1391,7 @@ ${ctx.visual_style_direction}`;
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
       userPrompt: prompt,
-      responseSchema: CHAPTER_TO_SCENES_SCHEMA,
+      responseSchema: PROCESS02_SCENE_TIME_CANON_SCHEMA,
       thinkingLevel: 'MEDIUM',
       signal: byok.signal,
       processScope: 'process_02',
@@ -1341,7 +1416,15 @@ ${ctx.visual_style_direction}`;
 
   return rawScenes.map((rs, idx) => {
     const intExt = rs.interior_or_exterior.toUpperCase();
-    const tod = rs.day_or_night.toUpperCase();
+    const tod = String(rs.day_or_night ?? '').trim().toUpperCase();
+    if (tod !== 'DAY' && tod !== 'NIGHT') {
+      throw new AiClientError({
+        code: 'INVALID_PROVIDER_RESPONSE',
+        statusCode: 502,
+        provider: byok.providerId,
+        message: `Scene ${idx + 1} returned invalid day_or_night "${rs.day_or_night}"; expected explicit DAY or NIGHT. Repair the screenplay output and retry.`,
+      });
+    }
     return stampSceneCanonProvenance(
       stampSceneCanonicalCharacterIds(project, {
         scene_id: allocateId(project, 'SCENE'),
@@ -1352,8 +1435,7 @@ ${ctx.visual_style_direction}`;
         location: rs.location,
         interior_or_exterior:
           intExt === 'EXT' ? 'EXT' : intExt === 'INT/EXT' ? 'INT/EXT' : 'INT',
-        day_or_night:
-          tod === 'DAY' ? 'DAY' : tod === 'DUSK' ? 'DUSK' : tod === 'DAWN' ? 'DAWN' : 'NIGHT',
+        day_or_night: tod,
         characters: rs.characters ?? [],
         action: rs.action,
         dialogue: rs.dialogue ?? [],
@@ -1845,6 +1927,7 @@ IMPORTANT:
 - Do NOT write full chapter prose. Produce the structured Blueprint and ALL ${targetChapters} chapter outlines in natural literary Burmese.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must include concise purpose, 2–4 key events, 1–3 scenes, involved Character IDs, location ID, conflict, emotional change, one reveal/foreshadowing item where relevant, continuity dependency, and ending hook/next-chapter link.
+${BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES}
 - Keep every string short (one concise sentence or phrase); use compact arrays and IDs. Do not repeat story input or outline text. Complete all chapters and close the JSON object.
 
 STORY INPUT:
@@ -1914,7 +1997,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
       userPrompt: prompt,
-      responseSchema: FULL_STORY_BLUEPRINT_SCHEMA,
+      responseSchema: BLUEPRINT_SCENE_TIME_CANON_SCHEMA,
       thinkingLevel: 'MEDIUM',
       maxTokens,
       maxJsonRetries: 0,
@@ -1970,7 +2053,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     };
   });
 
-  const payload: BlueprintPayloadInput = {
+  let payload: BlueprintPayloadInput = {
     main_story_info: {
       ...raw.main_story_info,
       title: raw.main_story_info?.title || project.story_input.title || project.project.title,
@@ -1993,6 +2076,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     chapter_outlines: normalizedOutlines,
     source_tag: project.story_input.raw_idea.trim() ? 'USER INPUT' : 'AI GENERATED',
   };
+  payload = normalizeBlueprintSceneTimeCanon(payload);
   assertBlueprintPayloadSchema(payload, 'AI-generated Story Blueprint');
   return payload;
 }
@@ -2008,6 +2092,7 @@ export async function regenerateBlueprintSectionDirect<K extends BlueprintSectio
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
   const bp = project.story_blueprint;
   const prompt = `Regenerate ONLY the "${sectionKey}" section of the Story Blueprint in rich literary Burmese while preserving consistency with all other sections.
+${sectionKey === 'chapter_outlines' ? BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES : ''}
 USER INSTRUCTION: ${instruction?.trim() || 'Refine clarity, dramatic tension, and cinematic visual consistency.'}
 
 CURRENT BLUEPRINT SUMMARY:
@@ -2023,11 +2108,14 @@ ${JSON.stringify(
   2
 )}`;
 
+  const sectionResponseSchema = sectionKey === 'chapter_outlines'
+    ? BLUEPRINT_CHAPTER_OUTLINES_SECTION_TIME_SCHEMA
+    : getBlueprintSectionSchema(sectionKey);
   const raw = await executeStudioStructuredJson<{ section_value: StoryBlueprintRecord[K] }>(
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
       userPrompt: prompt,
-      responseSchema: getBlueprintSectionSchema(sectionKey),
+      responseSchema: sectionResponseSchema,
       thinkingLevel: 'MEDIUM',
       maxJsonRetries: 0,
       signal: byok.signal,
@@ -2061,6 +2149,7 @@ export async function regenerateChapterOutlineDirect(
   }
 
   const prompt = `Regenerate ONLY the outline for Chapter ${currentOutline.chapter_number} (${chapterId}) in Burmese while staying consistent with the Story Blueprint and neighboring chapters.
+${BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES}
 USER INSTRUCTION: ${instruction?.trim() || 'Improve dramatic pacing, turning point, and continuity hook.'}
 
 BLUEPRINT ESSENTIALS:
@@ -2079,7 +2168,7 @@ ${JSON.stringify(
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
       userPrompt: prompt,
-      responseSchema: SINGLE_CHAPTER_OUTLINE_SCHEMA,
+      responseSchema: BLUEPRINT_CHAPTER_OUTLINE_SCENE_TIME_SCHEMA,
       thinkingLevel: 'LOW',
       maxJsonRetries: 0,
       signal: byok.signal,
