@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { translatePlotForReader } from '../components/BurmesePlotReader';
 import type { StorageRepository, WorkspaceStateRecord } from './storage/StorageRepository';
 import { PlotTranslationCache } from './storage/plotTranslationCache';
 import {
@@ -245,4 +246,37 @@ test('keeps cache owner-scoped and evicts least-recently-used entries above the 
     entries: Record<string, unknown>;
   };
   assert.equal(Object.keys(stored.entries).length, 2);
+});
+
+
+test('Burmese plot reader uses the zero-token translator/cache without AI clients or canonical writes', async () => {
+  resetBurmeseLanguagePackForTests();
+  const repository = new MemoryWorkspaceRepository();
+  const canonicalPlot = Object.freeze({
+    title: 'The River Promise',
+    premise: 'A family returns home.',
+    chapter: Object.freeze({ summary: 'The eldest daughter finds a letter.' }),
+  });
+  const before = structuredClone(canonicalPlot);
+  const { fetcher, calls } = createFetch(
+    makePack(),
+    () => jsonResponse(translatedResponse('မိသားစုတစ်စု အိမ်ပြန်လာကြသည်။')),
+  );
+  const result = await translatePlotForReader({
+    ownerId: 'owner-reader',
+    projectId: 'project-reader',
+    targetId: 'plot-reader-story-outline',
+    text: canonicalPlot.chapter.summary,
+    characterNames: ['မောင်လင်း'],
+    cache: makeCache(repository),
+    fetcher,
+    languagePackUrl: '/assets/burmese-language-pack.json',
+  });
+
+  assert.equal(result.source, 'free-web-polished');
+  assert.ok(calls.some((url) => url.startsWith(FREE_TRANSLATE_ENDPOINT)));
+  assert.ok(calls.every((url) => !/openai|generativelanguage|gemini|anthropic|apiKey|api_key/i.test(url)));
+  assert.deepEqual(canonicalPlot, before);
+  assert.equal(repository.projectWrites, 0);
+  assert.equal(repository.state?.ui_preferences.plot_translation_cache !== undefined, true);
 });
