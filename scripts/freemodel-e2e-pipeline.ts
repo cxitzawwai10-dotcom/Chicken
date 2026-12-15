@@ -30,6 +30,13 @@ import type { StoryIdeaItem, StoryInputForm, StoryInputProfile } from '../src/co
 import { setCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 
 const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
+
+export const FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS = 2;
+
+export function applyFreeModelE2ESmokeBounds<T extends { story_input: { target_chapters: number } }>(project: T): T {
+  project.story_input.target_chapters = FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS;
+  return project;
+}
 let seededCustomKey: PublicApiKeyMetadata | null = null;
 let activeFreeModelSecret = ''; 
 
@@ -539,6 +546,9 @@ export function buildMarkdownReport(input: {
   const promptPreview = (input.finalPrompts ?? []).slice(0, 3).map((item) =>
     `### ${item.sceneTitle} · ${item.shotId}\n\n**Box 1 — First Frame**\n\n${preview(item.boxes.box1FirstFrame)}\n\n**Box 2 — Last Frame**\n\n${preview(item.boxes.box2LastFrame)}\n\n**Box 3 — Motion / Cinematic**\n\n${preview(item.boxes.box3CompleteMotionAndCinematic)}`
   ).join('\n\n');
+  const allShotPrompts = (input.finalPrompts ?? []).map((item) =>
+    `### ${item.sceneTitle} · ${item.shotId}\n\n**Box 1 — First Frame**\n\n${item.boxes.box1FirstFrame}\n\n**Box 2 — Last Frame**\n\n${item.boxes.box2LastFrame}\n\n**Box 3 — Motion / Cinematic**\n\n${item.boxes.box3CompleteMotionAndCinematic}`
+  ).join('\n\n');
   return [
     '# FreeModel E2E Pipeline Smoke Test',
     '',
@@ -583,9 +593,13 @@ export function buildMarkdownReport(input: {
         ''
       ])
     ].join('\n') : '',
-    '## Final Production Prompt Preview',
+    '## Quick Preview (first 3 shots)',
     '',
     promptPreview || 'No final prompts were generated.',
+    '',
+    '## All Generated Shot Prompts',
+    '',
+    allShotPrompts || 'No final prompts were generated.',
     input.error ? `\n## Failure\n\n${input.error}` : '',
   ].join('\n');
 }
@@ -634,7 +648,7 @@ export async function runSmokeTest(): Promise<void> {
       throw new Error('FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.');
     }
     seedFreeModelCustomProvider(apiKey, baseUrl, model);
-    project = createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story');
+    project = applyFreeModelE2ESmokeBounds(createEmptyProject('FREEMODEL_E2E', 'FreeModel E2E Story'));
     project.story_creation_mode = selectedMode.storyCreationMode;
     project.production_mode = selectedMode.productionMode;
     if (selectedMode.mode === 'story_input_direct_video') {
