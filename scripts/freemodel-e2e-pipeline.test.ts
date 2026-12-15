@@ -6,6 +6,8 @@ import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { assertStoryInputQualityGate, buildStoryInputProfilePromptContext, normalizeStoryIdeaDecisionTiming, resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
 import { PROCESS_02_STAGES, runNovelCreationPipeline } from '../src/core/autoPipeline';
+import type { AutomatedPipelineOptions } from '../src/core/autoPipeline';
+import type { NovelProject } from '../src/core/types';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from '../src/core/storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from '../src/core/novelOutlineEngine';
 import { createProductionSampleStudioProject } from '../src/core/testHelpers';
@@ -39,6 +41,9 @@ test('Direct Video and Novel E2E entry modes execute canonical Process 02 Stages
     'story_input_novel',
   ] as const;
   const expectedStageIds = PROCESS_02_STAGES.map((stage) => stage.stage_id);
+  assert.deepEqual(resolveE2ERequestBudgetLimits({}), {
+    maxTotalCalls: 45, maxStageCalls: 15, maxConsecutiveIdenticalFailures: 3,
+  });
   assert.deepEqual(PROCESS_02_STAGES.map((stage) => stage.stage_number), [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
 
   for (const mode of targetModes) {
@@ -63,12 +68,7 @@ test('Direct Video and Novel E2E entry modes execute canonical Process 02 Stages
       convertChapterToScenes: async () => [],
       generateShotsForScene: async () => [],
     };
-    const runner = async (initialProject: typeof project, options: Parameters<typeof runCanonicalProcess02ForE2E>[2] extends never ? never : {
-      chapterId?: string | null;
-      stepDelayMs?: number;
-      aiGenerators?: typeof generatorStubs;
-      onStageExecute?: (stageId: string, itemKey?: string) => void;
-    }) => {
+    const runner = async (initialProject: NovelProject, options: AutomatedPipelineOptions) => {
       assert.equal(options.chapterId, 'CH_001');
       assert.equal(options.stepDelayMs, 0);
       assert.equal(typeof options.aiGenerators?.convertChapterToScenes, 'function');
@@ -90,7 +90,7 @@ test('Direct Video and Novel E2E entry modes execute canonical Process 02 Stages
       };
       return { project: completedProject, completed: true, paused: false, cancelled: false, checkpoint: null };
     };
-    const result = await runCanonicalProcess02ForE2E(project, 'CH_001', generatorStubs, runner as never);
+    const result = await runCanonicalProcess02ForE2E(project, 'CH_001', generatorStubs, runner as typeof import('../src/core/autoPipeline').runCinematicProductionPipeline);
     assertCanonicalProcess02Completed(result);
     assert.deepEqual(invokedStages, expectedStageIds, `${mode} must run every canonical Process 02 stage in order`);
   }
