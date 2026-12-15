@@ -523,13 +523,13 @@ export function buildBurmeseSpokenDialogueInstruction(pack: BurmeseLanguagePack 
 - Match honorifics and pronouns to established relationships and social register (ကို/မ/ဦး/ဟေ့ကောင်/ငါ/နင်/ခင်ဗျား); use context-appropriate spoken endings (လေ/ပေါ့/နော်/ကွာ/ဗျ/ရှင့်), never force them mechanically.
 - Avoid stiff literary/translation phrasing, especially ကျွန်ုပ်/သင့်အား/ဖြစ်ပွားခဲ့သည်/၎င်း၏. Keep voice_direction in concise English describing pitch, timbre, pace, and emotional delivery; spoken words themselves remain Burmese.
 - Curated language-pack examples below are style anchors only, not story facts or lines to copy:
-${anchors.length ? anchors.join('\\n') : '- Use idiomatic everyday Burmese speech with relationship-appropriate register.'}
+${anchors.length ? anchors.join('\n') : '- Use idiomatic everyday Burmese speech with relationship-appropriate register.'}
 - Keep all visual, camera, lighting, environment, and Three-Box prompt instructions in clean canonical English. Burmese localized_name_my is permitted only as an approved character identity label.`;
 }
 
 export function naturalizeBurmeseDialogueLine(line: string, pack: BurmeseLanguagePack | null): string {
-  if (!pack || !/[\\u1000-\\u109F]/u.test(line)) return line;
-  const prefix = /^([^:\\n]{1,80}:\\s*)/u.exec(line)?.[0] ?? '';
+  if (!pack || !/[\u1000-\u109F]/u.test(line)) return line;
+  const prefix = /^([^:\n]{1,80}:\s*)/u.exec(line)?.[0] ?? '';
   const spokenText = line.slice(prefix.length);
   const naturalized = pack.proseNaturalizationRules.reduce((result, rule) => {
     try {
