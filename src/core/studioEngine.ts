@@ -447,15 +447,16 @@ export function normalizeProject(raw: Partial<NovelProject>): NovelProject {
 
     if (isLegacyPrePointerSchema) {
       if (bp.status === 'approved') {
-        normalized.story_blueprint = bp;
-        const completeness = validateBlueprintReadyForApproval(normalized);
         let matched =
           bp.versions.find(
             (v) =>
               v.status === 'approved' &&
               (bp.approved_version_number == null || v.version_number === bp.approved_version_number)
           ) ?? null;
-        if (!matched && bp.versions.length === 0 && completeness.valid) {
+
+        // A truly pre-version legacy Blueprint may have no version history. Create a
+        // candidate record, but do not approve it until its hash and full readiness pass.
+        if (!matched && bp.versions.length === 0) {
           const verNum = bp.approved_version_number ?? bp.current_version_number ?? 1;
           const verId = allocateId(normalized, 'BVER');
           const verHash = computeBlueprintContentHash({
@@ -487,11 +488,49 @@ export function normalizeProject(raw: Partial<NovelProject>): NovelProject {
           bp.versions.push(matched);
         }
 
-        if (completeness.valid && matched) {
-          bp.approved_version_id = matched.version_id;
-          bp.approved_version_number = matched.version_number;
-          bp.approved_content_hash = matched.content_hash;
-          bp.migration_review_required = false;
+        if (matched) {
+          const verifiedVersion = {
+            ...matched,
+            migrated_from_legacy: true,
+          };
+          const versionHash = computeBlueprintContentHash(verifiedVersion);
+          const blueprintHash = computeBlueprintContentHash(bp);
+          const versionHashValid =
+            Boolean(verifiedVersion.content_hash) &&
+            verifiedVersion.content_hash === versionHash &&
+            verifiedVersion.content_hash === blueprintHash;
+
+          if (versionHashValid) {
+            const versionIndex = bp.versions.findIndex(
+              (version) => version.version_id === verifiedVersion.version_id
+            );
+            if (versionIndex >= 0) bp.versions[versionIndex] = verifiedVersion;
+
+            // Populate candidate pointers before schema/readiness validation. This
+            // keeps the strict approval schema intact while allowing legacy migration.
+            bp.approved_version_id = verifiedVersion.version_id;
+            bp.approved_version_number = verifiedVersion.version_number;
+            bp.approved_content_hash = verifiedVersion.content_hash;
+            normalized.story_blueprint = bp;
+
+            const completeness = validateBlueprintReadyForApproval(normalized);
+            const integrity = validateBlueprintPointerIntegrity(bp);
+            if (completeness.valid && integrity.ok && integrity.hasApprovedCanon) {
+              bp.migration_review_required = false;
+            } else {
+              bp.status = 'under_review';
+              bp.approved_version_id = null;
+              bp.approved_version_number = null;
+              bp.approved_content_hash = null;
+              bp.migration_review_required = true;
+            }
+          } else {
+            bp.status = 'under_review';
+            bp.approved_version_id = null;
+            bp.approved_version_number = null;
+            bp.approved_content_hash = null;
+            bp.migration_review_required = true;
+          }
         } else {
           bp.status = 'under_review';
           bp.approved_version_id = null;
