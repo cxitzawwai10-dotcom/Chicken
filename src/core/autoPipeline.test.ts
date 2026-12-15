@@ -1776,6 +1776,12 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
     },
     updated_at: '2026-01-01T00:00:00Z',
   };
+  project.characters = [{
+    character_id: 'CHAR_DIALOGUE_01',
+    character_name: 'May Thu Zar',
+    localized_name_my: 'မေသူဇာ',
+  } as NovelProject['characters'][number]];
+  shot.first_frame_prompt = 'A complete English cinematic first frame showing May Thu Zar (မေသူဇာ).';
   project.scenes = [scene];
   project.shots = [shot];
   assert.equal(validateShotForAutomation(shot, project).valid, true);
@@ -1791,6 +1797,16 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
     'A complete cinematic first frame showing မိုးရွာနေသော လမ်းအခြေအနေ.';
   const leakedResult = validateShotForAutomation(leakedVisual.shots[0], leakedVisual);
   assert.ok(leakedResult.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
+
+  const stiffDialogue = structuredClone(project);
+  stiffDialogue.shots[0].dialogue = 'မေသူဇာ: ကျွန်ုပ် သင့်အား ကူညီပါမည်။';
+  const stiffResult = validateShotForAutomation(stiffDialogue.shots[0], stiffDialogue);
+  assert.ok(stiffResult.reasons.some((reason) => reason.includes('stiff literary phrasing')));
+
+  const leakedEnvironment = structuredClone(project);
+  leakedEnvironment.shots[0].environment = 'မိုးရွာနေသော လမ်းပေါ်တွင် ဇာတ်ကောင်ရပ်နေသည်။';
+  const leakedEnvironmentResult = validateShotForAutomation(leakedEnvironment.shots[0], leakedEnvironment);
+  assert.ok(leakedEnvironmentResult.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
 
   const translatedDialogue = structuredClone(project);
   translatedDialogue.shots[0].dialogue = 'Ma Thu Zar: We must leave now.';

@@ -307,16 +307,18 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
   // Burmese proper names are identity labels, not visual instructions. Keep the
   // language gate strict for the remaining prompt text.
   const identityLabels = [
-    ...(project?.characters ?? []).map((character) => character.character_name),
-    ...(scene?.characters ?? []),
-    ...(scene?.dialogue ?? []).map((line) => line.character),
-    scene?.location ?? '',
-    scene?.scene_title ?? '',
-    ...(project?.world.locations ?? []).map((location) => location.name),
-    ...(project?.world.important_objects ?? []).map((object) => object.name),
+    ...(project?.characters ?? []).flatMap((character) => [
+      character.character_name,
+      character.localized_name_my ?? '',
+    ]),
   ].filter((label) => containsMyanmarScript(label));
   const fields: Array<[string, string]> = [
     ['First Frame', shot.first_frame_prompt], ['Last Frame', shot.last_frame_prompt], ['Motion', shot.motion_prompt],
+    ['Environment', shot.environment], ['Lighting', shot.lighting], ['Camera Angle', shot.camera_angle],
+    ['Camera Movement', shot.camera_movement], ['Lens', shot.lens], ['Composition', shot.composition],
+    ['Character Position', shot.character_position], ['Character Action', shot.character_action],
+    ['Facial Expression', shot.facial_expression], ['Color Palette', shot.color_palette],
+    ['Negative Prompt', shot.negative_prompt], ['Continuity Notes', shot.continuity_notes],
   ];
   return fields.flatMap(([label, prompt]) => {
     const visualText = identityLabels.reduce(
@@ -333,9 +335,14 @@ function validateBurmeseSpokenDialogue(project: NovelProject, shot: ShotRecord):
   const language = project.story_input.language?.trim().toLocaleLowerCase() ?? '';
   if (!/^(myanmar|burmese|မြန်မာ)(?:\b|$)/iu.test(language)) return [];
   const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
-  const hasBurmeseSceneDialogue = (scene?.dialogue ?? []).some((line) => containsMyanmarScript(line.line));
-  if (!hasBurmeseSceneDialogue || !shot.dialogue.trim() || containsMyanmarScript(shot.dialogue)) return [];
-  return [`Burmese spoken dialogue: Shot ${shot.shot_id} replaces Burmese spoken dialogue with English-only text.`];
+  if (!shot.dialogue.trim()) return [];
+  if (!containsMyanmarScript(shot.dialogue)) {
+    return [`Burmese spoken dialogue: Shot ${shot.shot_id} must retain spoken lines in natural Burmese script.`];
+  }
+  const stiffLiteraryPhrasing = /ကျွန်ုပ်|သင့်အား|ဖြစ်ပွားခဲ့သည်|၎င်း၏/u.test(shot.dialogue);
+  return stiffLiteraryPhrasing
+    ? [`Burmese spoken dialogue: Shot ${shot.shot_id} contains stiff literary phrasing; use natural spoken Burmese.`]
+    : [];
 }
 
 export function validateShotForAutomation(shot: ShotRecord, project?: NovelProject): ValidationOutcome {

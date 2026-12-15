@@ -36,6 +36,8 @@ import {
   buildByokHeaders,
   buildStoryArchitectureDirect,
   convertChapterToScenesDirect,
+  buildBurmeseSpokenDialogueInstruction,
+  naturalizeBurmeseDialogueLine,
   createDirectClientPipelineGenerators,
   generateNovelPartWithValidationDirect,
   generateShotsForSceneDirect,
@@ -62,6 +64,32 @@ function makeJsonResponse(body: unknown, status = 200, headers: Record<string, s
     headers: { 'content-type': 'application/json', ...headers },
   });
 }
+
+test('Final Output Burmese dialogue uses language-pack spoken anchors and zero-token naturalization', () => {
+  const pack = {
+    packVersion: '1.0.0',
+    proseNaturalizationRules: [
+      { pattern: 'ကျွန်ုပ်', replacement: 'ငါ', flags: 'g' },
+      { pattern: 'သင့်အား', replacement: 'နင့်ကို', flags: 'g' },
+      { pattern: 'ဖြစ်ပွားခဲ့သည်', replacement: 'ဖြစ်သွားတယ်', flags: 'g' },
+    ],
+    categorizedGlossary: {},
+    spokenDialogueExamples: {
+      comedy: ['ဟာ… နင်ပြောတာ တကယ်ကြီးလား။'],
+      drama: ['ဒီတစ်ခါတော့ ငါ့ကို ယုံပေးပါနော်။'],
+    },
+  };
+  const instruction = buildBurmeseSpokenDialogueInstruction(pack);
+  assert.match(instruction, /စကားပြောဟန်/u);
+  assert.match(instruction, /ဟာ… နင်ပြောတာ တကယ်ကြီးလား။/u);
+  assert.match(instruction, /voice_direction/u);
+  assert.match(instruction, /clean canonical English/u);
+  assert.equal(
+    naturalizeBurmeseDialogueLine('မေသူဇာ: ကျွန်ုပ် သင့်အား ကူညီမည်ဟု ပြောခဲ့သည်။', pack),
+    'မေသူဇာ: ငါ နင့်ကို ကူညီမည်ဟု ပြောခဲ့သည်။'
+  );
+  assert.equal(naturalizeBurmeseDialogueLine('The camera slowly moves forward.', pack), 'The camera slowly moves forward.');
+});
 
 test('Blueprint output budget is explicit and clamped to the active model output limit', () => {
   const custom = resolveProviderModel('Custom', 'claude-haiku-5.5');

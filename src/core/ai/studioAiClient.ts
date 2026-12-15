@@ -1,3 +1,4 @@
+import { BURMESE_LANGUAGE_PACK_URL, type BurmeseLanguagePack } from '../burmesePlotTranslator';
 import {
   ANIMATION_TYPE_RUBRICS,
   buildReferenceStyleOnlyInstruction,
@@ -493,6 +494,51 @@ async function resolveReferenceImageForStyle(
     }
   }
   return null;
+}
+
+let spokenDialogueLanguagePackPromise: Promise<BurmeseLanguagePack | null> | null = null;
+
+async function loadSpokenDialogueLanguagePack(): Promise<BurmeseLanguagePack | null> {
+  if (!spokenDialogueLanguagePackPromise) {
+    spokenDialogueLanguagePackPromise = (async () => {
+      try {
+        const response = await fetch(BURMESE_LANGUAGE_PACK_URL, { method: 'GET' });
+        if (!response.ok) return null;
+        const pack = await response.json() as BurmeseLanguagePack;
+        return Array.isArray(pack.proseNaturalizationRules) ? pack : null;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return spokenDialogueLanguagePackPromise;
+}
+
+export function buildBurmeseSpokenDialogueInstruction(pack: BurmeseLanguagePack | null): string {
+  const anchors = Object.entries(pack?.spokenDialogueExamples ?? {})
+    .flatMap(([genre, lines]) => lines.slice(0, 2).map((line) => `- [${genre}] ${line}`))
+    .slice(0, 8);
+  return `SPOKEN DIALOGUE & VOICE DIRECTION — NATURAL BURMESE (စကားပြောဟန်):
+- Generate every spoken character dialogue and voiceover/narration line directly in natural, performable Burmese script. Do not translate English sentence structure literally.
+- Match honorifics and pronouns to established relationships and social register (ကို/မ/ဦး/ဟေ့ကောင်/ငါ/နင်/ခင်ဗျား); use context-appropriate spoken endings (လေ/ပေါ့/နော်/ကွာ/ဗျ/ရှင့်), never force them mechanically.
+- Avoid stiff literary/translation phrasing, especially ကျွန်ုပ်/သင့်အား/ဖြစ်ပွားခဲ့သည်/၎င်း၏. Keep voice_direction in concise English describing pitch, timbre, pace, and emotional delivery; spoken words themselves remain Burmese.
+- Curated language-pack examples below are style anchors only, not story facts or lines to copy:
+${anchors.length ? anchors.join('\\n') : '- Use idiomatic everyday Burmese speech with relationship-appropriate register.'}
+- Keep all visual, camera, lighting, environment, and Three-Box prompt instructions in clean canonical English. Burmese localized_name_my is permitted only as an approved character identity label.`;
+}
+
+export function naturalizeBurmeseDialogueLine(line: string, pack: BurmeseLanguagePack | null): string {
+  if (!pack || !/[\\u1000-\\u109F]/u.test(line)) return line;
+  const prefix = /^([^:\\n]{1,80}:\\s*)/u.exec(line)?.[0] ?? '';
+  const spokenText = line.slice(prefix.length);
+  const naturalized = pack.proseNaturalizationRules.reduce((result, rule) => {
+    try {
+      return result.replace(new RegExp(rule.pattern, rule.flags || 'g'), rule.replacement);
+    } catch {
+      return result;
+    }
+  }, spokenText);
+  return prefix + naturalized;
 }
 
 export function buildBurmeseCharacterEnglishCoreInstruction(): string {
@@ -1298,6 +1344,7 @@ export async function generateScreenplayBridgeDirect(
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<ScreenplaySceneBridge[]> {
   const ctx = resolveScreenplaySceneContext(project, chapterId);
+  const dialogueLanguagePack = await loadSpokenDialogueLanguagePack();
   const approvedParts = ctx.approved_parts.filter((p) => p.approval_status === 'approved');
   if (approvedParts.length === 0) {
     throw new Error('Only approved novel parts can be prepared for Screenplay & Shot Breakdown.');
@@ -1386,6 +1433,7 @@ ${JSON.stringify(
 
   const prompt = `Convert this ${ctx.direct_video_context ? 'APPROVED STORY BLUEPRINT' : 'APPROVED Burmese novel chapter'} into distinct film Screenplay Scenes.
 ${buildBurmeseCharacterEnglishCoreInstruction()}
+${buildBurmeseSpokenDialogueInstruction(dialogueLanguagePack)}
 Create a new scene whenever location, time of day, dramatic character grouping, or a major action beat changes.
 For Direct Video mode, every scene MUST inherit the single matching [DAY] or [NIGHT] token from its Approved Blueprint important_scenes entry. Return day_or_night as exactly DAY or NIGHT; do not substitute localized prose, DUSK, DAWN, or a guess. For Novel mode, derive DAY/NIGHT only from unambiguous approved prose cues; ambiguous or missing time must trigger a repair error, never default to NIGHT.
 Keep scene action, scene descriptions, and structural fields in concise canonical English. Use localized_name_my as the Burmese character display label; keep spoken dialogue in natural Burmese.
@@ -1473,7 +1521,7 @@ ${ctx.visual_style_direction}`;
         day_or_night: tod,
         characters: rs.characters ?? [],
         action: rs.action,
-        dialogue: rs.dialogue ?? [],
+        dialogue: (rs.dialogue ?? []).map((line) => ({ ...line, line: naturalizeBurmeseDialogueLine(line.line, dialogueLanguagePack) })),
         emotional_tone: rs.emotional_tone,
         scene_description: rs.scene_description,
         approval_status: 'draft',
@@ -1495,6 +1543,7 @@ export async function generateShotsForSceneDirect(
   }
 ): Promise<ShotRecord[]> {
   const ctx = resolveShotProductionContext(project, scene);
+  const dialogueLanguagePack = await loadSpokenDialogueLanguagePack();
 
   const refInstruction = buildReferenceStyleOnlyInstruction(
     project.visualStyleConfig?.activeAnimationReference
@@ -1504,6 +1553,7 @@ export async function generateShotsForSceneDirect(
   const prompt = `Break this APPROVED screenplay scene into 3 to 5 individual cinematic shots ready for Google Flow AI video generation.
 CRITICAL RULES:
 ${buildBurmeseCharacterEnglishCoreInstruction()}
+${buildBurmeseSpokenDialogueInstruction(dialogueLanguagePack)}
 - Every shot MUST be independent and self-contained. Never combine multiple shots into one prompt.
 - Write first_frame_prompt, last_frame_prompt, motion_prompt, and negative_prompt in clean canonical cinematic English for AI image/video generation (specify exact character clothing, facial traits, lighting, lens, framing); Burmese character names are allowed only as identity labels.
 - motion_prompt MUST use chronological timestamped micro-movements (e.g., "0.0s-1.5s: ... 1.5s-3.5s: ...").
@@ -1585,6 +1635,7 @@ ${JSON.stringify(
         applyVisualStyleToShotRecord(
           {
             ...rs,
+            dialogue: naturalizeBurmeseDialogueLine(rs.dialogue ?? '', dialogueLanguagePack),
             shot_id: allocateId(project, 'SHOT'),
             scene_id: scene.scene_id,
             shot_number: existingForScene + idx + 1,
