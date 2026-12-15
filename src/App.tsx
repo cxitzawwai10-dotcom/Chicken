@@ -935,7 +935,7 @@ export default function App() {
       if (Array.isArray(value)) return value.flatMap((entry) => collectFields(entry, parent));
       if (!value || typeof value !== 'object') return [];
       return Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) => {
-        if (/(^|_)(id|status|version|hash|at|uid)$|^(id|status|source_tag|updated_at|created_at)$/i.test(key)) return [];
+        if (/(^|_)(id|status|version|hash|at|uid)$|^(id|status|source_tag|updated_at|created_at|versions)$/i.test(key)) return [];
         const label = key.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
         return collectFields(entry, label);
       });
@@ -944,7 +944,18 @@ export default function App() {
       ? [activeProject.story_input, activeProject.story_concept, activeProject.novel_ideas]
       : section === 'story_outline'
         ? [activeProject.story_input, activeProject.chapter_outline]
-        : [activeProject.story_input, activeProject.story_blueprint];
+        : [
+          activeProject.story_input,
+          activeProject.story_blueprint && {
+            main_story_info: activeProject.story_blueprint.main_story_info,
+            story_structure: activeProject.story_blueprint.story_structure,
+            character_architecture: activeProject.story_blueprint.character_architecture,
+            world_building: activeProject.story_blueprint.world_building,
+            plot_architecture: activeProject.story_blueprint.plot_architecture,
+            ending_architecture: activeProject.story_blueprint.ending_architecture,
+            chapter_outlines: activeProject.story_blueprint.chapter_outlines,
+          },
+        ];
     const characterNames = new Set<string>();
     const collectNames = (value: unknown) => {
       if (Array.isArray(value)) { value.forEach(collectNames); return; }
@@ -958,6 +969,12 @@ export default function App() {
     };
     collectNames(activeProject.story_blueprint?.character_architecture);
     collectNames(activeProject.novel_ideas);
+    collectNames(activeProject.characters);
+    activeProject.story_input.main_characters
+      .split(/[,،;\\n]+/u)
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .forEach((name) => characterNames.add(name));
     return {
       ownerId: ownerUid || activeProject.owner_uid || `local-${activeProject.project.project_id}`,
       projectId: activeProject.project.project_id,
