@@ -657,9 +657,10 @@ export function assertCanonicalProcess02Completed(
     const labels = missing.map((stage) => `Stage ${stage.stage_number} ${stage.label}`);
     const failedStageDetails = runStages
       .filter((stage) => stage.status === 'failed' || stage.status === 'blocked')
-      .map((stage) =>
-        `Stage ${stage.stage_number} ${stage.label} detail: ${stage.detail || 'No stage detail recorded.'}`
-      );
+      .map((stage) => {
+        const definition = PROCESS_02_STAGES.find((item) => item.stage_id === stage.stage_id);
+        return `Stage ${definition?.stage_number ?? stage.stage_id} ${definition?.label ?? ''} detail: ${stage.detail || 'No stage detail recorded.'}`;
+      });
     const diagnostics = [
       run?.error_message ? `process02Run.error_message: ${run.error_message}` : '',
       ...failedStageDetails,
@@ -1039,12 +1040,15 @@ export async function runSmokeTest(): Promise<void> {
       error_message: process02Run.error_message,
       failedStages: process02Run.stages
         .filter((stage) => stage.status === 'failed' || stage.status === 'blocked')
-        .map((stage) => ({
-          stage_id: stage.stage_id,
-          stage_number: stage.stage_number,
-          label: stage.label,
-          detail: stage.detail,
-        })),
+        .map((stage) => {
+          const definition = PROCESS_02_STAGES.find((item) => item.stage_id === stage.stage_id);
+          return {
+            stage_id: stage.stage_id,
+            stage_number: definition?.stage_number ?? null,
+            label: definition?.label ?? stage.stage_id,
+            detail: stage.detail,
+          };
+        }),
     } : undefined;
     const output = { result: 'failed', requestBudget: activeE2ERequestBudget.summary(), provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, blueprint: project?.story_blueprint, process02Diagnostics, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings, error: message });
