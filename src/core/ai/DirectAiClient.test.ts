@@ -43,6 +43,7 @@ import {
   generateShotsForSceneDirect,
   generateStoryConceptDirect,
   generateStoryIdeasDirect,
+  assertStoryInputQualityGate,
   resolveBlueprintOutputTokenBudget,
   interpretStoryInputDirect,
   refineShotPromptsDirect,
@@ -968,6 +969,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.match(String(seenContexts[0]?.prompt), /exact source and ownership of every sum of money/i);
   assert.match(String(seenContexts[0]?.prompt), /legal owner, ownership shares, transfer\/consent authority/i);
   assert.match(String(seenContexts[0]?.prompt), /antagonist\/buyer's concrete motive/i);
+  assert.match(String(seenContexts[0]?.prompt), /ONE plain, direct sentence.*who holds legal title, who owes whom, and why/i);
   assert.match(generatedIdeas[0].core_premise, /funds her investigation with her own salary/i);
   assert.match(generatedIdeas[0].central_conflict, /fraudulent port contract/i);
   assert.match(generatedIdeas[0].planned_ending, /^At the climax,/i);
@@ -984,8 +986,8 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   });
 
   // Regression: an unresolved Acts 1–2 dilemma plus its planned climax choice is coherent, not contradictory.
-  project.story_input.raw_idea = 'The protagonist remains undecided during Acts 1–2 about whether to expose the port fraud or protect her brother.';
-  project.story_input.planned_ending = 'At the climax, she exposes the fraud and protects her brother through the evidence.';
+  project.story_input.raw_idea = 'Act 1 mystery hook: the tea shop deed is recorded under the late husband’s brother, but the widow has operated the shop for years and discovers a debt entry that appears to pledge it twice. She investigates the original ledger and competing deed records; the discrepancy is the central mystery, not an established transfer.';
+  project.story_input.planned_ending = 'At the climax, the original registry and signed loan ledger prove the widow holds legal title, her late husband alone owed the lender, and the brother’s duplicate pledge was unauthorized; the characters expose the forgery and clear the valid debt.';
   const interpreted = await interpretStoryInputDirect(project.story_input, byok, client, {
     transportMode: 'web_gateway',
     fetchImpl: makeCapturingFetch({
@@ -1004,9 +1006,12 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     }),
   });
   assert.deepEqual(interpreted.contradictions_detected, []);
+  assert.doesNotThrow(() => assertStoryInputQualityGate(interpreted), 'a disputed deed/debt hook resolved by planned_ending must not block Concept/Outline');
   assert.match(String(seenContexts[2]?.prompt), /planned_ending[\s\S]*climax\/ending resolution/i);
   assert.match(String(seenContexts[2]?.prompt), /NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2/i);
   assert.match(String(seenContexts[2]?.prompt), /must remain reported.*must not be silently inferred/i);
+  assert.match(String(seenContexts[2]?.prompt), /Act 1 disputed-document or dramatic-mystery hook[\s\S]*NOT a contradiction/i);
+  assert.match(String(seenContexts[2]?.prompt), /causal link.*investigate it and resolve it by the planned_ending/i);
 
   // Architecture
   await buildStoryArchitectureDirect(project, '', byok, client, {
@@ -1973,4 +1978,37 @@ test('buildStoryArchitectureDirect accepts only explicit chapter counts from 2 t
   } finally {
     clearActiveAiSelection(null);
   }
+});
+
+
+test('Story Input quality gate accepts resolved Act 1 deed/debt mystery hooks but blocks genuine defects', () => {
+  const resolvedDisputedDeedHook = {
+    missing_information_report: [],
+    contradictions_detected: [],
+  };
+  assert.doesNotThrow(() => assertStoryInputQualityGate(resolvedDisputedDeedHook));
+
+  const missingRequiredOwnership = {
+    missing_information_report: [{
+      field: 'asset_legal_ownership',
+      question_my: 'ပိုင်ဆိုင်မှုစာချုပ်အရ တရားဝင်ပိုင်ရှင်က မည်သူနည်း။',
+      user_answer: null,
+      importance: 'required' as const,
+      status: 'missing' as const,
+    }],
+    contradictions_detected: [],
+  };
+  assert.throws(
+    () => assertStoryInputQualityGate(missingRequiredOwnership),
+    /quality gate blocked.*asset_legal_ownership/
+  );
+
+  const impossibleDebtOwnership = {
+    missing_information_report: [],
+    contradictions_detected: ['The same exclusive deed is simultaneously owned by two unrelated parties with no shared title or transfer.'],
+  };
+  assert.throws(
+    () => assertStoryInputQualityGate(impossibleDebtOwnership),
+    /quality gate blocked.*contradictions detected/
+  );
 });
