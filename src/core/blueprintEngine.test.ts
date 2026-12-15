@@ -16,7 +16,7 @@ import {
 import { resolveApprovedBlueprintVersion } from './blueprintHash';
 import { buildApprovedEnvironmentIdentityLock } from './canonContext';
 import { validateApprovedNovelSnapshotForProcess02Sync } from './twoStageProcess';
-import { BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES, BLUEPRINT_SCENE_TIME_CANON_SCHEMA, BLUEPRINT_CHAPTER_OUTLINES_SECTION_TIME_SCHEMA, PROCESS02_SCENE_TIME_CANON_SCHEMA } from './ai/studioAiClient';
+import { BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES, BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, BLUEPRINT_SCENE_TIME_CANON_SCHEMA, BLUEPRINT_CHAPTER_OUTLINES_SECTION_TIME_SCHEMA, PROCESS02_SCENE_TIME_CANON_SCHEMA } from './ai/studioAiClient';
 import { initializeContinuityMemoryFromBlueprint } from './continuityMemoryEngine';
 import {
   applyCompleteNovelEditsTransaction,
@@ -770,6 +770,52 @@ test('Blueprint scene-time normalization maps English and Burmese cues and rejec
   const missing = structuredClone(blueprint);
   missing.chapter_outlines[0].important_scenes = ['A quiet room with an old desk'];
   assert.throws(() => normalizeBlueprintSceneTimeCanon(missing), /missing an explicit time-of-day cue/);
+});
+
+test('Blueprint weather and expanded time canon normalize Burmese and clock-time cues and fail closed when missing', () => {
+  const project = seedReadyBlueprintProject();
+  const blueprint = structuredClone(project.story_blueprint!);
+  blueprint.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true\nBlueprint scene weather canon required: true';
+  blueprint.chapter_outlines[0].important_scenes = [
+    'အရုဏ်တက် 06:00 AM တွင် ဆိုင်ဖွင့်ခြင်း မိုးမှုန်ကျနေသည်',
+    'မွန်းတည့် 12:00 တွင် အပြင်ထွက်ခြင်း နေသာသည်',
+    'မွန်းလွဲ 15:45 တွင် လမ်းလျှောက်ခြင်း တိမ်ထူနေသည်',
+    'ညနေစောင်း 18:29 တွင် စောင့်ဆိုင်းခြင်း မြူမှုန်ရှိသည်',
+    'နေဝင်ရီတရောတွင် အိမ်ပြန်ခြင်း မိုးအုံ့နေသည်',
+    'သန်းခေါင်ယံ 21:30 တွင် စာဖတ်ခြင်း လေပြင်းတိုက်သည်',
+    '04:59 တွင် အိပ်ရာထခြင်း နှင်းမှုန်ကျသည်',
+    '18:30 တွင် အပြင်ထွက်ခြင်း မုန်တိုင်းဖြစ်သည်',
+  ];
+  blueprint.chapter_outlines[1].important_scenes = [
+    'Early morning 06:00 at the station, light drizzle',
+    'Late afternoon 18:29, clear sky',
+  ];
+
+  const normalized = normalizeBlueprintSceneTimeCanon(blueprint);
+  const scenes = normalized.chapter_outlines.flatMap((chapter) => chapter.important_scenes);
+  assert.deepEqual(scenes.map((scene) => /\[(DAY|NIGHT)\]/.exec(String(scene))?.[1]), [
+    'DAY', 'DAY', 'DAY', 'DAY', 'NIGHT', 'NIGHT', 'NIGHT', 'NIGHT', 'DAY', 'DAY',
+  ]);
+  assert.deepEqual(scenes.map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/.exec(String(scene))?.[1]), [
+    'RAIN', 'CLEAR', 'OVERCAST', 'FOG', 'OVERCAST', 'WINDY', 'SNOW', 'STORM', 'RAIN', 'CLEAR',
+  ]);
+  assert.match(String(scenes[0]), /အရုဏ်တက် 06:00 AM/);
+  assert.match(String(scenes[4]), /နေဝင်ရီတရော/);
+  assert.match(String(scenes[5]), /သန်းခေါင်ယံ 21:30/);
+  assert.match(normalized.world_building.atmosphere_and_culture, /Approved Blueprint scene weather canon:/);
+
+  const missingWeather = structuredClone(blueprint);
+  missingWeather.chapter_outlines[0].important_scenes[0] = 'အရုဏ်တက် 06:00 AM တွင် ဆိုင်ဖွင့်ခြင်း';
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(missingWeather), /missing an explicit weather cue/);
+
+  const conflictingWeather = structuredClone(blueprint);
+  conflictingWeather.chapter_outlines[0].important_scenes[0] = 'မိုးမှုန်ကျနေပြီး နေပူနေသည်';
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(conflictingWeather), /conflicting weather cues/);
+
+  assert.match(BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, /\[WEATHER: CLEAR\]/);
+  assert.match(BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, /မိုးမှုန်/);
+  const sceneSchema = (BLUEPRINT_SCENE_TIME_CANON_SCHEMA.properties as Record<string, unknown>).chapter_outlines as Record<string, unknown>;
+  assert.match(JSON.stringify(sceneSchema), /WEATHER/);
 });
 
 test('generated Blueprint with unresolved scene time remains an unapproved repairable draft', () => {
