@@ -1867,10 +1867,38 @@ test('buildStoryArchitectureDirect accepts only explicit chapter counts from 2 t
         fetchImpl,
       });
       assert.equal(result.chapter_outline.length, count);
-      assert.match(capturedPrompt, new RegExp(`-${count} structured chapters`));
+      assert.match(capturedPrompt, new RegExp(`- ${count} structured chapters`));
     }
 
-    for (const invalidCount of [1, 13, 2.5, -1]) {
+    // A malformed structured response is not retried for ordinary providers by default.
+    {
+      const project = createEmptyProject('PROJ_ARCH_SCHEMA_RETRY', 'Schema retry guard test');
+      project.story_input.raw_idea = 'A mystery in Yangon';
+      project.story_input.target_chapters = 2;
+      let requestCount = 0;
+      const fetchImpl = mock.fn(async () => {
+        requestCount += 1;
+        return makeJsonResponse({
+          provider: 'Claude',
+          modelId: 'claude-sonnet-5-5',
+          modelDisplayName: 'Claude Sonnet 5.5',
+          text: '{"title":',
+          finishReason: 'end_turn',
+          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          latencyMs: 1,
+        });
+      });
+      await assert.rejects(
+        buildStoryArchitectureDirect(project, '', byok, client, {
+          transportMode: 'web_gateway',
+          fetchImpl,
+        }),
+        /malformed JSON/
+      );
+      assert.equal(requestCount, 1, 'schema errors must not trigger paid repair retries by default');
+    }
+
+    for (const invalidCount of [0, 1, 13, 2.5, -1]) {
       const project = createEmptyProject(`PROJ_ARCH_INVALID_${String(invalidCount)}`, 'Invalid architecture limit test');
       project.story_input.raw_idea = 'A mystery in Yangon';
       project.story_input.target_chapters = invalidCount;
