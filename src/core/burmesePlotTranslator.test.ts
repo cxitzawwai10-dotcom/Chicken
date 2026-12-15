@@ -112,7 +112,7 @@ test('checks local cache before network and invalidates entries when packVersion
     projectId: 'project-1',
     targetId: 'chapter-1',
     sourceHash: hashPlotSource(text),
-    packVersion: BURMESE_LANGUAGE_PACK_VERSION,
+    packVersion: '0.9.0',
   };
   await cache.set(scope, 'သိမ်းထားပြီးသား မြန်မာစာ။');
 
@@ -133,7 +133,7 @@ test('checks local cache before network and invalidates entries when packVersion
 
   resetBurmeseLanguagePackForTests();
   const { fetcher, calls } = createFetch(
-    makePack('1.1.0'),
+    makePack(BURMESE_LANGUAGE_PACK_VERSION),
     () => jsonResponse(translatedResponse('ဗားရှင်းအသစ်ဖြင့် ပြန်ဆိုထားသည်။')),
   );
   const refreshed = await translatePlotToBurmese({
@@ -146,7 +146,7 @@ test('checks local cache before network and invalidates entries when packVersion
     languagePackUrl: '/assets/burmese-language-pack.json',
   });
   assert.equal(refreshed.source, 'free-web-polished');
-  assert.equal(refreshed.packVersion, '1.1.0');
+  assert.equal(refreshed.packVersion, BURMESE_LANGUAGE_PACK_VERSION);
   assert.ok(calls.some((url) => url.startsWith(FREE_TRANSLATE_ENDPOINT)));
 });
 
