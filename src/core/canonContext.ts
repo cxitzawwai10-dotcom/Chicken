@@ -470,7 +470,7 @@ export function resolveScreenplaySceneContext(
       ? resolveApprovedCanonContext(project)
       : null;
   const directVideoChapterOutline = isDirectVideo
-    ? canon.chapter_outlines.find((item) => item.chapter_id === chapterId)
+    ? canon?.chapter_outlines.find((item) => item.chapter_id === chapterId)
     : undefined;
   if (isDirectVideo && !directVideoChapterOutline) {
     throw new Error(
