@@ -661,6 +661,701 @@ function resolveCanonicalCharacterId(
 ): string {
   const key = normalizeCharacterIdentityKey(label);
   if (!key) throw new Error(`Character identity is missing in ${context}.`);
+
+  // Accept legacy combined references only when both components independently
+  // resolve to the same approved character. Never use substring/partial-name matching.
+  const combinedReference = label.trim().match(
+    String.raw`^([A-Za-z][A-Za-z0-9_-]*)(?::\s*|\s*\(\s*|\s+)(.+?)\s*\)?import { validateBlueprintPointerIntegrity } from './blueprintHash';
+import { resolveCanonicalTimeOfDay } from './blueprintEngine';
+import { resolveCharacterDisplayName } from './types';
+import type {
+  BlueprintCharacterArchitectureEntry,
+  BlueprintEndingArchitecture,
+  BlueprintMainStoryInfo,
+  BlueprintPlotArchitecture,
+  BlueprintStoryStructure,
+  BlueprintVersionRecord,
+  BlueprintWorldBuilding,
+  CanonProvenance,
+  ChapterOutlineItem,
+  CharacterMemoryStateEntry,
+  CharacterRecord,
+  AtomicActionBeat,
+  EnvironmentSetDressing,
+  FrameVisualState,
+  PropContinuityItem,
+  PropStateChange,
+  TimelineEvent,
+  TimelineMemoryEntry,
+  ConfirmedFact,
+  ImportantObject,
+  LocationMemoryEntry,
+  LocationRecord,
+  NovelProject,
+  ObjectMemoryEntry,
+  PartRecord,
+  PlotThread,
+  SceneRecord,
+  ShotRecord,
+  VisualContinuityEntry,
+  WorldRule,
+  WritingPreferences,
+} from './types';
+import { buildGlobalVisualDirectionPrompt } from './visualStyleConfig';
+
+export interface ApprovedCanonDynamicMemory {
+  character_states: CharacterRecord[];
+  character_memory: CharacterMemoryStateEntry[];
+  timeline: TimelineEvent[];
+  timeline_memory: TimelineMemoryEntry[];
+  location_memory: LocationMemoryEntry[];
+  object_memory: ObjectMemoryEntry[];
+  active_plot_threads: PlotThread[];
+  resolved_plot_threads: PlotThread[];
+  visual_continuity: VisualContinuityEntry[];
+  permanent_facts: ConfirmedFact[];
+  approved_chapter_summaries: NovelProject['story_memory']['approved_chapter_summaries'];
+  approved_part_summaries: NovelProject['story_memory']['approved_part_summaries'];
+}
+
+export interface ApprovedCanonContext {
+  blueprint_id: string;
+  approved_version: BlueprintVersionRecord;
+  provenance: CanonProvenance;
+  memory_version: number;
+  approved_at: string | null;
+  main_story_info: BlueprintMainStoryInfo;
+  story_structure: BlueprintStoryStructure;
+  character_architecture: Array<BlueprintCharacterArchitectureEntry & { character_name: string; localized_name_my: string }>;
+  world_building: BlueprintWorldBuilding;
+  plot_architecture: BlueprintPlotArchitecture;
+  ending_architecture: BlueprintEndingArchitecture;
+  chapter_outlines: ChapterOutlineItem[];
+  writing_preferences: WritingPreferences;
+  dynamic_memory: ApprovedCanonDynamicMemory;
+}
+
+export interface ChapterWriterContext {
+  provenance: CanonProvenance;
+  blueprint_summary: {
+    title: string;
+    genre: string[];
+    tone: string;
+    point_of_view: string;
+    writing_style: string;
+    central_conflict: string;
+    planned_ending: string;
+    blueprint_version: number;
+    blueprint_version_id: string;
+    blueprint_content_hash: string;
+  };
+  target_outline: ChapterOutlineItem;
+  previous_chapter_summary: string | null;
+  previous_chapter_ending: string | null;
+  relevant_characters: Array<{
+    character_id: string;
+    character_name: string;
+    localized_name_my: string;
+    name: string;
+    role: string;
+    appearance: string;
+    clothing: string;
+    speech_pattern: string;
+    visual_identity_notes: string;
+    status: string;
+    current_location: string;
+    emotional_state: string;
+    physical_state: string;
+    known_secrets_facts: string[];
+    possessions: string[];
+  }>;
+  relevant_locations: Array<{
+    location_id: string;
+    name: string;
+    atmosphere: string;
+    visual_details: string;
+    story_significance: string;
+  }>;
+  relevant_world_rules: Array<{
+    rule_id: string;
+    title: string;
+    description: string;
+  }>;
+  relevant_objects: ImportantObject[];
+  active_plot_threads: Array<{
+    thread_id: string;
+    title: string;
+    description: string;
+  }>;
+  permanent_facts: string[];
+  writing_preferences: WritingPreferences;
+}
+
+export interface DirectVideoSceneBlueprintContext {
+  source_mode: 'direct_video';
+  provenance: CanonProvenance;
+  chapter_outline: ChapterOutlineItem;
+  previous_approved_chapter: {
+    chapter_number: number;
+    title: string;
+    summary: string;
+    chapter_ending: string;
+  } | null;
+  main_story_info: BlueprintMainStoryInfo;
+  story_structure: BlueprintStoryStructure;
+  characters: BlueprintCharacterArchitectureEntry[];
+  world_building: BlueprintWorldBuilding;
+  plot_architecture: BlueprintPlotArchitecture;
+  ending_architecture: BlueprintEndingArchitecture;
+}
+
+export interface ScreenplaySceneContext {
+  provenance: CanonProvenance | null;
+  direct_video_context?: DirectVideoSceneBlueprintContext;
+  chapter_id: string;
+  chapter_number: number;
+  chapter_title: string;
+  approved_parts: PartRecord[];
+  characters: Array<{
+    character_id: string;
+    character_name: string;
+    localized_name_my: string;
+    name: string;
+    appearance: string;
+    clothing: string;
+    visual_identity_notes: string;
+  }>;
+  character_ids: string[];
+  dialogue_character_ids: string[];
+  character_identity_lock: string;
+  locations: LocationRecord[];
+  important_objects: ImportantObject[];
+  world_rules: WorldRule[];
+  visual_continuity: VisualContinuityEntry[];
+  visual_style_direction: string;
+}
+
+export interface ShotProductionContext {
+  environment_identity_lock?: string;
+  provenance: CanonProvenance | null;
+  scene: SceneRecord;
+  characters: Array<{
+    character_id: string;
+    character_name: string;
+    localized_name_my: string;
+    name: string;
+    appearance: string;
+    clothing: string;
+    visual_identity_notes: string;
+  }>;
+  character_ids: string[];
+  dialogue_character_ids: string[];
+  character_identity_lock: string;
+  voice_identity_lock: string;
+  locations: LocationRecord[];
+  important_objects: ImportantObject[];
+  visual_continuity: VisualContinuityEntry[];
+  previous_shot_continuity: string;
+  visual_style_direction: string;
+  continuity_context: {
+    scene: Pick<SceneRecord, 'scene_id' | 'scene_number' | 'location' | 'interior_or_exterior' | 'day_or_night' | 'action' | 'scene_description'>;
+    timeline_events: TimelineEvent[];
+    timeline_memory: TimelineMemoryEntry[];
+    character_states: CharacterRecord[];
+    environments: EnvironmentSetDressing[];
+    props: PropContinuityItem[];
+    prop_changes: PropStateChange[];
+    action_beats: AtomicActionBeat[];
+    frame_states: FrameVisualState[];
+    previous_approved_shot: ShotRecord | null;
+    next_approved_shot: ShotRecord | null;
+  };
+}
+
+function buildWritingPreferencesFromApprovedBlueprint(
+  mainStoryInfo: BlueprintMainStoryInfo,
+  plotArchitecture: BlueprintPlotArchitecture,
+  config?: NovelProject['my_own_story_config']
+): WritingPreferences {
+  return {
+    story_source: config?.foundation.story_source ?? '',
+    genres: [...(mainStoryInfo.genre ?? [])],
+    story_tone: mainStoryInfo.tone ?? '',
+    plot_structure: mainStoryInfo.plot_structure ?? '',
+    conflicts: plotArchitecture.central_conflict ? [plotArchitecture.central_conflict] : [],
+    themes: [...(mainStoryInfo.theme ?? [])],
+    writing_style: mainStoryInfo.writing_style ?? '',
+    narrative_perspective: mainStoryInfo.narrative_perspective || mainStoryInfo.point_of_view || '',
+    novel_length: config?.writing_structure.novel_length ?? '',
+    timeline_era: mainStoryInfo.story_setting ?? '',
+    chronology_notes: mainStoryInfo.chronology_notes ?? '',
+    ending_style: mainStoryInfo.ending_style_preference ?? '',
+    audience_rating: config?.story_control.audience_rating ?? '',
+    custom_content_boundaries: config?.story_control.custom_content_boundaries ?? '',
+    continuity_rules: [...(mainStoryInfo.continuity_rules ?? [])],
+    special_instructions: mainStoryInfo.special_instructions ?? '',
+  };
+}
+
+/**
+ * Resolves the single authoritative Approved Canon Context strictly from the immutable
+ * `versions[]` entry referenced by `approved_version_id` + verified `approved_content_hash`.
+ *
+ * FAIL-CLOSED:
+ * - Throws if Story Blueprint is absent.
+ * - Throws if `migration_review_required === true`.
+ * - Throws if 5-field pointer integrity validation fails or no approved version exists.
+ * - NEVER reads unapproved working draft edits on `project.story_blueprint`.
+ */
+export function resolveApprovedCanonContext(project: NovelProject): ApprovedCanonContext {
+  const bp = project.story_blueprint;
+  if (!bp) {
+    throw new Error(
+      'Story Blueprint has not been created yet. Complete and approve Step 1.6 Story Blueprint first.'
+    );
+  }
+  if (bp.migration_review_required) {
+    throw new Error(
+      'Migrated Story Blueprint requires user review and explicit approval before AI generation.'
+    );
+  }
+
+  const integrity = validateBlueprintPointerIntegrity(bp);
+  if (!integrity.ok || !integrity.hasApprovedCanon || !integrity.resolvedVersion) {
+    throw new Error(
+      integrity.reason ||
+        'Story Blueprint must be explicitly approved before accessing Approved Canon Context.'
+    );
+  }
+
+  const canon = integrity.resolvedVersion;
+  const recordedAt = bp.approved_at || canon.created_at || new Date().toISOString();
+
+  return {
+    blueprint_id: bp.blueprint_id,
+    approved_version: structuredClone(canon),
+    provenance: {
+      blueprint_version_number: canon.version_number,
+      blueprint_version_id: canon.version_id,
+      blueprint_content_hash: canon.content_hash,
+      recorded_at: recordedAt,
+    },
+    memory_version: project.story_memory.memory_version ?? 0,
+    approved_at: bp.approved_at ?? null,
+    main_story_info: structuredClone(canon.main_story_info),
+    story_structure: structuredClone(canon.story_structure),
+    character_architecture: (canon.character_architecture ?? []).map((character) => ({
+      ...structuredClone(character),
+      character_name: character.name,
+      localized_name_my: resolveCharacterDisplayName({ character_name: character.name, localized_name_my: character.localized_name_my }),
+    })),
+    world_building: structuredClone(canon.world_building),
+    plot_architecture: structuredClone(canon.plot_architecture),
+    ending_architecture: structuredClone(canon.ending_architecture),
+    chapter_outlines: structuredClone(canon.chapter_outlines ?? []),
+    writing_preferences: buildWritingPreferencesFromApprovedBlueprint(
+      canon.main_story_info,
+      canon.plot_architecture,
+      project.my_own_story_config
+    ),
+    dynamic_memory: {
+      character_states: structuredClone(project.story_memory.character_states ?? []),
+      character_memory: structuredClone(project.story_memory.character_memory ?? []),
+      timeline: structuredClone(project.story_memory.timeline ?? []),
+      timeline_memory: structuredClone(project.story_memory.timeline_memory ?? []),
+      location_memory: structuredClone(project.story_memory.location_memory ?? []),
+      object_memory: structuredClone(project.story_memory.object_memory ?? []),
+      active_plot_threads: structuredClone(project.story_memory.active_plot_threads ?? []),
+      resolved_plot_threads: structuredClone(project.story_memory.resolved_plot_threads ?? []),
+      visual_continuity: structuredClone(project.story_memory.visual_continuity ?? []),
+      permanent_facts: structuredClone(project.story_memory.permanent_facts ?? []),
+      approved_chapter_summaries: structuredClone(
+        project.story_memory.approved_chapter_summaries ?? []
+      ),
+      approved_part_summaries: structuredClone(project.story_memory.approved_part_summaries ?? []),
+    },
+  };
+}
+
+/**
+ * Non-throwing check for read-only UI/preview helpers.
+ */
+export function tryResolveApprovedCanonContext(
+  project: NovelProject
+): ApprovedCanonContext | null {
+  try {
+    return resolveApprovedCanonContext(project);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Builds the Chapter Writer Context strictly from Verified Approved Canon + Dynamic Story Memory.
+ */
+export function resolveChapterWriterContext(
+  project: NovelProject,
+  chapterId: string,
+  options: { maxCharacters?: number; maxLocations?: number } = {}
+): ChapterWriterContext {
+  const canon = resolveApprovedCanonContext(project);
+  const outline = canon.chapter_outlines.find((c) => c.chapter_id === chapterId);
+  if (!outline) {
+    throw new Error(
+      `Chapter "${chapterId}" was not found in Approved Blueprint ${canon.provenance.blueprint_version_id}.`
+    );
+  }
+
+  const chapterNum = outline.chapter_number;
+  const prevApprovedChapter = project.chapters
+    .filter((c) => c.chapter_number < chapterNum && c.approval_status === 'approved')
+    .sort((a, b) => b.chapter_number - a.chapter_number)[0];
+  const prevSummaryEntry = canon.dynamic_memory.approved_chapter_summaries
+    .filter((s) => s.chapter_number < chapterNum)
+    .sort((a, b) => b.chapter_number - a.chapter_number)[0];
+
+  const charFilterNames = new Set(
+    (outline.characters_involved ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean)
+  );
+  const charMemoryMap = new Map(
+    canon.dynamic_memory.character_memory.map((cm) => [cm.character_id, cm])
+  );
+  const dynamicCharStateMap = new Map(
+    canon.dynamic_memory.character_states.map((cs) => [cs.character_id, cs])
+  );
+
+  const maxChars = options.maxCharacters ?? 8;
+  const relevantCharacters = canon.character_architecture
+    .filter(
+      (c) =>
+        charFilterNames.size === 0 ||
+        charFilterNames.has(c.name.trim().toLowerCase()) ||
+        charFilterNames.has(c.localized_name_my.trim().toLowerCase()) ||
+        charFilterNames.has(c.character_id.trim().toLowerCase())
+    )
+    .slice(0, maxChars)
+    .map((c) => {
+      const dynState = dynamicCharStateMap.get(c.character_id);
+      const mem = charMemoryMap.get(c.character_id);
+      return {
+        character_id: c.character_id,
+        character_name: c.name,
+        localized_name_my: resolveCharacterDisplayName({ character_name: c.name, localized_name_my: c.localized_name_my }),
+        name: c.name,
+        role: c.role,
+        appearance: c.appearance || dynState?.identity.appearance || '',
+        clothing: dynState?.current_state.clothing || c.clothing || '',
+        speech_pattern: c.speech_pattern || dynState?.identity.speech_pattern || '',
+        visual_identity_notes: c.visual_identity_notes || '',
+        status: mem?.status ?? c.status ?? 'alive',
+        current_location: mem?.current_location || dynState?.current_state.location_name || '',
+        emotional_state:
+          mem?.emotional_state || dynState?.current_state.emotional_condition || '',
+        physical_state:
+          mem?.physical_state || dynState?.current_state.physical_condition || 'ပုံမှန်ကျန်းမာ',
+        known_secrets_facts: (mem?.known_secrets_facts ?? dynState?.current_state.knowledge ?? []).slice(
+          -6
+        ),
+        possessions: (mem?.possessions ?? dynState?.current_state.possessions ?? []).slice(0, 6),
+      };
+    });
+
+  const locNames = new Set(
+    (outline.locations_used ?? []).map((l) => l.trim().toLowerCase()).filter(Boolean)
+  );
+  const maxLocs = options.maxLocations ?? 5;
+  const relevantLocations = (canon.world_building.locations ?? [])
+    .filter(
+      (l) =>
+        locNames.size === 0 ||
+        locNames.has(l.name.trim().toLowerCase()) ||
+        locNames.has(l.location_id.trim().toLowerCase())
+    )
+    .slice(0, maxLocs)
+    .map((l) => ({
+      location_id: l.location_id,
+      name: l.name,
+      atmosphere: l.atmosphere,
+      visual_details: l.visual_details,
+      story_significance: l.story_significance,
+    }));
+
+  return {
+    provenance: canon.provenance,
+    blueprint_summary: {
+      title: canon.main_story_info.title || project.project.title,
+      genre: canon.main_story_info.genre,
+      tone: canon.main_story_info.tone,
+      point_of_view: canon.main_story_info.point_of_view,
+      writing_style: canon.main_story_info.writing_style,
+      central_conflict: canon.plot_architecture.central_conflict,
+      planned_ending: canon.ending_architecture.planned_ending,
+      blueprint_version: canon.provenance.blueprint_version_number,
+      blueprint_version_id: canon.provenance.blueprint_version_id,
+      blueprint_content_hash: canon.provenance.blueprint_content_hash,
+    },
+    target_outline: outline,
+    previous_chapter_summary:
+      prevApprovedChapter?.chapter_summary || prevSummaryEntry?.summary || null,
+    previous_chapter_ending:
+      prevApprovedChapter?.chapter_ending || prevSummaryEntry?.chapter_ending || null,
+    relevant_characters: relevantCharacters,
+    relevant_locations: relevantLocations,
+    relevant_world_rules: (canon.world_building.rules_and_constraints ?? [])
+      .slice(0, 6)
+      .map((r) => ({
+        rule_id: r.rule_id,
+        title: r.title,
+        description: r.description,
+      })),
+    relevant_objects: structuredClone(canon.world_building.important_objects ?? []),
+    active_plot_threads: canon.dynamic_memory.active_plot_threads.slice(0, 6).map((t) => ({
+      thread_id: t.thread_id,
+      title: t.title,
+      description: t.description.slice(0, 260),
+    })),
+    permanent_facts: canon.dynamic_memory.permanent_facts.slice(-15).map((f) => f.fact),
+    writing_preferences: canon.writing_preferences,
+  };
+}
+
+/**
+ * Resolves Screenplay & Scene Breakdown context.
+ * When `project.story_blueprint` exists, strictly enforces and sources canon from
+ * `resolveApprovedCanonContext(project)` (so unapproved draft edits never leak into Process 02).
+ * Only standalone imported manuscripts without a Story Blueprint fall back to project characters/world.
+ */
+export function resolveScreenplaySceneContext(
+  project: NovelProject,
+  chapterId: string
+): ScreenplaySceneContext {
+  const chapter = project.chapters.find((c) => c.chapter_id === chapterId);
+  if (!chapter) {
+    throw new Error(`Chapter ${chapterId} not found.`);
+  }
+
+  // Direct Video authorizes screenplay conversion from the immutable Approved Blueprint,
+  // not from a novel-prose Chapter approval transaction.
+  const isDirectVideo = project.production_mode === 'direct_video';
+
+  // Keep Novel Mode's original explicit Chapter Approval Gate and error precedence intact.
+  if (!isDirectVideo &&
+      chapter.approval_status !== 'approved' &&
+      chapter.chapter_lifecycle_status !== 'APPROVED') {
+    throw new Error('Only explicitly approved chapters can be converted to screenplay scenes.');
+  }
+
+  // Direct Video resolves and verifies Blueprint integrity before any conversion context is built.
+  const canon = isDirectVideo
+    ? resolveApprovedCanonContext(project)
+    : project.story_blueprint
+      ? resolveApprovedCanonContext(project)
+      : null;
+  const directVideoChapterOutline = isDirectVideo
+    ? canon?.chapter_outlines.find((item) => item.chapter_id === chapterId)
+    : undefined;
+  if (isDirectVideo && !directVideoChapterOutline) {
+    throw new Error(
+      `Chapter "${chapterId}" was not found in the approved Story Blueprint.`
+    );
+  }
+
+  const approvedParts = chapter.parts
+    .filter((p) => p.approval_status === 'approved' || p.novel_text.trim().length > 0)
+    .sort((a, b) => a.part_number - b.part_number);
+
+  const previousApprovedChapter = project.story_memory.approved_chapter_summaries
+    .filter((summary) => summary.chapter_number < chapter.chapter_number)
+    .sort((a, b) => b.chapter_number - a.chapter_number)[0] ?? null;
+  const directVideoContext = isDirectVideo
+    ? (() => {
+        if (!canon || !directVideoChapterOutline) {
+          throw new Error('Direct Video Scene Breakdown requires an explicitly approved Story Blueprint.');
+        }
+        const chapterOutline = directVideoChapterOutline;
+        return {
+          source_mode: 'direct_video' as const,
+          provenance: canon.provenance,
+          chapter_outline: structuredClone(chapterOutline),
+          previous_approved_chapter: previousApprovedChapter
+            ? {
+                chapter_number: previousApprovedChapter.chapter_number,
+                title: previousApprovedChapter.title,
+                summary: previousApprovedChapter.summary,
+                chapter_ending: previousApprovedChapter.chapter_ending,
+              }
+            : null,
+          main_story_info: structuredClone(canon.main_story_info),
+          story_structure: structuredClone(canon.story_structure),
+          characters: canon.character_architecture.map((character) => ({
+            ...structuredClone(character),
+            character_name: character.name,
+            localized_name_my: resolveCharacterDisplayName({ character_name: character.name, localized_name_my: character.localized_name_my }),
+          })),
+          world_building: structuredClone(canon.world_building),
+          plot_architecture: structuredClone(canon.plot_architecture),
+          ending_architecture: structuredClone(canon.ending_architecture),
+        };
+      })()
+    : undefined;
+  const characters = canon
+    ? canon.character_architecture.map((c) => {
+        return {
+          character_id: c.character_id,
+          character_name: c.name,
+          localized_name_my: resolveCharacterDisplayName({ character_name: c.name, localized_name_my: c.localized_name_my }),
+          name: c.name,
+          // Approved Blueprint appearance is authoritative. Mutable legacy character data
+          // must never fill a missing canonical visual attribute.
+          appearance: c.appearance || '',
+          clothing: c.clothing || '',
+          visual_identity_notes: c.visual_identity_notes || '',
+        };
+      })
+    : project.characters.map((c) => ({
+        character_id: c.character_id,
+        character_name: c.character_name,
+        localized_name_my: resolveCharacterDisplayName({ character_name: c.character_name, localized_name_my: c.localized_name_my }),
+        name: c.character_name,
+        appearance: c.identity.appearance || '',
+        clothing: c.current_state.clothing || '',
+        visual_identity_notes: [c.identity.appearance, c.current_state.clothing]
+          .filter(Boolean)
+          .join(' · '),
+      }));
+
+  return {
+    provenance: canon?.provenance ?? null,
+    direct_video_context: directVideoContext,
+    chapter_id: chapter.chapter_id,
+    chapter_number: chapter.chapter_number,
+    chapter_title: chapter.title,
+    approved_parts: approvedParts,
+    characters,
+    character_ids: characters.map((character) => character.character_id),
+    dialogue_character_ids: [],
+    character_identity_lock: buildCanonicalCharacterIdentityLock(
+      getCanonicalSceneCharacters(project, canon)
+    ),
+    locations: canon
+      ? structuredClone(canon.world_building.locations ?? [])
+      : structuredClone(project.world.locations ?? []),
+    important_objects: canon
+      ? structuredClone(canon.world_building.important_objects ?? [])
+      : structuredClone(project.world.important_objects ?? []),
+    world_rules: canon
+      ? structuredClone(canon.world_building.rules_and_constraints ?? [])
+      : structuredClone(project.world.rules ?? []),
+    visual_continuity: structuredClone(project.story_memory.visual_continuity ?? []),
+    visual_style_direction: buildGlobalVisualDirectionPrompt(project.visualStyleConfig),
+  };
+}
+
+/**
+ * Resolves Shot Production & Prompt context strictly from Verified Approved Canon + Visual Continuity.
+ */
+function normalizeCharacterIdentityKey(value: string): string {
+  return value.trim().toLocaleLowerCase();
+}
+
+type BlueprintCharacterArchitectureEntryWithVoiceProfile = BlueprintCharacterArchitectureEntry & {
+  voice_profile?: CharacterRecord['identity']['voice_profile'];
+};
+
+interface CanonicalSceneCharacter {
+  character_id: string;
+  character_name: string;
+  localized_name_my: string;
+  name: string;
+  age: string;
+  appearance: string;
+  clothing: string;
+  speech_pattern: string;
+  voice_profile?: CharacterRecord['identity']['voice_profile'];
+  visual_identity_notes: string;
+}
+
+function getCanonicalSceneCharacters(
+  project: NovelProject,
+  canon: ApprovedCanonContext | null
+): CanonicalSceneCharacter[] {
+  if (canon) {
+    const dynamicById = new Map(
+      canon.dynamic_memory.character_states.map((entry) => [entry.character_id, entry])
+    );
+    return canon.character_architecture.map((entry) => {
+      const dynamic = dynamicById.get(entry.character_id);
+      const legacy = project.characters.find((character) => character.character_id === entry.character_id);
+      return {
+        character_id: entry.character_id,
+        character_name: entry.name,
+        localized_name_my: resolveCharacterDisplayName({ character_name: entry.name, localized_name_my: entry.localized_name_my }),
+        name: entry.name,
+        age: entry.age || '',
+        // Never substitute mutable legacy identity data for an omitted approved attribute.
+        appearance: entry.appearance || '',
+        // Dynamic wardrobe changes are not visual identity canon; the approved
+        // Blueprint wardrobe is the stable baseline for every Scene and Shot.
+        clothing: entry.clothing || '',
+        speech_pattern:
+          entry.speech_pattern || dynamic?.identity.speech_pattern || legacy?.identity.speech_pattern || '',
+        // Approved voice is immutable production canon; never hydrate it from mutable memory or legacy data.
+        voice_profile: (entry as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile
+          ? structuredClone((entry as BlueprintCharacterArchitectureEntryWithVoiceProfile).voice_profile)
+          : undefined,
+        visual_identity_notes: entry.visual_identity_notes || '',
+      };
+    });
+  }
+  return project.characters.map((entry) => ({
+    character_id: entry.character_id,
+    character_name: entry.character_name,
+    localized_name_my: resolveCharacterDisplayName({ character_name: entry.character_name, localized_name_my: entry.localized_name_my }),
+    name: entry.character_name,
+    age: entry.identity.age || '',
+    appearance: entry.identity.appearance || '',
+    clothing: entry.current_state.clothing || '',
+    speech_pattern: entry.identity.speech_pattern || '',
+    voice_profile: entry.identity.voice_profile,
+    visual_identity_notes: entry.identity.appearance || '',
+  }));
+}
+
+function resolveCanonicalCharacterId(
+  label: string,
+  candidates: CanonicalSceneCharacter[],
+  context: string
+): string {
+
+  );
+  if (combinedReference) {
+    const [, rawId, rawName] = combinedReference;
+    const idKey = normalizeCharacterIdentityKey(rawId);
+    const nameKey = normalizeCharacterIdentityKey(rawName);
+    const idMatches = candidates.filter(
+      (entry) => normalizeCharacterIdentityKey(entry.character_id) === idKey
+    );
+    const looksLikeCharacterId = /^CHAR(?:ACTER)?[_-]/i.test(rawId) || idMatches.length > 0;
+    if (looksLikeCharacterId) {
+      if (idMatches.length !== 1) {
+        throw new Error(
+          `Unknown canonical character_id "${rawId}" in ${context}; use an ID from the Approved Blueprint.`
+        );
+      }
+      const nameMatches = candidates.filter(
+        (entry) =>
+          normalizeCharacterIdentityKey(entry.name) === nameKey ||
+          normalizeCharacterIdentityKey(entry.localized_name_my) === nameKey
+      );
+      if (nameMatches.length !== 1 || nameMatches[0].character_id !== idMatches[0].character_id) {
+        throw new Error(
+          `Character reference "${label}" in ${context} has a canonical ID/name mismatch or ambiguous name; use the exact approved character_id.`
+        );
+      }
+      return idMatches[0].character_id;
+    }
+  }
+
   const matches = candidates.filter(
     (entry) =>
       normalizeCharacterIdentityKey(entry.character_id) === key ||
