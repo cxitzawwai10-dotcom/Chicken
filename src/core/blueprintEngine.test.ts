@@ -743,7 +743,7 @@ test('Blueprint scene-time normalization maps English and Burmese cues and rejec
     'မနက်ပိုင်းတွင် စာအုပ်ဆိုင်သို့ ဝင်လာခြင်း',
     'ညဉ့်နက်တွင် ရုံဟောင်း၌ တွေ့ဆုံခြင်း',
   ];
-  blueprint.chapter_outlines[1].important_scenes = ['ညဘက် သတင်းစာတိုက်တွင် မှတ်တမ်းရှာခြင်း'];
+  blueprint.chapter_outlines[1].important_scenes = ['ညဘက် သတင်းစာတိုက်တွင် မှတ်တမ်းရှာခြင်း', 'ည အချိန်တွင် အပြင်သို့ ထွက်ခြင်း'];
 
   const normalized = normalizeBlueprintSceneTimeCanon(blueprint);
   assert.deepEqual(normalized.chapter_outlines[0].important_scenes, [
@@ -753,6 +753,7 @@ test('Blueprint scene-time normalization maps English and Burmese cues and rejec
   ]);
   assert.deepEqual(normalized.chapter_outlines[1].important_scenes, [
     'ညဘက် သတင်းစာတိုက်တွင် မှတ်တမ်းရှာခြင်း [NIGHT]',
+    'ည အချိန်တွင် အပြင်သို့ ထွက်ခြင်း [NIGHT]',
   ]);
   assert.match(normalized.world_building.atmosphere_and_culture, /CH_001: DAY, DAY, NIGHT/);
   assert.match(normalized.world_building.atmosphere_and_culture, /CH_002: NIGHT/);
@@ -760,6 +761,10 @@ test('Blueprint scene-time normalization maps English and Burmese cues and rejec
   const conflicting = structuredClone(blueprint);
   conflicting.chapter_outlines[0].important_scenes = ['Sunrise meeting that continues until midnight'];
   assert.throws(() => normalizeBlueprintSceneTimeCanon(conflicting), /conflicting DAY\/NIGHT cues/);
+
+  const lightingConflict = structuredClone(blueprint);
+  lightingConflict.chapter_outlines[0].important_scenes = ['Sunlight in the room while moonlight fills the window'];
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(lightingConflict), /conflicting DAY\\/NIGHT cues/);
 
   const missing = structuredClone(blueprint);
   missing.chapter_outlines[0].important_scenes = ['A quiet room with an old desk'];
