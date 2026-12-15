@@ -17,8 +17,7 @@ import {
   buildStoryBlueprintDraft,
 } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
-import { approveStoryBlueprintTransaction, resolveCanonicalTimeOfDay } from './blueprintEngine';
-import { finalizeApprovedOutlineForPage02 } from './novelOutlineEngine';
+import { resolveCanonicalTimeOfDay } from './blueprintEngine';
 import { createEmptyProject } from './studioEngine';
 import type { SceneRecord, ShotRecord } from './types';
 import { formatShotThreeBoxes } from './shotPromptFormatter';
@@ -69,6 +68,7 @@ function createApprovedBlueprintProject() {
 
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
+  (outlined.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
   const bpDraft = buildStoryBlueprintDraft(outlined);
   bpDraft.writing_style = 'Cinematic film noir visual style';
   bpDraft.setting_and_era = 'Yangon, 1998; three rainy nights';
