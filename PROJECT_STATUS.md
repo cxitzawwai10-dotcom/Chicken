@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T19:09:14.449Z
-- **Current main commit:** [335df355d791](https://github.com/cxitzawwai10-dotcom/Chicken/commit/335df355d7918817bb3d568ebfb3a5884a7e42c0)
+- **Last updated (UTC):** 2026-12-15T19:12:36.963Z
+- **Current main commit:** [ec797c3b9d5f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/ec797c3b9d5f5e1e5e118c3248ba1a9e310d613e)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#246](https://github.com/cxitzawwai10-dotcom/Chicken/pull/246) | fix(blueprint): smart scene-time gate and bounded E2E repair |
 | [#245](https://github.com/cxitzawwai10-dotcom/Chicken/pull/245) | fix(blueprint): repair ambiguous scene DAY/NIGHT canon once |
 | [#244](https://github.com/cxitzawwai10-dotcom/Chicken/pull/244) | fix(blueprint): require explicit visual art style before approval |
 | [#243](https://github.com/cxitzawwai10-dotcom/Chicken/pull/243) | fix(canon): normalize combined canonical character references |
 | [#242](https://github.com/cxitzawwai10-dotcom/Chicken/pull/242) | fix(process02): repair Stage 9 handoff and preserve failure diagnostics |
-| [#241](https://github.com/cxitzawwai10-dotcom/Chicken/pull/241) | feat(e2e): align smoke test with canonical Process 02 |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#246](https://github.com/cxitzawwai10-dotcom/Chicken/pull/246) | fix(blueprint): smart scene-time gate and bounded E2E repair | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49623526435) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
