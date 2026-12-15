@@ -807,11 +807,11 @@ test('Blueprint weather and expanded time canon normalize Burmese and clock-time
   assert.match(normalized.world_building.atmosphere_and_culture, /Approved Blueprint scene weather canon:/);
 
   const missingWeather = structuredClone(blueprint);
-  missingWeather.chapter_outlines[0].important_scenes[0] = 'အရုဏ်တက် 06:00 AM တွင် ဆိုင်ဖွင့်ခြင်း';
+  missingWeather.chapter_outlines[0]!.important_scenes![0] = 'အရုဏ်တက် 06:00 AM တွင် ဆိုင်ဖွင့်ခြင်း';
   assert.throws(() => normalizeBlueprintSceneTimeCanon(missingWeather), /missing an explicit weather cue/);
 
   const conflictingWeather = structuredClone(blueprint);
-  conflictingWeather.chapter_outlines[0].important_scenes[0] = 'မိုးမှုန်ကျနေပြီး နေပူနေသည်';
+  conflictingWeather.chapter_outlines[0]!.important_scenes![0] = 'မိုးမှုန်ကျနေပြီး နေပူနေသည်';
   assert.throws(() => normalizeBlueprintSceneTimeCanon(conflictingWeather), /conflicting weather cues/);
 
   assert.match(BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, /\[WEATHER: CLEAR\]/);
