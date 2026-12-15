@@ -2188,7 +2188,8 @@ export async function generateFullStoryBlueprintDirect(
   notes: string | undefined,
   byok: StudioByokContext,
   client: DirectAiClient = defaultDirectClient,
-  runtimeOverrides?: DirectAiClientRuntimeOptions
+  runtimeOverrides?: DirectAiClientRuntimeOptions,
+  repairFeedback?: string
 ): Promise<BlueprintPayloadInput> {
   const targetChapters = resolveApprovedTargetChapterCount(project, 'Generate Full Story Blueprint');
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
@@ -2201,6 +2202,7 @@ IMPORTANT:
 - Do NOT write full chapter prose. Produce the structured Blueprint and ALL ${targetChapters} chapter outlines in concise canonical English, except natural Burmese localized character names in localized_name_my.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must include concise purpose, 2–4 key events, 1–3 scenes, involved Character IDs, location ID, conflict, emotional change, one reveal/foreshadowing item where relevant, continuity dependency, and ending hook/next-chapter link.
+- SCENE TIME STATE IS A HARD CANON RULE: every individual scene must commit to exactly one unambiguous time state, DAY or NIGHT. Keep the scene's time field and summary consistent with that single state. DAY may use morning, sunrise, daytime, noon, or afternoon cues; NIGHT may use evening, dusk, sunset, night, or midnight cues. Never mix DAY and NIGHT cues anywhere within the same scene's time field or summary. Do not use ambiguous transitions such as a scene beginning in morning and continuing into evening; split them into separate scenes only when the approved story structure supports that split. Never guess or alter story events to satisfy this rule.
 ${STORY_INPUT_FACT_PRESERVATION_RULES}
 ${BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES}
 ${BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES}
@@ -2219,6 +2221,9 @@ ${JSON.stringify(project.input_profile, null, 2)}
 
 ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
+
+CANON REPAIR FEEDBACK (when supplied, resolve this exact validation defect without changing approved story facts):
+${repairFeedback?.trim() || 'None. Generate a canon-consistent first draft.'}
 
 VISUAL STYLE DIRECTION (DO NOT ALTER STORY PROSE):
 ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
@@ -2894,8 +2899,8 @@ export function createDirectClientPipelineGenerators(
       interpretStoryInputDirect(input, sessionByok, client, runtimeOverrides),
     generateStoryConcept: (project, selectedIdea) =>
       generateStoryConceptDirect(project, selectedIdea, sessionByok, client, runtimeOverrides),
-    generateFullStoryBlueprint: (project, notes) =>
-      generateFullStoryBlueprintDirect(project, notes, sessionByok, client, runtimeOverrides),
+    generateFullStoryBlueprint: (project, notes, repairFeedback) =>
+      generateFullStoryBlueprintDirect(project, notes, sessionByok, client, runtimeOverrides, repairFeedback),
     regenerateBlueprintSection: (project, sectionKey, instruction) =>
       regenerateBlueprintSectionDirect(
         project,

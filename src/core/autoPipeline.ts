@@ -7,6 +7,7 @@ import {
 import {
   applyGeneratedStoryBlueprint,
   buildBlueprintFromProjectFields,
+  generateBlueprintDraftWithCanonRepair,
   type BlueprintPayloadInput,
 } from './blueprintEngine';
 import { resolveApprovedBlueprintVersion } from './blueprintHash';
@@ -598,7 +599,8 @@ export interface PipelineAiGenerators {
   ) => Promise<StoryConceptState> | StoryConceptState;
   generateFullStoryBlueprint?: (
     project: NovelProject,
-    notes?: string
+    notes?: string,
+    repairFeedback?: string
   ) => Promise<BlueprintPayloadInput> | BlueprintPayloadInput;
   regenerateBlueprintSection?: <K extends BlueprintSectionKey>(
     project: NovelProject,
@@ -2106,15 +2108,48 @@ export async function runNovelCreationPipeline(
         project.chapter_outline.length > 0;
 
       if (!hasApprovedOutline) {
-        let blueprintPayload: BlueprintPayloadInput;
         if (options.aiGenerators?.generateFullStoryBlueprint) {
-          const generatedBp = await options.aiGenerators.generateFullStoryBlueprint(project, '');
-          const afterArchCheck = await checkControlInterrupt(
-            'building_story_structure',
-            'Applying generated Full Story Blueprint'
-          );
-          if (afterArchCheck) return afterArchCheck;
-          blueprintPayload = generatedBp;
+          const generateBlueprint = options.aiGenerators.generateFullStoryBlueprint;
+          let interruptedResult: Awaited<ReturnType<typeof checkControlInterrupt>> = null;
+          try {
+            const repairedProject = await generateBlueprintDraftWithCanonRepair(
+              project,
+              async (repairFeedback) => {
+                const generated = await generateBlueprint(project, '', repairFeedback);
+                const afterGenerationCheck = await checkControlInterrupt(
+                  'building_story_structure',
+                  'Applying generated Full Story Blueprint'
+                );
+                if (afterGenerationCheck) {
+                  interruptedResult = afterGenerationCheck;
+                  throw new Error('Blueprint generation interrupted by production control.');
+                }
+                return generated;
+              },
+              'Generated complete Full Story Blueprint & all chapter outlines for manual user review',
+              async () => {
+                const beforeRepairCheck = await checkControlInterrupt(
+                  'building_story_structure',
+                  'Preparing one bounded Blueprint canon repair'
+                );
+                if (beforeRepairCheck) {
+                  interruptedResult = beforeRepairCheck;
+                  return false;
+                }
+                return true;
+              }
+            );
+            if (interruptedResult) return interruptedResult;
+            if (!repairedProject) return await failStage(
+              'building_story_structure',
+              'blocked',
+              'Blueprint canon repair was interrupted before the bounded retry.'
+            );
+            project = repairedProject;
+          } catch (error) {
+            if (interruptedResult) return interruptedResult;
+            throw error;
+          }
         } else if (options.aiGenerators?.buildStoryArchitecture) {
           const buildArch = requireLiveGenerator(options.aiGenerators?.buildStoryArchitecture, 'building full story blueprint');
           const arch = await buildArch(project, '');
@@ -2143,7 +2178,7 @@ export async function runNovelCreationPipeline(
           const bp = buildBlueprintFromProjectFields(project, {
             source_tag: hasRawIdea ? 'USER INPUT' : 'AI GENERATED',
           });
-          blueprintPayload = {
+          const blueprintPayload: BlueprintPayloadInput = {
             main_story_info: bp.main_story_info,
             story_structure: bp.story_structure,
             character_architecture: bp.character_architecture,
@@ -2153,18 +2188,17 @@ export async function runNovelCreationPipeline(
             chapter_outlines: bp.chapter_outlines,
             source_tag: hasRawIdea ? 'USER INPUT' : 'AI GENERATED',
           };
+          project = applyGeneratedStoryBlueprint(
+            project,
+            blueprintPayload,
+            'Generated complete Full Story Blueprint & all chapter outlines for manual user review'
+          );
         } else {
           throw createMissingApiKeyError({
             message:
               'No active API key or live AI generator configured for building full story blueprint. Open API Manager to add or select an API key.',
           });
         }
-
-        project = applyGeneratedStoryBlueprint(
-          project,
-          blueprintPayload,
-          'Generated complete Full Story Blueprint & all chapter outlines for manual user review'
-        );
       }
       if (
         !project.cinematic_intelligence ||

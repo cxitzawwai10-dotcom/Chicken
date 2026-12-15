@@ -638,8 +638,8 @@ export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'>
     const totalMinutes = hour * 60 + minute;
     states.push(totalMinutes >= 300 && totalMinutes < 1110 ? 'DAY' : 'NIGHT');
   }
-  if (/\b(?:day|daytime|daylight|morning|noon|afternoon|late afternoon|sunrise|dawn)\b|sunlight|sunlit|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/i.test(value)) states.push('DAY');
-  if (/\b(?:night|nighttime|evening|midnight|dusk|twilight|late night|sunset)\b|moonlight|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(value)) states.push('NIGHT');
+  if (/\b(?:day|daytime|daylight|morning|noon|afternoon|late\s+afternoon|sunrise|dawn|sunlight|sunlit)\b|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/i.test(value)) states.push('DAY');
+  if (/\b(?:night|nighttime|evening|midnight|dusk|twilight|late\s+night|sunset|moonlight)\b|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(value)) states.push('NIGHT');
   return [...new Set(states)];
 }
 
@@ -1611,6 +1611,56 @@ export function validateBlueprintReadyForApproval(
     return { valid: false, reason: references.errors[0] || 'Blueprint contains invalid Canon references.' };
   }
   return { valid: true };
+}
+
+/**
+ * Generate a complete Blueprint draft and permit exactly one canon-validation repair.
+ * The retry always starts from the same project snapshot, so a rejected draft is never
+ * persisted as an intermediate Blueprint version. The generator's existing request
+ * budget/cancellation guards remain authoritative for both attempts.
+ */
+export async function generateBlueprintDraftWithCanonRepair(
+  project: NovelProject,
+  generate: (repairFeedback?: string) => Promise<BlueprintPayloadInput> | BlueprintPayloadInput,
+  reason = 'Generated complete Full Story Blueprint & all chapter outlines for manual user review',
+  beforeRepair?: (feedback: string) => Promise<boolean> | boolean
+): Promise<NovelProject | null> {
+  let repairFeedback: string | undefined;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let payload: BlueprintPayloadInput;
+    try {
+      payload = await generate(repairFeedback);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const isSceneTimeCanonFailure =
+        /has (?:conflicting DAY\/NIGHT cues|missing an explicit time-of-day cue)/i.test(message);
+      if (attempt === 0 && isSceneTimeCanonFailure) {
+        repairFeedback = message;
+        if (beforeRepair && !(await beforeRepair(message))) return null;
+        continue;
+      }
+      throw error;
+    }
+
+    const candidate = applyGeneratedStoryBlueprint(project, payload, reason);
+    const timeCanonRequired = /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
+      candidate.story_blueprint?.world_building.atmosphere_and_culture ?? ''
+    );
+    // Legacy/custom generators without the strict scene-time marker retain their existing
+    // manual-review path; newly generated Direct API payloads always carry this marker.
+    if (!timeCanonRequired) return candidate;
+
+    const validation = validateBlueprintReadyForApproval(candidate);
+    if (validation.valid) return candidate;
+
+    const feedback = validation.reason || 'Story Blueprint canon validation failed.';
+    if (attempt === 1) throw new Error(feedback);
+    repairFeedback = feedback;
+    if (beforeRepair && !(await beforeRepair(feedback))) return null;
+  }
+
+  throw new Error('Story Blueprint canon repair exceeded its one-retry limit.');
 }
 
 export function approveStoryBlueprintTransaction(

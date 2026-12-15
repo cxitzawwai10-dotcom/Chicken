@@ -13,6 +13,7 @@ import {
   validateBlueprintReferenceIntegrity,
   normalizeBlueprintSceneTimeCanon,
   validateBlueprintReadyForApproval,
+  generateBlueprintDraftWithCanonRepair,
 } from './blueprintEngine';
 import { computeBlueprintContentHash, resolveApprovedBlueprintVersion } from './blueprintHash';
 import { buildApprovedEnvironmentIdentityLock } from './canonContext';
@@ -908,6 +909,64 @@ test('Blueprint approval blocks missing or conflicting scene time canon before a
   conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise in the evening after midnight'];
   assert.throws(() => approveStoryBlueprintTransaction(conflicting), /conflicting DAY\/NIGHT cues/);
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
+});
+
+test('Blueprint approval rejects genuine DAY/NIGHT conflicts but ignores non-time substrings', () => {
+  const conflicting = seedReadyBlueprintProject();
+  conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
+  conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise meeting that continues until midnight'];
+  const rejected = validateBlueprintReadyForApproval(conflicting);
+  assert.equal(rejected.valid, false);
+  assert.match(rejected.reason ?? '', /conflicting DAY\/NIGHT cues/);
+
+  const nonTimeWords = seedReadyBlueprintProject();
+  nonTimeWords.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
+  for (const chapter of nonTimeWords.story_blueprint!.chapter_outlines) {
+    chapter.important_scenes = ['Morning everyday routine with an overnight parcel at the bookshop'];
+  }
+  const accepted = validateBlueprintReadyForApproval(nonTimeWords);
+  assert.equal(accepted.valid, true, accepted.reason);
+});
+
+test('Blueprint canon repair retries exactly once with the exact validation error and fails closed if unresolved', async () => {
+  const project = seedReadyBlueprintProject();
+  const conflictingPayload = buildBlueprintFromProjectFields(project);
+  conflictingPayload.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
+  conflictingPayload.chapter_outlines = conflictingPayload.chapter_outlines.map((chapter, index) => ({
+    ...chapter,
+    important_scenes: [index === 0
+      ? 'Sunrise meeting that continues until midnight'
+      : 'Morning at the old bookshop'],
+  }));
+  const repairedPayload = structuredClone(conflictingPayload);
+  repairedPayload.chapter_outlines[0].important_scenes = ['Morning at the old bookshop'];
+
+  let successfulAttempts = 0;
+  let repairFeedback = '';
+  const repairedProject = await generateBlueprintDraftWithCanonRepair(
+    project,
+    async (feedback) => {
+      successfulAttempts += 1;
+      repairFeedback = feedback ?? '';
+      return successfulAttempts === 1 ? conflictingPayload : repairedPayload;
+    }
+  );
+  assert.equal(successfulAttempts, 2);
+  assert.equal(
+    repairFeedback,
+    'Blueprint Chapter CH_001 Scene 1 has conflicting DAY/NIGHT cues; add one unambiguous time state before approval.'
+  );
+  assert.equal(validateBlueprintReadyForApproval(repairedProject!).valid, true);
+
+  let failedAttempts = 0;
+  await assert.rejects(
+    () => generateBlueprintDraftWithCanonRepair(project, async () => {
+      failedAttempts += 1;
+      return conflictingPayload;
+    }),
+    /Blueprint Chapter CH_001 Scene 1 has conflicting DAY\/NIGHT cues; add one unambiguous time state before approval/
+  );
+  assert.equal(failedAttempts, 2);
 });
 
 test('Blueprint approval rejects prose-only style and accepts explicit visual art direction', () => {
