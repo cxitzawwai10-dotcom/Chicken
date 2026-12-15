@@ -69,6 +69,7 @@ function createApprovedBlueprintProject() {
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
   (outlined.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
+  (outlined.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
   const bpDraft = buildStoryBlueprintDraft(outlined);
   bpDraft.writing_style = 'Cinematic film noir visual style';
   bpDraft.setting_and_era = 'Yangon, 1998; three rainy nights';
@@ -109,11 +110,7 @@ function createApprovedBlueprintProject() {
   bpDraft.characters[0].appearance = 'မျက်မှန်ဝိုင်း၊ ညိုသောမျက်နှာ';
   bpDraft.characters[0].clothing = 'မီးခိုးရောင် မိုးကာအင်္ကျီ';
   bpDraft.characters[0].visual_identity_notes = 'Film noir shadow lighting';
-  const pendingApproval = applyStoryBlueprintDraftToProject(outlined, bpDraft, { approve: false });
-  (pendingApproval.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.";
-  return finalizeApprovedOutlineForPage02(
-    approveStoryBlueprintTransaction(pendingApproval, 'Approve explicit visual-style canon fixture')
-  );
+  return applyStoryBlueprintDraftToProject(outlined, bpDraft, { approve: true });
 }
 
 test('resolveApprovedCanonContext fails closed when blueprint is missing, unapproved, tampered, or migration_review_required', () => {
