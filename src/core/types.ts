@@ -397,6 +397,10 @@ export interface StoryInputProfile {
   extracted_ending: string | null;
   user_defined_facts: string[];
   ai_suggestions: string[];
+  /** Intentional Act 1 mysteries that must receive causal payoffs. */
+  open_plot_hooks?: string[];
+  /** Explicit narrative questions raised by the user's premise. */
+  narrative_questions?: string[];
   contradictions_detected: string[];
   initial_story_concept: string;
   missing_information_report: MissingInfoItem[];
