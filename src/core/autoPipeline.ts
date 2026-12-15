@@ -338,8 +338,11 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
       (text, labelValue) => text.split(labelValue).join(' '),
       stripNonVisualIdentityMetadata(prompt ?? '')
     );
-    return containsMyanmarScript(visualText)
-      ? [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`]
+    if (containsMyanmarScript(visualText)) {
+      console.warn('[CPQE_VISUAL_LEAK_DIAGNOSTIC]', shot.shot_id, label, visualText.slice(0, 240));
+      return [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`];
+    }
+    return [];
       : [];
   });
 }
