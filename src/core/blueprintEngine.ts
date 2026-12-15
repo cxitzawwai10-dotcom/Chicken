@@ -638,7 +638,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
         }
 
         const dayCue = /\b(?:day|daytime|daylight|morning|noon|afternoon|late afternoon|sunrise|dawn)\b|sunlight|sunlit|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/i.test(text);
-        const nightCue = /\b(?:night|nighttime|evening|midnight|dusk|twilight|late night|sunset)\b|moonlight|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(text);
+        const nightCue = /\b(?:night|nighttime|evening|midnight|dusk|twilight|late night|sunset)\b|moonlight|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(text);
         const inferred = [
           ...(dayCue ? ['DAY' as const] : []),
           ...(nightCue ? ['NIGHT' as const] : []),
