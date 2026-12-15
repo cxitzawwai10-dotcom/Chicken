@@ -97,6 +97,238 @@ test('Direct Video and Novel E2E entry modes execute canonical Process 02 Stages
   }
 });
 
+test('Direct Video Stage 8 scenes are visible to the Stage 9 shot generator and remain Chapter-owned', async () => {
+  const project = createDirectVideoBlueprintProject();
+  const chapter = project.chapters[0];
+  chapter.approval_status = 'pending_user_approval';
+  chapter.chapter_lifecycle_status = 'DRAFT';
+  chapter.explicitly_approved_by_user = false;
+
+  const scene = {
+    scene_id: 'SCENE_DIRECT_VIDEO_HANDOFF_001',
+    scene_number: 1,
+    source_chapter_id: chapter.chapter_id,
+    source_part_id: null,
+    scene_title: 'The Missing Film Reel',
+    location: 'Archive Room',
+    interior_or_exterior: 'INT' as const,
+    day_or_night: 'DAY' as const,
+    characters: project.characters.slice(0, 1).map((character) => character.character_name),
+    action: 'The archivist discovers the missing reel.',
+    dialogue: [],
+    emotional_tone: 'Uneasy determination',
+    scene_description: 'A carefully ordered archive room with one empty reel case.',
+    approval_status: 'generated' as const,
+    created_at: '2026-12-15T00:00:00.000Z',
+    updated_at: '2026-12-15T00:00:00.000Z',
+  };
+  const shot = {
+    shot_id: 'SHOT_DIRECT_VIDEO_HANDOFF_001',
+    scene_id: scene.scene_id,
+    shot_number: 1,
+    shot_duration: '5 seconds',
+    shot_type: 'Medium',
+    camera_angle: 'Eye-level',
+    camera_movement: 'Slow push-in',
+    lens: '35mm',
+    composition: 'Archivist beside the empty reel case',
+    character_position: 'Frame left',
+    character_action: 'The archivist opens the empty case.',
+    facial_expression: 'Focused concern',
+    environment: 'Archive room',
+    lighting: 'Soft window light',
+    color_palette: 'Muted warm neutrals',
+    first_frame_prompt: 'The archivist stands beside the closed reel case.',
+    last_frame_prompt: 'The empty reel case is open in the archivist’s hands.',
+    motion_prompt: 'The archivist slowly opens the case and looks inside.',
+    dialogue: '',
+    voice_direction: '',
+    sound_effects: 'Soft case latch',
+    ambient_sound: 'Quiet archive room tone',
+    background_music: 'Restrained low strings',
+    negative_prompt: 'No extra characters or duplicate reel cases.',
+    continuity_notes: 'The same reel case remains in the archivist’s hands.',
+    updated_at: '2026-12-15T00:00:00.000Z',
+  };
+  let requestedAction: 'none' | 'pause' | 'cancel' = 'none';
+  let observedStage8Scene = false;
+
+  const result = await runCinematicProductionPipeline(project, {
+    chapterId: chapter.chapter_id,
+    stepDelayMs: 0,
+    controlSignal: { getRequestedAction: () => requestedAction },
+    onStageExecute: (stageId) => {
+      if (stageId === 'generating_first_frame_prompts') requestedAction = 'pause';
+    },
+    aiGenerators: {
+      convertChapterToScenes: async (_chapterProject, chapterId) => {
+        assert.equal(chapterId, chapter.chapter_id);
+        return [{ ...scene, source_chapter_id: chapterId }];
+      },
+      generateShotsForScene: async (chapterProject, receivedScene) => {
+        observedStage8Scene = chapterProject.scenes.some(
+          (candidate) =>
+            candidate.scene_id === receivedScene.scene_id &&
+            candidate.source_chapter_id === chapter.chapter_id
+        );
+        return [shot];
+      },
+    },
+  });
+
+  assert.equal(observedStage8Scene, true, 'Stage 9 must receive the committed Stage 8 Scene array');
+  assert.equal(result.paused, true, 'The test pauses at Stage 10 after Stage 9 completes');
+  assert.equal(result.project.scenes.some((candidate) => candidate.scene_id === scene.scene_id), true);
+  assert.equal(result.project.shots.some((candidate) => candidate.scene_id === scene.scene_id), true);
+  assert.equal(
+    result.project.process_architecture?.process_02_run?.stages.find(
+      (stage) => stage.stage_id === 'breaking_down_shots'
+    )?.status,
+    'completed'
+  );
+});
+
+test('Process 02 E2E preserves failed project snapshot and exact stage diagnostics before assertion', async () => {
+  const project = createProductionSampleStudioProject('E2E_PROCESS02_FAILURE_SNAPSHOT');
+  const failedProject = structuredClone(project);
+  const scene = {
+    scene_id: 'SCENE_FAILURE_SNAPSHOT_001',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Failure snapshot scene',
+    location: 'Archive Room',
+    interior_or_exterior: 'INT' as const,
+    day_or_night: 'DAY' as const,
+    characters: [],
+    action: 'A test scene remains available for diagnostics.',
+    dialogue: [],
+    emotional_tone: 'Tense',
+    scene_description: 'Diagnostic fixture scene.',
+    approval_status: 'generated' as const,
+    created_at: '2026-12-15T00:00:00.000Z',
+    updated_at: '2026-12-15T00:00:00.000Z',
+  };
+  const shot = {
+    shot_id: 'SHOT_FAILURE_SNAPSHOT_001',
+    scene_id: scene.scene_id,
+    shot_number: 1,
+    shot_duration: '5 seconds',
+    shot_type: 'Wide',
+    camera_angle: 'Eye-level',
+    camera_movement: 'Static',
+    lens: '35mm',
+    composition: 'Diagnostic fixture',
+    character_position: 'Center frame',
+    character_action: 'No action',
+    facial_expression: 'Neutral',
+    environment: 'Archive Room',
+    lighting: 'Soft',
+    color_palette: 'Neutral',
+    first_frame_prompt: 'First frame',
+    last_frame_prompt: 'Last frame',
+    motion_prompt: 'Motion',
+    dialogue: '',
+    voice_direction: '',
+    sound_effects: '',
+    ambient_sound: '',
+    background_music: '',
+    negative_prompt: '',
+    continuity_notes: '',
+    updated_at: '2026-12-15T00:00:00.000Z',
+  };
+  failedProject.scenes.push(scene);
+  failedProject.shots.push(shot);
+  const architecture = failedProject.process_architecture;
+  if (!architecture?.process_02_run) throw new Error('Fixture must include canonical Process 02 state.');
+  const processRun = architecture.process_02_run;
+  const exactStageDetail = 'Stage 9 local canon context rejected Scene SCENE_FAILURE_SNAPSHOT_001.';
+  const exactRunError = 'Process 02 stopped in breaking_down_shots after a local ownership check.';
+  const exactBlockedReason = 'Canonical Scene-to-Shot ownership could not be established.';
+  failedProject.process_architecture = {
+    ...architecture,
+    process_02_run: {
+      ...processRun,
+      status: 'ERROR',
+      error_message: exactRunError,
+      stages: processRun.stages.map((stage) =>
+        stage.stage_id === 'breaking_down_shots'
+          ? { ...stage, status: 'failed', detail: exactStageDetail }
+          : stage
+      ),
+    },
+  };
+
+  const result = await runCanonicalProcess02ForE2E(
+    project,
+    'CH_001',
+    {},
+    async (_initialProject, options) => {
+      options.onStageExecute?.('breaking_down_shots');
+      return {
+        project: failedProject,
+        completed: false,
+        paused: false,
+        cancelled: false,
+        checkpoint: null,
+        blockedReason: exactBlockedReason,
+      };
+    }
+  );
+
+  assert.equal(result.project.scenes.some((candidate) => candidate.scene_id === scene.scene_id), true);
+  assert.equal(result.project.shots.some((candidate) => candidate.shot_id === shot.shot_id), true);
+  assert.throws(
+    () => assertCanonicalProcess02Completed(result),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message.includes(exactRunError) &&
+      error.message.includes(exactStageDetail) &&
+      error.message.includes(exactBlockedReason)
+  );
+  const report = buildMarkdownReport({
+    model: 'claude-haiku-5.5',
+    mode: 'generate_ideas_direct_video',
+    genre: 'Drama',
+    ideaPrompt: '',
+    error: [
+      result.project.process_architecture?.process_02_run?.error_message,
+      exactStageDetail,
+      result.blockedReason,
+    ].join('\\n'),
+  });
+  assert.match(report, /Process 02 local ownership check/);
+  assert.match(report, /Canonical Scene-to-Shot ownership/);
+});
+
+test('Novel Mode still requires explicit Chapter approval before Process 02', async () => {
+  const project = createProductionSampleStudioProject('E2E_NOVEL_APPROVAL_BOUNDARY');
+  const chapter = project.chapters[0];
+  chapter.approval_status = 'pending_user_approval';
+  chapter.chapter_lifecycle_status = 'DRAFT';
+  chapter.explicitly_approved_by_user = false;
+
+  assert.throws(
+    () => resolveScreenplaySceneContext(project, chapter.chapter_id),
+    /Only explicitly approved chapters can be converted to screenplay scenes\\./
+  );
+
+  const calls: string[] = [];
+  const approved = await runNovelChapterApprovalForMode(
+    'novel',
+    async () => {
+      calls.push('generate');
+      return { chapterId: chapter.chapter_id };
+    },
+    (draft) => {
+      calls.push('approve');
+      return { ...draft, approved: true };
+    }
+  );
+  assert.deepEqual(calls, ['generate', 'approve']);
+  assert.deepEqual(approved, { chapterId: chapter.chapter_id, approved: true });
+});
+
 test('canonical Process 02 completion gate blocks missing or non-completed Stages 7–16', () => {
   const project = createProductionSampleStudioProject('E2E_CANONICAL_P2_INCOMPLETE');
   const architecture = project.process_architecture;
