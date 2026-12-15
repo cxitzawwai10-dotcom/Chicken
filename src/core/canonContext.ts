@@ -1094,13 +1094,13 @@ export interface ApprovedEnvironmentIdentityLock {
 function environmentMarkers(value: string, kind: 'weather' | 'time' | 'style' | 'lighting'): string[] {
   const patterns: Record<typeof kind, Array<[string, RegExp]>> = {
     weather: [
-      ['rain', /\bRAIN\b|မိုးမှုန်|မိုးရွာ|မိုးဖွဲ|မိုးစို|မိုးသည်း|စိုစွတ်|\b(?:rain|rainy|raining|drizzle|drizzling|shower|showers)\b/i],
-      ['snow', /\bSNOW\b|နှင်းကျ|နှင်းမှုန်|ဆီးနှင်း|နှင်း|\b(?:snow|snowy|snowfall)\b/i],
-      ['fog', /\bFOG\b|မြူခိုး|မြူမှုန်|မြူ|\b(?:fog|foggy|mist|misty|haze)\b/i],
-      ['wind', /\bWINDY\b|လေပြင်း|လေအေး|လေတိုက်|\b(?:wind|windy|breezy)\b/i],
-      ['storm', /\bSTORM\b|မိုးခြိမ်း|မိုးကြိုး|လျှပ်စီး|မုန်တိုင်း|မိုးသက်လေပြင်း|\b(?:storm|thunder|lightning|squall)\b/i],
-      ['overcast', /\bOVERCAST\b|မိုးအုံ့|တိမ်ထူ|တိမ်ဖုံး|overcast|cloudy/i],
-      ['clear', /\bCLEAR\b|တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|ကြည်လင်သောကောင်းကင်|\b(?:clear sky|clear weather|sunny|sunshine|hot|dry weather)\b/i],
+      ['rain', /\[WEATHER:\s*RAIN\]|မိုးမှုန်|မိုးရွာ|မိုးဖွဲ|မိုးစို|မိုးသည်း|စိုစွတ်|\b(?:rain|rainy|raining|drizzle|drizzling|shower|showers|wet weather)\b/i],
+      ['snow', /\[WEATHER:\s*SNOW\]|နှင်းကျ|နှင်းမှုန်|ဆီးနှင်း|နှင်း|\b(?:snow|snowy|snowfall)\b/i],
+      ['fog', /\[WEATHER:\s*FOG\]|မြူခိုး|မြူမှုန်|မြူ|\b(?:fog|foggy|mist|misty|haze)\b/i],
+      ['wind', /\[WEATHER:\s*WINDY\]|လေပြင်း|လေအေး|လေတိုက်|\b(?:wind|windy|breezy)\b/i],
+      ['storm', /\[WEATHER:\s*STORM\]|မိုးခြိမ်း|မိုးကြိုး|လျှပ်စီး|မုန်တိုင်း|မိုးသက်လေပြင်း|\b(?:storm|thunder|lightning|squall)\b/i],
+      ['overcast', /\[WEATHER:\s*OVERCAST\]|မိုးအုံ့|တိမ်ထူ|တိမ်ဖုံး|\b(?:overcast|cloudy)\b/i],
+      ['clear', /\[WEATHER:\s*CLEAR\]|တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|ကြည်လင်သောကောင်းကင်|\b(?:clear sky|clear weather|sunny|sunshine|hot weather|dry weather)\b/i],
     ],
     time: [
       ['DAY', /\bday(?:light|time)?\b|နေ့ခင်း|နေ့အချိန်/i], ['NIGHT', /\bnight(?:time)?\b|ညအချိန်|ညဘက်/i],
