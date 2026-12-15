@@ -56,6 +56,7 @@ import {
 import { runV5BlueprintAndChaptersSequentially } from '../testHelpers';
 import { createEmptyProject } from '../studioEngine';
 import type { PublicApiKeyMetadata } from '../apiManager';
+import type { StoryIdeaItem } from '../types';
 import type { SceneRecord, ShotRecord } from '../types';
 
 function makeJsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
