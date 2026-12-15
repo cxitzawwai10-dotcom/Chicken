@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T15:20:35.328Z
-- **Current main commit:** [7a7e72a69309](https://github.com/cxitzawwai10-dotcom/Chicken/commit/7a7e72a693099ab092d82afb59a588f8e773b79b)
+- **Last updated (UTC):** 2026-12-15T16:09:29.379Z
+- **Current main commit:** [6746c8a7aeea](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6746c8a7aeea422d3b4eedf81a3c2bf0c01a5bb2)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#242](https://github.com/cxitzawwai10-dotcom/Chicken/pull/242) | fix(process02): repair Stage 9 handoff and preserve failure diagnostics | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49585404084) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
