@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T02:56:07.570Z
-- **Current main commit:** [626b9df1b01f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/626b9df1b01f3680ad8ceb6ad023f56945f34d7a)
+- **Last updated (UTC):** 2026-12-15T02:56:21.755Z
+- **Current main commit:** [25ad17e262b8](https://github.com/cxitzawwai10-dotcom/Chicken/commit/25ad17e262b86f2fe50361348af4121d237ce15c)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#218](https://github.com/cxitzawwai10-dotcom/Chicken/pull/218) | fix(blueprint): require canonical DAY/NIGHT state per scene | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49450401598) |
+| [#218](https://github.com/cxitzawwai10-dotcom/Chicken/pull/218) | fix(blueprint): require canonical DAY/NIGHT state per scene | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49450888613) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
