@@ -1744,7 +1744,7 @@ test('Quality Gate blocks a target Shot missing the continuing character start-f
 test('Burmese atomic action metadata is retained structurally but excluded from English motion prompts', () => {
   const project = createEmptyProject('PROJ_ATOMIC_LANGUAGE', 'Atomic language gate');
   const scene: SceneRecord = {
-    scene_id: 'SCENE_ATOMIC_LANGUAGE', chapter_id: 'CH_001', scene_number: 1, scene_title: 'Archive',
+    scene_id: 'SCENE_ATOMIC_LANGUAGE', scene_number: 1, scene_title: 'Archive',
     location: 'Archive', interior_or_exterior: 'INT', day_or_night: 'NIGHT', characters: ['မေသူဇာ'],
     action: 'The character checks the film reel.', dialogue: [], emotional_tone: 'Focused',
     scene_description: 'An archive interior.', approval_status: 'approved', created_at: '2026-01-01T00:00:00Z',
