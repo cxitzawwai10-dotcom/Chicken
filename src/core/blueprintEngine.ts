@@ -681,10 +681,12 @@ export function applyGeneratedStoryBlueprint(
   const newVersionNum = prevVersion + 1;
 
   let constructed = buildBlueprintFromProjectFields(next, payload);
-  constructed.world_building.atmosphere_and_culture = [
-    constructed.world_building.atmosphere_and_culture.trim(),
-    'Blueprint scene time canon required: true',
-  ].filter(Boolean).join('\n');
+  if (!/Blueprint scene time canon required: true/.test(constructed.world_building.atmosphere_and_culture)) {
+    constructed.world_building.atmosphere_and_culture = [
+      constructed.world_building.atmosphere_and_culture.trim(),
+      'Blueprint scene time canon required: true',
+    ].filter(Boolean).join('\n');
+  }
   constructed.current_version_number = newVersionNum;
   constructed.status = 'under_review';
   // Preserve existing verified canon pointer while new draft is under review!
