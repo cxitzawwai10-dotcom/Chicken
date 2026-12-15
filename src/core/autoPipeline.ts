@@ -313,6 +313,22 @@ function validateSceneDialoguePreservation(project: NovelProject, shot: ShotReco
   });
 }
 
+export function stripNonEnglishAtomicActionSequence(shot: ShotRecord, project: NovelProject): ShotRecord {
+  const match = /\s*\|\s*Atomic Action Sequence:([\s\S]*)$/iu.exec(shot.motion_prompt ?? '');
+  if (!match) return shot;
+  const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
+  const identityLabels = [
+    ...project.characters.flatMap((character) => [character.character_name, character.localized_name_my ?? '']),
+    ...(scene?.characters ?? []),
+    ...(scene?.dialogue ?? []).map((line) => line.character),
+  ].filter((label) => containsMyanmarScript(label));
+  const sequenceText = identityLabels.reduce((text, label) => text.split(label).join(' '), match[1]);
+  if (!containsMyanmarScript(sequenceText)) return shot;
+  // Atomic beats remain in structured cinematic intelligence; Burmese prose is
+  // not allowed to leak into the external visual motion prompt.
+  return { ...shot, motion_prompt: shot.motion_prompt.slice(0, match.index).trim() };
+}
+
 function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelProject): string[] {
   const scene = project?.scenes.find((item) => item.scene_id === shot.scene_id);
   // Burmese proper names are identity labels, not visual instructions. Keep the
@@ -339,7 +355,6 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
       stripNonVisualIdentityMetadata(prompt ?? '')
     );
     if (containsMyanmarScript(visualText)) {
-      console.warn('[CPQE_VISUAL_LEAK_DIAGNOSTIC]', shot.shot_id, label, visualText.slice(0, 240));
       return [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`];
     }
     return [];
@@ -405,9 +420,6 @@ export function validateShotForAutomation(shot: ShotRecord, project?: NovelProje
   }
   if (!shot.negative_prompt.trim()) {
     reasons.push(`Shot ${shot.shot_id} Negative Prompt is missing.`);
-  }
-  if (reasons.length > 0 && /^(myanmar|burmese|မြန်မာ)/iu.test(project?.story_input.language?.trim() ?? '')) {
-    console.warn('[CPQE_LANGUAGE_GATE_DIAGNOSTIC]', shot.shot_id, reasons);
   }
   return { valid: reasons.length === 0, reasons };
 }
@@ -3602,12 +3614,12 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
 
       for (const sh of chapterShots) {
-        let shotCandidate = sh;
+        let shotCandidate = stripNonEnglishAtomicActionSequence(sh, project);
         if (
           options.faultInjector?.corruptStage === 'running_ai_quality_validation' &&
           sh.shot_number === chapterShots[0]?.shot_number
         ) {
-          shotCandidate = { ...sh, first_frame_prompt: '', motion_prompt: '' };
+          shotCandidate = { ...shotCandidate, first_frame_prompt: '', motion_prompt: '' };
           if (options.faultInjector.unrecoverable) {
             unrecoverableShotIds.add(sh.shot_id);
           }
