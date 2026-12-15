@@ -37,6 +37,7 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
     targetOutline.location = labels.locations[0] ?? '';
   }
   (outlined.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
+  (outlined.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
   const blueprintDraft = buildStoryBlueprintDraft(outlined);
   for (let index = 0; index < (labels?.extraCharacters ?? 0); index += 1) {
     const extra = structuredClone(blueprintDraft.characters[0]);
@@ -59,11 +60,7 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
     });
   }
   blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
-  const pendingApproval = applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: false });
-  (pendingApproval.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.";
-  return finalizeApprovedOutlineForPage02(
-    approveStoryBlueprintTransaction(pendingApproval, 'Approve explicit visual-style fixture')
-  );
+  return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
 }
 
 test('estimateTokensForText weights Burmese Unicode script more conservatively than ASCII', () => {
