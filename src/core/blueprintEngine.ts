@@ -1581,6 +1581,20 @@ export function validateBlueprintReadyForApproval(
       reason: 'Blueprint art/visual style must identify a concrete medium or recognizable visual treatment (for example live-action photorealistic, film noir, 2D, 3D CGI, anime, watercolor, or stop-motion).',
     };
   }
+  const visualStyleCompleteness = [
+    { label: 'lighting direction', pattern: /light(?:ing)?|illumination|lantern|tungsten|candle|neon|sunlight|moonlight/i },
+    { label: 'camera/film aesthetic', pattern: /camera|lens|35mm|anamorphic|film|cinematic|depth of field|dof/i },
+    { label: 'color palette', pattern: /colou?r|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted/i },
+  ];
+  const missingVisualElements = visualStyleCompleteness
+    .filter(({ pattern }) => !pattern.test(visualStyle))
+    .map(({ label }) => label);
+  if (missingVisualElements.length > 0) {
+    return {
+      valid: false,
+      reason: `Blueprint art_visual_style must specify lighting, camera/film aesthetic, and color palette; missing: ${missingVisualElements.join(', ')}.`,
+    };
+  }
   if (bp.character_architecture.length === 0) {
     return { valid: false, reason: 'Blueprint requires at least one character.' };
   }
