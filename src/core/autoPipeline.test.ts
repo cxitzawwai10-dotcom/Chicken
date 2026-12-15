@@ -37,11 +37,6 @@ import {
   runNovelCreationPipeline as runNovelCreationPipelineWithGenerators,
   runSingleChapterPipeline as runSingleChapterPipelineWithGenerators,
   validateShotForAutomation,
-  MAX_PROCESS_02_SCENES_PER_CHAPTER,
-  MAX_PROCESS_02_SHOTS_PER_SCENE,
-  MAX_PROCESS_02_FINAL_PROMPTS_PER_CHAPTER,
-  PROCESS_02_PROMPT_BOXES_PER_SHOT,
-  validateProcess02OutputCaps,
   buildVisualContinuityDescriptor,
   ensureFramePromptCharacterContinuity,
   type AutomatedPipelineOptions,
@@ -1005,6 +1000,32 @@ test('Long Novel completes all 12 approved Chapters and produces exact multi-Sce
   const approved = approveCompleteNovelTransaction(p1.project, 'All twelve Long Novel Chapters reviewed and approved');
   assert.equal(approved.complete_novel_review.approval_status, 'approved');
 
+  const productionTemplate = createProductionSampleStudioProject('LONG_FORM_PROCESS_02_FIXTURE');
+  const templateScene = productionTemplate.scenes[0];
+  const templateShot = productionTemplate.shots[0];
+  assert.ok(templateScene);
+  assert.ok(templateShot);
+  aiGenerators.convertChapterToScenes = mock.fn((sourceProject: NovelProject, chapterId: string) => {
+    const partId = sourceProject.chapters.find((chapter) => chapter.chapter_id === chapterId)?.parts[0]?.part_id;
+    assert.ok(partId, 'The selected approved Chapter must have a source Part');
+    return Array.from({ length: 13 }, (_, index) => ({
+      ...templateScene,
+      scene_id: chapterId + '_LONG_SCENE_' + String(index + 1).padStart(2, '0'),
+      scene_number: index + 1,
+      source_chapter_id: chapterId,
+      source_part_id: partId,
+    }));
+  });
+  aiGenerators.generateShotsForScene = mock.fn((_sourceProject: NovelProject, scene: SceneRecord) =>
+    Array.from({ length: 10 }, (_, index) => ({
+      ...templateShot,
+      shot_id: scene.scene_id + '_SHOT_' + String(index + 1).padStart(2, '0'),
+      scene_id: scene.scene_id,
+      shot_number: index + 1,
+      dialogue_character_ids: templateShot.dialogue_character_ids ?? [],
+    }))
+  );
+
   const p2 = await runCinematicProductionPipeline(approved, {
     chapterId: 'CH_012',
     stepDelayMs: 0,
@@ -1012,8 +1033,8 @@ test('Long Novel completes all 12 approved Chapters and produces exact multi-Sce
   });
 
   assert.equal(p2.completed, true);
-  assert.equal(p2.project.scenes.length, 2, 'The selected final Chapter must produce both fixture Scenes');
-  assert.equal(p2.project.shots.length, 4, 'Both Scenes must produce two Shots each');
+  assert.equal(p2.project.scenes.length, 13, 'Long-form Chapter must retain all generated Scenes without a count cap');
+  assert.equal(p2.project.shots.length, 130, 'Long-form Chapter must retain all 130 generated Shots without per-scene or prompt-box caps');
   assert.ok(p2.project.scenes.every((scene) => scene.source_chapter_id === 'CH_012'));
   assert.ok(p2.project.shots.every((shot) =>
     p2.project.scenes.some((scene) => scene.scene_id === shot.scene_id)
@@ -1778,41 +1799,3 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
   assert.ok(translatedResult.reasons.some((reason) => reason.includes('Scene dialogue preservation')));
 });
 
-test('Process 02 hard caps accept exact boundaries and reject every over-cap output', () => {
-  const scenes = (count: number) => Array.from({ length: count }, (_, index) => ({
-    scene_id: `SCENE_${index + 1}`,
-  })) as SceneRecord[];
-  const shots = (counts: number[]) => counts.flatMap((count, sceneIndex) =>
-    Array.from({ length: count }, (_, shotIndex) => ({
-      shot_id: `SHOT_${sceneIndex + 1}_${shotIndex + 1}`,
-      scene_id: `SCENE_${sceneIndex + 1}`,
-    }))
-  ) as ShotRecord[];
-
-  const atSceneCap = scenes(MAX_PROCESS_02_SCENES_PER_CHAPTER);
-  const atShotCap = shots(Array.from({ length: 4 }, () => MAX_PROCESS_02_SHOTS_PER_SCENE));
-  assert.equal(atSceneCap.length, MAX_PROCESS_02_SCENES_PER_CHAPTER);
-  assert.equal(atShotCap.length * PROCESS_02_PROMPT_BOXES_PER_SHOT, MAX_PROCESS_02_FINAL_PROMPTS_PER_CHAPTER);
-  assert.deepEqual(validateProcess02OutputCaps(atSceneCap, atShotCap), { valid: true, reasons: [] });
-
-  const tooManyScenes = validateProcess02OutputCaps(
-    scenes(MAX_PROCESS_02_SCENES_PER_CHAPTER + 1),
-    []
-  );
-  assert.equal(tooManyScenes.valid, false);
-  assert.match(tooManyScenes.reasons.join(' '), /scene cap exceeded/);
-
-  const tooManyShotsInScene = validateProcess02OutputCaps(
-    scenes(1),
-    shots([MAX_PROCESS_02_SHOTS_PER_SCENE + 1])
-  );
-  assert.equal(tooManyShotsInScene.valid, false);
-  assert.match(tooManyShotsInScene.reasons.join(' '), /shot cap exceeded/);
-
-  const tooManyFinalPrompts = validateProcess02OutputCaps(
-    scenes(5),
-    shots([7, 7, 7, 7, 5])
-  );
-  assert.equal(tooManyFinalPrompts.valid, false);
-  assert.match(tooManyFinalPrompts.reasons.join(' '), /final prompt cap exceeded/);
-});
