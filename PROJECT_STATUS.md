@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T13:26:08.671Z
-- **Current main commit:** [d57441ecf179](https://github.com/cxitzawwai10-dotcom/Chicken/commit/d57441ecf179bcd36d8427650e6602f3a18ed45a)
+- **Last updated (UTC):** 2026-12-15T13:28:16.024Z
+- **Current main commit:** [0aa1bf27fae3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0aa1bf27fae39d1557db6e911b957931d0d12aea)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#236](https://github.com/cxitzawwai10-dotcom/Chicken/pull/236) | fix(e2e): make authorized comment reactions non-blocking | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49550642317) |
+| [#236](https://github.com/cxitzawwai10-dotcom/Chicken/pull/236) | fix(e2e): make authorized comment reactions non-blocking | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49550642317) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
