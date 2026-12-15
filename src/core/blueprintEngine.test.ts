@@ -789,15 +789,17 @@ test('Blueprint weather and expanded time canon normalize Burmese and clock-time
   blueprint.chapter_outlines[1].important_scenes = [
     'Early morning 06:00 at the station, light drizzle',
     'Late afternoon 18:29, clear sky',
+    '05:00 dawn at the old bridge, clear weather',
+    '21:30 at the archive [WEATHER: FOG]',
   ];
 
   const normalized = normalizeBlueprintSceneTimeCanon(blueprint);
   const scenes = normalized.chapter_outlines.flatMap((chapter) => chapter.important_scenes);
   assert.deepEqual(scenes.map((scene) => /\[(DAY|NIGHT)\]/.exec(String(scene))?.[1]), [
-    'DAY', 'DAY', 'DAY', 'DAY', 'NIGHT', 'NIGHT', 'NIGHT', 'NIGHT', 'DAY', 'DAY',
+    'DAY', 'DAY', 'DAY', 'DAY', 'NIGHT', 'NIGHT', 'NIGHT', 'NIGHT', 'DAY', 'DAY', 'DAY', 'NIGHT',
   ]);
   assert.deepEqual(scenes.map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/.exec(String(scene))?.[1]), [
-    'RAIN', 'CLEAR', 'OVERCAST', 'FOG', 'OVERCAST', 'WINDY', 'SNOW', 'STORM', 'RAIN', 'CLEAR',
+    'RAIN', 'CLEAR', 'OVERCAST', 'FOG', 'OVERCAST', 'WINDY', 'SNOW', 'STORM', 'RAIN', 'CLEAR', 'CLEAR', 'FOG',
   ]);
   assert.match(String(scenes[0]), /အရုဏ်တက် 06:00 AM/);
   assert.match(String(scenes[4]), /နေဝင်ရီတရော/);
