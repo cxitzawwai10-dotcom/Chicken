@@ -112,7 +112,7 @@ test('checks local cache before network and invalidates entries when packVersion
     projectId: 'project-1',
     targetId: 'chapter-1',
     sourceHash: hashPlotSource(text),
-    packVersion: '0.9.0',
+    packVersion: BURMESE_LANGUAGE_PACK_VERSION,
   };
   await cache.set(scope, 'သိမ်းထားပြီးသား မြန်မာစာ။');
 
@@ -131,15 +131,17 @@ test('checks local cache before network and invalidates entries when packVersion
   assert.equal(hit.translatedText, 'သိမ်းထားပြီးသား မြန်မာစာ။');
   assert.equal(networkCalls, 0);
 
+  const staleScope = { ...scope, targetId: 'chapter-stale', packVersion: '0.9.0' };
+  await cache.set(staleScope, 'ဗားရှင်းဟောင်း cache။');
   resetBurmeseLanguagePackForTests();
   const { fetcher, calls } = createFetch(
     makePack(BURMESE_LANGUAGE_PACK_VERSION),
     () => jsonResponse(translatedResponse('ဗားရှင်းအသစ်ဖြင့် ပြန်ဆိုထားသည်။')),
   );
   const refreshed = await translatePlotToBurmese({
-    ownerId: 'owner-1',
-    projectId: 'project-1',
-    targetId: 'chapter-1',
+    ownerId: staleScope.ownerId,
+    projectId: staleScope.projectId,
+    targetId: staleScope.targetId,
     text,
     cache,
     fetcher,
@@ -149,7 +151,6 @@ test('checks local cache before network and invalidates entries when packVersion
   assert.equal(refreshed.packVersion, BURMESE_LANGUAGE_PACK_VERSION);
   assert.ok(calls.some((url) => url.startsWith(FREE_TRANSLATE_ENDPOINT)));
 });
-
 test('naturalizes stiff Burmese prose and restores protected Burmese character names exactly', async () => {
   resetBurmeseLanguagePackForTests();
   const repository = new MemoryWorkspaceRepository();
