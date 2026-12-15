@@ -1152,11 +1152,13 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
     canon.world_building.atmosphere_and_culture, location.atmosphere, location.visual_details,
     sceneCanon,
   ].filter(Boolean).join(' ');
-  const times = environmentMarkers(approvedText, 'time');
+  const sceneTimes = environmentMarkers(sceneCanon, 'time');
+  const times = sceneTimes.length ? sceneTimes : environmentMarkers(approvedText, 'time');
   if (!times.includes(scene.day_or_night)) {
     throw new Error(`Missing or conflicting approved Blueprint day/night state for Scene ${scene.scene_id}; expected explicit ${scene.day_or_night} canon.`);
   }
-  const weather = environmentMarkers(approvedText, 'weather');
+  const sceneWeather = environmentMarkers(sceneCanon, 'weather');
+  const weather = sceneWeather.length ? sceneWeather : environmentMarkers(approvedText, 'weather');
   if (!weather.length) throw new Error(`Missing approved Blueprint weather for Scene ${scene.scene_id}; do not invent weather conditions.`);
   const lighting = environmentMarkers(location.atmosphere + ' ' + layout, 'lighting');
   if (!lighting.length) {
