@@ -6,7 +6,7 @@ _Last reviewed: 2026-12-15 (UTC+07:00)_
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `f8e8088f88a0e1a5a29804be0d0e9ad65c06082e` (two status-only commits after PR #221 merge commit `9b44148beb7af4ddde00b50d44616b5b5e41c6f6`).
+- Main HEAD at review: `2034cbe9d04a8eeb745fe45a0ca88d1af17c6f8b` (after PR #222 and PR #223 merge commits; latest status-only refresh commit).
 
 ## Phase tracker
 
@@ -230,3 +230,15 @@ _Last reviewed: 2026-12-15 (UTC+07:00)_
 - **Status:** PR #222 opened; CI and actionlint validation pending. No live FreeModel generation or physical Android-device test is claimed.
 - **P5.3 tracker status remains unchanged: Next.**
 - **Next:** Complete PR #222 TypeScript, full unit test, Web production build, Android Debug/Release APK, JVM test, and actionlint verification.
+
+
+## FreeModel chapter-limit and E2E report completeness — Part 2 of Plan A
+
+- PR #222 — [Route raw Story Input and fail closed on invalid E2E modes](https://github.com/cxitzawwai10-dotcom/Chicken/pull/222) — **merged** on 2026-12-15 06:33:21 UTC; merge commit `6c2e95a7536f73e9ceed0660d827b9713fb60d61`.
+- PR #223 — [Honor custom style overrides and gate final video prompts](https://github.com/cxitzawwai10-dotcom/Chicken/pull/223) — **merged** on 2026-12-15 06:55:11 UTC; squash merge commit `aded62043ebd963330cc471b2de733ce742b60fa`.
+- Current `main` at this PR's start: `2034cbe9d04a8eeb745fe45a0ca88d1af17c6f8b`.
+- Part 2 changes: chapter-outline and full-Blueprint generation now use the requested `target_chapters` value directly and reject non-integer/out-of-range values (2–12) with operation-specific diagnostics; the E2E runner explicitly bounds smoke runs to 2 chapters; Markdown retains a three-shot quick preview and includes complete untruncated prompt boxes for every generated shot.
+- Regression tests cover smoke-run bounds and full Markdown output beyond three shots.
+- **PR:** [fix/chapter-limit-and-e2e-report-completeness](https://github.com/cxitzawwai10-dotcom/Chicken/pull/NEW) — implementation and CI validation pending.
+- **P5.3 status remains unchanged: Next.** This E2E and chapter-limit work does not claim First Frame & Last Frame Quality completion.
+- **Next:** Complete TypeScript, full unit tests, Web production build, Android Debug/Release APK builds, JVM tests, and actionlint for this PR.
