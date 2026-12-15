@@ -4,6 +4,7 @@ import { buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkd
 import type { StoryIdeaItem } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
+import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from '../src/core/storyBlueprintDraft';
 import { createProductionSampleStudioProject } from '../src/core/testHelpers';
 
 const RUNNER_OWNER_UID = 'freemodel-e2e-runner';
@@ -245,4 +246,62 @@ test('does not report resolved or non-Critical continuity issues as blocking fin
     }],
   };
   assert.deepEqual(extractChapterContinuityFindings(project, 'CH_002'), []);
+});
+
+
+function createDirectVideoBlueprintProject() {
+  const project = createProductionSampleStudioProject('E2E_DIRECT_VIDEO_BLUEPRINT');
+  project.production_mode = 'direct_video';
+  const draft = buildStoryBlueprintDraft(project);
+  return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+}
+
+test('Direct Video screenplay authorization uses verified Approved Blueprint without Chapter approval', () => {
+  const project = createDirectVideoBlueprintProject();
+  const chapter = project.chapters[0];
+  chapter.approval_status = 'pending_user_approval';
+  chapter.chapter_lifecycle_status = 'DRAFT';
+  chapter.explicitly_approved_by_user = false;
+
+  const context = resolveScreenplaySceneContext(project, chapter.chapter_id);
+  assert.equal(context.chapter_id, chapter.chapter_id);
+  assert.equal(context.direct_video_context?.source_mode, 'direct_video');
+  assert.equal(
+    context.direct_video_context?.provenance.blueprint_version_id,
+    project.story_blueprint?.approved_version_id
+  );
+});
+
+test('Direct Video screenplay authorization fails closed for missing or unapproved Blueprint', () => {
+  const missingBlueprint = createDirectVideoBlueprintProject();
+  missingBlueprint.chapters[0].approval_status = 'pending_user_approval';
+  missingBlueprint.chapters[0].chapter_lifecycle_status = 'DRAFT';
+  missingBlueprint.story_blueprint = undefined;
+  assert.throws(
+    () => resolveScreenplaySceneContext(missingBlueprint, missingBlueprint.chapters[0].chapter_id),
+    /Story Blueprint has not been created|explicitly approved Story Blueprint/
+  );
+
+  const unapprovedBlueprint = createDirectVideoBlueprintProject();
+  unapprovedBlueprint.chapters[0].approval_status = 'pending_user_approval';
+  unapprovedBlueprint.chapters[0].chapter_lifecycle_status = 'DRAFT';
+  if (unapprovedBlueprint.story_blueprint) {
+    unapprovedBlueprint.story_blueprint.approved_version_id = null;
+  }
+  assert.throws(
+    () => resolveScreenplaySceneContext(unapprovedBlueprint, unapprovedBlueprint.chapters[0].chapter_id),
+    /approved|integrity|version/i
+  );
+});
+
+test('Direct Video screenplay authorization rejects Chapter IDs absent from the Approved Blueprint', () => {
+  const project = createDirectVideoBlueprintProject();
+  project.chapters[0].approval_status = 'pending_user_approval';
+  project.chapters[0].chapter_lifecycle_status = 'DRAFT';
+  project.chapters[0].chapter_id = 'CHAPTER_NOT_IN_APPROVED_BLUEPRINT';
+
+  assert.throws(
+    () => resolveScreenplaySceneContext(project, 'CHAPTER_NOT_IN_APPROVED_BLUEPRINT'),
+    /not found in the approved Story Blueprint/
+  );
 });
