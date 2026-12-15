@@ -1015,6 +1015,7 @@ function createEnvironmentLockedProject(weatherCue = 'rainy') {
   const draft = buildStoryBlueprintDraft(project);
   draft.writing_style = 'Cinematic film noir visual style';
   draft.setting_and_era = 'Yangon, 1998';
+  draft.social_context = 'Night environment';
   draft.locations[0].atmosphere = `Night scene; lantern light; ${weatherCue}`;
   draft.locations[0].visual_details = 'Old railway station building, long timber platform, brick walls, arched windows, lantern-lit interior.';
   return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
