@@ -618,7 +618,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
     const importantScenes = chapter.important_scenes.map((scene, index) => {
       const text = String(scene ?? '').trim();
       const dayCue = /\b(?:day|daytime|daylight|morning|afternoon|noon|sunrise|dawn)\b|sunlight|sunlit|မနက်(?:ပိုင်း)?|နံနက်(?:ပိုင်း)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|အရုဏ်|နေရောင်/i.test(text);
-      const nightCue = /\b(?:night|nighttime|evening|midnight|dusk|sunset)\b|moonlight|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညနေ|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်|လရောင်|ည(?=$|[\\s၊,.!?])/i.test(text);
+      const nightCue = /\b(?:night|nighttime|evening|midnight|dusk|sunset)\b|moonlight|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညနေ|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(text);
       if (dayCue && nightCue) {
         throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has conflicting DAY/NIGHT cues; repair the scene description before approval.`);
       }
