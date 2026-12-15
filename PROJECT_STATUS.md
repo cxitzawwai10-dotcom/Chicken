@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T12:25:15.105Z
-- **Current main commit:** [e9c75c2e77cd](https://github.com/cxitzawwai10-dotcom/Chicken/commit/e9c75c2e77cdd619369915ffcb49cbf6c085f480)
+- **Last updated (UTC):** 2026-12-15T13:09:24.029Z
+- **Current main commit:** [b2a9a2fedeaf](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b2a9a2fedeafa37122fe1e3bd0fb21a7f02a28c9)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#234](https://github.com/cxitzawwai10-dotcom/Chicken/pull/234) | feat(e2e): add owner-only main comment dispatch | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49547511842) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
