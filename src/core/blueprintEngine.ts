@@ -669,10 +669,12 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
           ['CLEAR', /တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|\b(?:clear sky|clear weather|sunny|sunshine|hot|dry weather)\b/i],
         ];
         const detected = cues.filter(([, pattern]) => pattern.test(text)).map(([state]) => state);
-        const stormPresent = detected.includes('STORM') || explicitWeather.includes('STORM');
-        const detectedStates = stormPresent
+        const allWeatherStates = [...new Set([...explicitWeather, ...detected])];
+        const stormPresent = allWeatherStates.includes('STORM');
+        const stormCompatible = allWeatherStates.every((state) => state === 'STORM' || state === 'RAIN');
+        const detectedStates = stormPresent && stormCompatible
           ? ['STORM']
-          : [...new Set([...explicitWeather, ...detected])];
+          : allWeatherStates;
         if (detectedStates.length !== 1) {
           const reason = detectedStates.length > 1
             ? `conflicting weather cues (${detectedStates.join(', ')})`
