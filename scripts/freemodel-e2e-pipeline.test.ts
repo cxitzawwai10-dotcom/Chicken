@@ -264,7 +264,7 @@ test('Process 02 E2E preserves failed project snapshot and exact stage diagnosti
     'CH_001',
     {},
     async (_initialProject, options) => {
-      options.onStageExecute?.('breaking_down_shots');
+      options?.onStageExecute?.('breaking_down_shots');
       return {
         project: failedProject,
         completed: false,
