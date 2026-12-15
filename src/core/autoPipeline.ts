@@ -258,19 +258,19 @@ function validateShotCharacterStateContinuity(project: NovelProject, shot: ShotR
 }
 
 function containsMyanmarScript(value: string): boolean {
-  return /[\\u1000-\\u109F\\uAA60-\\uAA7F\\uA9E0-\\uA9FF]/u.test(value);
+  return /[\u1000-\u109F\uAA60-\uAA7F\uA9E0-\uA9FF]/u.test(value);
 }
 
 function normalizeDialogueForQualityGate(value: string): string {
-  return value.normalize('NFKC').toLocaleLowerCase().replace(/[\\s\\p{P}\\p{S}]+/gu, ' ').trim();
+  return value.normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, ' ').trim();
 }
 
 function stripNonVisualIdentityMetadata(prompt: string): string {
   return prompt
-    .replace(/\\[State:[^\\]]*\\]/giu, ' ')
-    .replace(/\\[APPROVED VOICE IDENTITY LOCK\\][\\s\\S]*?\\[\\/APPROVED VOICE IDENTITY LOCK\\]/giu, ' ')
-    .replace(/\\[APPROVED ENVIRONMENT IDENTITY LOCK\\][\\s\\S]*?\\[\\/APPROVED ENVIRONMENT IDENTITY LOCK\\]/giu, ' ')
-    .replace(/\\[CANONICAL CHARACTER IDENTITY LOCK[^\\]]*\\][\\s\\S]*$/iu, ' ');
+    .replace(/\[State:[^\]]*\]/giu, ' ')
+    .replace(/\[APPROVED VOICE IDENTITY LOCK\][\s\S]*?\[\/APPROVED VOICE IDENTITY LOCK\]/giu, ' ')
+    .replace(/\[APPROVED ENVIRONMENT IDENTITY LOCK\][\s\S]*?\[\/APPROVED ENVIRONMENT IDENTITY LOCK\]/giu, ' ')
+    .replace(/\[CANONICAL CHARACTER IDENTITY LOCK[^\]]*\][\s\S]*$/iu, ' ');
 }
 
 function validateSceneDialoguePreservation(project: NovelProject, shot: ShotRecord): string[] {
@@ -279,7 +279,7 @@ function validateSceneDialoguePreservation(project: NovelProject, shot: ShotReco
   if (!scene || sceneDialogue.length === 0) return [];
   const sceneShots = project.shots.filter((item) => item.scene_id === scene.scene_id);
   if (!sceneShots.some((item) => item.shot_id === shot.shot_id)) sceneShots.push(shot);
-  const combined = sceneShots.map((item) => item.dialogue || '').join('\\n');
+  const combined = sceneShots.map((item) => item.dialogue || '').join('\n');
   const normalizedCombined = normalizeDialogueForQualityGate(combined);
   const speakerIds = new Set(sceneShots.flatMap((item) => item.dialogue_character_ids ?? []));
   return sceneDialogue.flatMap((line) => {
@@ -307,7 +307,7 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord): string[] {
 
 function validateBurmeseSpokenDialogue(project: NovelProject, shot: ShotRecord): string[] {
   const language = project.story_input.language?.trim().toLocaleLowerCase() ?? '';
-  if (!/^(myanmar|burmese|မြန်မာ)(?:\\b|$)/iu.test(language)) return [];
+  if (!/^(myanmar|burmese|မြန်မာ)(?:\b|$)/iu.test(language)) return [];
   const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
   const hasBurmeseSceneDialogue = (scene?.dialogue ?? []).some((line) => containsMyanmarScript(line.line));
   if (!hasBurmeseSceneDialogue || !shot.dialogue.trim() || containsMyanmarScript(shot.dialogue)) return [];

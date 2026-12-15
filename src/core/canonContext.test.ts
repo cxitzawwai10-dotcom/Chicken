@@ -1306,5 +1306,5 @@ test('explicit Production visual-style overrides supersede Blueprint art style w
   };
   const autoContext = resolveShotProductionContext(autoProject, scene);
   assert.match(autoContext.environment_identity_lock ?? '', /style_authority=APPROVED_BLUEPRINT/);
-  assert.throws(() => stampShotCharacterIdentityLock(shot, autoContext), /unapproved art\\/visual style/);
+  assert.throws(() => stampShotCharacterIdentityLock(shot, autoContext), /unapproved art\/visual style/);
 });
