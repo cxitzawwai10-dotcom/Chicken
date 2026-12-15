@@ -453,27 +453,29 @@ export function resolveScreenplaySceneContext(
   }
 
   // Direct Video authorizes screenplay conversion from the immutable Approved Blueprint,
-  // not from a novel-prose Chapter approval transaction. Resolve and verify canon first.
+  // not from a novel-prose Chapter approval transaction.
   const isDirectVideo = project.production_mode === 'direct_video';
+
+  // Keep Novel Mode's original explicit Chapter Approval Gate and error precedence intact.
+  if (!isDirectVideo &&
+      chapter.approval_status !== 'approved' &&
+      chapter.chapter_lifecycle_status !== 'APPROVED') {
+    throw new Error('Only explicitly approved chapters can be converted to screenplay scenes.');
+  }
+
+  // Direct Video resolves and verifies Blueprint integrity before any conversion context is built.
   const canon = isDirectVideo
     ? resolveApprovedCanonContext(project)
     : project.story_blueprint
       ? resolveApprovedCanonContext(project)
       : null;
   const directVideoChapterOutline = isDirectVideo
-    ? canon?.chapter_outlines.find((item) => item.chapter_id === chapterId)
+    ? canon.chapter_outlines.find((item) => item.chapter_id === chapterId)
     : undefined;
   if (isDirectVideo && !directVideoChapterOutline) {
     throw new Error(
       `Chapter "${chapterId}" was not found in the approved Story Blueprint.`
     );
-  }
-
-  // Novel Mode retains the explicit Chapter Approval Gate unchanged.
-  if (!isDirectVideo &&
-      chapter.approval_status !== 'approved' &&
-      chapter.chapter_lifecycle_status !== 'APPROVED') {
-    throw new Error('Only explicitly approved chapters can be converted to screenplay scenes.');
   }
 
   const approvedParts = chapter.parts
