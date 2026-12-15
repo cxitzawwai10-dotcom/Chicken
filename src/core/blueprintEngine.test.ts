@@ -712,10 +712,16 @@ test('normalizeProject cleanly migrates complete legacy project and fails closed
   // This fixture represents a complete legacy project, not a missing-style negative case.
   const legacyBlueprint = buildBlueprintFromProjectFields(completeLegacy);
   legacyBlueprint.status = 'approved';
-  legacyBlueprint.versions = [];
   (legacyBlueprint as unknown as Record<string, unknown>).approved_version_id = undefined;
   (legacyBlueprint as unknown as Record<string, unknown>).approved_content_hash = undefined;
   (legacyBlueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
+  const legacyVersion = legacyBlueprint.versions[0];
+  assert.ok(legacyVersion, 'Legacy fixture must contain its original Blueprint version.');
+  legacyVersion.status = 'approved';
+  legacyVersion.action = 'approved';
+  legacyVersion.migrated_from_legacy = true;
+  (legacyVersion.main_story_info as unknown as Record<string, unknown>).art_visual_style =
     'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
   completeLegacy.story_blueprint = legacyBlueprint;
 
