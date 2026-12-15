@@ -2076,6 +2076,10 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
     chapter_outlines: normalizedOutlines,
     source_tag: project.story_input.raw_idea.trim() ? 'USER INPUT' : 'AI GENERATED',
   };
+  payload.world_building.atmosphere_and_culture = [
+    payload.world_building.atmosphere_and_culture.trim(),
+    'Blueprint scene time canon required: true',
+  ].filter(Boolean).join('\n');
   payload = normalizeBlueprintSceneTimeCanon(payload);
   assertBlueprintPayloadSchema(payload, 'AI-generated Story Blueprint');
   return payload;
