@@ -609,7 +609,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
   const weatherStates: string[] = [];
   next.chapter_outlines = next.chapter_outlines.map((chapter) => {
     if (!Array.isArray(chapter.important_scenes) || chapter.important_scenes.length === 0) {
-      throw new Error(\`Blueprint Chapter \${chapter.chapter_id} is missing important_scenes; every generated chapter requires explicit scene canon before approval.\`);
+      throw new Error(`Blueprint Chapter ${chapter.chapter_id} is missing important_scenes; every generated chapter requires explicit scene canon before approval.`);
     }
     const importantScenes = chapter.important_scenes.map((scene, index) => {
       const original = String(scene ?? '').trim();
@@ -630,7 +630,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
           const meridiem = (match[3] ?? match[5] ?? '').toUpperCase();
           if (meridiem) {
             if (hour < 1 || hour > 12) {
-              throw new Error(\`Blueprint Chapter \${chapter.chapter_id} Scene \${index + 1} contains an invalid clock time; repair it before approval.\`);
+              throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains an invalid clock time; repair it before approval.`);
             }
             hour = hour % 12 + (meridiem === 'PM' ? 12 : 0);
           }
@@ -649,7 +649,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
         const unique = [...new Set(inferred)];
         if (unique.length !== 1) {
           const reason = unique.length > 1 ? 'conflicting DAY/NIGHT cues' : 'missing an explicit time-of-day cue';
-          throw new Error(\`Blueprint Chapter \${chapter.chapter_id} Scene \${index + 1} has \${reason}; add one unambiguous time state before approval.\`);
+          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has ${reason}; add one unambiguous time state before approval.`);
         }
         timeState = unique[0];
         timeStates.push(timeState);
@@ -675,17 +675,17 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
           : [...new Set([...explicitWeather, ...detected])];
         if (detectedStates.length !== 1) {
           const reason = detectedStates.length > 1
-            ? \`conflicting weather cues (\${detectedStates.join(', ')})\`
+            ? `conflicting weather cues (${detectedStates.join(', ')})`
             : 'missing an explicit weather cue';
-          throw new Error(\`Blueprint Chapter \${chapter.chapter_id} Scene \${index + 1} has \${reason}; add one canonical weather state before approval.\`);
+          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has ${reason}; add one canonical weather state before approval.`);
         }
         weatherState = detectedStates[0];
         weatherStates.push(weatherState);
       }
 
       const suffixes = [
-        ...(timeState ? [\`[\${timeState}]\`] : []),
-        ...(weatherState ? [\`[WEATHER: \${weatherState}]\`] : []),
+        ...(timeState ? [`[${timeState}]`] : []),
+        ...(weatherState ? [`[WEATHER: ${weatherState}]`] : []),
       ];
       return [text, ...suffixes].filter(Boolean).join(' ').trim();
     });
@@ -698,15 +698,15 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
     .trim();
   if (enforceSceneTimeCanon && timeStates.length) {
     const perChapter = next.chapter_outlines.map((chapter) =>
-      \`\${chapter.chapter_id}: \${chapter.important_scenes.map((scene) => /\[(DAY|NIGHT)\]/.exec(String(scene))?.[1] ?? '').join(', ')}\`
+      `${chapter.chapter_id}: ${chapter.important_scenes.map((scene) => /\[(DAY|NIGHT)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
     );
-    normalizedAtmosphere += \`\nApproved Blueprint scene time canon: \${perChapter.join('; ')}\`;
+    normalizedAtmosphere += `\nApproved Blueprint scene time canon: ${perChapter.join('; ')}`;
   }
   if (enforceSceneWeatherCanon && weatherStates.length) {
     const perChapter = next.chapter_outlines.map((chapter) =>
-      \`\${chapter.chapter_id}: \${chapter.important_scenes.map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/.exec(String(scene))?.[1] ?? '').join(', ')}\`
+      `${chapter.chapter_id}: ${chapter.important_scenes.map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
     );
-    normalizedAtmosphere += \`\nApproved Blueprint scene weather canon: \${perChapter.join('; ')}\`;
+    normalizedAtmosphere += `\nApproved Blueprint scene weather canon: ${perChapter.join('; ')}`;
   }
   next.world_building.atmosphere_and_culture = normalizedAtmosphere.trim();
   return next;
