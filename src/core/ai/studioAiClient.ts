@@ -1809,7 +1809,7 @@ CRITICAL ANALYSIS RULES:
 }
 
 export function resolveApprovedTargetChapterCount(project: NovelProject, operationLabel: string): number {
-  const requested = project.story_input.target_chapters || 4;
+  const requested = project.story_input.target_chapters ?? 4;
   if (!Number.isInteger(requested) || requested < 2 || requested > 12) {
     throw new Error(`${operationLabel}: target_chapters must be an integer between 2 and 12; received ${String(requested)}.`);
   }
