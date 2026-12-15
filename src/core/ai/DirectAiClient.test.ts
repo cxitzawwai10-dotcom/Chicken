@@ -945,7 +945,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     transportMode: 'web_gateway',
     fetchImpl: makeCapturingFetch({
       ideas: [
-        { title: 'The Thanlyin Signal', genre: 'Mystery', core_premise: 'In Thanlyin, a harbor inspector must decide whether to expose a signal that predicts disappearances or protect her missing brother; she cannot decide before the final threat.', setting_and_era: 'Thanlyin-inspired coastal township during monsoon season', tone_and_pov: '', main_theme: 'Truth', main_character_concept: 'An inspector driven to find her missing brother', central_conflict: 'She must expose the signal source before the next storm', planned_ending: 'At the climax, she chooses to reveal the source and accepts the cost of the truth', unique_hook: 'Every signal appears one day before a person vanishes', short_synopsis: 'Beginning: a signal appears. Development: the inspector follows its pattern. Climax: she discovers its human source. Ending: she exposes it.', cinematic_appeal: 'Rain-soaked harbor lights, signal flares, and tense night searches.' },
+        { title: 'The Thanlyin Signal', genre: 'Mystery', core_premise: 'In Thanlyin, harbor inspector Thida must decide whether to expose a signal that predicts disappearances or protect her missing brother; she has not decided during Acts 1–2. The signal equipment belongs to the port authority under a documented public lease. Thida funds her investigation with her own salary; no outside funds are used.', setting_and_era: 'Thanlyin-inspired coastal township during monsoon season', tone_and_pov: '', main_theme: 'Truth', main_character_concept: 'Thida, an inspector driven to find her missing brother', central_conflict: 'The port contractor U Ba Sein wants to suppress the signal because exposing it would reveal his fraudulent port contract; he controls the signal room under a revocable service agreement and must expose the source before the next storm.', planned_ending: 'At the climax, Thida reveals the source, and the port authority terminates U Ba Sein’s service agreement after the fraud is proven, giving a clear reason his plan fails.', unique_hook: 'Every signal appears one day before a person vanishes', short_synopsis: 'Beginning: a signal appears. Development: Thida follows its pattern using her salary-funded investigation. Climax: she discovers its human source. Ending: she exposes the fraud and the port authority terminates the contractor agreement.', cinematic_appeal: 'Rain-soaked harbor lights, signal flares, and tense night searches.' },
         { title: 'Idea 2', genre: 'Mystery', core_premise: 'A clockmaker finds a second shadow that moves before its owner.', setting_and_era: 'Mandalay in an alternate present', main_theme: 'Justice', main_character_concept: 'A clockmaker seeking to save his sister', central_conflict: 'He must identify the source before the city loses time', planned_ending: 'He stops the mechanism but loses his own shadow', unique_hook: 'Shadows predict events twelve hours early', short_synopsis: 'Beginning: the shadow moves. Development: the clockmaker investigates. Climax: he reaches the hidden mechanism. Ending: he saves the city at personal cost.', cinematic_appeal: 'Clockwork interiors, shifting shadows, and atmospheric city streets.' },
       ],
     }),
@@ -964,6 +964,13 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.match(String(seenContexts[0]?.prompt), /tone_and_pov: mandatory, never empty/i);
   assert.match(String(seenContexts[0]?.prompt), /reserve the actual choice for the climax/i);
   assert.match(String(seenContexts[0]?.prompt), /beginning, development, climax direction, and ending/);
+  assert.match(String(seenContexts[0]?.prompt), /MUST begin with the exact format "At the climax, \.\.\."/);
+  assert.match(String(seenContexts[0]?.prompt), /exact source and ownership of every sum of money/i);
+  assert.match(String(seenContexts[0]?.prompt), /legal owner, ownership shares, transfer\/consent authority/i);
+  assert.match(String(seenContexts[0]?.prompt), /antagonist\/buyer's concrete motive/i);
+  assert.match(generatedIdeas[0].core_premise, /funds her investigation with her own salary/i);
+  assert.match(generatedIdeas[0].central_conflict, /fraudulent port contract/i);
+  assert.match(generatedIdeas[0].planned_ending, /^At the climax,/i);
 
   // Concept
   await generateStoryConceptDirect(project, null, byok, client, {
@@ -976,8 +983,10 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     }),
   });
 
-  // Interpret
-  await interpretStoryInputDirect(project.story_input, byok, client, {
+  // Regression: an unresolved Acts 1–2 dilemma plus its planned climax choice is coherent, not contradictory.
+  project.story_input.raw_idea = 'The protagonist remains undecided during Acts 1–2 about whether to expose the port fraud or protect her brother.';
+  project.story_input.planned_ending = 'At the climax, she exposes the fraud and protects her brother through the evidence.';
+  const interpreted = await interpretStoryInputDirect(project.story_input, byok, client, {
     transportMode: 'web_gateway',
     fetchImpl: makeCapturingFetch({
       extracted_title: 'Test',
@@ -994,6 +1003,10 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
       initial_story_concept: 'Initial',
     }),
   });
+  assert.deepEqual(interpreted.contradictions, []);
+  assert.match(String(seenContexts[2]?.prompt), /planned_ending.*climax\/ending resolution/i);
+  assert.match(String(seenContexts[2]?.prompt), /NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2/i);
+  assert.match(String(seenContexts[2]?.prompt), /must remain reported.*must not be silently inferred/i);
 
   // Architecture
   await buildStoryArchitectureDirect(project, '', byok, client, {
