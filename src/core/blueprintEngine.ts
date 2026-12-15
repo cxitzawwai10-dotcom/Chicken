@@ -49,7 +49,12 @@ function nextUniqueId(project: NovelProject, prefix: string): string {
 }
 
 export interface BlueprintPayloadInput {
-  main_story_info: BlueprintMainStoryInfo;
+  main_story_info: BlueprintMainStoryInfo & {
+    art_visual_style?: string;
+    visual_style?: string;
+    art_style?: string;
+    animation_style?: string;
+  };
   story_structure: BlueprintStoryStructure;
   character_architecture: BlueprintCharacterArchitectureEntry[];
   world_building: BlueprintWorldBuilding;
