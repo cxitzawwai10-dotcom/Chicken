@@ -78,14 +78,15 @@ test('Direct Video and Novel E2E entry modes execute canonical Process 02 Stages
         options.onStageExecute?.(stage.stage_id);
       }
       const architecture = initialProject.process_architecture;
-      assert.ok(architecture?.process_02_run, 'fixture must include canonical Process 02 state');
+      if (!architecture?.process_02_run) throw new Error('Fixture must include canonical Process 02 state.');
+      const existingProcess02Run = architecture.process_02_run;
       const completedProject = structuredClone(initialProject);
       completedProject.process_architecture = {
         ...architecture,
         process_02_run: {
-          ...architecture.process_02_run!,
+          ...existingProcess02Run,
           status: 'COMPLETED',
-          stages: architecture.process_02_run!.stages.map((stage) => ({ ...stage, status: 'completed' })),
+          stages: existingProcess02Run.stages.map((stage) => ({ ...stage, status: 'completed' })),
         },
       };
       return { project: completedProject, completed: true, paused: false, cancelled: false, checkpoint: null };
@@ -99,14 +100,15 @@ test('Direct Video and Novel E2E entry modes execute canonical Process 02 Stages
 test('canonical Process 02 completion gate blocks missing or non-completed Stages 7–16', () => {
   const project = createProductionSampleStudioProject('E2E_CANONICAL_P2_INCOMPLETE');
   const architecture = project.process_architecture;
-  assert.ok(architecture?.process_02_run);
+  if (!architecture?.process_02_run) throw new Error('Fixture must include canonical Process 02 state.');
+  const existingProcess02Run = architecture.process_02_run;
   const incompleteProject = structuredClone(project);
   incompleteProject.process_architecture = {
     ...architecture,
     process_02_run: {
-      ...architecture.process_02_run!,
+      ...existingProcess02Run,
       status: 'ERROR',
-      stages: architecture.process_02_run!.stages.map((stage) =>
+      stages: existingProcess02Run.stages.map((stage) =>
         stage.stage_id === 'final_output_ready' ? { ...stage, status: 'pending' } : { ...stage, status: 'completed' }),
     },
   };
