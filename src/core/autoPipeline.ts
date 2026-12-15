@@ -157,25 +157,33 @@ export function validateSceneForAutomation(scene: SceneRecord): ValidationOutcom
 
 function stateMarkers(value: string, kind: 'physical' | 'clothing' | 'emotion'): Set<string> {
   const markers = new Set<string>();
+  // Remove explicit Burmese negation phrases before matching positive state vocabulary.
+  // Burmese negation is commonly attached directly to the verb (မကြောက်, မငို)
+  // or follows a state noun (ဒဏ်ရာမရှိ, သွေးမထွက်).
+  const positiveStateText = value.replace(
+    /(?:ဒဏ်ရာ\s*မရှိ(?:ဘူး)?|သွေး\s*မထွက်(?:ဘူး)?|စိတ်\s*မဆိုး(?:ဘူး)?|မ(?:ကြောက်(?:လန့်)?|ပျော်(?:ရွှင်)?|ငို(?:ကြွေး|ယို)?|ထိခိုက်|မော(?:ပန်း)?))(?:\s|[၊,။.!?]*)/gu,
+    ' '
+  );
   const patterns: Record<typeof kind, Array<[string, RegExp]>> = {
     physical: [
-      ['injury', /injur|wound|bleed|blood|bruise|bruis|cut |lacerat|swollen|bandage|ဒဏ်ရာ|သွေး|ဖူးရောင်|ပတ်တီး/i],
-      ['fatigue', /tired|exhaust|fatigue|weary|weak|ပင်ပန်း|နွမ်းနယ်|အားနည်း/i],
+      ['injury', /injur|wound|bleed|blood|bruise|bruis|cut |lacerat|swollen|bandage|ဒဏ်ရာ|သွေး|ထိခိုက်|ဖူးရောင်|ပတ်တီး/i],
+      ['fatigue', /tired|exhaust|fatigue|weary|weak|ပင်ပန်း|နွမ်းနယ်|အားနည်း|မော(?:ပန်း|ဟိုက်|နေ)/i],
     ],
     clothing: [
       ['wet', /wet|soak|damp|rain.?soaked|စိုစွတ်|ရေစို|စိုနေ/i],
       ['damaged', /torn|ripped|damaged|ragged|စုတ်ပြဲ|ပျက်စီး|စုတ်/i],
     ],
     emotion: [
-      ['fear', /fear|afraid|terrifi|fright|scared|ကြောက်|ထိတ်လန့်/i],
-      ['anger', /angry|anger|furious|rage|ဒေါသ/i],
+      ['fear', /fear|afraid|terrifi|fright|scared|ကြောက်(?:လန့်)?|ထိတ်လန့်/i],
+      ['anger', /angry|anger|furious|rage|ဒေါသ|စိတ်ဆိုး/i],
       ['sadness', /sad|grief|sorrow|mourn|ဝမ်းနည်း|ပူဆွေး/i],
-      ['happiness', /happy|joy|delight|smil|ပျော်ရွှင်|ဝမ်းသာ/i],
+      ['happiness', /happy|joy|delight|smil|ပျော်ရွှင်|ပျော်|ဝမ်းသာ/i],
+      ['crying', /cry|weep|sob|ငို(?:ကြွေး|ယို)?/i],
       ['calm', /calm|peaceful|serene|တည်ငြိမ်|အေးဆေး/i],
       ['distress', /distress|panic|desperate|anxious|စိုးရိမ်|ထိတ်လန့်/i],
     ],
   };
-  for (const [name, pattern] of patterns[kind]) if (pattern.test(value)) markers.add(name);
+  for (const [name, pattern] of patterns[kind]) if (pattern.test(positiveStateText)) markers.add(name);
   return markers;
 }
 

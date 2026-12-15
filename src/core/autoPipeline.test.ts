@@ -1589,6 +1589,45 @@ test('Quality Gate preserves shot-to-shot injury, clothing condition, and emotio
     assert.ok(result.reasons.some((reason) => reason.includes('Character state continuity')));
   }
 
+  // Explicit Burmese negations describe the absence of a state, not a new positive marker.
+  const negated = makeFixture();
+  const negatedPreviousEnd = negated.project.cinematic_intelligence!.frame_states.find(
+    (frame) => frame.shot_id === 'SHOT_STATE_01' && frame.frame_role === 'end'
+  )!;
+  negatedPreviousEnd.character_states[0] = negated.characterState({
+    physical_condition: 'ကျန်းမာပြီး ဒဏ်ရာမရှိ၊ သွေးမထွက်',
+    facial_expression: 'Neutral expression',
+  });
+  const negatedTargetStart = negated.project.cinematic_intelligence!.frame_states.find(
+    (frame) => frame.shot_id === negated.target.shot_id && frame.frame_role === 'start'
+  )!;
+  negatedTargetStart.character_states[0] = negated.characterState({
+    physical_condition: 'ဒဏ်ရာမရှိ၊ မထိခိုက်၊ မမော၊ သွေးမထွက်',
+    facial_expression: 'မကြောက်၊ မပျော်၊ မငို၊ စိတ်မဆိုး',
+  });
+  const negatedResult = validateShotForAutomation(negated.target, negated.project);
+  assert.equal(negatedResult.valid, true, negatedResult.reasons.join('; '));
+
+  // Genuine positive Burmese states still create strict continuity mismatches.
+  const positive = makeFixture();
+  const positivePreviousEnd = positive.project.cinematic_intelligence!.frame_states.find(
+    (frame) => frame.shot_id === 'SHOT_STATE_01' && frame.frame_role === 'end'
+  )!;
+  positivePreviousEnd.character_states[0] = positive.characterState({
+    physical_condition: 'ကျန်းမာပြီး ဒဏ်ရာမရှိ',
+    facial_expression: 'Neutral expression',
+  });
+  const positiveTargetStart = positive.project.cinematic_intelligence!.frame_states.find(
+    (frame) => frame.shot_id === positive.target.shot_id && frame.frame_role === 'start'
+  )!;
+  positiveTargetStart.character_states[0] = positive.characterState({
+    physical_condition: 'ဒဏ်ရာရပြီး မောပန်းနေသည်',
+    facial_expression: 'ကြောက်လန့်၊ ပျော်ရွှင်၊ ငိုကြွေးပြီး စိတ်ဆိုးနေသည်',
+  });
+  const positiveResult = validateShotForAutomation(positive.target, positive.project);
+  assert.equal(positiveResult.valid, false);
+  assert.ok(positiveResult.reasons.some((reason) => reason.includes('Character state continuity')));
+
   const justified = makeFixture();
   const justifiedStart = justified.project.cinematic_intelligence!.frame_states.find(
     (frame) => frame.shot_id === justified.target.shot_id && frame.frame_role === 'start'
