@@ -655,8 +655,14 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
       }
 
       if (enforceSceneWeatherCanon) {
-        const explicitWeather = [...text.matchAll(/\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/gi)]
+        const weatherTags = [...text.matchAll(/\[WEATHER:\s*([A-Z][A-Z_-]*)\]/gi)]
           .map((match) => match[1].toUpperCase());
+        const validWeatherStates = new Set(['CLEAR', 'OVERCAST', 'RAIN', 'STORM', 'FOG', 'SNOW', 'WINDY']);
+        const invalidWeatherTags = weatherTags.filter((state) => !validWeatherStates.has(state));
+        if (invalidWeatherTags.length) {
+          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains unsupported canonical weather tag(s): ${invalidWeatherTags.join(', ')}; repair before approval.`);
+        }
+        const explicitWeather = weatherTags;
         text = text.replace(/\s*\[WEATHER:\s*(?:CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/gi, '').trim();
         const cues: Array<[string, RegExp]> = [
           ['STORM', /မိုးသက်လေပြင်း|မိုးခြိမ်း|လျှပ်စီး|မုန်တိုင်း|\b(?:thunderstorm|thunder|lightning|storm|squall)\b/i],
