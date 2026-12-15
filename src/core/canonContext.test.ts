@@ -17,6 +17,7 @@ import {
   buildStoryBlueprintDraft,
 } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
+import { resolveCanonicalTimeOfDay } from './blueprintEngine';
 import { createEmptyProject } from './studioEngine';
 import type { SceneRecord, ShotRecord } from './types';
 import { formatShotThreeBoxes } from './shotPromptFormatter';
@@ -1100,7 +1101,6 @@ test('Environment lock consumes scene-level canonical time and weather tags from
 });
 
 test('Shared canonical time parser resolves Burmese and English intervals consistently', () => {
-  const { resolveCanonicalTimeOfDay } = require('./blueprintEngine') as typeof import('./blueprintEngine');
   const cases: Array<[string, 'DAY' | 'NIGHT']> = [
     ['ညနေစောင်း', 'DAY'], ['မွန်းတည့်', 'DAY'], ['မွန်းလွဲ', 'DAY'],
     ['DAWN', 'DAY'], ['နေဝင်ရီတရော', 'NIGHT'], ['သန်းခေါင်ယံ', 'NIGHT'], ['DUSK', 'NIGHT'],
@@ -1111,8 +1111,10 @@ test('Shared canonical time parser resolves Burmese and English intervals consis
 
 test('Environment visual style uses dedicated art_visual_style instead of prose writing_style', () => {
   const project = createEnvironmentLockedProject();
+  const mainInfo = project.story_blueprint!.main_story_info as typeof project.story_blueprint.main_story_info & Record<string, unknown>;
+  mainInfo.art_visual_style = 'Photorealistic cinematic rendering';
+  project.story_bible.writing_style = 'Literary Burmese prose';
   const draft = buildStoryBlueprintDraft(project);
-  (draft as typeof draft & { art_visual_style?: string }).art_visual_style = 'Photorealistic cinematic rendering';
   draft.writing_style = 'Literary Burmese prose';
   const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
   const lock = buildApprovedEnvironmentIdentityLock(approved, createEnvironmentScene(approved));
