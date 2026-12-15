@@ -103,6 +103,7 @@ export function buildBlueprintFromProjectFields(
     'Untitled Story';
 
   const mainInfo: BlueprintMainStoryInfo = overrides?.main_story_info ?? {
+    ...(existing?.main_story_info as (BlueprintMainStoryInfo & Record<string, unknown>) | undefined),
     title,
     genre:
       project.project.genre.length > 0
@@ -644,7 +645,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
         const invalidMeridiemClock = [...text.matchAll(/\b(\d{1,2})\s*(AM|PM)\b/gi)]
           .some((match) => Number(match[1]) < 1 || Number(match[1]) > 12);
         if (invalidMeridiemClock) {
-          throw new Error(\`Blueprint Chapter \${chapter.chapter_id} Scene \${index + 1} contains an invalid clock time; repair it before approval.\`);
+          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains an invalid clock time; repair it before approval.`);
         }
         const unique = resolveCanonicalTimeOfDay(text);
         if (unique.length !== 1) {
