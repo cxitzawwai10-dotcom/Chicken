@@ -5619,6 +5619,7 @@ const executeNativePipeline = async (
           {plotReaderContent && plotReaderContent.text && (
             <Suspense fallback={null}>
               <BurmesePlotReader
+                key={`${plotReaderContent.projectId}:${plotReaderContent.targetId}:${plotReaderContent.text}`}
                 ownerId={plotReaderContent.ownerId}
                 projectId={plotReaderContent.projectId}
                 targetId={plotReaderContent.targetId}
