@@ -309,6 +309,10 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
     ...(project?.characters ?? []).map((character) => character.character_name),
     ...(scene?.characters ?? []),
     ...(scene?.dialogue ?? []).map((line) => line.character),
+    scene?.location ?? '',
+    scene?.scene_title ?? '',
+    ...(project?.world.locations ?? []).map((location) => location.name),
+    ...(project?.world.important_objects ?? []).map((object) => object.name),
   ].filter((label) => containsMyanmarScript(label));
   const fields: Array<[string, string]> = [
     ['First Frame', shot.first_frame_prompt], ['Last Frame', shot.last_frame_prompt], ['Motion', shot.motion_prompt],

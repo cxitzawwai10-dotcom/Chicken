@@ -1762,7 +1762,7 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
 
   const leakedVisual = structuredClone(project);
   leakedVisual.shots[0].first_frame_prompt =
-    'A complete English cinematic first frame showing heavy rain falling across the street.';
+    'A complete cinematic first frame showing မိုးရွာနေသော လမ်းအခြေအနေ.';
   const leakedResult = validateShotForAutomation(leakedVisual.shots[0], leakedVisual);
   assert.ok(leakedResult.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
 
