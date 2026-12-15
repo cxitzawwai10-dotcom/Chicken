@@ -19,7 +19,7 @@ import {
   createStudioPoolManager,
 } from '../src/core/ai/studioAiClient';
 import { DirectAiClient, cleanJsonModelResponseText, parseStructuredJsonText } from '../src/core/ai/DirectAiClient';
-import { resolveApprovedCanonContext } from '../src/core/canonContext';
+import { resolveApprovedCanonContext, resolveScreenplaySceneContext } from '../src/core/canonContext';
 import { formatShotThreeBoxes } from '../src/core/shotPromptFormatter';
 import { extractThreePromptBoxes } from '../src/core/twoStageProcess';
 import { runSingleChapterPipeline, validateShotForAutomation } from '../src/core/autoPipeline';
@@ -721,6 +721,15 @@ export async function runSmokeTest(): Promise<void> {
             stale_reason: null,
             versions: [],
           });
+        }
+      }
+      if (selectedMode.productionMode === 'direct_video') {
+        const screenplayContext = resolveScreenplaySceneContext(project, firstChapterId);
+        const approvedVersionId = project.story_blueprint?.approved_version_id;
+        if (!screenplayContext.direct_video_context ||
+            !approvedVersionId ||
+            screenplayContext.direct_video_context.provenance.blueprint_version_id !== approvedVersionId) {
+          throw new Error('Direct Video screenplay authorization did not resolve the verified Approved Blueprint version.');
         }
       }
       const scenes = await convertChapterToScenesDirect(project, firstChapterId, byok, client, runtime);
