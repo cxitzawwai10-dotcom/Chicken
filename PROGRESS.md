@@ -189,3 +189,14 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - **P5.3 tracker status is unchanged:** `Next`; this authorization correction does not complete or advance First Frame & Last Frame Quality.
 - **Status:** Implementation committed on the branch; CI, Android/Web build, unit test, and actionlint validation pending PR checks.
 - **Next:** Complete CI verification for this atomic authorization fix; CPQE next phase remains P5.3.
+
+
+## Blueprint scene day/night canon follow-up
+
+- PR #218 — [Require canonical DAY/NIGHT state per Blueprint scene](https://github.com/cxitzawwai10-dotcom/Chicken/pull/218), branch `fix/blueprint-scene-day-night-canon`.
+- Blueprint generation, chapter-outline regeneration, and section regeneration now require scene entries with explicit `[DAY]` / `[NIGHT]` tokens. Deterministic English/Burmese cue normalization runs before approval; conflicting, missing, or incomplete scene-time canon fails closed.
+- Process 02 accepts only exact `DAY` / `NIGHT` values and no longer silently maps invalid values to `NIGHT`. Existing `canonContext.ts` Environment Identity Lock is unchanged and covered by an Approved Blueprint regression.
+- Regression coverage added for prompt/schema rules, English/Burmese normalization, approval rejection, and Direct Video Process 02 gate + environment lock.
+- **P5.3 tracker status remains unchanged: Next.** This follow-up does not claim P5.3 completion or advance the phase.
+- **Status:** PR #218 open; required CI checks pending.
+- **Next:** Keep P5.3 — First Frame & Last Frame Quality as the next CPQE phase after this bug-fix PR is accepted.
