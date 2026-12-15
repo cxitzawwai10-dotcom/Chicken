@@ -923,15 +923,15 @@ test('Smart scene-time resolver allows intentional transitions and selects the r
 
 test('Smart scene-time normalization accepts explicit transitions but still rejects unexplained static contradictions', () => {
   const intentional = buildBlueprintFromProjectFields(seedReadyBlueprintProject());
-  intentional.world_building.atmosphere_and_culture += '\\nBlueprint scene time canon required: true';
+  intentional.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   intentional.chapter_outlines[0].important_scenes = ['A day-to-night time-lapse from sunrise to midnight'];
   const normalized = normalizeBlueprintSceneTimeCanon(intentional);
-  assert.match(normalized.chapter_outlines[0].important_scenes[0], /\\[NIGHT\\]$/);
+  assert.match(normalized.chapter_outlines[0].important_scenes[0], /\[NIGHT\]$/);
 
   const unexplained = buildBlueprintFromProjectFields(seedReadyBlueprintProject());
-  unexplained.world_building.atmosphere_and_culture += '\\nBlueprint scene time canon required: true';
+  unexplained.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   unexplained.chapter_outlines[0].important_scenes = ['A static room at sunrise under midnight moonlight'];
-  assert.throws(() => normalizeBlueprintSceneTimeCanon(unexplained), /conflicting DAY\\/NIGHT cues/);
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(unexplained), /conflicting DAY\/NIGHT cues/);
 });
 
 test('Blueprint approval rejects genuine DAY/NIGHT conflicts but ignores non-time substrings', () => {
