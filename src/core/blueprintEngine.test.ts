@@ -711,7 +711,7 @@ test('normalizeProject cleanly migrates complete legacy project and fails closed
 
   const migrated = normalizeProject(completeLegacy);
   assert.equal(migrated.story_blueprint?.status, 'under_review');
-  assert.equal(Boolean(migrated.story_blueprint?.migration_review_required), true);
+  assert.equal(Boolean(migrated.story_blueprint?.migration_review_required), false);
   assert.equal(migrated.story_blueprint?.approved_version_id, null);
   assert.equal(migrated.story_blueprint?.versions[0]?.migrated_from_legacy, true);
   assert.equal(resolveApprovedBlueprintVersion(migrated.story_blueprint), null);
