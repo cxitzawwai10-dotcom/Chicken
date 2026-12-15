@@ -661,6 +661,7 @@ export async function runCanonicalProcess02ForE2E(
   runner: typeof runCinematicProductionPipeline = runCinematicProductionPipeline
 ): Promise<AutomatedPipelineResult> {
   const stageRecords = new Map<string, StageRecord>();
+  const stageStartedAt = new Map<string, number>();
   const result = await runner(project, {
     chapterId,
     stepDelayMs: 0,
@@ -671,6 +672,7 @@ export async function runCanonicalProcess02ForE2E(
       const name = `Process 02 Stage ${definition.stage_number} — ${definition.label}`;
       activeE2EStageName = name;
       if (!stageRecords.has(stageId)) {
+        stageStartedAt.set(stageId, Date.now());
         const record: StageRecord = {
           name, status: 'running', latencyMs: 0, httpStatus: null, tokenUsage: ZERO_USAGE,
           requests: 0, finishReasons: [], validation: 'Running in canonical Main App pipeline',
@@ -687,6 +689,7 @@ export async function runCanonicalProcess02ForE2E(
     if (!record) continue;
     const stageCaptures = captures.filter((capture) => capture.stageName === record.name);
     record.status = state?.status === 'completed' ? 'success' : 'failed';
+    record.latencyMs = Math.max(0, Date.now() - (stageStartedAt.get(definition.stage_id) ?? Date.now()));
     record.validation = state?.status === 'completed' ? 'PASS — canonical Process 02 stage completed' : `FAIL — canonical stage status: ${state?.status ?? 'not reached'}`;
     record.requests = activeE2ERequestBudget.summary().perStageRequests[record.name] ?? 0;
     record.httpStatus = stageCaptures.length
