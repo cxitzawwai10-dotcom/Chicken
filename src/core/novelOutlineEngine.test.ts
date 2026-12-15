@@ -14,18 +14,13 @@ import {
 } from './novelOutlineEngine';
 import { deriveNovelDashboardSummary } from './novelDashboardViewModel';
 import { createEmptyProject } from './studioEngine';
-import { approveStoryBlueprintTransaction } from './blueprintEngine';
+import { buildBlueprintFromProjectFields } from './blueprintEngine';
 
-function approveOutlineFixture(
-  project: ReturnType<typeof createEmptyProject>,
-  draft: Parameters<typeof applyNovelOutlineDraftToProject>[1],
-  options: Omit<NonNullable<Parameters<typeof applyNovelOutlineDraftToProject>[2]>, 'approve'> = {}
-) {
-  const pendingApproval = applyNovelOutlineDraftToProject(project, draft, { ...options, approve: false });
-  (pendingApproval.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.";
-  return finalizeApprovedOutlineForPage02(
-    approveStoryBlueprintTransaction(pendingApproval, 'Approve explicit visual-style outline fixture')
-  );
+function withExplicitVisualStyle(project: ReturnType<typeof createEmptyProject>) {
+  const blueprint = buildBlueprintFromProjectFields(project);
+  (blueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
+  project.story_blueprint = blueprint;
+  return project;
 }
 
 test('buildInitialNovelOutlineDraft seeds Story Arc and Chapter cards from project story_input', () => {
@@ -117,7 +112,9 @@ test('applyNovelOutlineDraftToProject commits approved Story Arc, Plot Threads, 
   draft.chapters[1].title = 'အခန်း (၂) - အဖြေရှာတွေ့ခြင်း';
   draft.chapters[1].objective = 'အမှန်တရားကို ဖော်ထုတ်ပြီး ဇာတ်သိမ်းသည်။';
 
-  const approved = approveOutlineFixture(project, draft, {
+  const approvalReadyProject = withExplicitVisualStyle(project);
+  const approved = applyNovelOutlineDraftToProject(approvalReadyProject, draft, {
+    approve: true,
     sourceTag: 'USER INPUT',
   });
 
@@ -155,7 +152,8 @@ test('mergePage01OptionsIntoProject & finalizeApprovedOutlineForPage02 prepare P
   assert.deepEqual(merged.project.genre, ['Mystery', 'Drama']);
 
   const draft = buildInitialNovelOutlineDraft(merged);
-  const approved = approveOutlineFixture(merged, draft);
+  const approvalReadyProject = withExplicitVisualStyle(merged);
+  const approved = applyNovelOutlineDraftToProject(approvalReadyProject, draft, { approve: true });
   const ready = finalizeApprovedOutlineForPage02(approved);
 
   const summary = deriveNovelDashboardSummary(ready);
@@ -193,7 +191,8 @@ test('Step 1.5 unapproved draft save preserves existing approved BVER_* canon an
   assert.equal(merged.generation_budget_settings?.target_chapter_length_words, 1800);
 
   const initialDraft = buildInitialNovelOutlineDraft(merged);
-  const approvedProject = approveOutlineFixture(merged, initialDraft);
+  const approvalReadyProject = withExplicitVisualStyle(merged);
+  const approvedProject = applyNovelOutlineDraftToProject(approvalReadyProject, initialDraft, { approve: true });
   const approvedVerId = approvedProject.story_blueprint?.approved_version_id;
   const approvedHash = approvedProject.story_blueprint?.approved_content_hash;
   assert.ok(approvedVerId);
