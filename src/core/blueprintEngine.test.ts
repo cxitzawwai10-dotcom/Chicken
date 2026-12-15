@@ -879,6 +879,11 @@ test('Blueprint approval rejects prose-only style and accepts explicit visual ar
   assert.match(incompleteResult.reason ?? '', /lighting, camera\/film aesthetic, and color palette/i);
 
   const explicit = seedReadyBlueprintProject();
+  explicit.story_blueprint!.chapter_outlines[0].important_scenes = [
+    'Morning at the old bookshop [DAY] [WEATHER: CLEAR]',
+  ];
+  explicit.story_blueprint!.world_building.locations[0].atmosphere =
+    'Morning interior with warm lantern lighting.';
   const accepted = validateBlueprintReadyForApproval(explicit);
   assert.equal(accepted.valid, true);
   const approved = approveStoryBlueprintTransaction(explicit, 'Approve explicit visual art direction');
