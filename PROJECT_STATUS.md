@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T09:39:02.826Z
-- **Current main commit:** [98817f0f5e15](https://github.com/cxitzawwai10-dotcom/Chicken/commit/98817f0f5e15b5d8ff1e208276a9ab3441b15dd0)
+- **Last updated (UTC):** 2026-12-15T09:39:14.396Z
+- **Current main commit:** [63a4ef624334](https://github.com/cxitzawwai10-dotcom/Chicken/commit/63a4ef624334e90b12298e488bff7327d93dc20c)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#226](https://github.com/cxitzawwai10-dotcom/Chicken/pull/226) | fix: enforce deterministic Process 02 output caps |
 | [#225](https://github.com/cxitzawwai10-dotcom/Chicken/pull/225) | fix: enforce architecture chapter limits and bound schema retries |
 | [#224](https://github.com/cxitzawwai10-dotcom/Chicken/pull/224) | fix: enforce chapter limits and complete E2E shot reports |
 | [#223](https://github.com/cxitzawwai10-dotcom/Chicken/pull/223) | fix: honor custom style overrides and gate final video prompts |
 | [#222](https://github.com/cxitzawwai10-dotcom/Chicken/pull/222) | fix(e2e): route raw Story Input and fail closed on invalid modes |
-| [#221](https://github.com/cxitzawwai10-dotcom/Chicken/pull/221) | fix(canon): respect Burmese negation in character state markers |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#226](https://github.com/cxitzawwai10-dotcom/Chicken/pull/226) | fix: enforce deterministic Process 02 output caps | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49509524247) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
