@@ -179,3 +179,13 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - **Files changed:** `src/core/ai/DirectAiClient.ts`, `src/core/ai/DirectAiClient.test.ts`, `scripts/freemodel-e2e-pipeline.ts`, `scripts/freemodel-e2e-pipeline.test.ts`, `.github/workflows/freemodel-e2e-pipeline.yml`, and this tracker.
 - **Status:** Implementation in progress; PR and CI/actionlint validation pending. No claim of successful live FreeModel generation or physical Android-device testing.
 - **Next:** Run targeted tests, TypeScript, full suite, actionlint, Web build, Android Debug/Release builds and JVM tests; open one PR after verification.
+
+## Direct Video Approved Blueprint authorization follow-up
+
+- Branch: `fix/direct-video-blueprint-authorization`, based on `main`.
+- Process 02 Direct Video screenplay authorization now resolves the immutable Approved Blueprint through `resolveApprovedCanonContext()` before conversion and requires the requested Chapter ID to exist in that verified Blueprint outline. It does not require explicit novel Chapter approval.
+- Novel Mode retains the original `Only explicitly approved chapters can be converted to screenplay scenes.` guard and its original guard ordering.
+- The FreeModel E2E runner now explicitly checks Direct Video screenplay context provenance against the Blueprint `approved_version_id` before conversion. Regression tests cover approval-independent Direct Video authorization, missing/unapproved Blueprint rejection, and Chapter ID mismatch.
+- **P5.3 tracker status is unchanged:** `Next`; this authorization correction does not complete or advance First Frame & Last Frame Quality.
+- **Status:** Implementation committed on the branch; CI, Android/Web build, unit test, and actionlint validation pending PR checks.
+- **Next:** Complete CI verification for this atomic authorization fix; CPQE next phase remains P5.3.
