@@ -404,6 +404,9 @@ export function validateShotForAutomation(shot: ShotRecord, project?: NovelProje
   if (!shot.negative_prompt.trim()) {
     reasons.push(`Shot ${shot.shot_id} Negative Prompt is missing.`);
   }
+  if (reasons.length > 0 && /^(myanmar|burmese|မြန်မာ)/iu.test(project?.story_input.language?.trim() ?? '')) {
+    console.warn('[CPQE_LANGUAGE_GATE_DIAGNOSTIC]', shot.shot_id, reasons);
+  }
   return { valid: reasons.length === 0, reasons };
 }
 
