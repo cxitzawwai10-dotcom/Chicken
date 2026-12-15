@@ -699,13 +699,13 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
     .trim();
   if (enforceSceneTimeCanon && timeStates.length) {
     const perChapter = next.chapter_outlines.map((chapter) =>
-      `${chapter.chapter_id}: ${chapter.important_scenes.map((scene) => /\[(DAY|NIGHT)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
+      `${chapter.chapter_id}: ${(chapter.important_scenes ?? []).map((scene) => /\[(DAY|NIGHT)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
     );
     normalizedAtmosphere += `\nApproved Blueprint scene time canon: ${perChapter.join('; ')}`;
   }
   if (enforceSceneWeatherCanon && weatherStates.length) {
     const perChapter = next.chapter_outlines.map((chapter) =>
-      `${chapter.chapter_id}: ${chapter.important_scenes.map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
+      `${chapter.chapter_id}: ${(chapter.important_scenes ?? []).map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
     );
     normalizedAtmosphere += `\nApproved Blueprint scene weather canon: ${perChapter.join('; ')}`;
   }
