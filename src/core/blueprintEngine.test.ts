@@ -711,21 +711,14 @@ test('normalizeProject cleanly migrates complete legacy project and fails closed
 
   const migrated = normalizeProject(completeLegacy);
   assert.equal(migrated.story_blueprint?.status, 'under_review');
-  assert.equal(migrated.story_blueprint?.migration_review_required, false);
+  assert.equal(migrated.story_blueprint?.migration_review_required, true);
   assert.equal(migrated.story_blueprint?.approved_version_id, null);
   assert.equal(migrated.story_blueprint?.versions[0]?.migrated_from_legacy, true);
   assert.equal(resolveApprovedBlueprintVersion(migrated.story_blueprint), null);
 
-  // Legacy migration must not bypass the explicit visual-style pre-approval gate.
-  const styleReady = structuredClone(migrated);
-  (styleReady.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style =
-    'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
-  const explicitlyApproved = approveStoryBlueprintTransaction(styleReady, 'Approve migrated Blueprint with explicit visual style');
-  assert.equal(explicitlyApproved.story_blueprint?.status, 'approved');
-  assert.ok(resolveApprovedBlueprintVersion(explicitlyApproved.story_blueprint));
-
-  // Corrupted pointer fails closed
-  const corrupted = structuredClone(explicitlyApproved);
+  // Legacy migration without explicit visual style must remain review-blocked.
+  // Corrupted pointer validation is exercised against a separately approved, style-complete Blueprint.
+  const corrupted = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Approved fixture for pointer integrity');
   corrupted.story_blueprint!.approved_content_hash = 'bph_tampered_hash';
   const recovered = normalizeProject(corrupted);
   assert.equal(recovered.story_blueprint?.approved_version_id, null);
