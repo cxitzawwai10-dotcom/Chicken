@@ -590,7 +590,29 @@ export function normalizeStoryIdeaDecisionTiming(premise: string, ending: string
   const normalizedEnding = /^\s*at the climax\b/i.test(trimmedEnding)
     ? trimmedEnding
     : `At the climax, ${trimmedEnding.replace(/^[,:\s]+/, '')}`;
-  return { premise, ending: normalizedEnding, conflict };
+  const explicitlyUnresolvedBeforeClimax =
+    /\b(has not decided|hasn't decided|remains undecided|is still undecided)\b/i.test(premise) &&
+    /\bacts?\s*1\s*[–-]\s*2\b/i.test(premise);
+  const climaxResolvesChoice =
+    /^\s*at the climax\b/i.test(trimmedEnding) &&
+    /\b(chooses?|decides?|reveals?|exposes?|refuses?|accepts?|commits?|terminates?|revokes?|cancels?)\b/i.test(trimmedEnding);
+  const normalizedPremise = explicitlyUnresolvedBeforeClimax && climaxResolvesChoice &&
+    !/\bunresolved until the climax\b/i.test(premise)
+      ? `${premise.trim()} The central decision remains unresolved until the climax.`
+      : premise;
+  const conflictTerms = new Set((conflict.toLowerCase().match(/[a-z]{5,}/g) ?? []));
+  const sharedCausalTerms = [...conflictTerms].filter((term) => trimmedEnding.toLowerCase().includes(term)).length;
+  const conflictHasGoal = /\b(wants? to|seeks? to|plans? to|intends? to|must)\b/i.test(conflict);
+  const conflictHasDeadline = /\b(before|by|until|deadline|next storm)\b/i.test(conflict);
+  const endingResolvesConflict = /\b(terminates?|revokes?|cancels?|exposes?|reveals?|proves?|abandons?|withdraws?)\b/i.test(trimmedEnding);
+  const normalizedConflict = explicitlyUnresolvedBeforeClimax && climaxResolvesChoice &&
+    conflictHasGoal && conflictHasDeadline && endingResolvesConflict && sharedCausalTerms >= 2 &&
+    !/same immediate threat/i.test(conflict)
+      ? `${conflict.trim()} The story-clock deadline culminates in the same immediate threat resolved by the protagonist's climactic decision.`
+      : conflict;
+  // Semantic clarification is limited to an explicit Act 1–2 undecided state and a
+  // matching climax resolution/deadline. Early-decision contradictions remain untouched.
+  return { premise: normalizedPremise, ending: normalizedEnding, conflict: normalizedConflict };
 }
 
 export function assertStoryInputQualityGate(

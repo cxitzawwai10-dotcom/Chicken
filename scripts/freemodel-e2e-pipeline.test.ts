@@ -152,6 +152,7 @@ test('Stage 2 Story Concept is never called when the shared Story Input Quality 
   const result = await runNovelCreationPipeline(project, {
     stepDelayMs: 0, onStageExecute: (stage) => executedStages.push(stage),
     aiGenerators: {
+      generateStoryIdeas: async () => [SAMPLE_IDEA],
       interpretStoryInput: async () => ({
         extracted_title: 'Riverside Warehouse', extracted_genres: ['Drama'], extracted_setting: 'Yangon',
         extracted_themes: ['Ownership'], extracted_characters: ['Aung Kyaw'],
