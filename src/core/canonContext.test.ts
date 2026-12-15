@@ -17,7 +17,8 @@ import {
   buildStoryBlueprintDraft,
 } from './storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
-import { resolveCanonicalTimeOfDay } from './blueprintEngine';
+import { approveStoryBlueprintTransaction, resolveCanonicalTimeOfDay } from './blueprintEngine';
+import { finalizeApprovedOutlineForPage02 } from './novelOutlineEngine';
 import { createEmptyProject } from './studioEngine';
 import type { SceneRecord, ShotRecord } from './types';
 import { formatShotThreeBoxes } from './shotPromptFormatter';
@@ -108,7 +109,11 @@ function createApprovedBlueprintProject() {
   bpDraft.characters[0].appearance = 'မျက်မှန်ဝိုင်း၊ ညိုသောမျက်နှာ';
   bpDraft.characters[0].clothing = 'မီးခိုးရောင် မိုးကာအင်္ကျီ';
   bpDraft.characters[0].visual_identity_notes = 'Film noir shadow lighting';
-  return applyStoryBlueprintDraftToProject(outlined, bpDraft, { approve: true });
+  const pendingApproval = applyStoryBlueprintDraftToProject(outlined, bpDraft, { approve: false });
+  (pendingApproval.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.";
+  return finalizeApprovedOutlineForPage02(
+    approveStoryBlueprintTransaction(pendingApproval, 'Approve explicit visual-style canon fixture')
+  );
 }
 
 test('resolveApprovedCanonContext fails closed when blueprint is missing, unapproved, tampered, or migration_review_required', () => {
