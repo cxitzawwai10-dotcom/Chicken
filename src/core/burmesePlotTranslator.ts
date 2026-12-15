@@ -65,8 +65,12 @@ export function resetBurmeseLanguagePackForTests(): void {
   languagePackPromise = null;
 }
 
-export function hashPlotSource(source: string): string {
-  // Stable FNV-1a over UTF-16 code units; used as a cache fingerprint, not a security digest.
+export async function hashPlotSource(source: string): Promise<string> {
+  if (globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+  // Deterministic fallback for runtimes without Web Crypto.
   let hash = 0x811c9dc5;
   for (let index = 0; index < source.length; index += 1) {
     hash ^= source.charCodeAt(index);
@@ -243,7 +247,7 @@ export async function translatePlotToBurmese(
   options: TranslatePlotOptions,
 ): Promise<PlotTranslationResult> {
   const sourceText = options.text ?? '';
-  const sourceHash = hashPlotSource(sourceText);
+  const sourceHash = await hashPlotSource(sourceText);
   const defaultScope: PlotTranslationCacheScope = {
     ownerId: options.ownerId,
     projectId: options.projectId,
