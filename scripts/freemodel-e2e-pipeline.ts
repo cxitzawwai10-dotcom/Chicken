@@ -598,6 +598,7 @@ async function runStage<T>(
 ): Promise<T> {
   const start = Date.now();
   const firstCapture = captures.length;
+  const firstStageRequestCount = activeE2ERequestBudget.summary().perStageRequests[name] ?? 0;
   const record: StageRecord = {
     name, status: 'running', latencyMs: 0, httpStatus: null,
     tokenUsage: ZERO_USAGE, requests: 0, finishReasons: [], validation: 'Pending',
@@ -621,7 +622,7 @@ async function runStage<T>(
     activeE2EStageName = '';
     const stageCaptures = captures.slice(firstCapture);
     record.latencyMs = Date.now() - start;
-    record.requests = stageCaptures.length;
+    record.requests = (activeE2ERequestBudget.summary().perStageRequests[name] ?? 0) - firstStageRequestCount;
     record.httpStatus = stageCaptures.length
       ? stageCaptures.every((item) => item.status >= 200 && item.status < 300)
         ? stageCaptures[stageCaptures.length - 1].status
@@ -669,7 +670,7 @@ export function buildMarkdownReport(input: {
 }): string {
   const requestBudget = activeE2ERequestBudget.summary();
   const rows = stages.map((stage) =>
-    `| ${stage.name} | ${stage.status.toUpperCase()} | ${stage.latencyMs} ms | ${stage.httpStatus ?? 'N/A'} | ${stage.tokenUsage.inputTokens ?? 'N/A'} / ${stage.tokenUsage.outputTokens ?? 'N/A'} / ${stage.tokenUsage.totalTokens ?? 'N/A'} | ${stage.finishReasons.join(', ') || 'N/A'} | ${stage.validation.replaceAll('|', '\\|')} |`
+    `| ${stage.name} | ${stage.status.toUpperCase()} | ${stage.latencyMs} ms | ${stage.httpStatus ?? 'N/A'} | ${stage.requests} | ${stage.tokenUsage.inputTokens ?? 'N/A'} / ${stage.tokenUsage.outputTokens ?? 'N/A'} / ${stage.tokenUsage.totalTokens ?? 'N/A'} | ${stage.finishReasons.join(', ') || 'N/A'} | ${stage.validation.replaceAll('|', '\\|')} |`
   ).join('\n');
   const promptPreview = (input.finalPrompts ?? []).slice(0, 3).map((item) =>
     `### ${item.sceneTitle} · ${item.shotId}\n\n**Box 1 — First Frame**\n\n${preview(item.boxes.box1FirstFrame)}\n\n**Box 2 — Last Frame**\n\n${preview(item.boxes.box2LastFrame)}\n\n**Box 3 — Motion / Cinematic**\n\n${preview(item.boxes.box3CompleteMotionAndCinematic)}`
@@ -705,9 +706,9 @@ export function buildMarkdownReport(input: {
       : 'No idea was generated.',
     `- Result: **${input.error ? 'FAILED' : 'COMPLETED'}**`,
     '',
-    '| Stage | Status | Latency | HTTP | Tokens (in / out / total) | finish_reason | Validation |',
-    '|---|---:|---:|---:|---:|---|---|',
-    rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A | N/A |',
+    '| Stage | Status | Latency | HTTP | Requests | Tokens (in / out / total) | finish_reason | Validation |',
+    '|---|---:|---:|---:|---:|---:|---|---|',
+    rows || '| No stages executed | N/A | N/A | N/A | N/A | N/A | N/A | N/A |',
     '',
     '## LLM Request Budget',
     '',
