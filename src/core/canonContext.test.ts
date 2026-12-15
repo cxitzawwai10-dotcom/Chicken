@@ -21,8 +21,21 @@ import { resolveCanonicalTimeOfDay } from './blueprintEngine';
 import { createEmptyProject } from './studioEngine';
 import type { SceneRecord, ShotRecord } from './types';
 import { formatShotThreeBoxes } from './shotPromptFormatter';
+import { computeBlueprintContentHash } from './blueprintHash';
 import { validateShotForAutomation } from './autoPipeline';
 import { validateChapterContinuityAgainstMemory } from './continuityMemoryEngine';
+import { buildBurmeseCharacterEnglishCoreInstruction } from './ai/studioAiClient';
+
+test('Generation prompt contract keeps Burmese character names separate from English-core story and visual fields', () => {
+  const instruction = buildBurmeseCharacterEnglishCoreInstruction();
+  assert.match(instruction, /stable character_id/);
+  assert.match(instruction, /canonical English identity name/);
+  assert.match(instruction, /localized_name_my/);
+  assert.match(instruction, /natural, culturally plausible Burmese display name/);
+  assert.match(instruction, /plot beats.*canonical English/);
+  assert.match(instruction, /first_frame_prompt, last_frame_prompt, motion_prompt.*clean cinematic English/);
+  assert.match(instruction, /spoken dialogue in natural Burmese/);
+});
 
 function createApprovedBlueprintProject() {
   const project = createEmptyProject('PROJECT_CANON_01', 'ရန်ကုန်မိုးည');
@@ -196,8 +209,20 @@ test('Direct Video screenplay context omits previous chapter context when no ear
 
 test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveShotProductionContext read verified canon and stamp provenance', () => {
   const approved = createApprovedBlueprintProject();
+  const blueprint = approved.story_blueprint!;
+  const approvedVersion = blueprint.versions.find((version) => version.version_id === blueprint.approved_version_id)!;
+  approvedVersion.character_architecture[0].localized_name_my = 'ကိုဘော်သာ';
+  approvedVersion.chapter_outlines[0].characters_involved = ['ကိုဘော်သာ'];
+  approvedVersion.content_hash = computeBlueprintContentHash(approvedVersion);
+  blueprint.approved_content_hash = approvedVersion.content_hash;
   const writerCtx = resolveChapterWriterContext(approved, 'CH_001');
   assert.equal(writerCtx.provenance.blueprint_version_id, approved.story_blueprint?.approved_version_id);
+  const approvedCharacter = resolveApprovedCanonContext(approved).character_architecture[0];
+  assert.equal(approvedCharacter.character_id, writerCtx.relevant_characters[0].character_id);
+  assert.equal(approvedCharacter.character_name, approvedCharacter.name);
+  assert.equal(approvedCharacter.localized_name_my, 'ကိုဘော်သာ');
+  assert.equal(writerCtx.relevant_characters[0].character_name, approvedCharacter.name);
+  assert.equal(writerCtx.relevant_characters[0].localized_name_my, 'ကိုဘော်သာ');
   assert.equal(writerCtx.relevant_characters[0].appearance, 'မျက်မှန်ဝိုင်း၊ ညိုသောမျက်နှာ');
   assert.equal(writerCtx.relevant_characters[0].clothing, 'မီးခိုးရောင် မိုးကာအင်္ကျီ');
   assert.equal(writerCtx.relevant_characters[0].visual_identity_notes, 'Film noir shadow lighting');
@@ -213,6 +238,9 @@ test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveSho
   const sceneCtx = resolveScreenplaySceneContext(approved, 'CH_001');
   assert.equal(sceneCtx.provenance?.blueprint_version_id, approved.story_blueprint?.approved_version_id);
   assert.equal(sceneCtx.characters[0].clothing, 'မီးခိုးရောင် မိုးကာအင်္ကျီ');
+  assert.equal(sceneCtx.characters[0].character_id, approvedCharacter.character_id);
+  assert.equal(sceneCtx.characters[0].character_name, approvedCharacter.name);
+  assert.equal(sceneCtx.characters[0].localized_name_my, 'ကိုဘော်သာ');
 
   const baseScene: SceneRecord = {
     scene_id: 'SCN_001',
@@ -240,9 +268,15 @@ test('resolveChapterWriterContext, resolveScreenplaySceneContext, and resolveSho
   );
   assert.equal(stampedScene.stale_against_blueprint, false);
 
+  const localizedLabelScene = stampSceneCanonicalCharacterIds(approved, { ...baseScene, scene_id: 'SCN_LOCALIZED_LABEL', characters: ['ကိုဘော်သာ'] });
+  assert.deepEqual(localizedLabelScene.character_ids, [approvedCharacter.character_id]);
   const shotCtx = resolveShotProductionContext(approved, stampedScene);
   assert.equal(shotCtx.provenance?.blueprint_version_id, approved.story_blueprint?.approved_version_id);
   assert.equal(shotCtx.characters[0].appearance, 'မျက်မှန်ဝိုင်း၊ ညိုသောမျက်နှာ');
+  assert.equal(shotCtx.characters[0].character_id, approvedCharacter.character_id);
+  assert.equal(shotCtx.characters[0].character_name, approvedCharacter.name);
+  assert.equal(shotCtx.characters[0].localized_name_my, 'ကိုဘော်သာ');
+  assert.match(shotCtx.character_identity_lock, /localized_name_my=ကိုဘော်သာ/);
 
   const baseShot: ShotRecord = {
     shot_id: 'SHOT_001',

@@ -1,5 +1,6 @@
 import { validateBlueprintPointerIntegrity } from './blueprintHash';
 import { resolveCanonicalTimeOfDay } from './blueprintEngine';
+import { resolveCharacterDisplayName } from './types';
 import type {
   BlueprintCharacterArchitectureEntry,
   BlueprintEndingArchitecture,
@@ -58,7 +59,7 @@ export interface ApprovedCanonContext {
   approved_at: string | null;
   main_story_info: BlueprintMainStoryInfo;
   story_structure: BlueprintStoryStructure;
-  character_architecture: BlueprintCharacterArchitectureEntry[];
+  character_architecture: Array<BlueprintCharacterArchitectureEntry & { character_name: string; localized_name_my: string }>;
   world_building: BlueprintWorldBuilding;
   plot_architecture: BlueprintPlotArchitecture;
   ending_architecture: BlueprintEndingArchitecture;
@@ -86,6 +87,8 @@ export interface ChapterWriterContext {
   previous_chapter_ending: string | null;
   relevant_characters: Array<{
     character_id: string;
+    character_name: string;
+    localized_name_my: string;
     name: string;
     role: string;
     appearance: string;
@@ -148,6 +151,8 @@ export interface ScreenplaySceneContext {
   approved_parts: PartRecord[];
   characters: Array<{
     character_id: string;
+    character_name: string;
+    localized_name_my: string;
     name: string;
     appearance: string;
     clothing: string;
@@ -169,6 +174,8 @@ export interface ShotProductionContext {
   scene: SceneRecord;
   characters: Array<{
     character_id: string;
+    character_name: string;
+    localized_name_my: string;
     name: string;
     appearance: string;
     clothing: string;
@@ -270,7 +277,11 @@ export function resolveApprovedCanonContext(project: NovelProject): ApprovedCano
     approved_at: bp.approved_at ?? null,
     main_story_info: structuredClone(canon.main_story_info),
     story_structure: structuredClone(canon.story_structure),
-    character_architecture: structuredClone(canon.character_architecture ?? []),
+    character_architecture: (canon.character_architecture ?? []).map((character) => ({
+      ...structuredClone(character),
+      character_name: character.name,
+      localized_name_my: resolveCharacterDisplayName({ character_name: character.name, localized_name_my: character.localized_name_my }),
+    })),
     world_building: structuredClone(canon.world_building),
     plot_architecture: structuredClone(canon.plot_architecture),
     ending_architecture: structuredClone(canon.ending_architecture),
@@ -352,6 +363,7 @@ export function resolveChapterWriterContext(
       (c) =>
         charFilterNames.size === 0 ||
         charFilterNames.has(c.name.trim().toLowerCase()) ||
+        charFilterNames.has(c.localized_name_my.trim().toLowerCase()) ||
         charFilterNames.has(c.character_id.trim().toLowerCase())
     )
     .slice(0, maxChars)
@@ -360,6 +372,8 @@ export function resolveChapterWriterContext(
       const mem = charMemoryMap.get(c.character_id);
       return {
         character_id: c.character_id,
+        character_name: c.name,
+        localized_name_my: resolveCharacterDisplayName({ character_name: c.name, localized_name_my: c.localized_name_my }),
         name: c.name,
         role: c.role,
         appearance: c.appearance || dynState?.identity.appearance || '',
@@ -506,7 +520,11 @@ export function resolveScreenplaySceneContext(
             : null,
           main_story_info: structuredClone(canon.main_story_info),
           story_structure: structuredClone(canon.story_structure),
-          characters: structuredClone(canon.character_architecture),
+          characters: canon.character_architecture.map((character) => ({
+            ...structuredClone(character),
+            character_name: character.name,
+            localized_name_my: resolveCharacterDisplayName({ character_name: character.name, localized_name_my: character.localized_name_my }),
+          })),
           world_building: structuredClone(canon.world_building),
           plot_architecture: structuredClone(canon.plot_architecture),
           ending_architecture: structuredClone(canon.ending_architecture),
@@ -517,6 +535,8 @@ export function resolveScreenplaySceneContext(
     ? canon.character_architecture.map((c) => {
         return {
           character_id: c.character_id,
+          character_name: c.name,
+          localized_name_my: resolveCharacterDisplayName({ character_name: c.name, localized_name_my: c.localized_name_my }),
           name: c.name,
           // Approved Blueprint appearance is authoritative. Mutable legacy character data
           // must never fill a missing canonical visual attribute.
@@ -527,6 +547,8 @@ export function resolveScreenplaySceneContext(
       })
     : project.characters.map((c) => ({
         character_id: c.character_id,
+        character_name: c.character_name,
+        localized_name_my: resolveCharacterDisplayName({ character_name: c.character_name, localized_name_my: c.localized_name_my }),
         name: c.character_name,
         appearance: c.identity.appearance || '',
         clothing: c.current_state.clothing || '',
@@ -575,6 +597,8 @@ type BlueprintCharacterArchitectureEntryWithVoiceProfile = BlueprintCharacterArc
 
 interface CanonicalSceneCharacter {
   character_id: string;
+  character_name: string;
+  localized_name_my: string;
   name: string;
   age: string;
   appearance: string;
@@ -597,6 +621,8 @@ function getCanonicalSceneCharacters(
       const legacy = project.characters.find((character) => character.character_id === entry.character_id);
       return {
         character_id: entry.character_id,
+        character_name: entry.name,
+        localized_name_my: resolveCharacterDisplayName({ character_name: entry.name, localized_name_my: entry.localized_name_my }),
         name: entry.name,
         age: entry.age || '',
         // Never substitute mutable legacy identity data for an omitted approved attribute.
@@ -616,6 +642,8 @@ function getCanonicalSceneCharacters(
   }
   return project.characters.map((entry) => ({
     character_id: entry.character_id,
+    character_name: entry.character_name,
+    localized_name_my: resolveCharacterDisplayName({ character_name: entry.character_name, localized_name_my: entry.localized_name_my }),
     name: entry.character_name,
     age: entry.identity.age || '',
     appearance: entry.identity.appearance || '',
@@ -636,7 +664,8 @@ function resolveCanonicalCharacterId(
   const matches = candidates.filter(
     (entry) =>
       normalizeCharacterIdentityKey(entry.character_id) === key ||
-      normalizeCharacterIdentityKey(entry.name) === key
+      normalizeCharacterIdentityKey(entry.name) === key ||
+      normalizeCharacterIdentityKey(entry.localized_name_my) === key
   );
   const ids = [...new Set(matches.map((entry) => entry.character_id))];
   if (ids.length !== 1) {
@@ -752,7 +781,7 @@ function buildVoiceIdentityLock(characters: CanonicalSceneCharacter[]): string {
       );
     }
     return [
-      'character_id=' + character.character_id + '; name=' + character.name,
+      'character_id=' + character.character_id + '; character_name=' + character.character_name + '; localized_name_my=' + character.localized_name_my + '; name=' + character.name,
       'pitch=' + profile.pitch,
       'timbre=' + profile.timbre,
       'resonance=' + profile.resonance,
@@ -787,7 +816,7 @@ function buildCanonicalCharacterIdentityLock(
         ].filter(Boolean).join('; ')
       : 'Not specified in approved canon; do not infer or substitute another voice';
     return [
-      `character_id=${character.character_id}; name=${character.name}`,
+      `character_id=${character.character_id}; character_name=${character.character_name}; localized_name_my=${character.localized_name_my}; name=${character.name}`,
       `APPROVED AGE: ${character.age || 'Not specified in approved canon; do not infer'}`,
       `IMMUTABLE APPEARANCE (face, body, hair, identifying features): ${character.appearance || 'Not specified in approved canon; do not invent or alter'}`,
       `VISUAL IDENTITY NOTES: ${character.visual_identity_notes || 'No additional notes'}`,
@@ -1261,6 +1290,8 @@ export function resolveShotProductionContext(
   const environmentIdentityLock = canon ? buildApprovedEnvironmentIdentityLock(project, scene) : undefined;
   const characters = resolved.characters.map((character) => ({
     character_id: character.character_id,
+    character_name: character.character_name,
+    localized_name_my: character.localized_name_my,
     name: character.name,
     appearance: character.appearance,
     clothing: character.clothing,

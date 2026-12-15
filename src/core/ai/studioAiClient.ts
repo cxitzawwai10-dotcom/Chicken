@@ -495,6 +495,19 @@ async function resolveReferenceImageForStyle(
   return null;
 }
 
+export function buildBurmeseCharacterEnglishCoreInstruction(): string {
+  return `CHARACTER NAME & LANGUAGE CONTRACT (mandatory):
+- Give every named character a stable character_id (CHAR_001, CHAR_002, ...) and preserve that same ID across Idea, Concept, Macro Outline, Full Blueprint, Screenplay, and Shots.
+- Keep character_name as the canonical English identity name; never translate, transliterate, or overwrite it.
+- Provide localized_name_my as the character's natural, culturally plausible Burmese display name (for example: ကိုဘော်သာ, မစန္ဒာ). It must be attached to the same character_id and character_name, not placed in unrelated prose.
+- Return character_architecture entries with stable character_id, the canonical English name field (character_name; use the existing name field in Blueprint character records), and localized_name_my; reuse existing IDs and names when supplied. Never create duplicate identities for the same character.
+ENGLISH-CORE STRUCTURE & VISUAL CONTRACT (mandatory):
+- Write plot beats, premise, synopsis, conflict, chapter objectives/summaries, key events, scene action, scene descriptions, and structural/cinematic directions in concise, clean canonical English.
+- Write first_frame_prompt, last_frame_prompt, motion_prompt, camera, composition, lens, lighting, and other visual-generation instructions in clean cinematic English. Burmese localized names may appear only as identity labels.
+- Keep spoken dialogue in natural Burmese when the source/story calls for Burmese dialogue. Do not translate dialogue into English or mix Burmese prose into structural/visual fields.
+- Do not alter approved canon, invent story facts, or replace missing canon with generic assumptions.`;
+}
+
 export async function generateStoryIdeasDirect(
   project: NovelProject,
   hint: string | undefined,
@@ -503,8 +516,9 @@ export async function generateStoryIdeasDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<StoryIdeaItem[]> {
-  const prompt = `Generate exactly ONE compelling, original Burmese cinematic story concept for Cinematic AI Studio (request #${batchIndex + 1}). Do not provide alternatives or multiple concepts.
+  const prompt = `Generate exactly ONE compelling, original cinematic story concept for Cinematic AI Studio (request #${batchIndex + 1}). Do not provide alternatives or multiple concepts.
 Topic focus / hint from user: ${hint?.trim() || 'Original Myanmar literary cinema drama or mystery'}.
+${buildBurmeseCharacterEnglishCoreInstruction()}
 QUALITY ACCEPTANCE RULES (all are mandatory):
 ${STORY_IDEA_QUALITY_RULES}
 FIELD REQUIREMENTS:
@@ -517,7 +531,7 @@ FIELD REQUIREMENTS:
 - short_synopsis: beginning, development, climax direction, and ending in a concise arc.
 - cinematic_appeal: specific filmable environments, actions, visual moments, and atmosphere.
 Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
-Write every field in the user's requested output language, using rich, natural literary Burmese when Myanmar is requested. All required fields must be meaningful and non-empty.`;
+Write structural plot fields in concise canonical English. Put natural Burmese character display names only in localized_name_my. All required fields must be meaningful and non-empty.`;
 
   const raw = await executeStudioStructuredJson<{
     ideas: Array<{
@@ -532,6 +546,10 @@ Write every field in the user's requested output language, using rich, natural l
       unique_hook: string;
       short_synopsis: string;
       cinematic_appeal: string;
+      character_id?: string;
+      character_name?: string;
+      localized_name_my?: string;
+      character_architecture?: StoryIdeaItem['character_architecture'];
     }>;
   }>(
     {
@@ -564,6 +582,10 @@ Write every field in the user's requested output language, using rich, natural l
     short_synopsis: item.short_synopsis || item.core_premise || '',
     cinematic_appeal:
       item.cinematic_appeal || buildGlobalVisualDirectionPrompt(project.visualStyleConfig),
+    character_id: item.character_id,
+    character_name: item.character_name,
+    localized_name_my: item.localized_name_my,
+    character_architecture: item.character_architecture,
     is_favorite: false,
     approval_status: 'generated',
     source_tag: 'USER INPUT',
@@ -579,20 +601,22 @@ export async function generateStoryConceptDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<StoryConceptState> {
-  const prompt = `Develop a cohesive Burmese Story Concept for Cinematic AI Studio.
+  const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
+${buildBurmeseCharacterEnglishCoreInstruction()}
 STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
 SELECTED IDEA:
 ${JSON.stringify(selectedIdea ?? null, null, 2)}
 VISUAL STYLE DIRECTION:
 ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
-Write concept_summary, logline, target_tone, and visual_direction in literary Burmese.`;
+Write concept_summary, logline, target_tone, and visual_direction in concise canonical English. Return natural Burmese character names only in character_architecture.localized_name_my.`;
 
   const raw = await executeStudioStructuredJson<{
     concept_summary: string;
     logline: string;
     target_tone: string;
     visual_direction: string;
+    character_architecture?: StoryConceptState['character_architecture'];
   }>(
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
@@ -611,6 +635,7 @@ Write concept_summary, logline, target_tone, and visual_direction in literary Bu
     logline: raw.logline,
     target_tone: raw.target_tone,
     visual_direction: raw.visual_direction,
+    character_architecture: raw.character_architecture,
     approval_status: 'pending_user_approval',
     rejection_reason: null,
     source_tag: 'USER INPUT',
@@ -1360,9 +1385,10 @@ ${JSON.stringify(
 )}`;
 
   const prompt = `Convert this ${ctx.direct_video_context ? 'APPROVED STORY BLUEPRINT' : 'APPROVED Burmese novel chapter'} into distinct film Screenplay Scenes.
+${buildBurmeseCharacterEnglishCoreInstruction()}
 Create a new scene whenever location, time of day, dramatic character grouping, or a major action beat changes.
 For Direct Video mode, every scene MUST inherit the single matching [DAY] or [NIGHT] token from its Approved Blueprint important_scenes entry. Return day_or_night as exactly DAY or NIGHT; do not substitute localized prose, DUSK, DAWN, or a guess. For Novel mode, derive DAY/NIGHT only from unambiguous approved prose cues; ambiguous or missing time must trigger a repair error, never default to NIGHT.
-Keep action, dialogue, and scene titles in rich Burmese (with concise English cinematic descriptors in scene_description).
+Keep scene action, scene descriptions, and structural fields in concise canonical English. Use localized_name_my as the Burmese character display label; keep spoken dialogue in natural Burmese.
 Preserve all approved Story Bible, character, world, and visual continuity rules.
 ${ctx.direct_video_context ? 'Carry forward the previous approved chapter summary and ending as continuity context. Do not replay resolved events or contradict its established ending.' : ''}
 ${ctx.direct_video_context ? 'Direct Video mode: novel prose is intentionally absent. Use chapter objective, summary, key events, important scenes, emotional arc, characters, locations, conflict, and ending hook from the approved Blueprint as the complete source. Do not fabricate dialogue or events not supported by that source.' : 'Novel mode: preserve the approved prose faithfully.'}
@@ -1477,8 +1503,9 @@ export async function generateShotsForSceneDirect(
 
   const prompt = `Break this APPROVED screenplay scene into 3 to 5 individual cinematic shots ready for Google Flow AI video generation.
 CRITICAL RULES:
+${buildBurmeseCharacterEnglishCoreInstruction()}
 - Every shot MUST be independent and self-contained. Never combine multiple shots into one prompt.
-- Write first_frame_prompt, last_frame_prompt, motion_prompt, and negative_prompt in rich cinematic English for AI image/video generation (specify exact character clothing, facial traits, lighting, lens, framing).
+- Write first_frame_prompt, last_frame_prompt, motion_prompt, and negative_prompt in clean canonical cinematic English for AI image/video generation (specify exact character clothing, facial traits, lighting, lens, framing); Burmese character names are allowed only as identity labels.
 - motion_prompt MUST use chronological timestamped micro-movements (e.g., "0.0s-1.5s: ... 1.5s-3.5s: ...").
 - Keep dialogue in original Burmese from the scene, and specify voice_direction, sound_effects, ambient_sound, and background_music.
 - Maintain strict visual continuity with character bibles and the previous shot.
@@ -1825,11 +1852,12 @@ export async function generateMacroOutlineDirect(
 ): Promise<NovelOutlineDraft> {
   const targetChapters = resolveApprovedTargetChapterCount(project, 'Generate Story Outline (Step 1.5)');
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
-  const prompt = `Execute STEP 1.5 MACRO NOVEL OUTLINE PLANNER for this Burmese novel project.
+  const prompt = `Execute STEP 1.5 MACRO NOVEL OUTLINE PLANNER for this story project.
+${buildBurmeseCharacterEnglishCoreInstruction()}
 IMPORTANT:
 - Generate ONLY a lightweight Macro Narrative Spine (beginning_arc, development_arc, climax_arc, planned_ending, central_conflict, plot_threads, and ${targetChapters} chapter outlines CH_001..CH_${String(targetChapters).padStart(3, '0')}).
 - Do NOT write chapter prose and do NOT invent an immutable Story Bible or exhaustive World/Cast encyclopedia (Step 1.6 handles deep Story Blueprint Canon separately).
-- Write all narrative fields in natural literary Burmese.
+- Write all structural narrative fields in concise canonical English; place Burmese character display names in character_identities.localized_name_my only.
 
 STORY INPUT & PREFERENCES:
 ${JSON.stringify(project.story_input, null, 2)}
@@ -1864,9 +1892,14 @@ ${notes || 'None'}`;
     const chNum = idx + 1;
     const chId = `CH_${String(chNum).padStart(3, '0')}`;
     const objective = ch.objective?.trim() || ch.chapter_summary?.trim() || '';
-    const chars = Array.isArray(ch.characters_involved)
-      ? ch.characters_involved.map((s) => s.trim()).filter(Boolean)
-      : [];
+    const chapterIdentities = (ch as typeof ch & {
+      character_identities?: Array<{ character_id: string; character_name: string; localized_name_my?: string }>;
+    }).character_identities;
+    const chars = chapterIdentities?.length
+      ? chapterIdentities.map((identity) => identity.localized_name_my?.trim() || identity.character_name.trim()).filter(Boolean)
+      : Array.isArray(ch.characters_involved)
+        ? ch.characters_involved.map((s) => s.trim()).filter(Boolean)
+        : [];
     const plannedParts =
       Array.isArray(ch.planned_parts) && ch.planned_parts.length > 0
         ? ch.planned_parts.map((p, pIdx) => ({
@@ -1938,10 +1971,11 @@ export async function generateFullStoryBlueprintDirect(
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
   const blueprintModel = resolveProviderModel(byok.providerId, byok.modelId, byok.discoveredModels);
   const maxTokens = resolveBlueprintOutputTokenBudget(blueprintModel);
-  const prompt = `Execute V5 FULL STORY BLUEPRINT ARCHITECT for this Burmese novel project.
+  const prompt = `Execute V5 FULL STORY BLUEPRINT ARCHITECT for this story project.
+${buildBurmeseCharacterEnglishCoreInstruction()}
 IMPORTANT:
 - Design the ENTIRE novel plan from beginning to planned ending BEFORE any chapter prose is written.
-- Do NOT write full chapter prose. Produce the structured Blueprint and ALL ${targetChapters} chapter outlines in natural literary Burmese.
+- Do NOT write full chapter prose. Produce the structured Blueprint and ALL ${targetChapters} chapter outlines in concise canonical English, except natural Burmese localized character names in localized_name_my.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must include concise purpose, 2–4 key events, 1–3 scenes, involved Character IDs, location ID, conflict, emotional change, one reveal/foreshadowing item where relevant, continuity dependency, and ending hook/next-chapter link.
 ${BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES}
