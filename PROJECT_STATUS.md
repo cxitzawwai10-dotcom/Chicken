@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T10:28:23.668Z
-- **Current main commit:** [05ac0660eaa1](https://github.com/cxitzawwai10-dotcom/Chicken/commit/05ac0660eaa18dbae8285ed14167f4ad59d50f01)
+- **Last updated (UTC):** 2026-12-15T10:29:15.912Z
+- **Current main commit:** [e9c06aa2184c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/e9c06aa2184cbab60b571e14645130d2b7a2d0b6)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#228](https://github.com/cxitzawwai10-dotcom/Chicken/pull/228) | feat(i18n): add zero-token Burmese plot translator and local cache | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49518823305) |
+| [#228](https://github.com/cxitzawwai10-dotcom/Chicken/pull/228) | feat(i18n): add zero-token Burmese plot translator and local cache | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49518935650) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
