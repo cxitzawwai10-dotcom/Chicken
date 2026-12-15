@@ -288,6 +288,7 @@ const ProjectLibraryPanel = lazy(() => import('./components/ProjectLibraryPanel'
 const ProjectSettingsPanel = lazy(() => import('./components/ProjectSettingsPanel').then((module) => ({ default: module.ProjectSettingsPanel })));
 const StoryBlueprintPanel = lazy(() => import('./components/StoryBlueprintPanel').then((module) => ({ default: module.StoryBlueprintPanel })));
 const StoryInputPanel = lazy(() => import('./components/StoryInputPanel').then((module) => ({ default: module.StoryInputPanel })));
+const BurmesePlotReader = lazy(() => import('./components/BurmesePlotReader').then((module) => ({ default: module.BurmesePlotReader })));
 const WritingStudioPanel = lazy(() => import('./components/WritingStudioPanel').then((module) => ({ default: module.WritingStudioPanel })));
 import { useLocalSession } from './contexts/LocalSessionContext';
 
@@ -927,6 +928,61 @@ export default function App() {
 
   const activeProject =
     projects.find((p) => p.project.project_id === activeId) ?? projects[0] ?? null;
+  const plotReaderContent = useMemo(() => {
+    if (!activeProject || !['new_story', 'story_outline', 'story_blueprint'].includes(section)) return null;
+    const collectFields = (value: unknown, parent = ''): string[] => {
+      if (typeof value === 'string') return value.trim() ? [`${parent ? `${parent}: ` : ''}${value.trim()}`] : [];
+      if (Array.isArray(value)) return value.flatMap((entry) => collectFields(entry, parent));
+      if (!value || typeof value !== 'object') return [];
+      return Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) => {
+        if (/(^|_)(id|status|version|hash|at|uid)$|^(id|status|source_tag|updated_at|created_at|versions)$/i.test(key)) return [];
+        const label = key.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+        return collectFields(entry, label);
+      });
+    };
+    const sourceSections = section === 'new_story'
+      ? [activeProject.story_input, activeProject.story_concept, activeProject.novel_ideas]
+      : section === 'story_outline'
+        ? [activeProject.story_input, activeProject.chapter_outline]
+        : [
+          activeProject.story_input,
+          activeProject.story_blueprint && {
+            main_story_info: activeProject.story_blueprint.main_story_info,
+            story_structure: activeProject.story_blueprint.story_structure,
+            character_architecture: activeProject.story_blueprint.character_architecture,
+            world_building: activeProject.story_blueprint.world_building,
+            plot_architecture: activeProject.story_blueprint.plot_architecture,
+            ending_architecture: activeProject.story_blueprint.ending_architecture,
+            chapter_outlines: activeProject.story_blueprint.chapter_outlines,
+          },
+        ];
+    const characterNames = new Set<string>();
+    const collectNames = (value: unknown) => {
+      if (Array.isArray(value)) { value.forEach(collectNames); return; }
+      if (!value || typeof value !== 'object') return;
+      const record = value as Record<string, unknown>;
+      for (const key of ['name', 'character_name', 'localized_name_my']) {
+        const candidate = record[key];
+        if (typeof candidate === 'string' && candidate.trim()) characterNames.add(candidate.trim());
+      }
+      Object.values(record).forEach(collectNames);
+    };
+    collectNames(activeProject.story_blueprint?.character_architecture);
+    collectNames(activeProject.novel_ideas);
+    collectNames(activeProject.characters);
+    activeProject.story_input.main_characters
+      .split(/[,،;\n]+/u)
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .forEach((name) => characterNames.add(name));
+    return {
+      ownerId: ownerUid || activeProject.owner_uid || `local-${activeProject.project.project_id}`,
+      projectId: activeProject.project.project_id,
+      targetId: `plot-reader-${section}`,
+      text: sourceSections.flatMap((value) => collectFields(value)).join('\n'),
+      characterNames: [...characterNames],
+    };
+  }, [activeProject, ownerUid, section]);
   projectsRef.current = projects;
   activeProjectRef.current = activeProject;
 
@@ -5577,6 +5633,18 @@ const executeNativePipeline = async (
               }
             />
           </div>
+          {plotReaderContent && plotReaderContent.text && (
+            <Suspense fallback={null}>
+              <BurmesePlotReader
+                key={`${plotReaderContent.projectId}:${plotReaderContent.targetId}:${plotReaderContent.text}`}
+                ownerId={plotReaderContent.ownerId}
+                projectId={plotReaderContent.projectId}
+                targetId={plotReaderContent.targetId}
+                text={plotReaderContent.text}
+                characterNames={plotReaderContent.characterNames}
+              />
+            </Suspense>
+          )}
           {errorMsg && (
             <div
               role="alert"
