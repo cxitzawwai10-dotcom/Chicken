@@ -200,3 +200,14 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - **P5.3 tracker status remains unchanged: Next.** This follow-up does not claim P5.3 completion or advance the phase.
 - **Status:** PR #218 remains open and unmerged. CI Run #49450401598 passed TypeScript, 516 unit tests, Web production build, Android Debug/Release APK builds, and JVM tests; PR Safety Guards Run #49450401627 passed actionlint.
 - **Next:** Keep P5.3 — First Frame & Last Frame Quality as the next CPQE phase after this bug-fix PR is accepted.
+
+## Blueprint canonical weather and time normalization follow-up
+
+- Branch: `fix/blueprint-canonical-weather`, based on the current `main` HEAD after PR #218.
+- Blueprint AI generation and chapter-outline/section regeneration now require one canonical `[WEATHER: CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY]` tag per scene alongside the preserved Burmese/English narrative.
+- Pre-approval normalization maps canonical tags and explicit English/Burmese weather cues, rejects missing or contradictory weather, and records canonical weather states in the Blueprint atmosphere canon. Environment Identity Lock recognizes the canonical states and expanded Burmese weather vocabulary while retaining its missing-weather fail-closed guard.
+- Scene-time normalization preserves the original description and deterministically maps Burmese/English intervals plus clock times: DAY `05:00–18:29`, NIGHT `18:30–04:59`. Conflicting or absent time cues remain approval-blocking.
+- Regression coverage added for canonical weather tags, Burmese weather vocabulary including `မိုးမှုန်`, genuine missing-weather rejection, Burmese/English time cues, and clock-time boundaries.
+- **P5.3 tracker status remains unchanged: Next.** This follow-up does not claim P5.3 completion or advance the phase.
+- **Status:** Implementation committed to the atomic branch; PR number and CI/actionlint/build verification pending.
+- **Next:** Complete the single PR's TypeScript, unit-test, actionlint, Web, Android Debug/Release, and JVM checks; keep P5.3 as the next CPQE phase.
