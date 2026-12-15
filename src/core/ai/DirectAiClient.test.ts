@@ -37,7 +37,10 @@ import {
   buildStoryArchitectureDirect,
   convertChapterToScenesDirect,
   buildBurmeseSpokenDialogueInstruction,
+  loadSpokenDialogueLanguagePack,
+  resetSpokenDialogueLanguagePackForTests,
   naturalizeBurmeseDialogueLine,
+  BOUNDED_CAUSAL_RESOLUTION_CONTRACT,
   createDirectClientPipelineGenerators,
   generateNovelPartWithValidationDirect,
   generateShotsForSceneDirect,
@@ -984,6 +987,9 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
       visual_direction: 'Warm shadows',
     }),
   });
+  assert.match(String(seenContexts[1]?.prompt), /BOUNDED CAUSAL RESOLUTION CONTRACT/);
+  assert.match(String(seenContexts[1]?.prompt), /open_plot_hooks and narrative_questions/);
+  assert.match(String(seenContexts[1]?.prompt), /planned_ending/);
 
   // Regression: an unresolved Acts 1–2 dilemma plus its planned climax choice is coherent, not contradictory.
   project.story_input.raw_idea = 'Act 1 mystery hook: the tea shop deed is recorded under the late husband’s brother, but the widow has operated the shop for years and discovers a debt entry that appears to pledge it twice. She investigates the original ledger and competing deed records; the discrepancy is the central mystery, not an established transfer.';
@@ -1001,11 +1007,15 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
       user_defined_facts: ['Fact 1'],
       ai_suggestions: [],
       contradictions_detected: [],
+      open_plot_hooks: ['The disputed deed and duplicate debt entry require registry investigation.'],
+      narrative_questions: ['Who holds legal title, and which debt is valid?'],
       missing_information_report: [],
       initial_story_concept: 'Initial',
     }),
   });
   assert.deepEqual(interpreted.contradictions_detected, []);
+  assert.deepEqual(interpreted.open_plot_hooks, ['The disputed deed and duplicate debt entry require registry investigation.']);
+  assert.deepEqual(interpreted.narrative_questions, ['Who holds legal title, and which debt is valid?']);
   assert.doesNotThrow(() => assertStoryInputQualityGate(interpreted), 'a disputed deed/debt hook resolved by planned_ending must not block Concept/Outline');
   assert.match(String(seenContexts[2]?.prompt), /planned_ending[\s\S]*climax\/ending resolution/i);
   assert.match(String(seenContexts[2]?.prompt), /NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2/i);
@@ -2011,4 +2021,33 @@ test('Story Input quality gate accepts resolved Act 1 deed/debt mystery hooks bu
     () => assertStoryInputQualityGate(impossibleDebtOwnership),
     /quality gate blocked.*contradictions detected/
   );
+});
+
+
+test('Bounded causal resolution contract locks immutable facts and resolves structured hooks without unrelated characters', () => {
+  assert.match(BOUNDED_CAUSAL_RESOLUTION_CONTRACT, /protagonist identity, setting, central_conflict, planned_ending, and every user_defined_fact/);
+  assert.match(BOUNDED_CAUSAL_RESOLUTION_CONTRACT, /open_plot_hooks and narrative_questions/);
+  assert.match(BOUNDED_CAUSAL_RESOLUTION_CONTRACT, /explicit investigation or development path/);
+  assert.match(BOUNDED_CAUSAL_RESOLUTION_CONTRACT, /must lead to the immutable planned_ending/);
+  assert.match(BOUNDED_CAUSAL_RESOLUTION_CONTRACT, /Do not invent unrelated characters/);
+  assert.match(BOUNDED_CAUSAL_RESOLUTION_CONTRACT, /existing fail-closed Story Input Quality Gate/);
+});
+
+test('Node E2E loads the repository Burmese language pack and naturalizes spoken dialogue', async () => {
+  resetSpokenDialogueLanguagePackForTests();
+  try {
+    const pack = await loadSpokenDialogueLanguagePack();
+    assert.equal(pack.packVersion, '1.0.0');
+    assert.ok(pack.proseNaturalizationRules.length > 0);
+    assert.ok(Object.values(pack.spokenDialogueExamples ?? {}).some((lines) => lines.length > 0));
+    const instruction = buildBurmeseSpokenDialogueInstruction(pack);
+    assert.match(instruction, /စကားပြောဟန်/u);
+    assert.match(instruction, /Curated language-pack examples/u);
+    assert.notEqual(
+      naturalizeBurmeseDialogueLine('သူမသည် ကျွန်ုပ် သင့်အား ကူညီခဲ့သည်။', pack),
+      'သူမသည် ကျွန်ုပ် သင့်အား ကူညီခဲ့သည်။'
+    );
+  } finally {
+    resetSpokenDialogueLanguagePackForTests();
+  }
 });

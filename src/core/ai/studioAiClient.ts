@@ -496,26 +496,60 @@ async function resolveReferenceImageForStyle(
   return null;
 }
 
-let spokenDialogueLanguagePackPromise: Promise<BurmeseLanguagePack | null> | null = null;
+let spokenDialogueLanguagePackPromise: Promise<BurmeseLanguagePack> | null = null;
 
-async function loadSpokenDialogueLanguagePack(): Promise<BurmeseLanguagePack | null> {
+function isValidSpokenDialogueLanguagePack(value: unknown): value is BurmeseLanguagePack {
+  if (!value || typeof value !== 'object') return false;
+  const pack = value as Partial<BurmeseLanguagePack>;
+  return typeof pack.packVersion === 'string' &&
+    Array.isArray(pack.proseNaturalizationRules) &&
+    Boolean(pack.categorizedGlossary) &&
+    typeof pack.categorizedGlossary === 'object';
+}
+
+export function resetSpokenDialogueLanguagePackForTests(): void {
+  spokenDialogueLanguagePackPromise = null;
+}
+
+export async function loadSpokenDialogueLanguagePack(): Promise<BurmeseLanguagePack> {
   if (!spokenDialogueLanguagePackPromise) {
-    spokenDialogueLanguagePackPromise = (async () => {
-      try {
-        const response = await fetch(BURMESE_LANGUAGE_PACK_URL, { method: 'GET' });
-        if (!response.ok) return null;
-        const pack = await response.json() as BurmeseLanguagePack;
-        return Array.isArray(pack.proseNaturalizationRules) ? pack : null;
-      } catch {
-        return null;
+    const load = async (): Promise<BurmeseLanguagePack> => {
+      const nodeRuntime = typeof process !== 'undefined' && Boolean(process.versions?.node);
+      if (nodeRuntime) {
+        // Vite must leave this Node-only import for the E2E/tsx runtime.
+        const fs = await import(/* @vite-ignore */ 'node:fs/promises');
+        const candidates: Array<string | URL> = [
+          `${process.cwd().replace(/[\\/]$/u, '')}/public${BURMESE_LANGUAGE_PACK_URL}`,
+          new URL('../../../public/assets/burmese-language-pack.json', import.meta.url),
+        ];
+        for (const candidate of candidates) {
+          try {
+            const raw = await fs.readFile(candidate, 'utf8');
+            const parsed: unknown = JSON.parse(raw);
+            if (isValidSpokenDialogueLanguagePack(parsed)) return parsed;
+          } catch {
+            // Try the next known repository/bundled asset location.
+          }
+        }
+        throw new Error(`Unable to load required Burmese language pack from Node filesystem: ${BURMESE_LANGUAGE_PACK_URL}`);
       }
-    })();
+      const response = await fetch(BURMESE_LANGUAGE_PACK_URL, { method: 'GET' });
+      if (!response.ok) throw new Error(`Unable to load required Burmese language pack: HTTP ${response.status}`);
+      const pack: unknown = await response.json();
+      if (!isValidSpokenDialogueLanguagePack(pack)) {
+        throw new Error('The Burmese language pack is malformed or missing required naturalization data.');
+      }
+      return pack;
+    };
+    spokenDialogueLanguagePackPromise = load().catch((error: unknown) => {
+      spokenDialogueLanguagePackPromise = null;
+      throw error;
+    });
   }
   return spokenDialogueLanguagePackPromise;
 }
-
-export function buildBurmeseSpokenDialogueInstruction(pack: BurmeseLanguagePack | null): string {
-  const anchors = Object.entries(pack?.spokenDialogueExamples ?? {})
+export function buildBurmeseSpokenDialogueInstruction(pack: BurmeseLanguagePack): string {
+  const anchors = Object.entries(pack.spokenDialogueExamples ?? {})
     .flatMap(([genre, lines]) => lines.slice(0, 2).map((line) => `- [${genre}] ${line}`))
     .slice(0, 8);
   return `SPOKEN DIALOGUE & VOICE DIRECTION — NATURAL BURMESE (စကားပြောဟန်):
@@ -527,8 +561,8 @@ ${anchors.length ? anchors.join('\n') : '- Use idiomatic everyday Burmese speech
 - Keep all visual, camera, lighting, environment, and Three-Box prompt instructions in clean canonical English. Burmese localized_name_my is permitted only as an approved character identity label.`;
 }
 
-export function naturalizeBurmeseDialogueLine(line: string, pack: BurmeseLanguagePack | null): string {
-  if (!pack || !/[\u1000-\u109F]/u.test(line)) return line;
+export function naturalizeBurmeseDialogueLine(line: string, pack: BurmeseLanguagePack): string {
+  if (!/[\u1000-\u109F]/u.test(line)) return line;
   const prefix = /^([^:\n]{1,80}:\s*)/u.exec(line)?.[0] ?? '';
   const spokenText = line.slice(prefix.length);
   const naturalized = pack.proseNaturalizationRules.reduce((result, rule) => {
@@ -644,11 +678,19 @@ export function buildStoryInputProfilePromptContext(profile: StoryInputProfile |
   return JSON.stringify(profile ?? null, null, 2);
 }
 
+export const BOUNDED_CAUSAL_RESOLUTION_CONTRACT = `BOUNDED CAUSAL RESOLUTION CONTRACT (MANDATORY FOR CONCEPT, MACRO OUTLINE, AND FULL BLUEPRINT):
+- Lock these immutable core facts exactly as supplied by the author/profile: protagonist identity, setting, central_conflict, planned_ending, and every user_defined_fact. Do not rename, replace, reverse, dilute, or silently reinterpret them.
+- Treat open_plot_hooks and narrative_questions in INPUT PROFILE as required causal story obligations, not optional decoration. Preserve each hook/question and give it an explicit investigation or development path across concrete story beats and chapter outlines.
+- For every hook/question, identify the evidence or event that advances it, the character action that responds to it, the causal consequence, and the chapter/beat where it is resolved or explicitly answered.
+- The chain of beats and chapter payoffs must lead to the immutable planned_ending; do not resolve a hook by changing a locked fact or introducing an unrelated subplot.
+- Use the existing protagonist and established/user-specified cast to investigate and resolve hooks. Do not invent unrelated characters, owners, creditors, motives, permissions, resources, or off-screen events to patch causal gaps.
+- If an essential causal fact is absent, contradictory, or cannot be resolved without inventing facts, preserve the missing/contradiction finding and stop at the existing fail-closed Story Input Quality Gate. Never infer a generic answer or waive the gate.`;
 const STORY_INPUT_FACT_PRESERVATION_RULES = `AUTHOR FACT PRESERVATION (MANDATORY):
 - Treat extracted facts and user_defined_facts from INPUT PROFILE as authoritative user-provided facts; preserve meaning and causal relationships through Concept, Macro Outline, and Blueprint.
 - Preserve stated funding/resource source, legal asset ownership and shares, transfer/consent authority, debt/lien status, antagonist/buyer motive, intended action, constraints, and causal climax resolution.
 - AI suggestions are not user-confirmed canon. Never promote them to facts.
-- Never invent missing funding, ownership rights, debt/lien status, motives, permissions, or causal outcomes. Keep unknowns unresolved and do not contradict the Interpreter report.`;
+- Never invent missing funding, ownership rights, debt/lien status, motives, permissions, or causal outcomes. Keep unknowns unresolved and do not contradict the Interpreter report.
+${BOUNDED_CAUSAL_RESOLUTION_CONTRACT}`;
 
 
 export async function generateStoryIdeasDirect(
@@ -819,16 +861,18 @@ export async function interpretStoryInputDirect(
 Perform MODULE 01 (INPUT INTERPRETER) tasks:
 1. Extract title, genre, setting, theme, characters, conflict, and ending. Put "unknown" if not specified by the user.
 2. Separate strict user_defined_facts from optional ai_suggestions (in Burmese).
-3. Detect genuine logical impossibilities and genuinely unresolvable gaps, not intentional dramatic mystery. PLOT-HOOK RULE: an Act 1 disputed-document or dramatic-mystery hook (for example, conflicting deed records, an apparent ownership mismatch, or an unclear debt entry) is an intentional investigation hook, NOT a contradiction, when the premise or planned_ending states the causal link that makes the discrepancy meaningful and explains how the characters investigate it and resolve it by the planned_ending. Keep the competing claim visibly disputed during Act 1; do not treat the mystery itself as proof that two incompatible facts are simultaneously true. If the causal link or planned resolution is absent, record the essential unknown as missing required information; use contradictions_detected only for facts that cannot both be true or a gap that cannot be resolved by the stated story events. IMPORTANT TIMELINE RULE: planned_ending describes the climax/ending resolution of the premise's unresolved dilemma. It is NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2 and planned_ending states the choice they finally make at the climax. Treat that as a coherent unresolved-to-resolved timeline. Report a decision-timing contradiction only when the premise already makes the supposedly unresolved choice before the climax, the ending places the choice before its stated climax, or the ending does not resolve the dilemma consistently. These plot-hook and timeline rules do NOT excuse genuine contradictions or missing required facts.
+3. Detect genuine logical impossibilities and genuinely unresolvable gaps, not intentional dramatic mystery. Extract each intentional Act 1 mystery/discrepancy into open_plot_hooks as a concise string, and express the question each hook raises in narrative_questions. Return both arrays even when empty; use [] only when no supported hook/question exists. Never move a genuine contradiction or unresolved essential fact into these arrays to bypass the gate. PLOT-HOOK RULE: an Act 1 disputed-document or dramatic-mystery hook (for example, conflicting deed records, an apparent ownership mismatch, or an unclear debt entry) is an intentional investigation hook, NOT a contradiction, when the premise or planned_ending states the causal link that makes the discrepancy meaningful and explains how the characters investigate it and resolve it by the planned_ending. Keep the competing claim visibly disputed during Act 1; do not treat the mystery itself as proof that two incompatible facts are simultaneously true. If the causal link or planned resolution is absent, record the essential unknown as missing required information; use contradictions_detected only for facts that cannot both be true or a gap that cannot be resolved by the stated story events. IMPORTANT TIMELINE RULE: planned_ending describes the climax/ending resolution of the premise's unresolved dilemma. It is NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2 and planned_ending states the choice they finally make at the climax. Treat that as a coherent unresolved-to-resolved timeline. Report a decision-timing contradiction only when the premise already makes the supposedly unresolved choice before the climax, the ending places the choice before its stated climax, or the ending does not resolve the dilemma consistently. These plot-hook and timeline rules do NOT excuse genuine contradictions or missing required facts.
 4. When the plot depends on money, funding, tools, transport, property, or other resources, verify the exact source and owner of each resource. When an asset is disputed, require legal owner, ownership shares, transfer/consent authority, and debt/lien status. When an antagonist or buyer drives the conflict, require concrete motive, intended action, constraints, and causal ending outcome. Add unresolved required Missing Information Report entries with stable field names such as funding_source, asset_legal_ownership, asset_transfer_authority, debt_or_lien_status, and antagonist_motive_and_outcome whenever relevant facts are absent or ambiguous. Do not require irrelevant fields when the plot does not depend on them.
 5. Produce a Missing Information Report with helpful Burmese questions before Story Architecture. Keep the Story Input Quality Gate fail-closed: unresolved genuine contradictions and missing required facts must remain reported and must not be silently inferred, defaulted, or waived.
-6. Summarize an Initial Story Concept in Burmese (DO NOT write novel chapters or prose yet).
+6. Summarize an Initial Story Concept in Burmese (DO NOT write novel chapters or prose yet).\n7. Every open_plot_hook and narrative_question must retain its source discrepancy and its planned causal investigation/payoff; if essential causal facts are absent, keep them in missing_information_report as required and do not classify them as resolved hooks.
 
 USER STORY INPUT:
 ${JSON.stringify(input, null, 2)}`;
 
   const result = await executeStudioStructuredJson<
-    Omit<StoryInputProfile, 'validated_at' | 'missing_information_report'> & {
+    Omit<StoryInputProfile, 'validated_at' | 'missing_information_report' | 'open_plot_hooks' | 'narrative_questions'> & {
+      open_plot_hooks: string[];
+      narrative_questions: string[];
       missing_information_report: Array<{
         field: string;
         question_my: string;
@@ -852,6 +896,8 @@ ${JSON.stringify(input, null, 2)}`;
 
   return {
     ...result,
+    open_plot_hooks: Array.isArray(result.open_plot_hooks) ? result.open_plot_hooks.filter((hook) => typeof hook === 'string' && hook.trim().length > 0) : [],
+    narrative_questions: Array.isArray(result.narrative_questions) ? result.narrative_questions.filter((question) => typeof question === 'string' && question.trim().length > 0) : [],
     extracted_setting: result.extracted_setting === 'unknown' ? null : result.extracted_setting,
     extracted_conflict: result.extracted_conflict === 'unknown' ? null : result.extracted_conflict,
     extracted_ending: result.extracted_ending === 'unknown' ? null : result.extracted_ending,
