@@ -184,11 +184,30 @@ export function buildBlueprintFromProjectFields(
     ending_impact: 'စာဖတ်သူရင်ထဲ ကျန်ရစ်မည့် စိတ်ခံစားမှု',
   };
 
-  const charArch: BlueprintCharacterArchitectureEntry[] =
-    overrides?.character_architecture ??
-    project.characters.map((c) => ({
+  const localizedNameByCharacterId = new Map(
+    project.characters
+      .filter((character) => character.localized_name_my?.trim())
+      .map((character) => [character.character_id, character.localized_name_my!.trim()])
+  );
+  for (const outline of project.chapter_outline) {
+    for (const identity of outline.character_identities ?? []) {
+      const localizedName = identity.localized_name_my?.trim();
+      if (localizedName && localizedNameByCharacterId.has(identity.character_id)) {
+        localizedNameByCharacterId.set(identity.character_id, localizedName);
+      }
+    }
+  }
+  const charArch: BlueprintCharacterArchitectureEntry[] = overrides?.character_architecture
+    ? overrides.character_architecture.map((character) => ({
+        ...character,
+        localized_name_my:
+          character.localized_name_my?.trim() ||
+          localizedNameByCharacterId.get(character.character_id),
+      }))
+    : project.characters.map((c) => ({
       character_id: c.character_id,
       name: c.character_name,
+      localized_name_my: localizedNameByCharacterId.get(c.character_id),
       role: c.identity.role,
       age: c.identity.age ?? null,
       appearance: c.identity.appearance || '',
@@ -472,6 +491,7 @@ export function syncBlueprintToProjectCore(
     return {
       character_id: ca.character_id,
       character_name: ca.name,
+      localized_name_my: ca.localized_name_my?.trim() || prev?.localized_name_my,
       identity: {
         age: ca.age ?? prev?.identity.age ?? 'unknown',
         role: ca.role,

@@ -42,6 +42,10 @@ export type GenerationStatus = 'idle' | 'generating' | 'interrupted' | 'failed';
 
 export interface StoryIdeaItem {
   idea_id: string;
+  character_id?: string;
+  character_name?: string;
+  localized_name_my?: string;
+  character_architecture?: CharacterNameIdentity[];
   title: string;
   genre: string;
   main_theme: string;
@@ -62,6 +66,7 @@ export interface StoryIdeaItem {
 
 export interface StoryConceptState {
   concept_summary: string;
+  character_architecture?: CharacterNameIdentity[];
   logline: string;
   target_tone: string;
   visual_direction: string;
@@ -100,7 +105,9 @@ export interface WorldLocationEntry {
 
 export interface StudioCharacterProfile {
   profile_id: string;
+  character_id?: string;
   name: string;
+  localized_name_my?: string;
   age: string;
   appearance: string;
   personality: string;
@@ -497,9 +504,22 @@ export interface CharacterStateSnapshot {
   state: CharacterDynamicState;
 }
 
+export interface CharacterNameIdentity {
+  character_id: string;
+  character_name: string;
+  localized_name_my?: string;
+}
+
+export function resolveCharacterDisplayName(
+  character: Pick<CharacterRecord, 'character_name' | 'localized_name_my'> | Pick<CharacterNameIdentity, 'character_name' | 'localized_name_my'>
+): string {
+  return character.localized_name_my?.trim() || character.character_name?.trim() || '';
+}
+
 export interface CharacterRecord {
   character_id: string;
   character_name: string;
+  localized_name_my?: string;
   identity: CharacterIdentity;
   current_state: CharacterDynamicState;
   state_history: CharacterStateSnapshot[];
@@ -548,6 +568,7 @@ export interface PlannedPartBlueprint {
 
 export interface ChapterOutlineItem {
   chapter_id: string;
+  character_identities?: CharacterNameIdentity[];
   chapter_number: number;
   title: string;
   objective: string;
@@ -635,6 +656,7 @@ export interface BlueprintStoryStructure {
 export interface BlueprintCharacterArchitectureEntry {
   character_id: string;
   name: string;
+  localized_name_my?: string;
   role: string;
   age?: string | null;
   appearance?: string;
