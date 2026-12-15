@@ -945,7 +945,7 @@ test('Blueprint approval rejects genuine DAY/NIGHT conflicts but ignores non-tim
   const nonTimeWords = seedReadyBlueprintProject();
   nonTimeWords.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   for (const chapter of nonTimeWords.story_blueprint!.chapter_outlines) {
-    chapter.important_scenes = ['Morning everyday routine with an overnight parcel at the bookshop'];
+    chapter.important_scenes = ['Morning everyday routine with an overnight parcel, a daydream, and a nightmare at the bookshop'];
   }
   const accepted = validateBlueprintReadyForApproval(nonTimeWords);
   assert.equal(accepted.valid, true, accepted.reason);
