@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T03:36:28.207Z
-- **Current main commit:** [aca638fdb8e3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/aca638fdb8e31474506cb478fd074c57459d8c59)
+- **Last updated (UTC):** 2026-12-15T04:15:09.167Z
+- **Current main commit:** [37a1023a961d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/37a1023a961d8fcb28e28e698d2a89f0879063e8)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#220](https://github.com/cxitzawwai10-dotcom/Chicken/pull/220) | fix(canon): hand off scene-level environment canon | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49461506401) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
