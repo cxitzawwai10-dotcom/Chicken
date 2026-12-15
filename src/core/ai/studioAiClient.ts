@@ -1344,7 +1344,6 @@ export async function generateScreenplayBridgeDirect(
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<ScreenplaySceneBridge[]> {
   const ctx = resolveScreenplaySceneContext(project, chapterId);
-  const dialogueLanguagePack = await loadSpokenDialogueLanguagePack();
   const approvedParts = ctx.approved_parts.filter((p) => p.approval_status === 'approved');
   if (approvedParts.length === 0) {
     throw new Error('Only approved novel parts can be prepared for Screenplay & Shot Breakdown.');
@@ -1401,6 +1400,7 @@ export async function convertChapterToScenesDirect(
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<SceneRecord[]> {
   const ctx = resolveScreenplaySceneContext(project, chapterId);
+  const dialogueLanguagePack = await loadSpokenDialogueLanguagePack();
   const approvedParts = ctx.approved_parts.filter(
     (p) => p.approval_status === 'approved' || p.novel_text.trim().length > 0
   );

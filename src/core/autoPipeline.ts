@@ -314,7 +314,6 @@ function validateSceneDialoguePreservation(project: NovelProject, shot: ShotReco
 }
 
 function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelProject): string[] {
-  const scene = project?.scenes.find((item) => item.scene_id === shot.scene_id);
   // Burmese proper names are identity labels, not visual instructions. Keep the
   // language gate strict for the remaining prompt text.
   const identityLabels = [
