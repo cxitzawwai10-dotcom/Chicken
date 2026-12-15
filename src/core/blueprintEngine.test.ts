@@ -202,7 +202,7 @@ function seedReadyBlueprintProject(): NovelProject {
     },
   ];
   project.story_blueprint = buildBlueprintFromProjectFields(project);
-  (project.story_blueprint.main_story_info as Record<string, unknown>).art_visual_style =
+  (project.story_blueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
     'Live-action photorealistic film-noir cinema, 35mm anamorphic camera aesthetic, warm tungsten lantern lighting, and a muted amber-charcoal palette.';
   return project;
 }
@@ -865,7 +865,7 @@ test('Blueprint approval blocks missing or conflicting scene time canon before a
 
 test('Blueprint approval rejects prose-only style and accepts explicit visual art direction', () => {
   const missing = seedReadyBlueprintProject();
-  const missingInfo = missing.story_blueprint!.main_story_info as Record<string, unknown>;
+  const missingInfo = missing.story_blueprint!.main_story_info as unknown as Record<string, unknown>;
   delete missingInfo.art_visual_style;
   missingInfo.writing_style = 'Literary Burmese prose with restrained emotional narration';
   const rejected = validateBlueprintReadyForApproval(missing);
@@ -873,7 +873,7 @@ test('Blueprint approval rejects prose-only style and accepts explicit visual ar
   assert.match(rejected.reason ?? '', /explicit art_visual_style/i);
 
   const incomplete = seedReadyBlueprintProject();
-  (incomplete.story_blueprint!.main_story_info as Record<string, unknown>).art_visual_style = '2D animation';
+  (incomplete.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = '2D animation';
   const incompleteResult = validateBlueprintReadyForApproval(incomplete);
   assert.equal(incompleteResult.valid, false);
   assert.match(incompleteResult.reason ?? '', /lighting, camera\/film aesthetic, and color palette/i);
@@ -912,7 +912,7 @@ test('generated Blueprint style updates never mutate an existing approved versio
   const approvedVersion = structuredClone(approvedBlueprint.versions[0]);
   const approvedHash = approvedBlueprint.approved_content_hash;
   const payload = buildBlueprintFromProjectFields(approved);
-  (payload.main_story_info as Record<string, unknown>).art_visual_style =
+  (payload.main_story_info as unknown as Record<string, unknown>).art_visual_style =
     '2D watercolor animation, hand-painted paper texture, soft diffuse window light, and a muted indigo-ochre palette.';
 
   const draft = applyGeneratedStoryBlueprint(approved, payload, 'Regenerate visual style draft');
@@ -921,7 +921,7 @@ test('generated Blueprint style updates never mutate an existing approved versio
   assert.equal(draft.story_blueprint!.approved_content_hash, approvedHash);
   assert.equal(draft.story_blueprint!.approved_version_id, approvedBlueprint.approved_version_id);
   assert.equal(
-    (draft.story_blueprint!.main_story_info as Record<string, unknown>).art_visual_style,
+    (draft.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style,
     '2D watercolor animation, hand-painted paper texture, soft diffuse window light, and a muted indigo-ochre palette.'
   );
 });
@@ -932,7 +932,7 @@ test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without w
   const blueprint = project.story_blueprint!;
   blueprint.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   blueprint.main_story_info.writing_style = 'မြန်မာစာပေဟန်';
-  (blueprint.main_story_info as Record<string, unknown>).art_visual_style =
+  (blueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
     'Live-action photorealistic film-noir cinema, 35mm anamorphic lens character, warm lantern lighting, and a muted amber-charcoal palette.';
   blueprint.world_building.locations[0].atmosphere = 'Rainy morning atmosphere with warm lantern light.';
   blueprint.world_building.locations[0].visual_details = 'Old bookshop with timber shelves, brick walls, and tall arched windows.';
