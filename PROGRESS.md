@@ -198,7 +198,7 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Process 02 accepts only exact `DAY` / `NIGHT` values and no longer silently maps invalid values to `NIGHT`. Existing `canonContext.ts` Environment Identity Lock is unchanged and covered by an Approved Blueprint regression.
 - Regression coverage added for prompt/schema rules, English/Burmese normalization, approval rejection, and Direct Video Process 02 gate + environment lock.
 - **P5.3 tracker status remains unchanged: Next.** This follow-up does not claim P5.3 completion or advance the phase.
-- **Status:** PR #218 remains open and unmerged. CI Run #49450401598 passed TypeScript, 516 unit tests, Web production build, Android Debug/Release APK builds, and JVM tests; PR Safety Guards Run #49450401627 passed actionlint.
+- **Status:** PR #218 was squash-merged into `main` (merge commit `a1fdb002d81747d458d6286f2867baad2f314fdb`). CI Run #49450888613 passed TypeScript, unit tests, Web production build, Android Debug/Release APK builds, and JVM tests; PR Safety Guards Run #49450888699 passed actionlint.
 - **Next:** Keep P5.3 — First Frame & Last Frame Quality as the next CPQE phase after this bug-fix PR is accepted.
 
 ## Blueprint canonical weather and time normalization follow-up
