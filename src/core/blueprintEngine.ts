@@ -593,6 +593,30 @@ export function syncBlueprintToProjectCore(
  * Localized descriptions remain intact; a single canonical token is appended.
  * Ambiguous or missing cues are rejected instead of being guessed.
  */
+/**
+ * Resolve explicit localized and clock-time cues to canonical DAY/NIGHT intervals.
+ * DAY spans 05:00 through 18:29; all other clock times are NIGHT.
+ */
+export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'> {
+  const states: Array<'DAY' | 'NIGHT'> = [];
+  for (const match of value.matchAll(/\[(?:CANONICAL TIME:\s*)?(DAY|NIGHT)\]/gi)) states.push(match[1].toUpperCase() as 'DAY' | 'NIGHT');
+  const clockPattern = /\b(?:([01]?\d|2[0-3]):([0-5]\d)\s*(AM|PM)?|([01]?\d|2[0-3])\s*(AM|PM))\b/gi;
+  for (const match of value.matchAll(clockPattern)) {
+    let hour = Number(match[1] ?? match[4]);
+    const minute = Number(match[2] ?? 0);
+    const meridiem = (match[3] ?? match[5] ?? '').toUpperCase();
+    if (meridiem) {
+      if (hour < 1 || hour > 12) continue;
+      hour = hour % 12 + (meridiem === 'PM' ? 12 : 0);
+    }
+    const totalMinutes = hour * 60 + minute;
+    states.push(totalMinutes >= 300 && totalMinutes < 1110 ? 'DAY' : 'NIGHT');
+  }
+  if (/\b(?:day|daytime|daylight|morning|noon|afternoon|late afternoon|sunrise|dawn)\b|sunlight|sunlit|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/i.test(value)) states.push('DAY');
+  if (/\b(?:night|nighttime|evening|midnight|dusk|twilight|late night|sunset)\b|moonlight|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(value)) states.push('NIGHT');
+  return [...new Set(states)];
+}
+
 export function normalizeBlueprintSceneTimeCanon<T extends {
   chapter_outlines: ChapterOutlineItem[];
   world_building: BlueprintWorldBuilding;
@@ -617,35 +641,12 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
       let weatherState: string | undefined;
 
       if (enforceSceneTimeCanon) {
-        const explicitTime = [...text.matchAll(/\[(?:CANONICAL TIME:\s*)?(DAY|NIGHT)\]/gi)]
-          .map((match) => match[1].toUpperCase());
-        text = text.replace(/\s*\[(?:CANONICAL TIME:\s*)?(?:DAY|NIGHT)\]/gi, '').trim();
-
-        const clockStates: Array<'DAY' | 'NIGHT'> = [];
-        const clockPattern = /\b(?:([01]?\d|2[0-3]):([0-5]\d)\s*(AM|PM)?|([01]?\d|2[0-3])\s*(AM|PM))\b/gi;
-        for (const match of text.matchAll(clockPattern)) {
-          let hour = Number(match[1] ?? match[4]);
-          const minute = Number(match[2] ?? 0);
-          const meridiem = (match[3] ?? match[5] ?? '').toUpperCase();
-          if (meridiem) {
-            if (hour < 1 || hour > 12) {
-              throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains an invalid clock time; repair it before approval.`);
-            }
-            hour = hour % 12 + (meridiem === 'PM' ? 12 : 0);
-          }
-          const totalMinutes = hour * 60 + minute;
-          clockStates.push(totalMinutes >= 5 * 60 && totalMinutes < 18 * 60 + 30 ? 'DAY' : 'NIGHT');
+        const invalidMeridiemClock = [...text.matchAll(/\b(\d{1,2})\s*(AM|PM)\b/gi)]
+          .some((match) => Number(match[1]) < 1 || Number(match[1]) > 12);
+        if (invalidMeridiemClock) {
+          throw new Error(\`Blueprint Chapter \${chapter.chapter_id} Scene \${index + 1} contains an invalid clock time; repair it before approval.\`);
         }
-
-        const dayCue = /\b(?:day|daytime|daylight|morning|noon|afternoon|late afternoon|sunrise|dawn)\b|sunlight|sunlit|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/i.test(text);
-        const nightCue = /\b(?:night|nighttime|evening|midnight|dusk|twilight|late night|sunset)\b|moonlight|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(text);
-        const inferred = [
-          ...(dayCue ? ['DAY' as const] : []),
-          ...(nightCue ? ['NIGHT' as const] : []),
-          ...clockStates,
-          ...explicitTime as Array<'DAY' | 'NIGHT'>,
-        ];
-        const unique = [...new Set(inferred)];
+        const unique = resolveCanonicalTimeOfDay(text);
         if (unique.length !== 1) {
           const reason = unique.length > 1 ? 'conflicting DAY/NIGHT cues' : 'missing an explicit time-of-day cue';
           throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has ${reason}; add one unambiguous time state before approval.`);
