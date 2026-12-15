@@ -971,7 +971,7 @@ export default function App() {
     collectNames(activeProject.novel_ideas);
     collectNames(activeProject.characters);
     activeProject.story_input.main_characters
-      .split(/[,،;\\n]+/u)
+      .split(/[,،;\n]+/u)
       .map((name) => name.trim())
       .filter(Boolean)
       .forEach((name) => characterNames.add(name));
@@ -979,7 +979,7 @@ export default function App() {
       ownerId: ownerUid || activeProject.owner_uid || `local-${activeProject.project.project_id}`,
       projectId: activeProject.project.project_id,
       targetId: `plot-reader-${section}`,
-      text: sourceSections.flatMap((value) => collectFields(value)).join('\\n'),
+      text: sourceSections.flatMap((value) => collectFields(value)).join('\n'),
       characterNames: [...characterNames],
     };
   }, [activeProject, ownerUid, section]);
