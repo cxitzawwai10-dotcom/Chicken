@@ -3435,11 +3435,6 @@ export async function runCinematicProductionPipeline(
         'completed',
         `Planned ${chapterShotsAfterStage9.length} individual cinematic shots across ${chapterScenes.length} scenes (eligible=${eligibleScenes.length}, skipped=${skippedScenes})`
       );
-      await emitStage(
-        'breaking_down_shots',
-        'completed',
-        `Planned ${chapterShotsAfterStage9.length} individual cinematic shots across ${chapterScenes.length} scenes`
-      );
     }
 
     // STAGE 10: Generating First Frame Prompts
