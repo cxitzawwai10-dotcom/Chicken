@@ -13,6 +13,8 @@ import {
   generateStoryConceptDirect,
   generateFullStoryBlueprintDirect,
   generateSingleChapterStreamedDirect,
+  loadSpokenDialogueLanguagePack,
+  naturalizeBurmeseDialogueLine,
   assertStoryInputQualityGate,
   convertChapterToScenesDirect,
   generateShotsForSceneDirect,
@@ -21,7 +23,6 @@ import {
 import { DirectAiClient, cleanJsonModelResponseText, parseStructuredJsonText } from '../src/core/ai/DirectAiClient';
 import { resolveApprovedCanonContext, resolveScreenplaySceneContext } from '../src/core/canonContext';
 import { formatShotThreeBoxes } from '../src/core/shotPromptFormatter';
-import { extractThreePromptBoxes } from '../src/core/twoStageProcess';
 import { PROCESS_02_STAGES, runCinematicProductionPipeline, runSingleChapterPipeline } from '../src/core/autoPipeline';
 import type { AutomatedPipelineOptions, AutomatedPipelineResult } from '../src/core/autoPipeline';
 import type { NovelProject } from '../src/core/types';
@@ -894,6 +895,11 @@ export async function runSmokeTest(): Promise<void> {
     const stage3 = await runStage('Canonical Process 02 Stages 7–16 + Final 3-Box', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       if (!project?.story_blueprint || project.story_blueprint.status !== 'approved') throw new Error('An approved Blueprint is required before Process 02.');
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
+      const languagePack = await loadSpokenDialogueLanguagePack();
+      const naturalizationProbe = 'သူမသည် ကျွန်ုပ် သင့်အား ကူညီခဲ့သည်။';
+      if (naturalizeBurmeseDialogueLine(naturalizationProbe, languagePack) === naturalizationProbe) {
+        throw new Error('Required Burmese spoken-dialogue post-polish did not execute in the Node E2E runtime.');
+      }
       const firstChapterId = project.story_blueprint.chapter_outlines[0]?.chapter_id;
       if (!firstChapterId) throw new Error('Approved Blueprint has no chapter outline.');
       if (selectedMode.productionMode === 'novel') {
