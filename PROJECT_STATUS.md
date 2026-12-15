@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T11:47:00.686Z
-- **Current main commit:** [baa9a0bb61ae](https://github.com/cxitzawwai10-dotcom/Chicken/commit/baa9a0bb61ae5b4277a2e1306651e7a8c4bfe388)
+- **Last updated (UTC):** 2026-12-15T11:49:40.659Z
+- **Current main commit:** [11f258fad07a](https://github.com/cxitzawwai10-dotcom/Chicken/commit/11f258fad07a277bbc0c9257b40fb9d1a8ccc456)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#232](https://github.com/cxitzawwai10-dotcom/Chicken/pull/232) | feat: add zero-token Burmese plot reader across story stages |
 | [#231](https://github.com/cxitzawwai10-dotcom/Chicken/pull/231) | feat: natural spoken Burmese dialogue in final video output |
 | [#230](https://github.com/cxitzawwai10-dotcom/Chicken/pull/230) | feat(i18n): use Burmese character names with English-core prompts |
 | [#229](https://github.com/cxitzawwai10-dotcom/Chicken/pull/229) | feat(i18n): localize Burmese character names across stages |
 | [#228](https://github.com/cxitzawwai10-dotcom/Chicken/pull/228) | feat(i18n): add zero-token Burmese plot translator and local cache |
-| [#227](https://github.com/cxitzawwai10-dotcom/Chicken/pull/227) | fix: remove artificial Process 02 output caps |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#232](https://github.com/cxitzawwai10-dotcom/Chicken/pull/232) | feat: add zero-token Burmese plot reader across story stages | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49532672130) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
