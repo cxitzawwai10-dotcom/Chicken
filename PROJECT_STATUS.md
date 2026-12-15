@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T02:56:21.755Z
-- **Current main commit:** [25ad17e262b8](https://github.com/cxitzawwai10-dotcom/Chicken/commit/25ad17e262b86f2fe50361348af4121d237ce15c)
+- **Last updated (UTC):** 2026-12-15T02:59:27.817Z
+- **Current main commit:** [a1fdb002d817](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a1fdb002d81747d458d6286f2867baad2f314fdb)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#218](https://github.com/cxitzawwai10-dotcom/Chicken/pull/218) | fix(blueprint): require canonical DAY/NIGHT state per scene |
 | [#217](https://github.com/cxitzawwai10-dotcom/Chicken/pull/217) | fix: authorize Direct Video screenplay from Approved Blueprint |
 | [#216](https://github.com/cxitzawwai10-dotcom/Chicken/pull/216) | fix(e2e): route Direct Video from approved Blueprint |
 | [#215](https://github.com/cxitzawwai10-dotcom/Chicken/pull/215) | fix(e2e): capture sanitized chapter continuity diagnostics |
 | [#214](https://github.com/cxitzawwai10-dotcom/Chicken/pull/214) | fix(e2e): explicitly approve generated chapters before Process 02 |
-| [#213](https://github.com/cxitzawwai10-dotcom/Chicken/pull/213) | fix(ai): prevent full-story Blueprint JSON truncation |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#218](https://github.com/cxitzawwai10-dotcom/Chicken/pull/218) | fix(blueprint): require canonical DAY/NIGHT state per scene | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49450888613) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
