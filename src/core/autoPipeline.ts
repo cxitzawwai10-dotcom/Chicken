@@ -24,6 +24,7 @@ import {
   type SingleChapterDraftPayload,
 } from './chapterGenerationEngine';
 import { AiClientError, createMissingApiKeyError } from './ai/errors';
+import { assertStoryInputQualityGate } from './ai/studioAiClient';
 import {
   applyCinematicIntelligenceToScenesAndShots,
   buildCinematicIntelligenceFromProject,
@@ -1752,6 +1753,7 @@ export async function runNovelCreationPipeline(
     };
   };
 
+  let storyInputGatePassed = false;
   try {
     const hasRawIdeaAtStart = Boolean(project.story_input.raw_idea.trim());
     const customHint = options.topicHint?.trim();
@@ -1969,6 +1971,13 @@ export async function runNovelCreationPipeline(
       );
       if (afterInterpretCheck) return afterInterpretCheck;
       project.input_profile = profile;
+      try {
+        assertStoryInputQualityGate(profile);
+        storyInputGatePassed = true;
+      } catch (error) {
+        return await failStage('analyzing_user_input', 'blocked',
+          error instanceof Error ? error.message : 'Story Input quality gate blocked before Concept/Outline.');
+      }
       project.project.title = profile.extracted_title || project.project.title;
       project.project.genre = profile.extracted_genres;
       project.workflow.current_stage = 'input_validation';
@@ -1995,6 +2004,16 @@ export async function runNovelCreationPipeline(
       );
     }
 
+    if (!storyInputGatePassed) {
+      try {
+        if (!project.input_profile) throw new Error('Story Input quality gate blocked: saved input profile is unavailable.');
+        assertStoryInputQualityGate(project.input_profile);
+        storyInputGatePassed = true;
+      } catch (error) {
+        return await failStage('analyzing_user_input', 'blocked',
+          error instanceof Error ? error.message : 'Story Input quality gate blocked before Concept/Outline.');
+      }
+    }
     const hasRawIdea = Boolean(project.story_input.raw_idea.trim());
 
     // STAGE 2: Developing Story Concept
