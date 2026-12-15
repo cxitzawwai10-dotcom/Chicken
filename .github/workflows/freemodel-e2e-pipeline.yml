@@ -40,6 +40,7 @@ on:
 permissions:
   contents: read
   issues: write
+  pull-requests: write
 
 jobs:
   freemodel-e2e:
@@ -58,10 +59,14 @@ jobs:
     steps:
       - name: React to authorized E2E comment
         if: github.event_name == 'issue_comment'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT_ID: ${{ github.event.comment.id }}
-        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content=rocket
+        run: |
+          if ! gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content=rocket; then
+            echo "::warning::Unable to react to the authorized E2E comment; continuing with parameter parsing and the E2E pipeline."
+          fi
 
       - name: Parse authorized E2E comment parameters
         id: comment-args
