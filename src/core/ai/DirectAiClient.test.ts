@@ -1792,3 +1792,106 @@ test('Browser Preview Local Mode blocks Gateway and browser fetch regardless of 
     resetNativeBridgeActiveOwnerStateForTests();
   }
 });
+
+
+test('buildStoryArchitectureDirect accepts only explicit chapter counts from 2 through 12', async () => {
+  clearActiveAiSelection(null);
+  setActiveAiSelection('user_architecture_limits', {
+    keyId: 'key_architecture_limits',
+    provider: 'Claude',
+    modelId: 'claude-sonnet-5-5',
+    label: 'Claude Test',
+    maskedApiKey: 'sk-ant-••••5555',
+    connectionStatus: 'connected',
+  });
+  const controller = new AbortController();
+  const byok = requireStudioByokContext('user_architecture_limits', controller.signal);
+  const client = new DirectAiClient();
+
+  const createArchitectureResponse = (count: number) => ({
+    provider: 'Claude',
+    modelId: 'claude-sonnet-5-5',
+    modelDisplayName: 'Claude Sonnet 5.5',
+    text: JSON.stringify({
+      title: 'Validated Architecture',
+      genre: ['Mystery'],
+      story_bible: {
+        premise: 'A mystery premise',
+        theme: ['Truth'],
+        tone: 'Noir',
+        point_of_view: 'Third person',
+        writing_style: 'Literary',
+        central_conflict: 'A hidden clue',
+        beginning_arc: 'Discovery',
+        development_arc: 'Investigation',
+        climax_arc: 'Confrontation',
+        planned_ending: 'Resolution',
+        major_revelations: [],
+      },
+      characters: [],
+      world: { era_and_geography: 'Yangon', social_context: 'Modern', rules: [], locations: [], important_objects: [] },
+      chapter_outline: Array.from({ length: count }, (_, index) => ({
+        chapter_id: `CH_${String(index + 1).padStart(3, '0')}`,
+        chapter_number: index + 1,
+        title: `Chapter ${index + 1}`,
+        objective: 'Advance the mystery',
+        key_turning_point: 'A clue changes the investigation',
+        planned_parts: [{
+          part_number: 1,
+          title: 'Opening',
+          narrative_objective: 'Establish the next story beat',
+          expected_characters: [],
+          location_id: 'LOC_001',
+        }],
+      })),
+      initial_plot_threads: [],
+    }),
+    finishReason: 'end_turn',
+    usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+    latencyMs: 1,
+  });
+
+  try {
+    for (const count of [2, 12]) {
+      const project = createEmptyProject(`PROJ_ARCH_${count}`, 'Architecture limit test');
+      project.story_input.raw_idea = 'A mystery in Yangon';
+      project.story_input.target_chapters = count;
+      let capturedPrompt = '';
+      const fetchImpl = mock.fn(async (_url, init) => {
+        const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+        capturedPrompt = String(body.prompt ?? body.userPrompt ?? '');
+        return makeJsonResponse(createArchitectureResponse(count));
+      });
+      const result = await buildStoryArchitectureDirect(project, '', byok, client, {
+        transportMode: 'web_gateway',
+        fetchImpl,
+      });
+      assert.equal(result.chapter_outline.length, count);
+      assert.match(capturedPrompt, new RegExp(`-${count} structured chapters`));
+    }
+
+    for (const invalidCount of [1, 13, 2.5, -1]) {
+      const project = createEmptyProject(`PROJ_ARCH_INVALID_${String(invalidCount)}`, 'Invalid architecture limit test');
+      project.story_input.raw_idea = 'A mystery in Yangon';
+      project.story_input.target_chapters = invalidCount;
+      let requestCount = 0;
+      const fetchImpl = mock.fn(async () => {
+        requestCount += 1;
+        return makeJsonResponse(createArchitectureResponse(2));
+      });
+      await assert.rejects(
+        buildStoryArchitectureDirect(project, '', byok, client, {
+          transportMode: 'web_gateway',
+          fetchImpl,
+        }),
+        (error: unknown) =>
+          error instanceof Error &&
+          /Build Story Architecture: target_chapters must be an integer between 2 and 12/.test(error.message) &&
+          error.message.includes(String(invalidCount))
+      );
+      assert.equal(requestCount, 0, 'invalid chapter counts must fail before any provider request');
+    }
+  } finally {
+    clearActiveAiSelection(null);
+  }
+});
