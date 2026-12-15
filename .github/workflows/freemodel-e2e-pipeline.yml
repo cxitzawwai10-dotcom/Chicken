@@ -18,6 +18,7 @@ on:
           - generate_ideas_direct_video
           - ai_novel_creation_novel
           - ai_novel_creation_direct_video
+          - story_input_direct_video
       genre:
         description: Genre for the generated story idea
         required: false
@@ -27,6 +28,11 @@ on:
         description: Optional seed topic; leave blank for a fresh idea in the selected genre
         required: false
         default: ''
+        type: string
+      story_input:
+        description: Raw story premise for story_input_direct_video mode
+        required: false
+        default: 'ရန်ကုန်မြို့ဟောင်းတွင် မိုးရာသီအတွင်း ပျောက်ဆုံးသွားသော မိသားစုစာတစ်စောင်ကို ရှာဖွေရာမှ မိတ်ဆွေဟောင်းနှစ်ဦး၏ လျှို့ဝှက်ချက်နှင့် ပြန်လည်သင့်မြတ်ရေးကို ဖော်ထုတ်မိသည့် ဇာတ်လမ်း။'
         type: string
 
 permissions:
@@ -63,6 +69,7 @@ jobs:
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_GENRE: ${{ inputs.genre }}
           INPUT_IDEA_PROMPT: ${{ inputs.idea_prompt }}
+          INPUT_STORY_INPUT: ${{ inputs.story_input }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_TOPIC_ID: ${{ secrets.TELEGRAM_TOPIC_ID }}
