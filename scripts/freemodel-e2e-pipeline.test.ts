@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, resolveApprovedTargetChapterCount, assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
+import { resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from '../src/core/storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from '../src/core/novelOutlineEngine';
@@ -364,7 +365,7 @@ test('Direct Video screenplay authorization rejects Chapter IDs absent from the 
 
 
 test('FreeModel E2E smoke bounds use the minimum valid two-chapter outline scope', () => {
-  const project = createEmptyProject('E2E_SMOKE_BOUNDS', 'Smoke Bounds');
+  const project = createProductionSampleStudioProject('E2E_SMOKE_BOUNDS');
   project.story_input.target_chapters = 10;
   const bounded = applyFreeModelE2ESmokeBounds(project);
   assert.equal(bounded.story_input.target_chapters, 2);
@@ -400,7 +401,7 @@ test('Markdown report includes every generated shot beyond the three-shot quick 
 
 
 test('requested chapter limit rejects values outside the approved 2–12 range without clamping', () => {
-  const project = createEmptyProject('E2E_CHAPTER_LIMIT', 'Chapter Limit');
+  const project = createProductionSampleStudioProject('E2E_CHAPTER_LIMIT');
   for (const invalid of [1, 13, 2.5]) {
     project.story_input.target_chapters = invalid;
     assert.throws(
