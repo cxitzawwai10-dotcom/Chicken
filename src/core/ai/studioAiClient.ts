@@ -574,11 +574,11 @@ function deriveStoryIdeaToneAndPov(genre: string, audience: string): string {
 
 function normalizeStoryIdeaLocation(title: string, premise: string, setting: string): string {
   const source = `${title} ${premise}`;
-  const namedPlace = /\\b(Thanlyin|Yangon|Mandalay|Bagan|Inle Lake|Naypyidaw|Mawlamyine|Pathein|Taunggyi)\\b/i.exec(source)?.[1];
+  const namedPlace = /\b(Thanlyin|Yangon|Mandalay|Bagan|Inle Lake|Naypyidaw|Mawlamyine|Pathein|Taunggyi)\b/i.exec(source)?.[1];
   if (!namedPlace) return setting.trim();
-  const cleanSetting = setting.trim().replace(new RegExp(`\\\\b${namedPlace}[- ]inspired\\\\b`, 'ig'), namedPlace);
-  const withoutContradictoryQualifier = cleanSetting.replace(/\\binspired\\s+(?:by|version\\s+of)\\s+/ig, '');
-  return new RegExp(`\\\\b${namedPlace}\\\\b`, 'i').test(withoutContradictoryQualifier)
+  const cleanSetting = setting.trim().replace(new RegExp(`\b${namedPlace}[- ]inspired\b`, 'ig'), namedPlace);
+  const withoutContradictoryQualifier = cleanSetting.replace(/\binspired\\s+(?:by|version\\s+of)\\s+/ig, '');
+  return new RegExp(`\b${namedPlace}\b`, 'i').test(withoutContradictoryQualifier)
     ? withoutContradictoryQualifier
     : `Grounded in the real-world location of ${namedPlace}; ${withoutContradictoryQualifier}`;
 }
@@ -588,13 +588,13 @@ function normalizeStoryIdeaDecisionTiming(premise: string, ending: string, confl
   ending: string;
   conflict: string;
 } {
-  const hasUnresolvedChoice = /\\b(must choose|must decide|faces a choice|cannot decide|whether to)\\b/i.test(premise);
-  const endingResolvesChoice = /\\b(chooses|decides|chooses to|ultimately|in the climax|at the climax|finally)\\b/i.test(ending);
+  const hasUnresolvedChoice = /\b(must choose|must decide|faces a choice|cannot decide|whether to)\b/i.test(premise);
+  const endingResolvesChoice = /\b(chooses|decides|chooses to|ultimately|in the climax|at the climax|finally)\b/i.test(ending);
   if (!hasUnresolvedChoice || !endingResolvesChoice) return { premise, ending, conflict };
-  const alignedPremise = /\\b(unresolved until the climax|resolved during the climax)\\b/i.test(premise)
+  const alignedPremise = /\b(unresolved until the climax|resolved during the climax)\b/i.test(premise)
     ? premise
     : `${premise.trim()} The central decision remains unresolved until the climax and is made only when the climax threat becomes immediate.`;
-  const alignedConflict = /\\b(deadline|before|within|by the time|countdown)\\b/i.test(conflict)
+  const alignedConflict = /\b(deadline|before|within|by the time|countdown)\b/i.test(conflict)
     ? conflict
     : `${conflict.trim()} The story-clock deadline culminates in the same immediate threat resolved by the protagonist's climactic decision.`;
   return { premise: alignedPremise, ending: ending.trim(), conflict: alignedConflict };
@@ -626,10 +626,20 @@ FIELD REQUIREMENTS:
 Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
 Write structural plot fields in concise canonical English. Put natural Burmese character display names only in localized_name_my. All required fields must be meaningful and non-empty.`;
 
+  const ideaResponseSchema = structuredClone(STORY_IDEAS_SCHEMA) as Record<string, unknown>;
+  const ideaItems = (ideaResponseSchema.properties as Record<string, unknown>).ideas as Record<string, unknown>;
+  const ideaItemSchema = ideaItems.items as Record<string, unknown>;
+  const ideaProperties = ideaItemSchema.properties as Record<string, unknown>;
+  ideaProperties.tone_and_pov = {
+    type: 'STRING',
+    description: 'Mandatory narrative tone and explicit point of view calibrated to genre and target audience.',
+  };
+
   const raw = await executeStudioStructuredJson<{
     ideas: Array<{
       title: string;
       genre: string;
+      tone_and_pov?: string;
       core_premise: string;
       setting_and_era: string;
       main_theme: string;
@@ -648,7 +658,7 @@ Write structural plot fields in concise canonical English. Put natural Burmese c
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
       userPrompt: prompt,
-      responseSchema: STORY_IDEAS_SCHEMA,
+      responseSchema: ideaResponseSchema,
       thinkingLevel: 'LOW',
       signal: byok.signal,
       processScope: 'process_01',
@@ -691,7 +701,7 @@ Write structural plot fields in concise canonical English. Put natural Burmese c
     source_tag: 'USER INPUT',
     created_at: ts,
     updated_at: ts,
-  }));
+  } as StoryIdeaItem)];
 }
 
 export async function generateStoryConceptDirect(

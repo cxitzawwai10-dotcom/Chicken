@@ -950,7 +950,14 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
     }),
   });
   assert.equal(generatedIdeas.length, 1);
-  assert.equal(generatedIdeas[0].title, 'The Thanlyin Signal');\n  assert.ok((generatedIdeas[0] as StoryIdeaItem & { tone_and_pov?: string }).tone_and_pov?.trim());\n  assert.match(generatedIdeas[0].setting_and_era, /Thanlyin/i);\n  assert.doesNotMatch(generatedIdeas[0].setting_and_era, /Thanlyin-inspired/i);\n  assert.match(generatedIdeas[0].core_premise, /unresolved until the climax/i);\n  assert.match(generatedIdeas[0].planned_ending, /At the climax/i);\n  assert.match(generatedIdeas[0].central_conflict, /same immediate threat/i);\n  assert.ok(project.story_input.tone_and_pov.trim());
+  assert.equal(generatedIdeas[0].title, 'The Thanlyin Signal');
+  assert.ok((generatedIdeas[0] as StoryIdeaItem & { tone_and_pov?: string }).tone_and_pov?.trim());
+  assert.match(generatedIdeas[0].setting_and_era, /Thanlyin/i);
+  assert.doesNotMatch(generatedIdeas[0].setting_and_era, /Thanlyin-inspired/i);
+  assert.match(generatedIdeas[0].core_premise, /unresolved until the climax/i);
+  assert.match(generatedIdeas[0].planned_ending, /At the climax/i);
+  assert.match(generatedIdeas[0].central_conflict, /same immediate threat/i);
+  assert.ok(project.story_input.tone_and_pov.trim());
   assert.match(String(seenContexts[0]?.prompt), /exactly ONE/);
   assert.match(String(seenContexts[0]?.prompt), /QUALITY ACCEPTANCE RULES/);\n  assert.match(String(seenContexts[0]?.prompt), /tone_and_pov: mandatory, never empty/i);\n  assert.match(String(seenContexts[0]?.prompt), /reserve the actual choice for the climax/i);
   assert.match(String(seenContexts[0]?.prompt), /beginning, development, climax direction, and ending/);
