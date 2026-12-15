@@ -14,7 +14,7 @@ import {
   normalizeBlueprintSceneTimeCanon,
   validateBlueprintReadyForApproval,
 } from './blueprintEngine';
-import { resolveApprovedBlueprintVersion } from './blueprintHash';
+import { computeBlueprintContentHash, resolveApprovedBlueprintVersion } from './blueprintHash';
 import { buildApprovedEnvironmentIdentityLock } from './canonContext';
 import { validateApprovedNovelSnapshotForProcess02Sync } from './twoStageProcess';
 import { BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES, BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, BLUEPRINT_SCENE_TIME_CANON_SCHEMA, BLUEPRINT_CHAPTER_OUTLINES_SECTION_TIME_SCHEMA, PROCESS02_SCENE_TIME_CANON_SCHEMA } from './ai/studioAiClient';
@@ -723,6 +723,17 @@ test('normalizeProject cleanly migrates complete legacy project and fails closed
   legacyVersion.migrated_from_legacy = true;
   (legacyVersion.main_story_info as unknown as Record<string, unknown>).art_visual_style =
     'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
+  // Re-stamp the legacy version after adding its explicit visual style so its stored hash
+  // matches the complete payload and pointer-integrity validation can accept the migration.
+  legacyVersion.content_hash = computeBlueprintContentHash({
+    main_story_info: legacyVersion.main_story_info,
+    story_structure: legacyVersion.story_structure,
+    character_architecture: legacyVersion.character_architecture,
+    world_building: legacyVersion.world_building,
+    plot_architecture: legacyVersion.plot_architecture,
+    ending_architecture: legacyVersion.ending_architecture,
+    chapter_outlines: legacyVersion.chapter_outlines,
+  });
   completeLegacy.story_blueprint = legacyBlueprint;
 
   const migrated = normalizeProject(completeLegacy);
