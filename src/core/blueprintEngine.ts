@@ -645,6 +645,29 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
   return next;
 }
 
+function preserveBlueprintSceneTimeCanonRequirement(
+  source: BlueprintWorldBuilding,
+  target: BlueprintWorldBuilding
+): BlueprintWorldBuilding {
+  const requiresSceneTimeCanon =
+    /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
+      source.atmosphere_and_culture
+    );
+  if (!requiresSceneTimeCanon) return structuredClone(target);
+
+  const atmosphere = target.atmosphere_and_culture
+    .replace(/(?:^|\n)Approved Blueprint scene time canon:.*$/m, '')
+    .replace(/(?:^|\n)Blueprint scene time canon required: true$/m, '')
+    .trim();
+  return {
+    ...structuredClone(target),
+    atmosphere_and_culture: [
+      atmosphere,
+      'Blueprint scene time canon required: true',
+    ].filter(Boolean).join('\n'),
+  };
+}
+
 export function applyGeneratedStoryBlueprint(
   project: NovelProject,
   payload: BlueprintPayloadInput,
@@ -1706,6 +1729,7 @@ export function restoreBlueprintVersionTransaction(
   const nextVersionNum =
     Math.max(baseBp.current_version_number, ...baseBp.versions.map((v) => v.version_number)) + 1;
   const restoredVersionId = nextUniqueId(next, 'BVER');
+  const restoredWorldBuilding = preserveBlueprintSceneTimeCanonRequirement(baseBp.world_building, targetVer.world_building);
 
   const restoredRecord = stampVersionHash({
     version_id: restoredVersionId,
@@ -1717,7 +1741,7 @@ export function restoreBlueprintVersionTransaction(
     main_story_info: structuredClone(targetVer.main_story_info),
     story_structure: structuredClone(targetVer.story_structure),
     character_architecture: structuredClone(targetVer.character_architecture),
-    world_building: structuredClone(targetVer.world_building),
+    world_building: structuredClone(restoredWorldBuilding),
     plot_architecture: structuredClone(targetVer.plot_architecture),
     ending_architecture: structuredClone(targetVer.ending_architecture),
     chapter_outlines: structuredClone(targetVer.chapter_outlines),
@@ -1787,6 +1811,7 @@ export function saveCompleteStoryBlueprintDraft(
     1
   );
 
+  const draftWorldBuilding = preserveBlueprintSceneTimeCanonRequirement(baseBlueprint.world_building, draft.world_building);
   const normalizedOutlines = draft.chapter_outlines.map((co, idx) => ({
     ...co,
     chapter_number: idx + 1,
@@ -1808,7 +1833,7 @@ export function saveCompleteStoryBlueprintDraft(
     main_story_info: structuredClone(draft.main_story_info),
     story_structure: structuredClone(draft.story_structure),
     character_architecture: structuredClone(draft.character_architecture),
-    world_building: structuredClone(draft.world_building),
+    world_building: structuredClone(draftWorldBuilding),
     plot_architecture: structuredClone(draft.plot_architecture),
     ending_architecture: structuredClone(draft.ending_architecture),
     chapter_outlines: structuredClone(normalizedOutlines),
@@ -1824,6 +1849,7 @@ export function saveCompleteStoryBlueprintDraft(
 
   const nextBlueprint: StoryBlueprintRecord = {
     ...structuredClone(draft),
+    world_building: structuredClone(draftWorldBuilding),
     blueprint_id:
       baseBlueprint.blueprint_id || draft.blueprint_id || `BP_${next.project.project_id}`,
     current_version_number: nextVersionNum,
