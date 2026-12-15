@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
-import { resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
+import { assertStoryInputQualityGate, buildStoryInputProfilePromptContext, normalizeStoryIdeaDecisionTiming, resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
+import { runNovelCreationPipeline } from '../src/core/autoPipeline';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from '../src/core/storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from '../src/core/novelOutlineEngine';
 import { createProductionSampleStudioProject } from '../src/core/testHelpers';
@@ -37,6 +38,7 @@ test('FreeModel E2E exposes every active Chicken story-creation and production m
     'generate_ideas_direct_video',
     'ai_novel_creation_novel',
     'ai_novel_creation_direct_video',
+    'story_input_novel',
     'story_input_direct_video',
   ]);
   assert.deepEqual(resolveFreeModelE2EMode('generate_ideas_novel'), {
@@ -49,7 +51,12 @@ test('FreeModel E2E exposes every active Chicken story-creation and production m
     storyCreationMode: 'ai_novel_creation',
     productionMode: 'direct_video',
   });
-  assert.equal(resolveFreeModelE2EMode('story_input_direct_video').mode, 'story_input_direct_video');
+  assert.deepEqual(resolveFreeModelE2EMode('story_input_novel'), {
+    mode: 'story_input_novel', storyCreationMode: 'ai_novel_creation', productionMode: 'novel',
+  });
+  assert.deepEqual(resolveFreeModelE2EMode('story_input_direct_video'), {
+    mode: 'story_input_direct_video', storyCreationMode: 'generate_ideas', productionMode: 'direct_video',
+  });
   assert.throws(() => resolveFreeModelE2EMode('invalid'), /Unsupported FreeModel E2E mode/);
   assert.throws(() => resolveFreeModelE2EMode(undefined), /Unsupported FreeModel E2E mode/);
 });
@@ -62,7 +69,7 @@ test('Direct Video mode aliases resolve to the Blueprint-only production route',
   assert.equal(resolveFreeModelE2EMode('ai_novel_creation_direct_video').productionMode, 'direct_video');
 });
 
-test('story_input_direct_video bypasses Stage 0 and preserves the raw Story Input premise', async () => {
+test('story_input_novel and story_input_direct_video both bypass Stage 0 and route correctly', async () => {
   const calls: string[] = [];
   const premise = 'ရန်ကုန်မြို့တွင် မိုးရာသီအတွင်း ပျောက်ဆုံးသွားသော မိသားစုစာတစ်စောင်ကို ရှာဖွေသည့် ဇာတ်လမ်း။';
   const base: StoryInputForm = {
@@ -75,9 +82,15 @@ test('story_input_direct_video bypasses Stage 0 and preserves the raw Story Inpu
     return SAMPLE_IDEA;
   });
   const rawInput = buildRawStoryInput(base, premise);
+  const novelRoutedIdea = await runGenerateIdeaStageForMode('story_input_novel', async () => {
+    calls.push('Novel Generate Idea'); return SAMPLE_IDEA;
+  });
   assert.equal(routedIdea, null);
+  assert.equal(novelRoutedIdea, null);
   assert.deepEqual(calls, []);
   assert.equal(rawInput.raw_idea, premise);
+  assert.equal(resolveFreeModelE2EMode('story_input_novel').productionMode, 'novel');
+  assert.equal(resolveFreeModelE2EMode('story_input_direct_video').productionMode, 'direct_video');
 });
 
 test('story_input_direct_video rejects an empty raw premise instead of substituting defaults', () => {
@@ -89,6 +102,78 @@ test('story_input_direct_video rejects an empty raw premise instead of substitut
   assert.throws(() => buildRawStoryInput(base, '  '), /INPUT_STORY_INPUT is required/);
 });
 
+
+
+test('decision timing normalization avoids duplicate climax prefix and never rewrites premise/conflict semantics', () => {
+  const premise = 'The protagonist has already decided to sell the family land before the climax.';
+  const conflict = 'The buyer pressures the family before the deadline.';
+  const result = normalizeStoryIdeaDecisionTiming(premise, 'At the climax, she refuses the sale.', conflict);
+  assert.equal(result.ending, 'At the climax, she refuses the sale.');
+  assert.equal(result.premise, premise);
+  assert.equal(result.conflict, conflict);
+  assert.equal(normalizeStoryIdeaDecisionTiming(premise, 'She refuses the sale.', conflict).ending,
+    'At the climax, She refuses the sale.');
+});
+
+test('Story Input Quality Gate blocks missing funding, ownership, debt/lien, and antagonist motive facts', () => {
+  for (const field of ['funding_source', 'asset_legal_ownership', 'debt_or_lien_status', 'antagonist_motive_and_outcome']) {
+    assert.throws(() => assertStoryInputQualityGate({
+      missing_information_report: [{
+        field, question_my: 'ဤအချက်ကို ရှင်းလင်းပေးပါ။', importance: 'required', status: 'missing', user_answer: null,
+      }],
+      contradictions_detected: [],
+    }), new RegExp(field));
+  }
+});
+
+test('structured Story Input profile context carries extracted facts and user-defined facts', () => {
+  const profile = {
+    extracted_title: 'The Family Wharf', extracted_genres: ['Drama'], extracted_setting: 'Yangon',
+    extracted_themes: ['Ownership'], extracted_characters: ['Aung Kyaw'],
+    extracted_conflict: 'A disputed wharf sale', extracted_ending: 'The sale is halted after the legal owner intervenes',
+    user_defined_facts: [
+      "The repair fund comes from Aung Kyaw's documented savings.",
+      'The wharf is jointly owned by two siblings.', 'A registered lien remains unpaid.',
+      'The buyer wants access to the river route for a private logistics contract.',
+    ],
+    ai_suggestions: ['A possible courtroom confrontation.'], contradictions_detected: [],
+    initial_story_concept: 'A family ownership drama.', missing_information_report: [], validated_at: null,
+  };
+  const context = buildStoryInputProfilePromptContext(profile);
+  for (const fact of profile.user_defined_facts) assert.ok(context.includes(fact));
+  assert.ok(context.includes('A possible courtroom confrontation.'));
+});
+
+test('Stage 2 Story Concept is never called when the shared Story Input Quality Gate fails', async () => {
+  const project = createProductionSampleStudioProject('E2E_STAGE2_GATE_BLOCK');
+  project.story_input.raw_idea = 'A family disputes ownership of a riverside warehouse.';
+  let conceptCalls = 0;
+  const executedStages: string[] = [];
+  const result = await runNovelCreationPipeline(project, {
+    stepDelayMs: 0, onStageExecute: (stage) => executedStages.push(stage),
+    aiGenerators: {
+      generateStoryIdeas: async () => [SAMPLE_IDEA],
+      interpretStoryInput: async () => ({
+        extracted_title: 'Riverside Warehouse', extracted_genres: ['Drama'], extracted_setting: 'Yangon',
+        extracted_themes: ['Ownership'], extracted_characters: ['Aung Kyaw'],
+        extracted_conflict: 'A disputed warehouse sale', extracted_ending: null,
+        user_defined_facts: [], ai_suggestions: [], contradictions_detected: [],
+        initial_story_concept: 'A family ownership drama.',
+        missing_information_report: [{
+          field: 'asset_legal_ownership', question_my: 'ဂိုဒေါင်၏ တရားဝင်ပိုင်ရှင်မှာ မည်သူနည်း။',
+          importance: 'required', status: 'missing', user_answer: null,
+        }],
+        validated_at: null,
+      }),
+      generateStoryConcept: async () => { conceptCalls += 1; throw new Error('Stage 2 must not run.'); },
+    },
+  });
+  assert.equal(result.completed, false);
+  assert.match(result.blockedReason ?? '', /Story Input quality gate blocked.*asset_legal_ownership/);
+  assert.equal(conceptCalls, 0);
+  assert.equal(executedStages.includes('developing_story_concept'), false);
+});
+
 test('Story Input quality gate blocks unresolved required fields and contradictions before Concept/Outline', () => {
   assert.throws(() => assertStoryInputQualityGate({
     missing_information_report: [
@@ -98,7 +183,7 @@ test('Story Input quality gate blocks unresolved required fields and contradicti
   }), /required information unresolved: main_characters/);
   assert.throws(() => assertStoryInputQualityGate({
     missing_information_report: [],
-    contradictions_detected: ['ဇာတ်ကောင်၏ အသက်အရွယ် အချက်အလက် မတူညီပါ။'],
+    contradictions_detected: ['The protagonist commits to the sale in Act 1 before the climax, contradicting the stated unresolved decision.'],
   }), /contradictions detected/);
   assert.doesNotThrow(() => assertStoryInputQualityGate({
     missing_information_report: [

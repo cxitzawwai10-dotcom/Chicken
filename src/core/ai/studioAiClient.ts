@@ -583,25 +583,73 @@ function normalizeStoryIdeaLocation(title: string, premise: string, setting: str
     : `Grounded in the real-world location of ${namedPlace}; ${withoutContradictoryQualifier}`;
 }
 
-function normalizeStoryIdeaDecisionTiming(premise: string, ending: string, conflict: string): {
-  premise: string;
-  ending: string;
-  conflict: string;
+export function normalizeStoryIdeaDecisionTiming(premise: string, ending: string, conflict: string): {
+  premise: string; ending: string; conflict: string;
 } {
-  const hasUnresolvedChoice = /\b(must choose|must decide|faces a choice|cannot decide|whether to)\b/i.test(premise);
-  const endingResolvesChoice = /\b(chooses|decides|chooses to|ultimately|in the climax|at the climax|finally)\b/i.test(ending);
-  const normalizedEnding = /^\\s*at the climax\\b/i.test(ending.trim())
-    ? ending.trim()
-    : `At the climax, ${ending.trim().replace(/^[,:\\s]+/, '')}`;
-  if (!hasUnresolvedChoice || !endingResolvesChoice) return { premise, ending: normalizedEnding, conflict };
-  const alignedPremise = /\b(unresolved until the climax|resolved during the climax)\b/i.test(premise)
-    ? premise
-    : `${premise.trim()} The central decision remains unresolved until the climax and is made only when the climax threat becomes immediate.`;
-  const alignedConflict = /same immediate threat/i.test(conflict)
-    ? conflict
-    : `${conflict.trim()} The story-clock deadline culminates in the same immediate threat resolved by the protagonist's climactic decision.`;
-  return { premise: alignedPremise, ending: normalizedEnding, conflict: alignedConflict };
+  const trimmedEnding = ending.trim();
+  const normalizedEnding = /^\s*at the climax\b/i.test(trimmedEnding)
+    ? trimmedEnding
+    : `At the climax, ${trimmedEnding.replace(/^[,:\s]+/, '')}`;
+  const explicitlyUnresolvedBeforeClimax =
+    /\b(has not decided|hasn't decided|remains undecided|is still undecided)\b/i.test(premise) &&
+    /\bacts?\s*1\s*[–-]\s*2\b/i.test(premise);
+  const climaxResolvesChoice =
+    /^\s*at the climax\b/i.test(trimmedEnding) &&
+    /\b(chooses?|decides?|reveals?|exposes?|refuses?|accepts?|commits?|terminates?|revokes?|cancels?)\b/i.test(trimmedEnding);
+  const normalizedPremise = explicitlyUnresolvedBeforeClimax && climaxResolvesChoice &&
+    !/\bunresolved until the climax\b/i.test(premise)
+      ? `${premise.trim()} The central decision remains unresolved until the climax.`
+      : premise;
+  const conflictTerms = new Set((conflict.toLowerCase().match(/[a-z]{5,}/g) ?? []));
+  const sharedCausalTerms = [...conflictTerms].filter((term) => trimmedEnding.toLowerCase().includes(term)).length;
+  const conflictHasGoal = /\b(wants? to|seeks? to|plans? to|intends? to|must)\b/i.test(conflict);
+  const conflictHasDeadline = /\b(before|by|until|deadline|next storm)\b/i.test(conflict);
+  const endingResolvesConflict = /\b(terminates?|revokes?|cancels?|exposes?|reveals?|proves?|abandons?|withdraws?)\b/i.test(trimmedEnding);
+  const normalizedConflict = explicitlyUnresolvedBeforeClimax && climaxResolvesChoice &&
+    conflictHasGoal && conflictHasDeadline && endingResolvesConflict && sharedCausalTerms >= 2 &&
+    !/same immediate threat/i.test(conflict)
+      ? `${conflict.trim()} The story-clock deadline culminates in the same immediate threat resolved by the protagonist's climactic decision.`
+      : conflict;
+  // Semantic clarification is limited to an explicit Act 1–2 undecided state and a
+  // matching climax resolution/deadline. Early-decision contradictions remain untouched.
+  return { premise: normalizedPremise, ending: normalizedEnding, conflict: normalizedConflict };
 }
+
+export function assertStoryInputQualityGate(
+  profile: Pick<StoryInputProfile, 'missing_information_report' | 'contradictions_detected'>
+): void {
+  const report = Array.isArray(profile?.missing_information_report) ? profile.missing_information_report : null;
+  const contradictions = Array.isArray(profile?.contradictions_detected) ? profile.contradictions_detected : null;
+  const validReport = report?.every((item) =>
+    Boolean(item) && typeof item.field === 'string' && item.field.trim().length > 0 &&
+    typeof item.question_my === 'string' &&
+    (item.importance === 'required' || item.importance === 'recommended') &&
+    (item.status === 'missing' || item.status === 'resolved' || item.status === 'unknown')
+  );
+  if (!report || !contradictions || !validReport || !contradictions.every((item) => typeof item === 'string')) {
+    throw new Error('Story Input quality gate blocked: missing-information or contradiction report is unavailable or malformed.');
+  }
+  const unresolvedRequired = report.filter((item) => item.importance === 'required' && item.status !== 'resolved');
+  const unresolvedContradictions = contradictions.map((item) => item.trim()).filter(Boolean);
+  if (unresolvedRequired.length || unresolvedContradictions.length) {
+    const details = [
+      unresolvedRequired.length ? `required information unresolved: ${unresolvedRequired.map((item) => item.field).join(', ')}` : '',
+      unresolvedContradictions.length ? `contradictions detected: ${unresolvedContradictions.join('; ')}` : '',
+    ].filter(Boolean).join('; ');
+    throw new Error(`Story Input quality gate blocked before Concept/Outline: ${details}.`);
+  }
+}
+
+export function buildStoryInputProfilePromptContext(profile: StoryInputProfile | null | undefined): string {
+  return JSON.stringify(profile ?? null, null, 2);
+}
+
+const STORY_INPUT_FACT_PRESERVATION_RULES = `AUTHOR FACT PRESERVATION (MANDATORY):
+- Treat extracted facts and user_defined_facts from INPUT PROFILE as authoritative user-provided facts; preserve meaning and causal relationships through Concept, Macro Outline, and Blueprint.
+- Preserve stated funding/resource source, legal asset ownership and shares, transfer/consent authority, debt/lien status, antagonist/buyer motive, intended action, constraints, and causal climax resolution.
+- AI suggestions are not user-confirmed canon. Never promote them to facts.
+- Never invent missing funding, ownership rights, debt/lien status, motives, permissions, or causal outcomes. Keep unknowns unresolved and do not contradict the Interpreter report.`;
+
 
 export async function generateStoryIdeasDirect(
   project: NovelProject,
@@ -717,8 +765,11 @@ export async function generateStoryConceptDirect(
 ): Promise<StoryConceptState> {
   const prompt = `Develop a cohesive Story Concept for Cinematic AI Studio.
 ${buildBurmeseCharacterEnglishCoreInstruction()}
+${STORY_INPUT_FACT_PRESERVATION_RULES}
 STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
+INPUT PROFILE & USER-DEFINED FACTS:
+${buildStoryInputProfilePromptContext(project.input_profile)}
 SELECTED IDEA:
 ${JSON.stringify(selectedIdea ?? null, null, 2)}
 VISUAL STYLE DIRECTION:
@@ -768,8 +819,9 @@ Perform MODULE 01 (INPUT INTERPRETER) tasks:
 1. Extract title, genre, setting, theme, characters, conflict, and ending. Put "unknown" if not specified by the user.
 2. Separate strict user_defined_facts from optional ai_suggestions (in Burmese).
 3. Detect genuine contradictions and gaps. IMPORTANT TIMELINE RULE: planned_ending describes the climax/ending resolution of the premise's unresolved dilemma. It is NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2 and planned_ending states the choice they finally make at the climax. Treat that as a coherent unresolved-to-resolved timeline. Report a decision-timing contradiction only when the premise already makes the supposedly unresolved choice before the climax, the ending places the choice before its stated climax, or the ending does not resolve the dilemma consistently. This timeline rule does NOT excuse contradictions in other facts or missing essential information.
-4. Produce a Missing Information Report with helpful Burmese questions so the user can clarify missing elements before building Story Architecture. Keep the Story Input Quality Gate fail-closed: unresolved genuine contradictions and missing required facts must remain reported and must not be silently inferred, defaulted, or waived.
-5. Summarize an Initial Story Concept in Burmese (DO NOT write novel chapters or prose yet).
+4. When the plot depends on money, funding, tools, transport, property, or other resources, verify the exact source and owner of each resource. When an asset is disputed, require legal owner, ownership shares, transfer/consent authority, and debt/lien status. When an antagonist or buyer drives the conflict, require concrete motive, intended action, constraints, and causal ending outcome. Add unresolved required Missing Information Report entries with stable field names such as funding_source, asset_legal_ownership, asset_transfer_authority, debt_or_lien_status, and antagonist_motive_and_outcome whenever relevant facts are absent or ambiguous. Do not require irrelevant fields when the plot does not depend on them.
+5. Produce a Missing Information Report with helpful Burmese questions before Story Architecture. Keep the Story Input Quality Gate fail-closed: unresolved genuine contradictions and missing required facts must remain reported and must not be silently inferred, defaulted, or waived.
+6. Summarize an Initial Story Concept in Burmese (DO NOT write novel chapters or prose yet).
 
 USER STORY INPUT:
 ${JSON.stringify(input, null, 2)}`;
@@ -1981,6 +2033,10 @@ IMPORTANT:
 STORY INPUT & PREFERENCES:
 ${JSON.stringify(project.story_input, null, 2)}
 
+${STORY_INPUT_FACT_PRESERVATION_RULES}
+INPUT PROFILE & USER-DEFINED FACTS:
+${buildStoryInputProfilePromptContext(project.input_profile)}
+
 WRITING PREFERENCES:
 ${JSON.stringify(project.writing_preferences ?? null, null, 2)}
 
@@ -2097,6 +2153,7 @@ IMPORTANT:
 - Do NOT write full chapter prose. Produce the structured Blueprint and ALL ${targetChapters} chapter outlines in concise canonical English, except natural Burmese localized character names in localized_name_my.
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must include concise purpose, 2–4 key events, 1–3 scenes, involved Character IDs, location ID, conflict, emotional change, one reveal/foreshadowing item where relevant, continuity dependency, and ending hook/next-chapter link.
+${STORY_INPUT_FACT_PRESERVATION_RULES}
 ${BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES}
 ${BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES}
 - Keep every string short (one concise sentence or phrase); use compact arrays and IDs. Do not repeat story input or outline text. Complete all chapters and close the JSON object.
