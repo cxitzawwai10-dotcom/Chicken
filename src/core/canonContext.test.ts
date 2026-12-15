@@ -1014,8 +1014,10 @@ function createEnvironmentLockedProject(weatherCue = 'rainy') {
   const project = createVoiceApprovedProject();
   project.story_input.raw_idea = 'A missing archive record in 1998 Yangon';
   project.story_input.setting_and_era = 'Yangon, 1998';
-  project.writing_preferences.chronology_notes = '';
-  project.writing_preferences.special_instructions = '';
+  if (project.writing_preferences) {
+    project.writing_preferences.chronology_notes = '';
+    project.writing_preferences.special_instructions = '';
+  }
   project.story_bible.timeline_chronology = '';
   project.story_bible.custom_instructions = '';
   if (project.story_blueprint) {
