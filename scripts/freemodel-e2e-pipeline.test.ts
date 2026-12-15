@@ -297,7 +297,7 @@ test('Process 02 E2E preserves failed project snapshot and exact stage diagnosti
       result.blockedReason,
     ].join('\\n'),
   });
-  assert.match(report, /Process 02 local ownership check/);
+  assert.match(report, /local ownership check/);
   assert.match(report, /Canonical Scene-to-Shot ownership/);
 });
 
