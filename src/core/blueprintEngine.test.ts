@@ -757,6 +757,21 @@ test('normalizeProject cleanly migrates complete legacy project and fails closed
   assert.equal(recovered.story_blueprint?.approved_version_id, null);
   assert.equal(recovered.story_blueprint?.migration_review_required, true);
   assert.equal(resolveApprovedBlueprintVersion(recovered.story_blueprint), null);
+
+  // Missing explicit visual style remains a hard approval blocker even when the
+  // legacy version hash is internally consistent.
+  const missingStyle = structuredClone(completeLegacy);
+  const missingStyleBlueprint = missingStyle.story_blueprint!;
+  delete (missingStyleBlueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style;
+  const missingStyleVersion = missingStyleBlueprint.versions[0];
+  delete (missingStyleVersion.main_story_info as unknown as Record<string, unknown>).art_visual_style;
+  missingStyleVersion.content_hash = computeBlueprintContentHash(missingStyleVersion);
+  const rejectedMissingStyle = normalizeProject(missingStyle);
+  assert.equal(rejectedMissingStyle.story_blueprint?.status, 'under_review');
+  assert.equal(rejectedMissingStyle.story_blueprint?.approved_version_id, null);
+  assert.equal(rejectedMissingStyle.story_blueprint?.approved_content_hash, null);
+  assert.equal(rejectedMissingStyle.story_blueprint?.migration_review_required, true);
+  assert.equal(resolveApprovedBlueprintVersion(rejectedMissingStyle.story_blueprint), null);
 });
 
 
