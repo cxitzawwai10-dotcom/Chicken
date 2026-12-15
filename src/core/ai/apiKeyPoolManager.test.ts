@@ -598,6 +598,7 @@ test('Cancel stops queued requests immediately while preserving prior completed 
   let project = createEmptyProject('PROJ_RESUME_01', 'Resume Checkpoint Story');
   project.story_input.raw_idea = 'မိုးည ရန်ကုန် စုံထောက်ဝတ္ထု';
   const bp = buildBlueprintFromProjectFields(project);
+  (bp.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.";
   bp.main_story_info.title = 'Resume Checkpoint Story';
   bp.main_story_info.premise = 'A detective uncovers a hidden brass key during a monsoon night.';
   bp.plot_architecture.central_conflict = 'Past secrets collide with a modern disappearance.';

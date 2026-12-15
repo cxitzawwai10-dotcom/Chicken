@@ -14,7 +14,7 @@ import { configureStoragePaths, getProjectAccessForUser, saveProjectForUser } fr
 import { configureReferenceStorageDir } from './referenceStorage';
 
 function makeValidBlueprintPayload(): BlueprintPayloadInput {
-  return {
+  const payload: BlueprintPayloadInput = {
     main_story_info: {
       title: 'မိုးစက်ပုံပြင်',
       genre: ['Mystery'],
@@ -127,6 +127,9 @@ function makeValidBlueprintPayload(): BlueprintPayloadInput {
       },
     ],
   };
+  (payload.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
+  return payload;
 }
 
 test('PUT /api/projects/:id handler enforces optimistic concurrency, blueprint integrity, and local .studio_data atomic persistence', () => {

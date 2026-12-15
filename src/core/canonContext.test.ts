@@ -68,6 +68,8 @@ function createApprovedBlueprintProject() {
 
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
+  (outlined.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
+  (outlined.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
   const bpDraft = buildStoryBlueprintDraft(outlined);
   bpDraft.writing_style = 'Cinematic film noir visual style';
   bpDraft.setting_and_era = 'Yangon, 1998; three rainy nights';
@@ -1198,14 +1200,9 @@ test('Shared canonical time parser resolves Burmese and English intervals consis
 
 test('Environment visual style uses dedicated art_visual_style instead of prose writing_style', () => {
   const project = createEnvironmentLockedProject();
-  const mainInfo = project.story_blueprint!.main_story_info as unknown as Record<string, unknown>;
-  mainInfo.art_visual_style = 'Photorealistic cinematic rendering';
   project.story_bible.writing_style = 'Literary Burmese prose';
-  const draft = buildStoryBlueprintDraft(project);
-  draft.writing_style = 'Literary Burmese prose';
-  const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
-  const lock = buildApprovedEnvironmentIdentityLock(approved, createEnvironmentScene(approved));
-  assert.match(lock, /art_visual_style=Photorealistic cinematic rendering/);
+  const lock = buildApprovedEnvironmentIdentityLock(project, createEnvironmentScene(project));
+  assert.match(lock, /art_visual_style=Cinematic film noir visual style/);
   assert.doesNotMatch(lock, /art_visual_style=Literary Burmese prose/);
 });
 

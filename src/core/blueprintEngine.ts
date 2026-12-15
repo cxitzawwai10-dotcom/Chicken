@@ -49,7 +49,12 @@ function nextUniqueId(project: NovelProject, prefix: string): string {
 }
 
 export interface BlueprintPayloadInput {
-  main_story_info: BlueprintMainStoryInfo;
+  main_story_info: BlueprintMainStoryInfo & {
+    art_visual_style?: string;
+    visual_style?: string;
+    art_style?: string;
+    animation_style?: string;
+  };
   story_structure: BlueprintStoryStructure;
   character_architecture: BlueprintCharacterArchitectureEntry[];
   world_building: BlueprintWorldBuilding;
@@ -784,7 +789,26 @@ export function applyGeneratedStoryBlueprint(
   const prevVersion = prevBlueprint?.current_version_number ?? 0;
   const newVersionNum = prevVersion + 1;
 
-  let constructed = buildBlueprintFromProjectFields(next, payload);
+  const generatedMainInfo = payload.main_story_info as BlueprintMainStoryInfo & {
+    art_visual_style?: string;
+    visual_style?: string;
+    art_style?: string;
+    animation_style?: string;
+  };
+  const generatedVisualStyle = [
+    generatedMainInfo.art_visual_style,
+    generatedMainInfo.visual_style,
+    generatedMainInfo.art_style,
+    generatedMainInfo.animation_style,
+  ].find((value) => typeof value === 'string' && value.trim().length > 0)?.trim();
+  const normalizedPayload: BlueprintPayloadInput = {
+    ...payload,
+    main_story_info: {
+      ...payload.main_story_info,
+      ...(generatedVisualStyle ? { art_visual_style: generatedVisualStyle } : {}),
+    },
+  };
+  let constructed = buildBlueprintFromProjectFields(next, normalizedPayload);
   constructed.current_version_number = newVersionNum;
   constructed.status = 'under_review';
   // Preserve existing verified canon pointer while new draft is under review!
@@ -1537,6 +1561,39 @@ export function validateBlueprintReadyForApproval(
   }
   if (!bp.ending_architecture.planned_ending.trim()) {
     return { valid: false, reason: 'Blueprint Ending Architecture is required.' };
+  }
+  const mainInfo = bp.main_story_info as BlueprintMainStoryInfo & {
+    art_visual_style?: string;
+    visual_style?: string;
+    animation_style?: string;
+  };
+  const visualStyle = [mainInfo.art_visual_style, mainInfo.visual_style, mainInfo.animation_style]
+    .find((value) => typeof value === 'string' && value.trim().length > 0)?.trim();
+  if (!visualStyle) {
+    return {
+      valid: false,
+      reason: 'Blueprint requires an explicit art_visual_style (or visual_style/animation_style) separate from prose writing_style.',
+    };
+  }
+  if (!/(anime|manga|cartoon|toon|watercolou?r|photoreal(?:istic)?|hyperreal(?:istic)?|film\s*noir|\b2d\b|two[- ]dimensional|\b3d\b|three[- ]dimensional|cgi|stop[- ]motion)/i.test(visualStyle)) {
+    return {
+      valid: false,
+      reason: 'Blueprint art/visual style must identify a concrete medium or recognizable visual treatment (for example live-action photorealistic, film noir, 2D, 3D CGI, anime, watercolor, or stop-motion).',
+    };
+  }
+  const visualStyleCompleteness = [
+    { label: 'lighting direction', pattern: /light(?:ing)?|illumination|lantern|tungsten|candle|neon|sunlight|moonlight/i },
+    { label: 'camera/film aesthetic', pattern: /camera|lens|35mm|anamorphic|film|cinematic|depth of field|dof/i },
+    { label: 'color palette', pattern: /colou?r|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted/i },
+  ];
+  const missingVisualElements = visualStyleCompleteness
+    .filter(({ pattern }) => !pattern.test(visualStyle))
+    .map(({ label }) => label);
+  if (missingVisualElements.length > 0) {
+    return {
+      valid: false,
+      reason: `Blueprint art_visual_style must specify lighting, camera/film aesthetic, and color palette; missing: ${missingVisualElements.join(', ')}.`,
+    };
   }
   if (bp.character_architecture.length === 0) {
     return { valid: false, reason: 'Blueprint requires at least one character.' };

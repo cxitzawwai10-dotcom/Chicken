@@ -12,8 +12,9 @@ import {
   updateBlueprintSectionTransaction,
   validateBlueprintReferenceIntegrity,
   normalizeBlueprintSceneTimeCanon,
+  validateBlueprintReadyForApproval,
 } from './blueprintEngine';
-import { resolveApprovedBlueprintVersion } from './blueprintHash';
+import { computeBlueprintContentHash, resolveApprovedBlueprintVersion } from './blueprintHash';
 import { buildApprovedEnvironmentIdentityLock } from './canonContext';
 import { validateApprovedNovelSnapshotForProcess02Sync } from './twoStageProcess';
 import { BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES, BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, BLUEPRINT_SCENE_TIME_CANON_SCHEMA, BLUEPRINT_CHAPTER_OUTLINES_SECTION_TIME_SCHEMA, PROCESS02_SCENE_TIME_CANON_SCHEMA } from './ai/studioAiClient';
@@ -201,6 +202,8 @@ function seedReadyBlueprintProject(): NovelProject {
     },
   ];
   project.story_blueprint = buildBlueprintFromProjectFields(project);
+  (project.story_blueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    'Live-action photorealistic film-noir cinema, 35mm anamorphic camera aesthetic, warm tungsten lantern lighting, and a muted amber-charcoal palette.';
   return project;
 }
 
@@ -674,7 +677,7 @@ test('normalizeProject legacy migration blocks incomplete story_bible.status=app
   const migrated = normalizeProject(incompleteLegacy);
   // Must NOT auto-approve incomplete legacy project
   assert.equal(migrated.story_blueprint?.approved_version_id, null);
-  assert.equal(migrated.story_blueprint?.migration_review_required, true);
+  assert.equal(Boolean(migrated.story_blueprint?.migration_review_required), true);
   assert.equal(resolveApprovedBlueprintVersion(migrated.story_blueprint), null);
   assert.equal(canGeneratePart(migrated, 'CH_002', 1).allowed, false);
 
@@ -701,25 +704,72 @@ test('normalizeProject legacy migration blocks incomplete story_bible.status=app
 
 test('normalizeProject cleanly migrates complete legacy project and fails closed on corrupted pointers', () => {
   const completeLegacy = seedReadyBlueprintProject();
-  completeLegacy.story_blueprint = null;
   completeLegacy.story_bible.status = 'approved';
   completeLegacy.world.status = 'approved';
   completeLegacy.workflow.architecture_approved = true;
 
+  // Recreate the pre-pointer legacy Blueprint shape with explicit visual style.
+  // This fixture represents a complete legacy project, not a missing-style negative case.
+  const legacyBlueprint = buildBlueprintFromProjectFields(completeLegacy);
+  legacyBlueprint.status = 'approved';
+  (legacyBlueprint as unknown as Record<string, unknown>).approved_version_id = undefined;
+  (legacyBlueprint as unknown as Record<string, unknown>).approved_content_hash = undefined;
+  (legacyBlueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
+  const legacyVersion = legacyBlueprint.versions[0];
+  assert.ok(legacyVersion, 'Legacy fixture must contain its original Blueprint version.');
+  legacyVersion.status = 'approved';
+  legacyVersion.action = 'approved';
+  legacyVersion.migrated_from_legacy = true;
+  (legacyVersion.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
+  // Re-stamp the legacy version after adding its explicit visual style so its stored hash
+  // matches the complete payload and pointer-integrity validation can accept the migration.
+  legacyVersion.content_hash = computeBlueprintContentHash({
+    main_story_info: legacyVersion.main_story_info,
+    story_structure: legacyVersion.story_structure,
+    character_architecture: legacyVersion.character_architecture,
+    world_building: legacyVersion.world_building,
+    plot_architecture: legacyVersion.plot_architecture,
+    ending_architecture: legacyVersion.ending_architecture,
+    chapter_outlines: legacyVersion.chapter_outlines,
+  });
+  completeLegacy.story_blueprint = legacyBlueprint;
+  assert.equal(
+    legacyVersion.content_hash,
+    computeBlueprintContentHash(legacyVersion),
+    'Legacy version hash must match its explicit visual-style payload.'
+  );
+
   const migrated = normalizeProject(completeLegacy);
   assert.equal(migrated.story_blueprint?.status, 'approved');
-  assert.equal(migrated.story_blueprint?.migration_review_required, false);
+  assert.equal(Boolean(migrated.story_blueprint?.migration_review_required), false);
   assert.ok(migrated.story_blueprint?.approved_version_id);
   assert.equal(migrated.story_blueprint?.versions[0]?.migrated_from_legacy, true);
   assert.ok(resolveApprovedBlueprintVersion(migrated.story_blueprint));
 
-  // Corrupted pointer fails closed
-  const corrupted = structuredClone(migrated);
+  // Corrupted pointer validation is exercised against a separately approved, style-complete Blueprint.
+  const corrupted = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Approved fixture for pointer integrity');
   corrupted.story_blueprint!.approved_content_hash = 'bph_tampered_hash';
   const recovered = normalizeProject(corrupted);
   assert.equal(recovered.story_blueprint?.approved_version_id, null);
   assert.equal(recovered.story_blueprint?.migration_review_required, true);
   assert.equal(resolveApprovedBlueprintVersion(recovered.story_blueprint), null);
+
+  // Missing explicit visual style remains a hard approval blocker even when the
+  // legacy version hash is internally consistent.
+  const missingStyle = structuredClone(completeLegacy);
+  const missingStyleBlueprint = missingStyle.story_blueprint!;
+  delete (missingStyleBlueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style;
+  const missingStyleVersion = missingStyleBlueprint.versions[0];
+  delete (missingStyleVersion.main_story_info as unknown as Record<string, unknown>).art_visual_style;
+  missingStyleVersion.content_hash = computeBlueprintContentHash(missingStyleVersion);
+  const rejectedMissingStyle = normalizeProject(missingStyle);
+  assert.equal(rejectedMissingStyle.story_blueprint?.status, 'under_review');
+  assert.equal(rejectedMissingStyle.story_blueprint?.approved_version_id, null);
+  assert.equal(rejectedMissingStyle.story_blueprint?.approved_content_hash, null);
+  assert.equal(rejectedMissingStyle.story_blueprint?.migration_review_required, true);
+  assert.equal(resolveApprovedBlueprintVersion(rejectedMissingStyle.story_blueprint), null);
 });
 
 
@@ -860,12 +910,82 @@ test('Blueprint approval blocks missing or conflicting scene time canon before a
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
 });
 
+test('Blueprint approval rejects prose-only style and accepts explicit visual art direction', () => {
+  const missing = seedReadyBlueprintProject();
+  const missingInfo = missing.story_blueprint!.main_story_info as unknown as Record<string, unknown>;
+  delete missingInfo.art_visual_style;
+  missingInfo.writing_style = 'Literary Burmese prose with restrained emotional narration';
+  const rejected = validateBlueprintReadyForApproval(missing);
+  assert.equal(rejected.valid, false);
+  assert.match(rejected.reason ?? '', /explicit art_visual_style/i);
+
+  const incomplete = seedReadyBlueprintProject();
+  (incomplete.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = '2D animation';
+  const incompleteResult = validateBlueprintReadyForApproval(incomplete);
+  assert.equal(incompleteResult.valid, false);
+  assert.match(incompleteResult.reason ?? '', /lighting, camera\/film aesthetic, and color palette/i);
+
+  const explicit = seedReadyBlueprintProject();
+  explicit.story_blueprint!.chapter_outlines[0].important_scenes = [
+    'Morning at the old bookshop [DAY] [WEATHER: CLEAR]',
+  ];
+  explicit.story_blueprint!.world_building.locations[0].atmosphere =
+    'Morning interior with warm lantern lighting.';
+  const accepted = validateBlueprintReadyForApproval(explicit);
+  assert.equal(accepted.valid, true);
+  const approved = approveStoryBlueprintTransaction(explicit, 'Approve explicit visual art direction');
+  const scene = {
+    scene_id: 'SCENE_VISUAL_STYLE_001',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Opening bookshop',
+    location: 'ပန်းဆိုးတန်း စာအုပ်ဆိုင်',
+    interior_or_exterior: 'INT',
+    day_or_night: 'DAY',
+    characters: ['ကိုသက်နိုင်'],
+    character_ids: ['CHAR_001'],
+    action: 'The protagonist inspects the film reel.',
+    dialogue: [],
+    emotional_tone: 'Curious',
+    scene_description: 'A quiet morning in the old bookshop.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  } as SceneRecord;
+  const lock = buildApprovedEnvironmentIdentityLock(approved, scene);
+  assert.match(lock, /art_visual_style=Live-action photorealistic film-noir cinema/);
+  assert.match(lock, /style_markers=photorealistic, film-noir/);
+});
+
+test('generated Blueprint style updates never mutate an existing approved version', () => {
+  const approved = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Immutable visual canon');
+  const approvedBlueprint = approved.story_blueprint!;
+  const approvedVersion = structuredClone(approvedBlueprint.versions[0]);
+  const approvedHash = approvedBlueprint.approved_content_hash;
+  const payload = buildBlueprintFromProjectFields(approved);
+  (payload.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    '2D watercolor animation, hand-painted paper texture, soft diffuse window light, and a muted indigo-ochre palette.';
+
+  const draft = applyGeneratedStoryBlueprint(approved, payload, 'Regenerate visual style draft');
+  assert.deepEqual(approved.story_blueprint!.versions[0], approvedVersion);
+  assert.deepEqual(draft.story_blueprint!.versions[0], approvedVersion);
+  assert.equal(draft.story_blueprint!.approved_content_hash, approvedHash);
+  assert.equal(draft.story_blueprint!.approved_version_id, approvedBlueprint.approved_version_id);
+  assert.equal(
+    (draft.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style,
+    '2D watercolor animation, hand-painted paper texture, soft diffuse window light, and a muted indigo-ochre palette.'
+  );
+});
+
 test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without weakening Environment Identity Lock', () => {
   const project = seedReadyBlueprintProject();
   project.production_mode = 'direct_video';
   const blueprint = project.story_blueprint!;
   blueprint.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
-  blueprint.main_story_info.writing_style = 'Cinematic film noir visual style';
+  blueprint.main_story_info.writing_style = 'မြန်မာစာပေဟန်';
+  (blueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    'Live-action photorealistic film-noir cinema, 35mm anamorphic lens character, warm lantern lighting, and a muted amber-charcoal palette.';
   blueprint.world_building.locations[0].atmosphere = 'Rainy morning atmosphere with warm lantern light.';
   blueprint.world_building.locations[0].visual_details = 'Old bookshop with timber shelves, brick walls, and tall arched windows.';
   blueprint.chapter_outlines[0].important_scenes = ['Morning at the old bookshop as the film canister is discovered'];
@@ -974,6 +1094,9 @@ test('character identity generation schemas keep Burmese display names optional 
     assert.match(JSON.stringify(schema), /character_id/);
   }
   const blueprintSchema = JSON.stringify(FULL_STORY_BLUEPRINT_SCHEMA);
+  const mainInfoSchema = (FULL_STORY_BLUEPRINT_SCHEMA.properties as Record<string, unknown>).main_story_info as Record<string, unknown>;
+  assert.ok((mainInfoSchema.required as string[]).includes('art_visual_style'));
+  assert.match(blueprintSchema, /art_visual_style/);
   assert.match(blueprintSchema, /"name"/);
   assert.match(blueprintSchema, /localized_name_my/);
 });

@@ -30,10 +30,15 @@ function seedProjectWithOutline() {
   outlineDraft.central_conflict = project.story_input.central_conflict;
   outlineDraft.planned_ending = project.story_input.planned_ending;
 
-  return applyNovelOutlineDraftToProject(project, outlineDraft, {
+  const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, {
     approve: false,
     sourceTag: 'USER INPUT',
   });
+  const blueprint = buildBlueprintFromProjectFields(outlined);
+  (blueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+    'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
+  outlined.story_blueprint = blueprint;
+  return outlined;
 }
 
 test('buildStoryBlueprintDraft populates Story Bible, Characters, Locations, Rules, Objects cleanly', () => {
