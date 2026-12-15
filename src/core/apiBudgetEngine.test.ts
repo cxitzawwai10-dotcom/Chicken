@@ -11,8 +11,6 @@ import {
 import { AiClientError } from './ai/errors';
 import { createEmptyProject } from './studioEngine';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
-import { approveStoryBlueprintTransaction } from './blueprintEngine';
-import { finalizeApprovedOutlineForPage02 } from './novelOutlineEngine';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 
 function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number; extraObjects?: number; useCanonicalLabels?: boolean; targetChapters?: number; targetChapterNumber?: number }) {
@@ -38,6 +36,7 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
     targetOutline.locations_used = labels.locations;
     targetOutline.location = labels.locations[0] ?? '';
   }
+  (outlined.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic film noir visual style, dramatic low-key lantern lighting, 35mm anamorphic camera aesthetic, and a muted amber-charcoal palette.";
   const blueprintDraft = buildStoryBlueprintDraft(outlined);
   for (let index = 0; index < (labels?.extraCharacters ?? 0); index += 1) {
     const extra = structuredClone(blueprintDraft.characters[0]);
