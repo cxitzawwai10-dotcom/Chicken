@@ -27,7 +27,15 @@ import {
   createEmptyProject,
   normalizeProject,
 } from './studioEngine';
+import { resolveCharacterDisplayName } from './types';
 import type { NovelProject, SceneRecord } from './types';
+import {
+  STORY_IDEAS_SCHEMA,
+  STORY_CONCEPT_SCHEMA,
+  MACRO_OUTLINE_SCHEMA,
+  SINGLE_CHAPTER_OUTLINE_SCHEMA,
+  FULL_STORY_BLUEPRINT_SCHEMA,
+} from './ai/schemas';
 
 function seedReadyBlueprintProject(): NovelProject {
   const project = createEmptyProject('PROJECT_BP_TEST', 'မိုးနှောင်းရွာသော ရန်ကုန်ည');
@@ -890,4 +898,82 @@ test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without w
   assert.match(lock, /day_or_night=DAY/);
   assert.match(lock, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.match(approved.story_blueprint!.chapter_outlines[0].important_scenes![0], /\[DAY\]$/);
+});
+
+
+test('Burmese character display names propagate from outline identities by stable character_id only', () => {
+  const project = seedReadyBlueprintProject();
+  const canonicalNames = project.characters.map((character) => character.character_name);
+  project.characters[0].localized_name_my = 'ကိုသက်နိုင်';
+  project.characters[1].localized_name_my = 'ကိုသက်နိုင်သစ်';
+  project.chapter_outline[0].character_identities = [
+    {
+      character_id: 'CHAR_001',
+      character_name: 'Thet Naing',
+      localized_name_my: 'ဇာတ်ကောင်အမည်တူ',
+    },
+    {
+      character_id: 'CHAR_002',
+      character_name: 'May Thu Zar',
+      localized_name_my: 'ဇာတ်ကောင်အမည်တူ',
+    },
+  ];
+
+  const blueprint = buildBlueprintFromProjectFields(project);
+  const first = blueprint.character_architecture.find((character) => character.character_id === 'CHAR_001');
+  const second = blueprint.character_architecture.find((character) => character.character_id === 'CHAR_002');
+
+  assert.equal(first?.localized_name_my, 'ဇာတ်ကောင်အမည်တူ');
+  assert.equal(second?.localized_name_my, 'ဇာတ်ကောင်အမည်တူ');
+  assert.notEqual(first?.character_id, second?.character_id);
+  assert.deepEqual(
+    blueprint.character_architecture.map((character) => character.name),
+    canonicalNames
+  );
+  assert.deepEqual(
+    project.characters.map((character) => character.character_name),
+    canonicalNames
+  );
+});
+
+test('legacy character records resolve display names from canonical character_name', () => {
+  assert.equal(resolveCharacterDisplayName({ character_name: 'Canonical English Name' }), 'Canonical English Name');
+  assert.equal(
+    resolveCharacterDisplayName({ character_name: 'Canonical English Name', localized_name_my: '  မြန်မာအမည်  ' }),
+    'မြန်မာအမည်'
+  );
+  assert.equal(resolveCharacterDisplayName({ character_name: '  ' }), '');
+});
+
+test('localized character names do not rewrite approved Blueprint versions or hashes', () => {
+  const approved = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Approved identity baseline');
+  const approvedHash = approved.story_blueprint!.approved_content_hash;
+  const approvedVersion = structuredClone(approved.story_blueprint!.versions[0]);
+  const localizedDraftSource = structuredClone(approved);
+  localizedDraftSource.characters[0].localized_name_my = 'မြန်မာပြသအမည်';
+
+  const rebuilt = buildBlueprintFromProjectFields(localizedDraftSource);
+  assert.equal(rebuilt.approved_content_hash, approvedHash);
+  assert.deepEqual(rebuilt.versions[0], approvedVersion);
+  assert.equal(
+    rebuilt.character_architecture.find((character) => character.character_id === 'CHAR_001')?.localized_name_my,
+    'မြန်မာပြသအမည်'
+  );
+  assert.equal(localizedDraftSource.characters[0].character_name, approved.characters[0].character_name);
+});
+
+test('character identity generation schemas keep Burmese display names optional and ID-linked', () => {
+  for (const schema of [
+    STORY_IDEAS_SCHEMA,
+    STORY_CONCEPT_SCHEMA,
+    MACRO_OUTLINE_SCHEMA,
+    SINGLE_CHAPTER_OUTLINE_SCHEMA,
+    FULL_STORY_BLUEPRINT_SCHEMA,
+  ]) {
+    assert.match(JSON.stringify(schema), /localized_name_my/);
+    assert.match(JSON.stringify(schema), /character_id/);
+  }
+  const blueprintSchema = JSON.stringify(FULL_STORY_BLUEPRINT_SCHEMA);
+  assert.match(blueprintSchema, /"name"/);
+  assert.match(blueprintSchema, /localized_name_my/);
 });
