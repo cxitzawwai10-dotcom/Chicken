@@ -1138,8 +1138,17 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
     mainInfo.art_visual_style, mainInfo.visual_style, mainInfo.animation_style,
     worldInfo.art_visual_style, worldInfo.visual_style, worldInfo.animation_style,
   ].find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+  // Explicit Production-screen style selections override the Blueprint's initial visual style.
+  // Auto retains strict enforcement against the immutable Approved Blueprint.
+  const configuredStyle = project.visualStyleConfig;
+  const hasExplicitUserStyleOverride = [
+    configuredStyle?.animationType, configuredStyle?.animationStyle, configuredStyle?.artStyle,
+  ].some((value) => typeof value === 'string' && value.trim().toLowerCase() !== 'auto');
   // Legacy approved Blueprints predate a dedicated visual-style field.
-  const style = (dedicatedVisualStyle ?? canon.main_story_info.writing_style)?.trim();
+  const blueprintStyle = (dedicatedVisualStyle ?? canon.main_story_info.writing_style)?.trim();
+  const style = hasExplicitUserStyleOverride
+    ? buildGlobalVisualDirectionPrompt(configuredStyle)
+    : blueprintStyle;
   if (!style) throw new Error('Missing approved Blueprint art/visual style; refusing to infer a production style.');
   const chapter = canon.chapter_outlines.find((entry) => entry.chapter_id === scene.source_chapter_id);
   const importantScenes = chapter?.important_scenes ?? [];
@@ -1164,8 +1173,11 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
   if (!lighting.length) {
     throw new Error(`Missing approved Blueprint lighting conditions for Location "${location.name}".`);
   }
-  const styleMarkers = environmentMarkers(style + ' ' + layout, 'style');
-  if (!styleMarkers.length) {
+  const styleMarkers = environmentMarkers(
+    hasExplicitUserStyleOverride ? style : style + ' ' + layout,
+    'style'
+  );
+  if (!styleMarkers.length && !hasExplicitUserStyleOverride) {
     throw new Error('Missing explicit approved Blueprint art/visual style; prose writing style alone is insufficient.');
   }
   return [
@@ -1177,6 +1189,7 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
     `approved_weather=${weather.join(', ')}`,
     `lighting_baseline=${scene.day_or_night}, ${lighting.join(', ')}`,
     `art_visual_style=${style}`,
+    `style_authority=${hasExplicitUserStyleOverride ? 'USER_OVERRIDE' : 'APPROVED_BLUEPRINT'}`,
     `style_markers=${styleMarkers.join(', ') || 'no additional style marker'}`,
     'Keep this environment identity unchanged across every Shot in this Scene. Do not add unapproved locations, architecture, weather, lighting sources, or visual styles.',
     '[/APPROVED ENVIRONMENT IDENTITY LOCK]',
@@ -1197,8 +1210,13 @@ function validateEnvironmentShotAgainstLock(shot: ShotRecord, lock: string, prev
   }
   const approvedStyle = lock.match(/art_visual_style=([^\n]+)/)?.[1]?.trim() ?? '';
   const approvedStyleMarkers = environmentMarkers(approvedStyle, 'style');
-  if (environmentMarkers(block, 'style').some((marker) => !approvedStyleMarkers.includes(marker))) {
-    throw new Error(`Shot ${shot.shot_id} introduces an unapproved art/visual style.`);
+  const styleAuthority = lock.match(/style_authority=([^\n]+)/)?.[1]?.trim();
+  const shotStyleMarkers = environmentMarkers(block, 'style');
+  if (
+    (styleAuthority !== 'USER_OVERRIDE' || approvedStyleMarkers.length > 0) &&
+    shotStyleMarkers.some((marker) => !approvedStyleMarkers.includes(marker))
+  ) {
+    throw new Error(`Shot ${shot.shot_id} introduces an art/visual style outside the active ${styleAuthority === 'USER_OVERRIDE' ? 'Production override' : 'Approved Blueprint'} lock.`);
   }
   const approvedLighting = (lock.match(/lighting_baseline=([^\n]+)/)?.[1] ?? '');
   const approvedLightingMarkers = environmentMarkers(approvedLighting, 'lighting');

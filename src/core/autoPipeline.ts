@@ -257,9 +257,71 @@ function validateShotCharacterStateContinuity(project: NovelProject, shot: ShotR
   return reasons;
 }
 
+function containsMyanmarScript(value: string): boolean {
+  return /[\\u1000-\\u109F\\uAA60-\\uAA7F\\uA9E0-\\uA9FF]/u.test(value);
+}
+
+function normalizeDialogueForQualityGate(value: string): string {
+  return value.normalize('NFKC').toLocaleLowerCase().replace(/[\\s\\p{P}\\p{S}]+/gu, ' ').trim();
+}
+
+function stripNonVisualIdentityMetadata(prompt: string): string {
+  return prompt
+    .replace(/\\[State:[^\\]]*\\]/giu, ' ')
+    .replace(/\\[APPROVED VOICE IDENTITY LOCK\\][\\s\\S]*?\\[\\/APPROVED VOICE IDENTITY LOCK\\]/giu, ' ')
+    .replace(/\\[APPROVED ENVIRONMENT IDENTITY LOCK\\][\\s\\S]*?\\[\\/APPROVED ENVIRONMENT IDENTITY LOCK\\]/giu, ' ')
+    .replace(/\\[CANONICAL CHARACTER IDENTITY LOCK[^\\]]*\\][\\s\\S]*$/iu, ' ');
+}
+
+function validateSceneDialoguePreservation(project: NovelProject, shot: ShotRecord): string[] {
+  const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
+  const sceneDialogue = (scene?.dialogue ?? []).filter((line) => line.line.trim().length > 0);
+  if (!scene || sceneDialogue.length === 0) return [];
+  const sceneShots = project.shots.filter((item) => item.scene_id === scene.scene_id);
+  if (!sceneShots.some((item) => item.shot_id === shot.shot_id)) sceneShots.push(shot);
+  const combined = sceneShots.map((item) => item.dialogue || '').join('\\n');
+  const normalizedCombined = normalizeDialogueForQualityGate(combined);
+  const speakerIds = new Set(sceneShots.flatMap((item) => item.dialogue_character_ids ?? []));
+  return sceneDialogue.flatMap((line) => {
+    const normalizedLine = normalizeDialogueForQualityGate(line.line);
+    const speaker = normalizeDialogueForQualityGate(line.character);
+    const hasLine = normalizedLine.length > 0 && normalizedCombined.includes(normalizedLine);
+    const hasSpeaker = Boolean(line.character_id && speakerIds.has(line.character_id)) ||
+      (speaker.length > 0 && normalizedCombined.includes(speaker));
+    return hasLine && hasSpeaker ? [] : [
+      `Scene dialogue preservation: Shot outputs for Scene ${scene.scene_id} do not preserve the spoken line and speaker "${line.character}".`,
+    ];
+  });
+}
+
+function validateFlowAiEnglishVisualPrompts(shot: ShotRecord): string[] {
+  const fields: Array<[string, string]> = [
+    ['First Frame', shot.first_frame_prompt], ['Last Frame', shot.last_frame_prompt], ['Motion', shot.motion_prompt],
+  ];
+  return fields.flatMap(([label, prompt]) =>
+    containsMyanmarScript(stripNonVisualIdentityMetadata(prompt))
+      ? [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`]
+      : []
+  );
+}
+
+function validateBurmeseSpokenDialogue(project: NovelProject, shot: ShotRecord): string[] {
+  const language = project.story_input.language?.trim().toLocaleLowerCase() ?? '';
+  if (!/^(myanmar|burmese|မြန်မာ)(?:\\b|$)/iu.test(language)) return [];
+  const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
+  const hasBurmeseSceneDialogue = (scene?.dialogue ?? []).some((line) => containsMyanmarScript(line.line));
+  if (!hasBurmeseSceneDialogue || !shot.dialogue.trim() || containsMyanmarScript(shot.dialogue)) return [];
+  return [`Burmese spoken dialogue: Shot ${shot.shot_id} replaces Burmese spoken dialogue with English-only text.`];
+}
+
 export function validateShotForAutomation(shot: ShotRecord, project?: NovelProject): ValidationOutcome {
   const reasons: string[] = [];
-  if (project) reasons.push(...validateShotCharacterStateContinuity(project, shot));
+  if (project) {
+    reasons.push(...validateShotCharacterStateContinuity(project, shot));
+    reasons.push(...validateSceneDialoguePreservation(project, shot));
+    reasons.push(...validateBurmeseSpokenDialogue(project, shot));
+  }
+  reasons.push(...validateFlowAiEnglishVisualPrompts(shot));
   if (!shot.first_frame_prompt || shot.first_frame_prompt.trim().length < 20) {
     reasons.push(`Shot ${shot.shot_id} Box 1 (First Frame Prompt) is incomplete.`);
   }
