@@ -15,7 +15,6 @@ import {
 import { deriveNovelDashboardSummary } from './novelDashboardViewModel';
 import { createEmptyProject } from './studioEngine';
 import { approveStoryBlueprintTransaction } from './blueprintEngine';
-import { finalizeApprovedOutlineForPage02 } from './novelOutlineEngine';
 
 function approveOutlineFixture(
   project: ReturnType<typeof createEmptyProject>,
