@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
@@ -411,4 +411,95 @@ test('requested chapter limit rejects values outside the approved 2–12 range w
   }
   project.story_input.target_chapters = 7;
   assert.equal(resolveApprovedTargetChapterCount(project, 'Test chapter limit'), 7);
+});
+
+
+test('E2E total and per-stage request budgets fail closed before dispatch', async () => {
+  let dispatches = 0;
+  const fakeFetch: typeof fetch = async () => {
+    dispatches += 1;
+    return new Response('ok', { status: 200 });
+  };
+
+  const totalGuard = new E2ERequestBudgetGuard({
+    maxTotalCalls: 2, maxStageCalls: 5, maxConsecutiveIdenticalFailures: MAX_CONSECUTIVE_IDENTICAL_FAILURES,
+  });
+  const totalFetch = createBudgetedFetch(fakeFetch, totalGuard, () => 'Stage A');
+  await totalFetch('https://provider.example/v1/chat/completions');
+  await totalFetch('https://provider.example/v1/chat/completions');
+  await assert.rejects(
+    () => totalFetch('https://provider.example/v1/chat/completions'),
+    /total LLM request limit 2 reached before dispatch/
+  );
+  assert.equal(dispatches, 2);
+  assert.equal(totalGuard.summary().totalActualRequests, 2);
+
+  let activeStage = 'Stage A';
+  const stageGuard = new E2ERequestBudgetGuard({
+    maxTotalCalls: 5, maxStageCalls: 1, maxConsecutiveIdenticalFailures: MAX_CONSECUTIVE_IDENTICAL_FAILURES,
+  });
+  const stageFetch = createBudgetedFetch(fakeFetch, stageGuard, () => activeStage);
+  await stageFetch('https://provider.example/v1/chat/completions');
+  await assert.rejects(
+    () => stageFetch('https://provider.example/v1/chat/completions'),
+    /stage "Stage A" request limit 1 reached before dispatch/
+  );
+  activeStage = 'Stage B';
+  await stageFetch('https://provider.example/v1/chat/completions');
+  assert.equal(dispatches, 4);
+  assert.deepEqual(stageGuard.summary().perStageRequests, { 'Stage A': 1, 'Stage B': 1 });
+});
+
+test('three consecutive identical provider failures trip the circuit breaker before a fourth dispatch', async () => {
+  let dispatches = 0;
+  const guard = new E2ERequestBudgetGuard({
+    maxTotalCalls: 10, maxStageCalls: 10, maxConsecutiveIdenticalFailures: MAX_CONSECUTIVE_IDENTICAL_FAILURES,
+  });
+  const budgetedFetch = createBudgetedFetch(async () => {
+    dispatches += 1;
+    return new Response('unavailable', { status: 503 });
+  }, guard, () => 'Blueprint');
+
+  for (let attempt = 0; attempt < MAX_CONSECUTIVE_IDENTICAL_FAILURES; attempt += 1) {
+    const response = await budgetedFetch('https://provider.example/v1/chat/completions');
+    assert.equal(response.status, 503);
+  }
+  await assert.rejects(
+    () => budgetedFetch('https://provider.example/v1/chat/completions'),
+    /circuit breaker reached 3 consecutive identical failures/
+  );
+  assert.equal(dispatches, 3);
+  assert.equal(guard.summary().totalActualRequests, 3);
+});
+
+test('normal E2E request budget configuration stays bounded and does not cap generated shot output', () => {
+  assert.deepEqual(resolveE2ERequestBudgetLimits({}), {
+    maxTotalCalls: DEFAULT_MAX_E2E_LLM_CALLS,
+    maxStageCalls: DEFAULT_MAX_E2E_STAGE_CALLS,
+    maxConsecutiveIdenticalFailures: 3,
+  });
+  assert.deepEqual(resolveE2ERequestBudgetLimits({ MAX_E2E_LLM_CALLS: '60', MAX_E2E_STAGE_CALLS: '20' }), {
+    maxTotalCalls: 60, maxStageCalls: 20, maxConsecutiveIdenticalFailures: 3,
+  });
+  assert.throws(() => resolveE2ERequestBudgetLimits({ MAX_E2E_LLM_CALLS: '0' }), /MAX_E2E_LLM_CALLS must be a positive safe integer/);
+
+  const finalPrompts = Array.from({ length: 130 }, (_, index) => ({
+    shotId: `SHOT_${String(index + 1).padStart(3, '0')}`,
+    sceneTitle: 'Long-form scene',
+    boxes: {
+      box1FirstFrame: `First frame ${index + 1}`,
+      box2LastFrame: `Last frame ${index + 1}`,
+      box3CompleteMotionAndCinematic: `Motion ${index + 1}`,
+    },
+  }));
+  const report = buildMarkdownReport({
+    model: 'claude-haiku-5.5',
+    mode: 'generate_ideas_direct_video',
+    genre: 'Drama',
+    ideaPrompt: '',
+    finalPrompts,
+  });
+  assert.match(report, /SHOT_130/);
+  assert.match(report, /Total actual provider requests:/);
+  assert.match(report, /Configured total limit:/);
 });
