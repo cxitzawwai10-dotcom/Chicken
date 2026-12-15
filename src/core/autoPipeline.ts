@@ -3299,14 +3299,8 @@ export async function runCinematicProductionPipeline(
           typeof scene.scene_id !== 'string' ||
           !scene.scene_id.trim()
       );
-      const existingChapterShots = getChapterShots();
-      const scenesWithPersistedShots = new Set(existingChapterShots.map((shot) => shot.scene_id));
-      // A checkpoint marker alone is not proof that this Scene still has Chapter-owned Shots.
-      // Re-run the generator when the marker exists but the corresponding Shots are absent.
       const eligibleScenes = chapterScenes.filter(
-        (scene) =>
-          !completedShotSceneIds.has(scene.scene_id) ||
-          !scenesWithPersistedShots.has(scene.scene_id)
+        (scene) => !completedShotSceneIds.has(scene.scene_id)
       );
       const skippedScenes = chapterScenes.length - eligibleScenes.length;
       let generatedShotCount = 0;
@@ -3427,7 +3421,7 @@ export async function runCinematicProductionPipeline(
         const noShotReason = chapterScenes.length === 0
           ? 'no Chapter-owned Scenes reached Stage 9'
           : eligibleScenes.length === 0
-            ? 'all Scenes were skipped and no Chapter-owned Shots exist; checkpoint completion markers were reconciled before generation'
+            ? 'all Chapter Scenes were already marked completed in the Process 02 checkpoint, but no Chapter-owned Shots are present'
             : 'eligible Scene processing completed without persisting a Chapter-owned Shot';
         return await failStage(
           'breaking_down_shots',
