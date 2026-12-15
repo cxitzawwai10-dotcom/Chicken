@@ -20,6 +20,7 @@ function makeBlueprintPayload(): BlueprintPayloadInput {
         'မိုးရွာသောညတွင် ပျောက်ဆုံးသွားသော ဓာတ်ပုံဟောင်းတစ်ပုံကြောင့် အတိတ်လျှို့ဝှက်ချက် ပေါ်ပေါက်လာသည်။',
       tone: 'Cinematic Mystery',
       writing_style: 'Literary Burmese',
+      art_visual_style: "Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.",
       point_of_view: 'Third Person Limited',
       language: 'myanmar',
       target_audience: 'General Adult',
