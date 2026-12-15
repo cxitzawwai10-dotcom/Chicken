@@ -625,7 +625,13 @@ export function syncBlueprintToProjectCore(
  */
 export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'> {
   const states: Array<'DAY' | 'NIGHT'> = [];
-  for (const match of value.matchAll(/\[(?:CANONICAL TIME:\s*)?(DAY|NIGHT)\]/gi)) states.push(match[1].toUpperCase() as 'DAY' | 'NIGHT');
+  const orderedCues: Array<{ index: number; state: 'DAY' | 'NIGHT' }> = [];
+  for (const match of value.matchAll(/\[(?:CANONICAL TIME:\s*)?(DAY|NIGHT)\]/gi)) {
+    const state = match[1].toUpperCase() as 'DAY' | 'NIGHT';
+    states.push(state);
+    orderedCues.push({ index: match.index ?? 0, state });
+  }
+
   const clockPattern = /\b(?:([01]?\d|2[0-3]):([0-5]\d)\s*(AM|PM)?|([01]?\d|2[0-3])\s*(AM|PM))\b/gi;
   for (const match of value.matchAll(clockPattern)) {
     let hour = Number(match[1] ?? match[4]);
@@ -636,11 +642,32 @@ export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'>
       hour = hour % 12 + (meridiem === 'PM' ? 12 : 0);
     }
     const totalMinutes = hour * 60 + minute;
-    states.push(totalMinutes >= 300 && totalMinutes < 1110 ? 'DAY' : 'NIGHT');
+    const state = totalMinutes >= 300 && totalMinutes < 1110 ? 'DAY' : 'NIGHT';
+    states.push(state);
+    orderedCues.push({ index: match.index ?? 0, state });
   }
-  if (/\b(?:day|daytime|daylight|morning|noon|afternoon|late\s+afternoon|sunrise|dawn|sunlight|sunlit)\b|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/i.test(value)) states.push('DAY');
-  if (/\b(?:night|nighttime|evening|midnight|dusk|twilight|late\s+night|sunset|moonlight)\b|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(value)) states.push('NIGHT');
-  return [...new Set(states)];
+
+  const dayCuePattern = /\b(?:day|daytime|daylight|morning|noon|afternoon|late\s+afternoon|sunrise|dawn|sunlight|sunlit)\b|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/gi;
+  const nightCuePattern = /\b(?:night|nighttime|evening|midnight|dusk|twilight|late\s+night|sunset|moonlight)\b|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/gi;
+  for (const match of value.matchAll(dayCuePattern)) {
+    states.push('DAY');
+    orderedCues.push({ index: match.index ?? 0, state: 'DAY' });
+  }
+  for (const match of value.matchAll(nightCuePattern)) {
+    states.push('NIGHT');
+    orderedCues.push({ index: match.index ?? 0, state: 'NIGHT' });
+  }
+
+  const uniqueStates = [...new Set(states)];
+  if (uniqueStates.length > 1 && /\b(?:time[- ]?lapse|eclipse|flashback|memory\s+of)\b|\bday\s*-\s*to\s*-\s*night\b|\bnight\s*-\s*to\s*-\s*day\b/i.test(value)) {
+    if (/\bday\s*-\s*to\s*-\s*night\b/i.test(value)) return ['NIGHT'];
+    if (/\bnight\s*-\s*to\s*-\s*day\b/i.test(value)) return ['DAY'];
+    orderedCues.sort((a, b) => a.index - b.index);
+    const resultingState = orderedCues.at(-1)?.state;
+    if (resultingState) return [resultingState];
+  }
+
+  return uniqueStates;
 }
 
 export function normalizeBlueprintSceneTimeCanon<T extends {

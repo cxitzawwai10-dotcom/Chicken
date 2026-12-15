@@ -4,6 +4,7 @@ import process from 'node:process';
 import { createEmptyProject } from '../src/core/studioEngine';
 import {
   applyGeneratedStoryBlueprint,
+  generateBlueprintDraftWithCanonRepair,
   approveStoryBlueprintTransaction,
   validateBlueprintReadyForApproval,
   validateBlueprintReferenceIntegrity,
@@ -902,12 +903,17 @@ export async function runSmokeTest(): Promise<void> {
     const stage2 = await runStage('Full Story Blueprint + Canon Approval', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       if (!project) throw new Error('Stage 1 project state missing.');
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
-      const payload = await generateFullStoryBlueprintDirect(
+      const repairedProject = await generateBlueprintDraftWithCanonRepair(
         project,
-        'Build the complete canonical Story Blueprint directly from the approved Story Concept and immutable Story Input facts. Do not insert an intermediate Macro Outline stage or invent unsupported story facts.',
-        byok, client, runtime
+        async (repairFeedback) => generateFullStoryBlueprintDirect(
+          project!,
+          'Build the complete canonical Story Blueprint directly from the approved Story Concept and immutable Story Input facts. Do not insert an intermediate Macro Outline stage or invent unsupported story facts.',
+          byok, client, runtime, repairFeedback
+        ),
+        'FreeModel E2E smoke test generated Blueprint'
       );
-      project = applyGeneratedStoryBlueprint(project, payload, 'FreeModel E2E smoke test generated Blueprint');
+      if (!repairedProject) throw new Error('Blueprint canon repair was interrupted before its bounded retry completed.');
+      project = repairedProject;
       const ready = validateBlueprintReadyForApproval(project);
       if (!ready.valid) throw new Error(ready.reason || 'Blueprint readiness validation failed.');
       const references = validateBlueprintReferenceIntegrity(project.story_blueprint!);

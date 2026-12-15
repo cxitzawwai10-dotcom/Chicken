@@ -12,6 +12,7 @@ import {
   updateBlueprintSectionTransaction,
   validateBlueprintReferenceIntegrity,
   normalizeBlueprintSceneTimeCanon,
+  resolveCanonicalTimeOfDay,
   validateBlueprintReadyForApproval,
   generateBlueprintDraftWithCanonRepair,
 } from './blueprintEngine';
@@ -911,6 +912,30 @@ test('Blueprint approval blocks missing or conflicting scene time canon before a
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
 });
 
+test('Smart scene-time resolver allows intentional transitions and selects the resulting canonical state', () => {
+  assert.deepEqual(resolveCanonicalTimeOfDay('A day-to-night transition from sunrise to midnight'), ['NIGHT']);
+  assert.deepEqual(resolveCanonicalTimeOfDay('A night-to-day transition from midnight to sunrise'), ['DAY']);
+  assert.deepEqual(resolveCanonicalTimeOfDay('A time-lapse from morning through sunset'), ['NIGHT']);
+  assert.deepEqual(resolveCanonicalTimeOfDay('A flashback to midnight recalled in the morning'), ['DAY']);
+  assert.deepEqual(resolveCanonicalTimeOfDay('A memory of a sunrise meeting that continued until midnight'), ['NIGHT']);
+  assert.deepEqual(resolveCanonicalTimeOfDay('An eclipse begins in daylight and ends under moonlight'), ['NIGHT']);
+});
+
+test('Smart scene-time normalization accepts explicit transitions but still rejects unexplained static contradictions', () => {
+  const intentional = buildBlueprintFromProjectFields(seedReadyBlueprintProject());
+  intentional.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
+  for (const chapter of intentional.chapter_outlines) chapter.important_scenes = ['Morning at the old bookshop'];
+  intentional.chapter_outlines[0].important_scenes = ['A day-to-night time-lapse from sunrise to midnight'];
+  const normalized = normalizeBlueprintSceneTimeCanon(intentional);
+  assert.match(String(normalized.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\]$/);
+
+  const unexplained = buildBlueprintFromProjectFields(seedReadyBlueprintProject());
+  unexplained.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
+  for (const chapter of unexplained.chapter_outlines) chapter.important_scenes = ['Morning at the old bookshop'];
+  unexplained.chapter_outlines[0].important_scenes = ['A static room at sunrise under midnight moonlight'];
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(unexplained), /conflicting DAY\/NIGHT cues/);
+});
+
 test('Blueprint approval rejects genuine DAY/NIGHT conflicts but ignores non-time substrings', () => {
   const conflicting = seedReadyBlueprintProject();
   conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
@@ -922,7 +947,7 @@ test('Blueprint approval rejects genuine DAY/NIGHT conflicts but ignores non-tim
   const nonTimeWords = seedReadyBlueprintProject();
   nonTimeWords.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   for (const chapter of nonTimeWords.story_blueprint!.chapter_outlines) {
-    chapter.important_scenes = ['Morning everyday routine with an overnight parcel at the bookshop'];
+    chapter.important_scenes = ['Morning everyday routine with an overnight parcel, a daydream, and a nightmare at the bookshop'];
   }
   const accepted = validateBlueprintReadyForApproval(nonTimeWords);
   assert.equal(accepted.valid, true, accepted.reason);
