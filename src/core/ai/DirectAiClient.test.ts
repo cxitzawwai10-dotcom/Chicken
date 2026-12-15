@@ -998,7 +998,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
       extracted_ending: 'Reveal',
       user_defined_facts: ['Fact 1'],
       ai_suggestions: [],
-      contradictions: [],
+      contradictions_detected: [],
       missing_information_report: [],
       initial_story_concept: 'Initial',
     }),
