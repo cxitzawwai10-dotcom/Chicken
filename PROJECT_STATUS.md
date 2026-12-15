@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T12:19:18.291Z
-- **Current main commit:** [4efe561ce815](https://github.com/cxitzawwai10-dotcom/Chicken/commit/4efe561ce8150532bd0f59e707977821c250ac92)
+- **Last updated (UTC):** 2026-12-15T12:22:16.179Z
+- **Current main commit:** [c00476607d0c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c00476607d0c5554be3eccb897d50de15fbee1a0)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#233](https://github.com/cxitzawwai10-dotcom/Chicken/pull/233) | fix: guard FreeModel E2E request and retry budgets | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49538337569) |
+| [#233](https://github.com/cxitzawwai10-dotcom/Chicken/pull/233) | fix: guard FreeModel E2E request and retry budgets | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49538337569) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
