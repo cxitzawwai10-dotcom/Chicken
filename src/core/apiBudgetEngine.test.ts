@@ -11,6 +11,8 @@ import {
 import { AiClientError } from './ai/errors';
 import { createEmptyProject } from './studioEngine';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from './storyBlueprintDraft';
+import { approveStoryBlueprintTransaction } from './blueprintEngine';
+import { finalizeApprovedOutlineForPage02 } from './novelOutlineEngine';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from './novelOutlineEngine';
 
 function createApprovedContextProject(labels?: { characters?: string[]; locations?: string[]; extraCharacters?: number; extraLocations?: number; extraObjects?: number; useCanonicalLabels?: boolean; targetChapters?: number; targetChapterNumber?: number }) {
@@ -58,7 +60,11 @@ function createApprovedContextProject(labels?: { characters?: string[]; location
     });
   }
   blueprintDraft.characters[0].appearance = 'Approved immutable appearance';
-  return applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: true });
+  const pendingApproval = applyStoryBlueprintDraftToProject(outlined, blueprintDraft, { approve: false });
+  (pendingApproval.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style = "Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.";
+  return finalizeApprovedOutlineForPage02(
+    approveStoryBlueprintTransaction(pendingApproval, 'Approve explicit visual-style fixture')
+  );
 }
 
 test('estimateTokensForText weights Burmese Unicode script more conservatively than ASCII', () => {
