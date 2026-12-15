@@ -959,7 +959,9 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.match(generatedIdeas[0].central_conflict, /same immediate threat/i);
   assert.ok(project.story_input.tone_and_pov.trim());
   assert.match(String(seenContexts[0]?.prompt), /exactly ONE/);
-  assert.match(String(seenContexts[0]?.prompt), /QUALITY ACCEPTANCE RULES/);\n  assert.match(String(seenContexts[0]?.prompt), /tone_and_pov: mandatory, never empty/i);\n  assert.match(String(seenContexts[0]?.prompt), /reserve the actual choice for the climax/i);
+  assert.match(String(seenContexts[0]?.prompt), /QUALITY ACCEPTANCE RULES/);
+  assert.match(String(seenContexts[0]?.prompt), /tone_and_pov: mandatory, never empty/i);
+  assert.match(String(seenContexts[0]?.prompt), /reserve the actual choice for the climax/i);
   assert.match(String(seenContexts[0]?.prompt), /beginning, development, climax direction, and ending/);
 
   // Concept
