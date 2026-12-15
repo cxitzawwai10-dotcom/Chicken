@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T16:36:40.195Z
-- **Current main commit:** [a447808bccd1](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a447808bccd1dbfec5486731a230b28ffcbcd898)
+- **Last updated (UTC):** 2026-12-15T16:37:01.356Z
+- **Current main commit:** [f2b5353a00c4](https://github.com/cxitzawwai10-dotcom/Chicken/commit/f2b5353a00c423f4bb1bc0f93f9fd63d8729981d)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#243](https://github.com/cxitzawwai10-dotcom/Chicken/pull/243) | fix(canon): normalize combined canonical character references |
 | [#242](https://github.com/cxitzawwai10-dotcom/Chicken/pull/242) | fix(process02): repair Stage 9 handoff and preserve failure diagnostics |
 | [#241](https://github.com/cxitzawwai10-dotcom/Chicken/pull/241) | feat(e2e): align smoke test with canonical Process 02 |
 | [#240](https://github.com/cxitzawwai10-dotcom/Chicken/pull/240) | feat(ai): structured plot hooks and bounded causal resolution |
 | [#239](https://github.com/cxitzawwai10-dotcom/Chicken/pull/239) | fix(ai): distinguish mystery hooks from contradictions |
-| [#238](https://github.com/cxitzawwai10-dotcom/Chicken/pull/238) | fix: unify story input quality gate and structured fact handoff |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#243](https://github.com/cxitzawwai10-dotcom/Chicken/pull/243) | fix(canon): normalize combined canonical character references | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49590738911) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
