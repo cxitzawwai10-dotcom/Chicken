@@ -286,23 +286,42 @@ function validateSceneDialoguePreservation(project: NovelProject, shot: ShotReco
     const normalizedLine = normalizeDialogueForQualityGate(line.line);
     const speaker = normalizeDialogueForQualityGate(line.character);
     const hasLine = normalizedLine.length > 0 && normalizedCombined.includes(normalizedLine);
-    const hasSpeaker = Boolean(line.character_id && speakerIds.has(line.character_id)) ||
-      (speaker.length > 0 && normalizedCombined.includes(speaker));
+    const normalizedVoiceDirection = normalizeDialogueForQualityGate(
+      sceneShots.map((item) => item.voice_direction || '').join(' ')
+    );
+    const hasSpeaker = Boolean(line.character_id && (
+      speakerIds.has(line.character_id) ||
+      normalizedVoiceDirection.includes(normalizeDialogueForQualityGate(line.character_id))
+    )) || (speaker.length > 0 && (
+      normalizedCombined.includes(speaker) || normalizedVoiceDirection.includes(speaker)
+    ));
     return hasLine && hasSpeaker ? [] : [
       `Scene dialogue preservation: Shot outputs for Scene ${scene.scene_id} do not preserve the spoken line and speaker "${line.character}".`,
     ];
   });
 }
 
-function validateFlowAiEnglishVisualPrompts(shot: ShotRecord): string[] {
+function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelProject): string[] {
+  const scene = project?.scenes.find((item) => item.scene_id === shot.scene_id);
+  // Burmese proper names are identity labels, not visual instructions. Keep the
+  // language gate strict for the remaining prompt text.
+  const identityLabels = [
+    ...(project?.characters ?? []).map((character) => character.character_name),
+    ...(scene?.characters ?? []),
+    ...(scene?.dialogue ?? []).map((line) => line.character),
+  ].filter((label) => containsMyanmarScript(label));
   const fields: Array<[string, string]> = [
     ['First Frame', shot.first_frame_prompt], ['Last Frame', shot.last_frame_prompt], ['Motion', shot.motion_prompt],
   ];
-  return fields.flatMap(([label, prompt]) =>
-    containsMyanmarScript(stripNonVisualIdentityMetadata(prompt))
+  return fields.flatMap(([label, prompt]) => {
+    const visualText = identityLabels.reduce(
+      (text, labelValue) => text.split(labelValue).join(' '),
+      stripNonVisualIdentityMetadata(prompt)
+    );
+    return containsMyanmarScript(visualText)
       ? [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`]
-      : []
-  );
+      : [];
+  });
 }
 
 function validateBurmeseSpokenDialogue(project: NovelProject, shot: ShotRecord): string[] {
@@ -321,7 +340,7 @@ export function validateShotForAutomation(shot: ShotRecord, project?: NovelProje
     reasons.push(...validateSceneDialoguePreservation(project, shot));
     reasons.push(...validateBurmeseSpokenDialogue(project, shot));
   }
-  reasons.push(...validateFlowAiEnglishVisualPrompts(shot));
+  reasons.push(...validateFlowAiEnglishVisualPrompts(shot, project));
   if (!shot.first_frame_prompt || shot.first_frame_prompt.trim().length < 20) {
     reasons.push(`Shot ${shot.shot_id} Box 1 (First Frame Prompt) is incomplete.`);
   }

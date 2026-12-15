@@ -258,6 +258,16 @@ function createTestAiGenerators() {
         shot_id: scene.scene_id + '_SHOT_' + (index + 1),
         scene_id: scene.scene_id,
         shot_number: index + 1,
+        dialogue: scene.dialogue?.length
+          ? index === 0
+            ? scene.dialogue.map((line) => `${line.character}: ${line.line}`).join('\\n')
+            : ''
+          : shot.dialogue,
+        dialogue_character_ids: scene.dialogue?.length
+          ? index === 0
+            ? scene.dialogue.map((line) => line.character_id).filter((id): id is string => Boolean(id))
+            : []
+          : shot.dialogue_character_ids,
       }))
     ),
   };
@@ -1752,7 +1762,7 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
 
   const leakedVisual = structuredClone(project);
   leakedVisual.shots[0].first_frame_prompt =
-    'A complete English cinematic first frame showing မေသူဇာ standing in the street.';
+    'A complete English cinematic first frame showing heavy rain falling across the street.';
   const leakedResult = validateShotForAutomation(leakedVisual.shots[0], leakedVisual);
   assert.ok(leakedResult.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
 

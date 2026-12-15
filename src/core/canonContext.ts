@@ -1216,7 +1216,10 @@ function validateEnvironmentShotAgainstLock(shot: ShotRecord, lock: string, prev
     (styleAuthority !== 'USER_OVERRIDE' || approvedStyleMarkers.length > 0) &&
     shotStyleMarkers.some((marker) => !approvedStyleMarkers.includes(marker))
   ) {
-    throw new Error(`Shot ${shot.shot_id} introduces an art/visual style outside the active ${styleAuthority === 'USER_OVERRIDE' ? 'Production override' : 'Approved Blueprint'} lock.`);
+    if (styleAuthority === 'USER_OVERRIDE') {
+      throw new Error(`Shot ${shot.shot_id} introduces an art/visual style outside the active Production override lock.`);
+    }
+    throw new Error(`Shot ${shot.shot_id} introduces an unapproved art/visual style.`);
   }
   const approvedLighting = (lock.match(/lighting_baseline=([^\n]+)/)?.[1] ?? '');
   const approvedLightingMarkers = environmentMarkers(approvedLighting, 'lighting');
