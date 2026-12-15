@@ -101,7 +101,7 @@ import type {
 
 export const BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES = `- Every important_scenes entry MUST contain exactly one explicit canonical time token: [DAY] or [NIGHT]. Never omit the token and never use DUSK, DAWN, morning/evening, or localized time words as substitutes.
 - Preserve the original Burmese scene description and append the canonical token, for example "မနက်ပိုင်းတွင် စာအုပ်ဆိုင်သို့ ဝင်လာခြင်း [DAY]" or "ညဉ့်နက်တွင် ရုံဟောင်း၌ တွေ့ဆုံခြင်း [NIGHT]".
-- Classify morning, dawn, sunrise, daytime, noon, afternoon, and Burmese မနက်/နံနက်/နေ့ခင်း/နေ့လယ်/အရုဏ် as DAY. Classify night, evening, dusk, sunset, midnight, and Burmese ညဉ့်/ညဘက်/ညပိုင်း/ညနေ/သန်းခေါင် as NIGHT.
+- Classify morning, dawn, sunrise, daytime, noon, afternoon, late afternoon, and Burmese မနက်/နံနက်/နေ့ခင်း/နေ့လယ်/မွန်းတည့်/မွန်းလွဲ/အရုဏ်/အရုဏ်တက်/ညနေ/ညနေခင်း/ညနေစောင်း as DAY. Classify night, evening, dusk, twilight, sunset, midnight, late night, and Burmese နေဝင်ရီတရော/ဆည်းဆာ/မှောင်ရီပျိုး/ညဉ့်/ညဉ့်/ညဘက်/ညပိုင်း/သန်းခေါင်/သန်းခေါင်ယံ as NIGHT. Map clock times 05:00–18:29 to DAY and 18:30–04:59 to NIGHT.
 - If a scene's time is genuinely ambiguous or contains conflicting DAY and NIGHT cues, do not guess: the Blueprint must be repaired before approval.`;
 
 export const BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES = `- Every important_scenes entry MUST contain exactly one explicit canonical weather token in the exact form [WEATHER: CLEAR], [WEATHER: OVERCAST], [WEATHER: RAIN], [WEATHER: STORM], [WEATHER: FOG], [WEATHER: SNOW], or [WEATHER: WINDY]. The token is mandatory even when the description is written in Burmese.
