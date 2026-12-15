@@ -648,7 +648,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
           throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains an invalid clock time; repair it before approval.`);
         }
         const unique = resolveCanonicalTimeOfDay(text);
-        text = text.replace(/\\s*\\[(?:CANONICAL TIME:\\s*)?(?:DAY|NIGHT)\\]/gi, '').trim();
+        text = text.replace(/\s*\[(?:CANONICAL TIME:\s*)?(?:DAY|NIGHT)\]/gi, '').trim();
         if (unique.length !== 1) {
           const reason = unique.length > 1 ? 'conflicting DAY/NIGHT cues' : 'missing an explicit time-of-day cue';
           throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has ${reason}; add one unambiguous time state before approval.`);
