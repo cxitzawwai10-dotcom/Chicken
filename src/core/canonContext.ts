@@ -1094,13 +1094,13 @@ export interface ApprovedEnvironmentIdentityLock {
 function environmentMarkers(value: string, kind: 'weather' | 'time' | 'style' | 'lighting'): string[] {
   const patterns: Record<typeof kind, Array<[string, RegExp]>> = {
     weather: [
-      ['rain', /\\bRAIN\\b|မိုးမှုန်|မိုးရွာ|မိုးဖွဲ|မိုးစို|မိုးသည်း|စိုစွတ်|rain(?:y|ing)?|drizzle|shower/i],
-      ['snow', /\\bSNOW\\b|နှင်းကျ|နှင်းမှုန်|ဆီးနှင်း|နှင်း|snow(?:y|fall)?/i],
-      ['fog', /\\bFOG\\b|မြူခိုး|မြူမှုန်|မြူ|fog(?:gy)?|mist(?:y)?|haze/i],
-      ['wind', /\\bWINDY\\b|လေပြင်း|လေအေး|လေတိုက်|wind(?:y)?|breezy/i],
-      ['storm', /\\bSTORM\\b|မိုးခြိမ်း|လျှပ်စီး|မုန်တိုင်း|မိုးသက်လေပြင်း|storm|thunder|lightning|squall/i],
-      ['overcast', /\\bOVERCAST\\b|မိုးအုံ့|တိမ်ထူ|တိမ်ဖုံး|overcast|cloudy/i],
-      ['clear', /\\bCLEAR\\b|တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|clear sky|clear weather|sunny|sunshine|hot|dry weather/i],
+      ['rain', /\bRAIN\\b|မိုးမှုန်|မိုးရွာ|မိုးဖွဲ|မိုးစို|မိုးသည်း|စိုစွတ်|rain(?:y|ing)?|drizzle|shower/i],
+      ['snow', /\bSNOW\\b|နှင်းကျ|နှင်းမှုန်|ဆီးနှင်း|နှင်း|snow(?:y|fall)?/i],
+      ['fog', /\bFOG\\b|မြူခိုး|မြူမှုန်|မြူ|fog(?:gy)?|mist(?:y)?|haze/i],
+      ['wind', /\bWINDY\\b|လေပြင်း|လေအေး|လေတိုက်|wind(?:y)?|breezy/i],
+      ['storm', /\bSTORM\\b|မိုးခြိမ်း|လျှပ်စီး|မုန်တိုင်း|မိုးသက်လေပြင်း|storm|thunder|lightning|squall/i],
+      ['overcast', /\bOVERCAST\\b|မိုးအုံ့|တိမ်ထူ|တိမ်ဖုံး|overcast|cloudy/i],
+      ['clear', /\bCLEAR\\b|တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|clear sky|clear weather|sunny|sunshine|hot|dry weather/i],
     ],
     time: [
       ['DAY', /\bday(?:light|time)?\b|နေ့ခင်း|နေ့အချိန်/i], ['NIGHT', /\bnight(?:time)?\b|ညအချိန်|ညဘက်/i],
