@@ -1003,7 +1003,7 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
       initial_story_concept: 'Initial',
     }),
   });
-  assert.deepEqual(interpreted.contradictions, []);
+  assert.deepEqual(interpreted.contradictions_detected, []);
   assert.match(String(seenContexts[2]?.prompt), /planned_ending[\s\S]*climax\/ending resolution/i);
   assert.match(String(seenContexts[2]?.prompt), /NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2/i);
   assert.match(String(seenContexts[2]?.prompt), /must remain reported.*must not be silently inferred/i);
