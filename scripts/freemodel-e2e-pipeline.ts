@@ -669,7 +669,7 @@ export function assertCanonicalProcess02Completed(
     throw new Error([
       `Canonical Process 02 did not complete Stages 7–16: ${labels.join(', ') || 'pipeline status is not COMPLETED'}.`,
       ...diagnostics,
-    ].join('\\n'));
+    ].join('\n'));
   }
 }
 
