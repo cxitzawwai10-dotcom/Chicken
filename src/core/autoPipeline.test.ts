@@ -1007,6 +1007,7 @@ test('Long Novel completes all 12 approved Chapters and produces exact multi-Sce
   assert.ok(templateShot);
   aiGenerators.convertChapterToScenes = mock.fn((sourceProject: NovelProject, chapterId: string) => {
     const partId = sourceProject.chapters.find((chapter) => chapter.chapter_id === chapterId)?.parts[0]?.part_id;
+    assert.ok(partId, 'The selected approved Chapter must have a source Part');
     return Array.from({ length: 13 }, (_, index) => ({
       ...templateScene,
       scene_id: chapterId + '_LONG_SCENE_' + String(index + 1).padStart(2, '0'),
@@ -1021,6 +1022,7 @@ test('Long Novel completes all 12 approved Chapters and produces exact multi-Sce
       shot_id: scene.scene_id + '_SHOT_' + String(index + 1).padStart(2, '0'),
       scene_id: scene.scene_id,
       shot_number: index + 1,
+      dialogue_character_ids: templateShot.dialogue_character_ids ?? [],
     }))
   );
 
