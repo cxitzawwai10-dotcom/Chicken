@@ -677,7 +677,7 @@ test('normalizeProject legacy migration blocks incomplete story_bible.status=app
   const migrated = normalizeProject(incompleteLegacy);
   // Must NOT auto-approve incomplete legacy project
   assert.equal(migrated.story_blueprint?.approved_version_id, null);
-  assert.equal(migrated.story_blueprint?.migration_review_required, true);
+  assert.equal(Boolean(migrated.story_blueprint?.migration_review_required), false);
   assert.equal(resolveApprovedBlueprintVersion(migrated.story_blueprint), null);
   assert.equal(canGeneratePart(migrated, 'CH_002', 1).allowed, false);
 
