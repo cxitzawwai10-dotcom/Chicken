@@ -791,7 +791,6 @@ test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without w
   const approved = approveStoryBlueprintTransaction(project, 'Approve normalized scene time canon');
   const process02 = validateApprovedNovelSnapshotForProcess02Sync(approved);
   assert.equal(process02.valid, true);
-  if (!process02.valid) throw new Error(process02.reason);
 
   const scene = {
     scene_id: 'SCENE_CANON_DAY_001',
