@@ -11,9 +11,10 @@ import {
 import {
   generateStoryIdeasDirect,
   generateStoryConceptDirect,
-  generateMacroOutlineDirect,
   generateFullStoryBlueprintDirect,
   generateSingleChapterStreamedDirect,
+  loadSpokenDialogueLanguagePack,
+  naturalizeBurmeseDialogueLine,
   assertStoryInputQualityGate,
   convertChapterToScenesDirect,
   generateShotsForSceneDirect,
@@ -22,8 +23,9 @@ import {
 import { DirectAiClient, cleanJsonModelResponseText, parseStructuredJsonText } from '../src/core/ai/DirectAiClient';
 import { resolveApprovedCanonContext, resolveScreenplaySceneContext } from '../src/core/canonContext';
 import { formatShotThreeBoxes } from '../src/core/shotPromptFormatter';
-import { extractThreePromptBoxes } from '../src/core/twoStageProcess';
-import { runSingleChapterPipeline, validateShotForAutomation } from '../src/core/autoPipeline';
+import { PROCESS_02_STAGES, runCinematicProductionPipeline, runSingleChapterPipeline } from '../src/core/autoPipeline';
+import type { AutomatedPipelineOptions, AutomatedPipelineResult } from '../src/core/autoPipeline';
+import type { NovelProject } from '../src/core/types';
 import { approveSingleChapterTransaction } from '../src/core/chapterGenerationEngine';
 import type { StudioByokContext } from '../src/core/ai/studioAiSession';
 import type { PublicApiKeyMetadata } from '../src/core/apiManager';
@@ -231,7 +233,7 @@ type StageRecord = {
   validation: string;
   error?: string;
 };
-type RequestCapture = { status: number; usagePromise: Promise<Usage>; finishReasonPromise: Promise<string | null> };
+type RequestCapture = { status: number; stageName: string; usagePromise: Promise<Usage>; finishReasonPromise: Promise<string | null> };
 const ZERO_USAGE: Usage = { inputTokens: null, outputTokens: null, totalTokens: null };
 const stages: StageRecord[] = [];
 const captures: RequestCapture[] = [];
@@ -447,7 +449,7 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
     const responseTextPromise = bodyCopy.text();
     const usagePromise = responseTextPromise.then(usageFromText).catch(() => ZERO_USAGE);
     const finishReasonPromise = responseTextPromise.then(finishReasonFromText).catch(() => null);
-    captures.push({ status: response.status, usagePromise, finishReasonPromise });
+    captures.push({ status: response.status, stageName: activeE2EStageName || 'Unassigned', usagePromise, finishReasonPromise });
     const contentType = response.headers.get('content-type') ?? '';
     if (!response.body || !contentType.includes('text/event-stream')) return response;
     const reader = response.body.getReader();
@@ -641,6 +643,67 @@ function createAiRuntime(apiKey: string, baseUrl: string, modelId: string, signa
   return { client: new DirectAiClient(runtime), runtime, byok };
 }
 
+
+export function assertCanonicalProcess02Completed(result: Pick<AutomatedPipelineResult, 'completed' | 'project'>): void {
+  const run = result.project.process_architecture?.process_02_run;
+  const completedIds = new Set((run?.stages ?? []).filter((stage) => stage.status === 'completed').map((stage) => stage.stage_id));
+  const missing = PROCESS_02_STAGES.filter((stage) => !completedIds.has(stage.stage_id));
+  if (!result.completed || run?.status !== 'COMPLETED' || missing.length > 0) {
+    const labels = missing.map((stage) => `Stage ${stage.stage_number} ${stage.label}`);
+    throw new Error(`Canonical Process 02 did not complete Stages 7–16: ${labels.join(', ') || 'pipeline status is not COMPLETED'}.`);
+  }
+}
+
+export async function runCanonicalProcess02ForE2E(
+  project: NovelProject,
+  chapterId: string,
+  aiGenerators: AutomatedPipelineOptions['aiGenerators'],
+  runner: typeof runCinematicProductionPipeline = runCinematicProductionPipeline
+): Promise<AutomatedPipelineResult> {
+  const stageRecords = new Map<string, StageRecord>();
+  const stageStartedAt = new Map<string, number>();
+  const result = await runner(project, {
+    chapterId,
+    stepDelayMs: 0,
+    aiGenerators,
+    onStageExecute: (stageId) => {
+      const definition = PROCESS_02_STAGES.find((stage) => stage.stage_id === stageId);
+      if (!definition) return;
+      const name = `Process 02 Stage ${definition.stage_number} — ${definition.label}`;
+      activeE2EStageName = name;
+      if (!stageRecords.has(stageId)) {
+        stageStartedAt.set(stageId, Date.now());
+        const record: StageRecord = {
+          name, status: 'running', latencyMs: 0, httpStatus: null, tokenUsage: ZERO_USAGE,
+          requests: 0, finishReasons: [], validation: 'Running in canonical Main App pipeline',
+        };
+        stageRecords.set(stageId, record);
+        stages.push(record);
+      }
+    },
+  });
+  const run = result.project.process_architecture?.process_02_run;
+  for (const definition of PROCESS_02_STAGES) {
+    const record = stageRecords.get(definition.stage_id);
+    const state = run?.stages.find((stage) => stage.stage_id === definition.stage_id);
+    if (!record) continue;
+    const stageCaptures = captures.filter((capture) => capture.stageName === record.name);
+    record.status = state?.status === 'completed' ? 'success' : 'failed';
+    record.latencyMs = Math.max(0, Date.now() - (stageStartedAt.get(definition.stage_id) ?? Date.now()));
+    record.validation = state?.status === 'completed' ? 'PASS — canonical Process 02 stage completed' : `FAIL — canonical stage status: ${state?.status ?? 'not reached'}`;
+    record.requests = activeE2ERequestBudget.summary().perStageRequests[record.name] ?? 0;
+    record.httpStatus = stageCaptures.length
+      ? stageCaptures.every((capture) => capture.status >= 200 && capture.status < 300)
+        ? stageCaptures[stageCaptures.length - 1].status
+        : stageCaptures.find((capture) => capture.status < 200 || capture.status >= 300)?.status ?? null
+      : null;
+    record.tokenUsage = aggregateUsage(await Promise.all(stageCaptures.map((capture) => capture.usagePromise)));
+    record.finishReasons = [...new Set((await Promise.all(stageCaptures.map((capture) => capture.finishReasonPromise))).filter((reason): reason is string => Boolean(reason)))];
+  }
+  activeE2EStageName = '';
+  assertCanonicalProcess02Completed(result);
+  return result;
+}
 export function buildMarkdownReport(input: {
   model: string;
   mode: FreeModelE2EMode;
@@ -766,7 +829,6 @@ export async function runSmokeTest(): Promise<void> {
   let generatedIdea: StoryIdeaItem | undefined;
   let approvedChapterCount = 0;
   let continuityFindings: ChapterContinuityFinding[] = [];
-  let macroOutline: Awaited<ReturnType<typeof generateMacroOutlineDirect>> | undefined;
   let project: ReturnType<typeof createEmptyProject> | undefined;
   try {
     activeE2ERequestBudget = new E2ERequestBudgetGuard(resolveE2ERequestBudgetLimits());
@@ -801,7 +863,7 @@ export async function runSmokeTest(): Promise<void> {
         };
       }
     ))) ?? undefined;
-    const stage1 = await runStage('Story Input → Story Concept → Outline', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
+    const stage1 = await runStage('Story Input → Story Concept', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       if (!project || (!generatedIdea && !selectedMode.mode.startsWith('story_input_'))) {
         throw new Error('The selected mode did not provide a valid Story Input source.');
       }
@@ -811,25 +873,17 @@ export async function runSmokeTest(): Promise<void> {
       );
       assertStoryInputQualityGate(project.input_profile);
       project.story_concept = await generateStoryConceptDirect(project, generatedIdea ?? null, byok, client, runtime);
-      const outline = await generateMacroOutlineDirect(project, 'Keep the story intimate, filmable, and canon-consistent.', byok, client, runtime);
-      macroOutline = outline;
-      project.story_bible = {
-        ...project.story_bible,
-        premise: outline.premise,
-        beginning_arc: outline.beginning_arc,
-        development_arc: outline.development_arc,
-        climax_arc: outline.climax_arc,
-        planned_ending: outline.planned_ending,
-        central_conflict: outline.central_conflict,
-        status: 'draft',
-      };
-      projectTitle = outline.title || project.project.title;
-      return { value: outline, validation: `PASS — ${outline.chapters.length} outline chapters; premise and story arcs populated` };
+      projectTitle = project.project.title || project.story_input.title || undefined;
+      return { value: project.story_concept, validation: 'PASS — Story Input profile, fail-closed quality gate, and Story Concept completed' };
     });
-    const stage2 = await runStage('Approved Blueprint + Canon Integrity', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
+    const stage2 = await runStage('Full Story Blueprint + Canon Approval', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
       if (!project) throw new Error('Stage 1 project state missing.');
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
-      const payload = await generateFullStoryBlueprintDirect(project, `Preserve the user premise and generated outline; do not add unsupported story facts.\nAPPROVED MACRO OUTLINE CONTEXT:\n${JSON.stringify(macroOutline, null, 2)}`, byok, client, runtime);
+      const payload = await generateFullStoryBlueprintDirect(
+        project,
+        'Build the complete canonical Story Blueprint directly from the approved Story Concept and immutable Story Input facts. Do not insert an intermediate Macro Outline stage or invent unsupported story facts.',
+        byok, client, runtime
+      );
       project = applyGeneratedStoryBlueprint(project, payload, 'FreeModel E2E smoke test generated Blueprint');
       const ready = validateBlueprintReadyForApproval(project);
       if (!ready.valid) throw new Error(ready.reason || 'Blueprint readiness validation failed.');
@@ -839,11 +893,16 @@ export async function runSmokeTest(): Promise<void> {
       const canon = resolveApprovedCanonContext(project);
       if (!canon.blueprint_id || !canon.approved_version.version_id) throw new Error('Approved immutable Blueprint canon could not be resolved.');
       projectTitle = canon.main_story_info.title;
-      return { value: { blueprintId: canon.blueprint_id, versionId: canon.approved_version.version_id, chapterCount: canon.chapter_outlines.length }, validation: 'PASS — Blueprint schema, stable references, immutable approval pointer and canon context' };
+      return { value: { blueprintId: canon.blueprint_id, versionId: canon.approved_version.version_id, chapterCount: canon.chapter_outlines.length }, validation: 'PASS — canonical Full Story Blueprint, stable references, explicit approval transaction, and immutable canon context' };
     });
-    const stage3 = await runStage('Final Production Prompts (Process 02 / 3-Box)', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
-      if (!project?.story_blueprint || project.story_blueprint.status !== 'approved') throw new Error('An approved Blueprint is required before production prompts.');
+    const stage3 = await runStage('Canonical Process 02 Stages 7–16 + Final 3-Box', FREEMODEL_E2E_STAGE_TIMEOUT_MS, async (signal) => {
+      if (!project?.story_blueprint || project.story_blueprint.status !== 'approved') throw new Error('An approved Blueprint is required before Process 02.');
       const { client, runtime, byok } = createAiRuntime(apiKey, baseUrl, model, signal);
+      const languagePack = await loadSpokenDialogueLanguagePack();
+      const naturalizationProbe = 'သူမသည် ကျွန်ုပ် သင့်အား ကူညီခဲ့သည်။';
+      if (naturalizeBurmeseDialogueLine(naturalizationProbe, languagePack) === naturalizationProbe) {
+        throw new Error('Required Burmese spoken-dialogue post-polish did not execute in the Node E2E runtime.');
+      }
       const firstChapterId = project.story_blueprint.chapter_outlines[0]?.chapter_id;
       if (!firstChapterId) throw new Error('Approved Blueprint has no chapter outline.');
       if (selectedMode.productionMode === 'novel') {
@@ -876,27 +935,22 @@ export async function runSmokeTest(): Promise<void> {
             }
             approvedChapterCount = project.chapters.filter((chapter) => chapter.approval_status === 'approved' &&
               chapter.chapter_lifecycle_status === 'APPROVED' && chapter.explicitly_approved_by_user === true).length;
-            if (approvedChapterCount < 1) throw new Error('No explicitly approved chapters are available for Process 02.');
+            if (approvedChapterCount < 1 || !project.process_architecture?.process_02_source_snapshot) {
+              throw new Error('Explicit Chapter approval did not create the immutable Process 02 source snapshot.');
+            }
             return project;
           }
         );
       } else {
-        // Transient adapter: the approved Blueprint outline is the source of truth in Direct Video.
-        // This record is never persisted and does not create a novel-prose approval transaction.
+        // Direct Video uses only the explicitly approved Blueprint; no novel chapter approval is created.
         const approvedOutline = project.story_blueprint.chapter_outlines.find((chapter) => chapter.chapter_id === firstChapterId);
         if (!approvedOutline) throw new Error(`Approved Blueprint chapter ${firstChapterId} is unavailable.`);
         if (!project.chapters.some((chapter) => chapter.chapter_id === firstChapterId)) {
           project.chapters.push({
-            chapter_id: approvedOutline.chapter_id,
-            chapter_number: approvedOutline.chapter_number,
-            title: approvedOutline.title,
-            objective: approvedOutline.objective,
-            status: 'completed',
-            approval_status: 'not_required',
-            chapter_lifecycle_status: 'APPROVED',
-            explicitly_approved_by_user: false,
-            parts: [],
-            chapter_summary: approvedOutline.chapter_summary || approvedOutline.objective,
+            chapter_id: approvedOutline.chapter_id, chapter_number: approvedOutline.chapter_number,
+            title: approvedOutline.title, objective: approvedOutline.objective, status: 'completed',
+            approval_status: 'not_required', chapter_lifecycle_status: 'APPROVED', explicitly_approved_by_user: false,
+            parts: [], chapter_summary: approvedOutline.chapter_summary || approvedOutline.objective,
             chapter_ending: approvedOutline.ending_hook_or_transition || '',
             approved_version_id: project.story_blueprint.approved_version_id || null,
             approved_version_number: project.story_blueprint.approved_version_number,
@@ -904,44 +958,45 @@ export async function runSmokeTest(): Promise<void> {
             source_blueprint_version: project.story_blueprint.approved_version_number,
             source_blueprint_version_id: project.story_blueprint.approved_version_id || null,
             source_blueprint_hash: project.story_blueprint.approved_content_hash || null,
-            stale_against_blueprint: false,
-            stale_reason: null,
-            versions: [],
+            stale_against_blueprint: false, stale_reason: null, versions: [],
           });
         }
       }
       if (selectedMode.productionMode === 'direct_video') {
         const screenplayContext = resolveScreenplaySceneContext(project, firstChapterId);
         const approvedVersionId = project.story_blueprint?.approved_version_id;
-        if (!screenplayContext.direct_video_context ||
-            !approvedVersionId ||
+        if (!screenplayContext.direct_video_context || !approvedVersionId ||
             screenplayContext.direct_video_context.provenance.blueprint_version_id !== approvedVersionId) {
-          throw new Error('Direct Video screenplay authorization did not resolve the verified Approved Blueprint version.');
+          throw new Error('Direct Video Process 02 authorization did not resolve the verified Approved Blueprint version.');
         }
       }
-      const scenes = await convertChapterToScenesDirect(project, firstChapterId, byok, client, runtime);
-      if (!Array.isArray(scenes) || scenes.length === 0) throw new Error('Screenplay conversion returned no scenes.');
-      project.scenes.push(...scenes);
-      for (const scene of scenes) {
-        const shots = await generateShotsForSceneDirect(project, scene, byok, client, runtime);
-        if (!Array.isArray(shots) || shots.length === 0) throw new Error(`Shot generation returned no shots for ${scene.scene_id}`);
-        project.shots.push(...shots);
-        for (const shot of shots) {
-          const quality = validateShotForAutomation(shot, project);
-          if (!quality.valid) throw new Error(`Shot ${shot.shot_id} failed production validation: ${quality.reasons.join('; ')}`);
-          const boxes = extractThreePromptBoxes(shot, scene);
-          if (boxes.length !== 3 || boxes.some((box) => !box.isPopulated)) throw new Error(`Shot ${shot.shot_id} has incomplete three-box output.`);
-          const formatted = formatShotThreeBoxes(shot, scene);
-          finalPrompts.push({ shotId: shot.shot_id, sceneTitle: scene.scene_title, boxes: formatted });
+      const process02 = await runCanonicalProcess02ForE2E(
+        project, firstChapterId, {
+          convertChapterToScenes: (chapterProject, chapterId) =>
+            convertChapterToScenesDirect(chapterProject, chapterId, byok, client, runtime),
+          generateShotsForScene: (chapterProject, scene) =>
+            generateShotsForSceneDirect(chapterProject, scene, byok, client, runtime),
         }
+      );
+      project = process02.project;
+      const chapterScenes = project.scenes.filter((scene) => scene.source_chapter_id === firstChapterId);
+      const chapterSceneIds = new Set(chapterScenes.map((scene) => scene.scene_id));
+      const chapterShots = project.shots.filter((shot) => chapterSceneIds.has(shot.scene_id));
+      for (const shot of chapterShots) {
+        const scene = chapterScenes.find((candidate) => candidate.scene_id === shot.scene_id);
+        if (!scene) throw new Error(`Final Shot ${shot.shot_id} has no canonical Process 02 Scene.`);
+        const boxes = formatShotThreeBoxes(shot, scene);
+        if (!boxes.box1FirstFrame || !boxes.box2LastFrame || !boxes.box3CompleteMotionAndCinematic) {
+          throw new Error(`Canonical Stage 15 returned an incomplete 3-box package for Shot ${shot.shot_id}.`);
+        }
+        finalPrompts.push({ shotId: shot.shot_id, sceneTitle: scene.scene_title, boxes });
       }
-      if (finalPrompts.length === 0) throw new Error('No final 3-box prompts were generated.');
-      return { value: { sceneCount: scenes.length, shotCount: finalPrompts.length, approvedChapterCount }, validation: `PASS — ${scenes.length} screenplay scenes; ${finalPrompts.length} shots with all 3 prompt boxes and shot quality validation` };
-    });
-    const output = {
+      if (finalPrompts.length === 0) throw new Error('Canonical Process 02 completed without final 3-box prompts.');
+      return { value: { sceneCount: chapterScenes.length, shotCount: finalPrompts.length, approvedChapterCount }, validation: 'PASS — canonical Process 02 Stages 7–16 completed, including Stage 13 continuity validation and Stage 15–16 final package' };
+    });    const output = {
       result: 'success', provider: 'Custom / FreeModel', baseUrl, model, mode: selectedMode.mode, genre, ideaPrompt,
       generatedIdea, approvedChapterCount, continuityFindings, stages, requestBudget: activeE2ERequestBudget.summary(), projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept,
-      inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint,
+      inputProfile: project?.input_profile, blueprint: project?.story_blueprint,
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings });
@@ -949,12 +1004,12 @@ export async function runSmokeTest(): Promise<void> {
     const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
     const ideaUsage = ideaStage?.tokenUsage;
     const ideaText = generatedIdea ? `${generatedIdea.title}: ${preview(generatedIdea.core_premise, 500)}` : 'Unavailable';
-    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nMode: ${selectedMode.mode}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nStory/Outline: ${stage1.chapters.length} chapters\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
+    try { await sendTelegram(`Chicken FreeModel E2E အောင်မြင်ပါသည်။\nModel: ${model}\nMode: ${selectedMode.mode}\nStage 0 Generate Idea: ${ideaStage?.latencyMs ?? 0}ms; tokens in/out/total: ${ideaUsage?.inputTokens ?? 'N/A'}/${ideaUsage?.outputTokens ?? 'N/A'}/${ideaUsage?.totalTokens ?? 'N/A'}\nGenerated idea: ${ideaText}\nStory Concept: ${preview(stage1.concept_summary, 220)}\nBlueprint: ${stage2.versionId}\nProduction: ${stage3.shotCount} shots\nအဆင့်ချိန်: ${stages.map((s) => `${s.name} ${s.latencyMs}ms`).join(' | ')}`); } catch (telegramError) { console.error('Optional Telegram notification failed:', telegramError instanceof Error ? telegramError.message : String(telegramError)); }
   } catch (error) {
     const baseMessage = redactFreeModelSecret(error instanceof Error ? error.message : String(error));
     const findingsSummary = buildChapterContinuityFailureSummary(continuityFindings);
     const message = sanitizeDiagnosticText([baseMessage, findingsSummary].filter(Boolean).join('\n'));
-    const output = { result: 'failed', requestBudget: activeE2ERequestBudget.summary(), provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, macroOutline, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
+    const output = { result: 'failed', requestBudget: activeE2ERequestBudget.summary(), provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, blueprint: project?.story_blueprint, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings, error: message });
     await writeReport(report, output);
     try {

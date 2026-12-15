@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertCanonicalProcess02Completed, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runCanonicalProcess02ForE2E, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { assertStoryInputQualityGate, buildStoryInputProfilePromptContext, normalizeStoryIdeaDecisionTiming, resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
-import { runNovelCreationPipeline } from '../src/core/autoPipeline';
+import { PROCESS_02_STAGES, runCinematicProductionPipeline, runNovelCreationPipeline } from '../src/core/autoPipeline';
+import type { AutomatedPipelineOptions } from '../src/core/autoPipeline';
+import type { NovelProject } from '../src/core/types';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from '../src/core/storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from '../src/core/novelOutlineEngine';
 import { createProductionSampleStudioProject } from '../src/core/testHelpers';
@@ -32,6 +34,86 @@ const SAMPLE_IDEA: StoryIdeaItem = {
   updated_at: '2026-12-14T00:00:00.000Z',
 };
 
+test('Direct Video and Novel E2E entry modes execute canonical Process 02 Stages 7–16', async () => {
+  const targetModes = [
+    'generate_ideas_direct_video',
+    'story_input_direct_video',
+    'story_input_novel',
+  ] as const;
+  const expectedStageIds = PROCESS_02_STAGES.map((stage) => stage.stage_id);
+  assert.deepEqual(resolveE2ERequestBudgetLimits({}), {
+    maxTotalCalls: 45, maxStageCalls: 15, maxConsecutiveIdenticalFailures: 3,
+  });
+  assert.deepEqual(PROCESS_02_STAGES.map((stage) => stage.stage_number), [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+
+  for (const mode of targetModes) {
+    const selected = resolveFreeModelE2EMode(mode);
+    const approvalCalls: string[] = [];
+    const chapterResult = await runNovelChapterApprovalForMode(
+      selected.productionMode,
+      async () => { approvalCalls.push('generate'); return { chapterId: 'CH_001' }; },
+      (draft) => { approvalCalls.push('approve'); return { ...draft, approved: true }; }
+    );
+    if (selected.productionMode === 'novel') {
+      assert.deepEqual(approvalCalls, ['generate', 'approve'], `${mode} must preserve explicit Chapter approval`);
+      assert.deepEqual(chapterResult, { chapterId: 'CH_001', approved: true });
+    } else {
+      assert.deepEqual(approvalCalls, [], `${mode} must use Approved Blueprint without Chapter approval`);
+      assert.equal(chapterResult, null);
+    }
+
+    const project = createProductionSampleStudioProject(`E2E_CANONICAL_P2_${mode}`);
+    const invokedStages: string[] = [];
+    const generatorStubs = {
+      convertChapterToScenes: async () => [],
+      generateShotsForScene: async () => [],
+    };
+    const runner = async (initialProject: NovelProject, options: AutomatedPipelineOptions) => {
+      assert.equal(options.chapterId, 'CH_001');
+      assert.equal(options.stepDelayMs, 0);
+      assert.equal(typeof options.aiGenerators?.convertChapterToScenes, 'function');
+      assert.equal(typeof options.aiGenerators?.generateShotsForScene, 'function');
+      for (const stage of PROCESS_02_STAGES) {
+        invokedStages.push(stage.stage_id);
+        options.onStageExecute?.(stage.stage_id);
+      }
+      const architecture = initialProject.process_architecture;
+      if (!architecture?.process_02_run) throw new Error('Fixture must include canonical Process 02 state.');
+      const existingProcess02Run = architecture.process_02_run;
+      const completedProject = structuredClone(initialProject);
+      completedProject.process_architecture = {
+        ...architecture,
+        process_02_run: {
+          ...existingProcess02Run,
+          status: 'COMPLETED',
+          stages: existingProcess02Run.stages.map((stage) => ({ ...stage, status: 'completed' })),
+        },
+      };
+      return { project: completedProject, completed: true, paused: false, cancelled: false, checkpoint: null };
+    };
+    const result = await runCanonicalProcess02ForE2E(project, 'CH_001', generatorStubs, runner as typeof runCinematicProductionPipeline);
+    assertCanonicalProcess02Completed(result);
+    assert.deepEqual(invokedStages, expectedStageIds, `${mode} must run every canonical Process 02 stage in order`);
+  }
+});
+
+test('canonical Process 02 completion gate blocks missing or non-completed Stages 7–16', () => {
+  const project = createProductionSampleStudioProject('E2E_CANONICAL_P2_INCOMPLETE');
+  const architecture = project.process_architecture;
+  if (!architecture?.process_02_run) throw new Error('Fixture must include canonical Process 02 state.');
+  const existingProcess02Run = architecture.process_02_run;
+  const incompleteProject = structuredClone(project);
+  incompleteProject.process_architecture = {
+    ...architecture,
+    process_02_run: {
+      ...existingProcess02Run,
+      status: 'ERROR',
+      stages: existingProcess02Run.stages.map((stage) =>
+        stage.stage_id === 'final_output_ready' ? { ...stage, status: 'pending' } : { ...stage, status: 'completed' }),
+    },
+  };
+  assert.throws(() => assertCanonicalProcess02Completed({ project: incompleteProject, completed: false }), /Canonical Process 02 did not complete Stages 7–16/);
+});
 test('FreeModel E2E exposes every active Chicken story-creation and production mode combination', () => {
   assert.deepEqual(FREEMODEL_E2E_MODES, [
     'generate_ideas_novel',
