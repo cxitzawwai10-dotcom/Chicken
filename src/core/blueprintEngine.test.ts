@@ -926,7 +926,7 @@ test('Smart scene-time normalization accepts explicit transitions but still reje
   intentional.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   intentional.chapter_outlines[0].important_scenes = ['A day-to-night time-lapse from sunrise to midnight'];
   const normalized = normalizeBlueprintSceneTimeCanon(intentional);
-  assert.match(normalized.chapter_outlines[0].important_scenes[0], /\[NIGHT\]$/);
+  assert.match(String(normalized.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\]$/);
 
   const unexplained = buildBlueprintFromProjectFields(seedReadyBlueprintProject());
   unexplained.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
