@@ -2104,6 +2104,7 @@ export async function regenerateBlueprintSectionDirect<K extends BlueprintSectio
   const bp = project.story_blueprint;
   const prompt = `Regenerate ONLY the "${sectionKey}" section of the Story Blueprint in rich literary Burmese while preserving consistency with all other sections.
 ${sectionKey === 'chapter_outlines' ? BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES : ''}
+${sectionKey === 'chapter_outlines' ? BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES : ''}
 USER INSTRUCTION: ${instruction?.trim() || 'Refine clarity, dramatic tension, and cinematic visual consistency.'}
 
 CURRENT BLUEPRINT SUMMARY:
