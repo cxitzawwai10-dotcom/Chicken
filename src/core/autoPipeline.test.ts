@@ -37,6 +37,7 @@ import {
   runNovelCreationPipeline as runNovelCreationPipelineWithGenerators,
   runSingleChapterPipeline as runSingleChapterPipelineWithGenerators,
   validateShotForAutomation,
+  stripNonEnglishAtomicActionSequence,
   buildVisualContinuityDescriptor,
   ensureFramePromptCharacterContinuity,
   type AutomatedPipelineOptions,
@@ -1740,6 +1741,35 @@ test('Quality Gate blocks a target Shot missing the continuing character start-f
 
 
 
+test('Burmese atomic action metadata is retained structurally but excluded from English motion prompts', () => {
+  const project = createEmptyProject('PROJ_ATOMIC_LANGUAGE', 'Atomic language gate');
+  const scene: SceneRecord = {
+    scene_id: 'SCENE_ATOMIC_LANGUAGE', source_chapter_id: 'CH_001', source_part_id: 'CH_001_PART_001', scene_number: 1, scene_title: 'Archive',
+    location: 'Archive', interior_or_exterior: 'INT', day_or_night: 'NIGHT', characters: ['မေသူဇာ'],
+    action: 'The character checks the film reel.', dialogue: [], emotional_tone: 'Focused',
+    scene_description: 'An archive interior.', approval_status: 'approved', created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  project.scenes = [scene];
+  project.characters = [{
+    character_id: 'CHAR_ATOMIC_01', character_name: 'May Thu Zar', localized_name_my: 'မေသူဇာ',
+  } as NovelProject['characters'][number]];
+  const shot = {
+    shot_id: 'SHOT_ATOMIC_LANGUAGE', scene_id: scene.scene_id, shot_number: 1, shot_duration: '4s',
+    shot_type: 'Medium Shot', camera_angle: 'Eye-level', camera_movement: 'Slow dolly', lens: '35mm',
+    composition: 'Balanced frame', character_position: 'Center frame', character_action: 'Checks the reel',
+    facial_expression: 'Focused', environment: 'Archive interior', lighting: 'Warm practical light',
+    color_palette: 'Amber and slate', first_frame_prompt: 'English first frame', last_frame_prompt: 'English last frame',
+    motion_prompt: 'The character turns the reel. | Atomic Action Sequence: Beat 1: မေသူဇာသည် ဖလင်ဘူးကို လှည့်ကြည့်သည်။',
+    dialogue: '', voice_direction: 'Calm, focused delivery', sound_effects: '', ambient_sound: '',
+    background_music: '', negative_prompt: '', continuity_notes: '', character_ids: ['CHAR_ATOMIC_01'],
+  } as ShotRecord;
+  const cleaned = stripNonEnglishAtomicActionSequence(shot, project);
+  assert.equal(cleaned.motion_prompt, 'The character turns the reel.');
+  const englishSequence = { ...shot, motion_prompt: 'The character turns the reel. | Atomic Action Sequence: Beat 1: Turns the reel toward the lamp.' };
+  assert.equal(stripNonEnglishAtomicActionSequence(englishSequence, project), englishSequence);
+});
+
 test('Final Three-Box quality gate preserves screenplay dialogue and enforces English visuals and Burmese speech', () => {
   const project = createEmptyProject('PROJECT_THREE_BOX_LANGUAGE_GATE', 'Dialogue quality gate');
   project.story_input.language = 'myanmar';
@@ -1776,6 +1806,12 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
     },
     updated_at: '2026-01-01T00:00:00Z',
   };
+  project.characters = [{
+    character_id: 'CHAR_DIALOGUE_01',
+    character_name: 'May Thu Zar',
+    localized_name_my: 'မေသူဇာ',
+  } as NovelProject['characters'][number]];
+  shot.first_frame_prompt = 'A complete English cinematic first frame showing May Thu Zar (မေသူဇာ).';
   project.scenes = [scene];
   project.shots = [shot];
   assert.equal(validateShotForAutomation(shot, project).valid, true);
@@ -1791,6 +1827,22 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
     'A complete cinematic first frame showing မိုးရွာနေသော လမ်းအခြေအနေ.';
   const leakedResult = validateShotForAutomation(leakedVisual.shots[0], leakedVisual);
   assert.ok(leakedResult.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
+
+  const polishedDialogue = structuredClone(project);
+  polishedDialogue.scenes[0].dialogue[0].line = 'ကျွန်ုပ် သင့်အား ကူညီပါမည်။';
+  polishedDialogue.shots[0].dialogue = 'မေသူဇာ: ငါ နင့်ကို ကူညီပါမည်။';
+  const polishedResult = validateShotForAutomation(polishedDialogue.shots[0], polishedDialogue);
+  assert.equal(polishedResult.reasons.some((reason) => reason.includes('Scene dialogue preservation')), false);
+
+  const stiffDialogue = structuredClone(project);
+  stiffDialogue.shots[0].dialogue = 'မေသူဇာ: ကျွန်ုပ် သင့်အား ကူညီပါမည်။';
+  const stiffResult = validateShotForAutomation(stiffDialogue.shots[0], stiffDialogue);
+  assert.ok(stiffResult.reasons.some((reason) => reason.includes('stiff literary phrasing')));
+
+  const leakedEnvironment = structuredClone(project);
+  leakedEnvironment.shots[0].environment = 'မိုးရွာနေသော လမ်းပေါ်တွင် ဇာတ်ကောင်ရပ်နေသည်။';
+  const leakedEnvironmentResult = validateShotForAutomation(leakedEnvironment.shots[0], leakedEnvironment);
+  assert.ok(leakedEnvironmentResult.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
 
   const translatedDialogue = structuredClone(project);
   translatedDialogue.shots[0].dialogue = 'Ma Thu Zar: We must leave now.';

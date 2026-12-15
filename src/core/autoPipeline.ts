@@ -266,6 +266,17 @@ function normalizeDialogueForQualityGate(value: string): string {
   return value.normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, ' ').trim();
 }
 
+function normalizeSpokenDialogueForComparison(value: string): string {
+  return normalizeDialogueForQualityGate(
+    value
+      .replace(/ကျွန်ုပ်/gu, 'ငါ')
+      .replace(/သင့်အား/gu, 'နင့်ကို')
+      .replace(/သင့်ကို/gu, 'နင့်ကို')
+      .replace(/ဖြစ်ပွားခဲ့သည်။?/gu, 'ဖြစ်သွားတယ်')
+      .replace(/၎င်း၏/gu, 'သူ့ရဲ့')
+  );
+}
+
 function stripNonVisualIdentityMetadata(prompt: string): string {
   return prompt
     .replace(/\[State:[^\]]*\]/giu, ' ')
@@ -281,10 +292,10 @@ function validateSceneDialoguePreservation(project: NovelProject, shot: ShotReco
   const sceneShots = project.shots.filter((item) => item.scene_id === scene.scene_id);
   if (!sceneShots.some((item) => item.shot_id === shot.shot_id)) sceneShots.push(shot);
   const combined = sceneShots.map((item) => item.dialogue || '').join('\n');
-  const normalizedCombined = normalizeDialogueForQualityGate(combined);
+  const normalizedCombined = normalizeSpokenDialogueForComparison(combined);
   const speakerIds = new Set(sceneShots.flatMap((item) => item.dialogue_character_ids ?? []));
   return sceneDialogue.flatMap((line) => {
-    const normalizedLine = normalizeDialogueForQualityGate(line.line);
+    const normalizedLine = normalizeSpokenDialogueForComparison(line.line);
     const speaker = normalizeDialogueForQualityGate(line.character);
     const hasLine = normalizedLine.length > 0 && normalizedCombined.includes(normalizedLine);
     const normalizedVoiceDirection = normalizeDialogueForQualityGate(
@@ -302,40 +313,66 @@ function validateSceneDialoguePreservation(project: NovelProject, shot: ShotReco
   });
 }
 
+export function stripNonEnglishAtomicActionSequence(shot: ShotRecord, project: NovelProject): ShotRecord {
+  const match = /\s*\|\s*Atomic Action Sequence:([\s\S]*)$/iu.exec(shot.motion_prompt ?? '');
+  if (!match) return shot;
+  const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
+  const identityLabels = [
+    ...project.characters.flatMap((character) => [character.character_name, character.localized_name_my ?? '']),
+    ...(scene?.characters ?? []),
+    ...(scene?.dialogue ?? []).map((line) => line.character),
+  ].filter((label) => containsMyanmarScript(label));
+  const sequenceText = identityLabels.reduce((text, label) => text.split(label).join(' '), match[1]);
+  if (!containsMyanmarScript(sequenceText)) return shot;
+  // Atomic beats remain in structured cinematic intelligence; Burmese prose is
+  // not allowed to leak into the external visual motion prompt.
+  return { ...shot, motion_prompt: shot.motion_prompt.slice(0, match.index).trim() };
+}
+
 function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelProject): string[] {
   const scene = project?.scenes.find((item) => item.scene_id === shot.scene_id);
   // Burmese proper names are identity labels, not visual instructions. Keep the
   // language gate strict for the remaining prompt text.
   const identityLabels = [
-    ...(project?.characters ?? []).map((character) => character.character_name),
+    ...(project?.characters ?? []).flatMap((character) => [
+      character.character_name,
+      character.localized_name_my ?? '',
+    ]),
     ...(scene?.characters ?? []),
     ...(scene?.dialogue ?? []).map((line) => line.character),
-    scene?.location ?? '',
-    scene?.scene_title ?? '',
-    ...(project?.world.locations ?? []).map((location) => location.name),
-    ...(project?.world.important_objects ?? []).map((object) => object.name),
   ].filter((label) => containsMyanmarScript(label));
   const fields: Array<[string, string]> = [
     ['First Frame', shot.first_frame_prompt], ['Last Frame', shot.last_frame_prompt], ['Motion', shot.motion_prompt],
+    ['Environment', shot.environment], ['Lighting', shot.lighting], ['Camera Angle', shot.camera_angle],
+    ['Camera Movement', shot.camera_movement], ['Lens', shot.lens], ['Composition', shot.composition],
+    ['Character Position', shot.character_position], ['Character Action', shot.character_action],
+    ['Facial Expression', shot.facial_expression], ['Color Palette', shot.color_palette],
+    ['Negative Prompt', shot.negative_prompt], ['Continuity Notes', shot.continuity_notes],
   ];
   return fields.flatMap(([label, prompt]) => {
     const visualText = identityLabels.reduce(
       (text, labelValue) => text.split(labelValue).join(' '),
-      stripNonVisualIdentityMetadata(prompt)
+      stripNonVisualIdentityMetadata(prompt ?? '')
     );
-    return containsMyanmarScript(visualText)
-      ? [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`]
-      : [];
+    if (containsMyanmarScript(visualText)) {
+      return [`Flow AI English visual prompt: Shot ${shot.shot_id} ${label} prompt contains Burmese script; keep visual instructions in English.`];
+    }
+    return [];
   });
 }
 
 function validateBurmeseSpokenDialogue(project: NovelProject, shot: ShotRecord): string[] {
   const language = project.story_input.language?.trim().toLocaleLowerCase() ?? '';
   if (!/^(myanmar|burmese|မြန်မာ)(?:\b|$)/iu.test(language)) return [];
-  const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
-  const hasBurmeseSceneDialogue = (scene?.dialogue ?? []).some((line) => containsMyanmarScript(line.line));
-  if (!hasBurmeseSceneDialogue || !shot.dialogue.trim() || containsMyanmarScript(shot.dialogue)) return [];
-  return [`Burmese spoken dialogue: Shot ${shot.shot_id} replaces Burmese spoken dialogue with English-only text.`];
+  const dialogue = shot.dialogue ?? '';
+  if (!dialogue.trim()) return [];
+  if (!containsMyanmarScript(dialogue)) {
+    return [`Burmese spoken dialogue: Shot ${shot.shot_id} must retain spoken lines in natural Burmese script.`];
+  }
+  const stiffLiteraryPhrasing = /ကျွန်ုပ်|သင့်အား|ဖြစ်ပွားခဲ့သည်|၎င်း၏/u.test(dialogue);
+  return stiffLiteraryPhrasing
+    ? [`Burmese spoken dialogue: Shot ${shot.shot_id} contains stiff literary phrasing; use natural spoken Burmese.`]
+    : [];
 }
 
 export function validateShotForAutomation(shot: ShotRecord, project?: NovelProject): ValidationOutcome {
@@ -3577,12 +3614,12 @@ export async function runCinematicProductionPipeline(
       const chapterShots = getChapterShots();
 
       for (const sh of chapterShots) {
-        let shotCandidate = sh;
+        let shotCandidate = stripNonEnglishAtomicActionSequence(sh, project);
         if (
           options.faultInjector?.corruptStage === 'running_ai_quality_validation' &&
           sh.shot_number === chapterShots[0]?.shot_number
         ) {
-          shotCandidate = { ...sh, first_frame_prompt: '', motion_prompt: '' };
+          shotCandidate = { ...shotCandidate, first_frame_prompt: '', motion_prompt: '' };
           if (options.faultInjector.unrecoverable) {
             unrecoverableShotIds.add(sh.shot_id);
           }
