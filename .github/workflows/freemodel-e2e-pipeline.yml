@@ -1,6 +1,8 @@
 name: FreeModel E2E Pipeline Smoke Test
 
 on:
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       model:
@@ -37,15 +39,61 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   freemodel-e2e:
-    if: github.repository == 'cxitzawwai10-dotcom/Chicken'
+    if: >-
+      github.repository == 'cxitzawwai10-dotcom/Chicken' &&
+      (
+        github.event_name != 'issue_comment' ||
+        (
+          github.event.issue.pull_request != null &&
+          startsWith(github.event.comment.body, '/run-e2e') &&
+          github.event.comment.user.login == github.repository_owner
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: React to authorized E2E comment
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content=rocket
+
+      - name: Parse authorized E2E comment parameters
+        id: comment-args
+        if: github.event_name == 'issue_comment'
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -f
+          model='claude-haiku-5.5'
+          mode='generate_ideas_direct_video'
+          for token in $COMMENT_BODY; do
+            case "$token" in
+              model=*) model="${token#model=}" ;;
+              mode=*) mode="${token#mode=}" ;;
+            esac
+          done
+          if [[ ! "$model" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo 'Invalid model parameter.' >&2
+            exit 1
+          fi
+          case "$mode" in
+            generate_ideas_novel|generate_ideas_direct_video|ai_novel_creation_novel|ai_novel_creation_direct_video|story_input_direct_video) ;;
+            *) echo 'Invalid mode parameter.' >&2; exit 1 ;;
+          esac
+          printf 'model=%s\nmode=%s\n' "$model" "$mode" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'issue_comment' && 'main' || github.ref }}
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -65,9 +113,9 @@ jobs:
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          INPUT_MODEL: ${{ inputs.model }}
-          INPUT_MODE: ${{ inputs.mode }}
-          INPUT_GENRE: ${{ inputs.genre }}
+          INPUT_MODEL: ${{ github.event_name == 'issue_comment' && steps.comment-args.outputs.model || inputs.model }}
+          INPUT_MODE: ${{ github.event_name == 'issue_comment' && steps.comment-args.outputs.mode || inputs.mode }}
+          INPUT_GENRE: ${{ github.event_name == 'issue_comment' && 'Romance / Drama' || inputs.genre }}
           INPUT_IDEA_PROMPT: ${{ inputs.idea_prompt }}
           INPUT_STORY_INPUT: ${{ inputs.story_input }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
