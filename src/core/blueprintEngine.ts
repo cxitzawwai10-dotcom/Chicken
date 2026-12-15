@@ -603,6 +603,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
     /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
       next.world_building.atmosphere_and_culture
     );
+  if (!enforceSceneTimeCanon) return next;
 
   next.chapter_outlines = next.chapter_outlines.map((chapter) => {
     if (!Array.isArray(chapter.important_scenes) || chapter.important_scenes.length === 0) {
