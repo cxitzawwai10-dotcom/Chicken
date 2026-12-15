@@ -3,7 +3,7 @@
   "proseNaturalizationRules": [
     {
       "pattern": "ကျွန်ုပ်",
-      "replacement": "ကျွန်တော်",
+      "replacement": "သူ",
       "flags": "g"
     },
     {
