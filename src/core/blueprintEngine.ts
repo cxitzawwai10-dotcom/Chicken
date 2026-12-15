@@ -727,10 +727,10 @@ function preserveBlueprintSceneTimeCanonRequirement(
   if (!requiresSceneTimeCanon && !requiresSceneWeatherCanon) return structuredClone(target);
 
   const atmosphere = target.atmosphere_and_culture
-    .replace(/(?:^|\\n)Approved Blueprint scene time canon:.*$/m, '')
-    .replace(/(?:^|\\n)Blueprint scene time canon required: true$/m, '')
-    .replace(/(?:^|\\n)Approved Blueprint scene weather canon:.*$/m, '')
-    .replace(/(?:^|\\n)Blueprint scene weather canon required: true$/m, '')
+    .replace(/(?:^|\n)Approved Blueprint scene time canon:.*$/m, '')
+    .replace(/(?:^|\n)Blueprint scene time canon required: true$/m, '')
+    .replace(/(?:^|\n)Approved Blueprint scene weather canon:.*$/m, '')
+    .replace(/(?:^|\n)Blueprint scene weather canon required: true$/m, '')
     .trim();
   return {
     ...structuredClone(target),
@@ -738,7 +738,7 @@ function preserveBlueprintSceneTimeCanonRequirement(
       atmosphere,
       ...(requiresSceneTimeCanon ? ['Blueprint scene time canon required: true'] : []),
       ...(requiresSceneWeatherCanon ? ['Blueprint scene weather canon required: true'] : []),
-    ].filter(Boolean).join('\\n'),
+    ].filter(Boolean).join('\n'),
   };
 }
 
