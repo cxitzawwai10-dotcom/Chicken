@@ -111,7 +111,7 @@ test('checks local cache before network and invalidates entries when packVersion
     ownerId: 'owner-1',
     projectId: 'project-1',
     targetId: 'chapter-1',
-    sourceHash: hashPlotSource(text),
+    sourceHash: await hashPlotSource(text),
     packVersion: BURMESE_LANGUAGE_PACK_VERSION,
   };
   await cache.set(scope, 'သိမ်းထားပြီးသား မြန်မာစာ။');
