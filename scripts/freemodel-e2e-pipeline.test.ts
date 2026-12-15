@@ -708,9 +708,11 @@ function createDirectVideoBlueprintProject() {
   project.story_bible.planned_ending = project.story_input.planned_ending;
   const outlineDraft = buildInitialNovelOutlineDraft(project);
   const outlined = applyNovelOutlineDraftToProject(project, outlineDraft, { approve: false });
+  if (outlined.story_blueprint) {
+    (outlined.story_blueprint.main_story_info as unknown as Record<string, unknown>).art_visual_style =
+      'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
+  }
   const draft = buildStoryBlueprintDraft(outlined);
-  (draft.main_story_info as unknown as Record<string, unknown>).art_visual_style =
-    'Cinematic 2D anime drama, warm golden-hour lighting, 35mm cinematic camera aesthetic, and a muted amber palette.';
   return applyStoryBlueprintDraftToProject(outlined, draft, { approve: true });
 }
 
