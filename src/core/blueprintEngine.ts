@@ -1761,7 +1761,7 @@ export function restoreBlueprintVersionTransaction(
     main_story_info: structuredClone(targetVer.main_story_info),
     story_structure: structuredClone(targetVer.story_structure),
     character_architecture: structuredClone(targetVer.character_architecture),
-    world_building: structuredClone(targetVer.world_building),
+    world_building: structuredClone(restoredWorldBuilding),
     plot_architecture: structuredClone(targetVer.plot_architecture),
     ending_architecture: structuredClone(targetVer.ending_architecture),
     chapter_outlines: structuredClone(targetVer.chapter_outlines),
