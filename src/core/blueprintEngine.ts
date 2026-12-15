@@ -665,7 +665,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
         const explicitWeather = weatherTags;
         text = text.replace(/\s*\[WEATHER:\s*(?:CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/gi, '').trim();
         const cues: Array<[string, RegExp]> = [
-          ['STORM', /မိုးသက်လေပြင်း|မိုးခြိမ်း|လျှပ်စီး|မုန်တိုင်း|\b(?:thunderstorm|thunder|lightning|storm|squall)\b/i],
+          ['STORM', /မိုးသက်လေပြင်း|မိုးခြိမ်း|မိုးကြိုး|လျှပ်စီး|မုန်တိုင်း|\b(?:thunderstorm|thunder|lightning|storm|squall)\b/i],
           ['RAIN', /မိုးမှုန်|မိုးရွာ|မိုးဖွဲ|မိုးစို|မိုးသည်း|စိုစွတ်|\b(?:rain|rainy|raining|drizzle|drizzly|shower|showers|wet weather)\b/i],
           ['OVERCAST', /မိုးအုံ့|တိမ်ထူ|တိမ်ဖုံး|\b(?:overcast|cloudy|cloud-covered|heavy clouds)\b/i],
           ['FOG', /မြူခိုး|မြူမှုန်|မြူ|\b(?:fog|foggy|mist|misty|haze|hazy)\b/i],
