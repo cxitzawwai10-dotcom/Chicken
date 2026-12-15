@@ -2205,6 +2205,8 @@ ${STORY_INPUT_FACT_PRESERVATION_RULES}
 ${BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES}
 ${BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES}
 - Keep every string short (one concise sentence or phrase); use compact arrays and IDs. Do not repeat story input or outline text. Complete all chapters and close the JSON object.
+- REQUIRED: populate main_story_info.art_visual_style with explicit, concrete production art direction, separate from main_story_info.writing_style (which describes literary prose only). Include the medium (for example, live-action cinema, 2D animation, 3D CGI, anime, watercolor, or stop-motion), a recognizable visual treatment (for example, photorealistic, film noir, or hand-painted), lighting approach, camera/film aesthetic or lens character, and a coherent color palette.
+- Align the style with project.visualStyleConfig and the VISUAL STYLE DIRECTION below, plus story_input.creative_direction when supplied. Preserve explicit user choices; when the configured style is Auto/empty, select a specific story-appropriate visual treatment rather than returning Auto, blank text, or prose-only writing style. Do not invent story facts or change story prose.
 
 STORY INPUT:
 ${JSON.stringify(project.story_input, null, 2)}
@@ -2219,10 +2221,17 @@ ADDITIONAL ARCHITECT NOTES:
 ${notes || 'None'}
 
 VISUAL STYLE DIRECTION (DO NOT ALTER STORY PROSE):
-${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
+${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
+USER CREATIVE DIRECTION:
+${project.story_input.creative_direction?.trim() || 'None supplied.'}`;
 
   interface RawBlueprintOutput {
-    main_story_info: BlueprintPayloadInput['main_story_info'];
+    main_story_info: BlueprintPayloadInput['main_story_info'] & {
+      art_visual_style: string;
+      visual_style?: string;
+      art_style?: string;
+      animation_style?: string;
+    };
     story_structure: BlueprintPayloadInput['story_structure'];
     character_architecture: BlueprintPayloadInput['character_architecture'];
     world_building: {
@@ -2332,6 +2341,11 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
   let payload: BlueprintPayloadInput = {
     main_story_info: {
       ...raw.main_story_info,
+      art_visual_style: raw.main_story_info?.art_visual_style?.trim()
+        || raw.main_story_info?.visual_style?.trim()
+        || raw.main_story_info?.art_style?.trim()
+        || raw.main_story_info?.animation_style?.trim()
+        || '',
       title: raw.main_story_info?.title || project.story_input.title || project.project.title,
       genre: raw.main_story_info?.genre ?? project.project.genre,
     },
