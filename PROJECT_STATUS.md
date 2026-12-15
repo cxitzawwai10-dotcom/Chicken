@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T14:38:36.102Z
-- **Current main commit:** [6cf63989c169](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6cf63989c1694c064d49584a6fc195eb098ce112)
+- **Last updated (UTC):** 2026-12-15T14:38:53.141Z
+- **Current main commit:** [1ffada879b46](https://github.com/cxitzawwai10-dotcom/Chicken/commit/1ffada879b46b9c350dc4f5c262c4aab4bd825a4)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#239](https://github.com/cxitzawwai10-dotcom/Chicken/pull/239) | fix(ai): distinguish mystery hooks from contradictions |
 | [#238](https://github.com/cxitzawwai10-dotcom/Chicken/pull/238) | fix: unify story input quality gate and structured fact handoff |
 | [#237](https://github.com/cxitzawwai10-dotcom/Chicken/pull/237) | fix(ai): distinguish climax resolution and require backstory accounting |
 | [#236](https://github.com/cxitzawwai10-dotcom/Chicken/pull/236) | fix(e2e): make authorized comment reactions non-blocking |
 | [#235](https://github.com/cxitzawwai10-dotcom/Chicken/pull/235) | fix(ai): ensure story idea semantic consistency |
-| [#234](https://github.com/cxitzawwai10-dotcom/Chicken/pull/234) | feat(e2e): add owner-only main comment dispatch |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#239](https://github.com/cxitzawwai10-dotcom/Chicken/pull/239) | fix(ai): distinguish mystery hooks from contradictions | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49564627604) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
