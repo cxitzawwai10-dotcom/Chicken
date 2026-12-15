@@ -1100,7 +1100,7 @@ test('Approved Environment Identity Lock recognizes canonical weather tags and B
   for (const [cue, expected] of cases) {
     const project = createEnvironmentLockedProject(cue);
     const lock = buildApprovedEnvironmentIdentityLock(project, createEnvironmentScene(project));
-    assert.match(lock, new RegExp(\`approved_weather=.*\\\\b\${expected}\\\\b\`), cue);
+    assert.ok(lock.includes(`approved_weather=${expected}`), `Expected ${cue} to map to ${expected}: ${lock}`);
   }
 });
 
