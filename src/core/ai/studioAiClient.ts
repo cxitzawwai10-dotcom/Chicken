@@ -554,6 +554,52 @@ ENGLISH-CORE STRUCTURE & VISUAL CONTRACT (mandatory):
 - Do not alter approved canon, invent story facts, or replace missing canon with generic assumptions.`;
 }
 
+function deriveStoryIdeaToneAndPov(genre: string, audience: string): string {
+  const normalizedGenre = genre.trim() || 'Drama';
+  const normalizedAudience = audience.trim() || 'general adult audience';
+  const genreTone: Record<string, string> = {
+    mystery: 'atmospheric, suspenseful, clue-driven',
+    thriller: 'tense, urgent, high-stakes',
+    romance: 'emotionally intimate, character-led',
+    comedy: 'warm, witty, and character-led',
+    horror: 'ominous, restrained, psychologically unsettling',
+    fantasy: 'wonder-filled, immersive, and emotionally grounded',
+    drama: 'nuanced, emotionally grounded, character-led',
+    action: 'propulsive, visceral, and consequence-focused',
+  };
+  const key = Object.keys(genreTone).find((candidate) => normalizedGenre.toLowerCase().includes(candidate));
+  const tone = key ? genreTone[key] : 'cinematic, emotionally grounded, and genre-consistent';
+  return `${tone}; third-person limited point of view, calibrated for ${normalizedAudience}`;
+}
+
+function normalizeStoryIdeaLocation(title: string, premise: string, setting: string): string {
+  const source = `${title} ${premise}`;
+  const namedPlace = /\b(Thanlyin|Yangon|Mandalay|Bagan|Inle Lake|Naypyidaw|Mawlamyine|Pathein|Taunggyi)\b/i.exec(source)?.[1];
+  if (!namedPlace) return setting.trim();
+  const cleanSetting = setting.trim().replace(new RegExp(`\\b${namedPlace}[- ]inspired\\b`, 'ig'), namedPlace);
+  const withoutContradictoryQualifier = cleanSetting.replace(/\binspired\s+(?:by|version\s+of)\s+/ig, '');
+  return new RegExp(`\\b${namedPlace}\\b`, 'i').test(withoutContradictoryQualifier)
+    ? withoutContradictoryQualifier
+    : `Grounded in the real-world location of ${namedPlace}; ${withoutContradictoryQualifier}`;
+}
+
+function normalizeStoryIdeaDecisionTiming(premise: string, ending: string, conflict: string): {
+  premise: string;
+  ending: string;
+  conflict: string;
+} {
+  const hasUnresolvedChoice = /\b(must choose|must decide|faces a choice|cannot decide|whether to)\b/i.test(premise);
+  const endingResolvesChoice = /\b(chooses|decides|chooses to|ultimately|in the climax|at the climax|finally)\b/i.test(ending);
+  if (!hasUnresolvedChoice || !endingResolvesChoice) return { premise, ending, conflict };
+  const alignedPremise = /\b(unresolved until the climax|resolved during the climax)\b/i.test(premise)
+    ? premise
+    : `${premise.trim()} The central decision remains unresolved until the climax and is made only when the climax threat becomes immediate.`;
+  const alignedConflict = /same immediate threat/i.test(conflict)
+    ? conflict
+    : `${conflict.trim()} The story-clock deadline culminates in the same immediate threat resolved by the protagonist's climactic decision.`;
+  return { premise: alignedPremise, ending: ending.trim(), conflict: alignedConflict };
+}
+
 export async function generateStoryIdeasDirect(
   project: NovelProject,
   hint: string | undefined,
@@ -568,21 +614,32 @@ ${buildBurmeseCharacterEnglishCoreInstruction()}
 QUALITY ACCEPTANCE RULES (all are mandatory):
 ${STORY_IDEA_QUALITY_RULES}
 FIELD REQUIREMENTS:
-- core_premise: a specific, original central idea with clear cause and effect.
-- setting_and_era: a concrete, internally consistent world, place, and time.
+- core_premise: a specific, original central idea with clear cause and effect; keep unresolved moral/strategic decisions genuinely unresolved in the premise and reserve the actual choice for the climax/ending.
+- tone_and_pov: mandatory, never empty; explicitly state narrative tone AND point of view, aligned with the requested genre and target audience. Prefer a clear POV (normally third-person limited) and a concrete tonal register.
+- setting_and_era: a concrete, internally consistent world, place, and time. If title or premise names a real place, setting_and_era must identify that same real place directly and must not call it "-inspired"; if the setting is fictional/inspired, title and premise must label it consistently as fictional/inspired.
 - main_character_concept: protagonist identity, goal, motivation, and agency.
-- central_conflict: the main obstacle, stakes, and opposing forces.
-- planned_ending: a plausible resolution direction consistent with the premise.
+- central_conflict: the main obstacle, stakes, opposing forces, and an explicit story-clock deadline whose consequence is the same threat faced in the climax.
+- planned_ending: a plausible resolution direction consistent with the premise; resolve the premise's open decision during the climax, never describe it as already decided before the climax.
 - unique_hook: the distinctive element that makes this story unlike a generic genre template.
 - short_synopsis: beginning, development, climax direction, and ending in a concise arc.
 - cinematic_appeal: specific filmable environments, actions, visual moments, and atmosphere.
 Visual Style Direction: ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}
 Write structural plot fields in concise canonical English. Put natural Burmese character display names only in localized_name_my. All required fields must be meaningful and non-empty.`;
 
+  const ideaResponseSchema = structuredClone(STORY_IDEAS_SCHEMA) as Record<string, unknown>;
+  const ideaItems = (ideaResponseSchema.properties as Record<string, unknown>).ideas as Record<string, unknown>;
+  const ideaItemSchema = ideaItems.items as Record<string, unknown>;
+  const ideaProperties = ideaItemSchema.properties as Record<string, unknown>;
+  ideaProperties.tone_and_pov = {
+    type: 'STRING',
+    description: 'Mandatory narrative tone and explicit point of view calibrated to genre and target audience.',
+  };
+
   const raw = await executeStudioStructuredJson<{
     ideas: Array<{
       title: string;
       genre: string;
+      tone_and_pov?: string;
       core_premise: string;
       setting_and_era: string;
       main_theme: string;
@@ -601,7 +658,7 @@ Write structural plot fields in concise canonical English. Put natural Burmese c
     {
       systemInstruction: CORE_SYSTEM_IDENTITY,
       userPrompt: prompt,
-      responseSchema: STORY_IDEAS_SCHEMA,
+      responseSchema: ideaResponseSchema,
       thinkingLevel: 'LOW',
       signal: byok.signal,
       processScope: 'process_01',
@@ -614,16 +671,23 @@ Write structural plot fields in concise canonical English. Put natural Burmese c
   );
 
   const ts = nowIso();
-  return [requireQualityCheckedStoryIdea(raw.ideas)].map((item) => ({
+  const item = requireQualityCheckedStoryIdea(raw.ideas);
+  const audience = project.story_input.target_audience?.trim() || 'general adult audience';
+  const toneAndPov = item.tone_and_pov?.trim() || deriveStoryIdeaToneAndPov(item.genre, audience);
+  const decision = normalizeStoryIdeaDecisionTiming(item.core_premise, item.planned_ending, item.central_conflict);
+  const normalizedSetting = normalizeStoryIdeaLocation(item.title, decision.premise, item.setting_and_era);
+  if (!project.story_input.tone_and_pov?.trim()) project.story_input.tone_and_pov = toneAndPov;
+  return [({
     idea_id: allocateId(project, 'IDEA'),
     title: item.title || 'Burmese Story Idea',
     genre: item.genre || 'Drama',
-    core_premise: item.core_premise || '',
-    setting_and_era: item.setting_and_era || '',
+    core_premise: decision.premise,
+    setting_and_era: normalizedSetting,
+    tone_and_pov: toneAndPov,
     main_theme: item.main_theme || '',
     main_character_concept: item.main_character_concept || '',
-    central_conflict: item.central_conflict || '',
-    planned_ending: item.planned_ending || '',
+    central_conflict: decision.conflict,
+    planned_ending: decision.ending,
     unique_hook: item.unique_hook || item.core_premise || '',
     short_synopsis: item.short_synopsis || item.core_premise || '',
     cinematic_appeal:
@@ -637,7 +701,7 @@ Write structural plot fields in concise canonical English. Put natural Burmese c
     source_tag: 'USER INPUT',
     created_at: ts,
     updated_at: ts,
-  }));
+  } as StoryIdeaItem)];
 }
 
 export async function generateStoryConceptDirect(
