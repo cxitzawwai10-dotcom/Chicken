@@ -764,7 +764,7 @@ test('Blueprint scene-time normalization maps English and Burmese cues and rejec
 
   const lightingConflict = structuredClone(blueprint);
   lightingConflict.chapter_outlines[0].important_scenes = ['Sunlight in the room while moonlight fills the window'];
-  assert.throws(() => normalizeBlueprintSceneTimeCanon(lightingConflict), /conflicting DAY\\/NIGHT cues/);
+  assert.throws(() => normalizeBlueprintSceneTimeCanon(lightingConflict), /conflicting DAY\/NIGHT cues/);
 
   const missing = structuredClone(blueprint);
   missing.chapter_outlines[0].important_scenes = ['A quiet room with an old desk'];
