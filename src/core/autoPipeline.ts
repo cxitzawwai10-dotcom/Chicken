@@ -266,6 +266,17 @@ function normalizeDialogueForQualityGate(value: string): string {
   return value.normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, ' ').trim();
 }
 
+function normalizeSpokenDialogueForComparison(value: string): string {
+  return normalizeDialogueForQualityGate(
+    value
+      .replace(/ကျွန်ုပ်/gu, 'ငါ')
+      .replace(/သင့်အား/gu, 'နင့်ကို')
+      .replace(/သင့်ကို/gu, 'နင့်ကို')
+      .replace(/ဖြစ်ပွားခဲ့သည်။?/gu, 'ဖြစ်သွားတယ်')
+      .replace(/၎င်း၏/gu, 'သူ့ရဲ့')
+  );
+}
+
 function stripNonVisualIdentityMetadata(prompt: string): string {
   return prompt
     .replace(/\[State:[^\]]*\]/giu, ' ')
@@ -281,10 +292,10 @@ function validateSceneDialoguePreservation(project: NovelProject, shot: ShotReco
   const sceneShots = project.shots.filter((item) => item.scene_id === scene.scene_id);
   if (!sceneShots.some((item) => item.shot_id === shot.shot_id)) sceneShots.push(shot);
   const combined = sceneShots.map((item) => item.dialogue || '').join('\n');
-  const normalizedCombined = normalizeDialogueForQualityGate(combined);
+  const normalizedCombined = normalizeSpokenDialogueForComparison(combined);
   const speakerIds = new Set(sceneShots.flatMap((item) => item.dialogue_character_ids ?? []));
   return sceneDialogue.flatMap((line) => {
-    const normalizedLine = normalizeDialogueForQualityGate(line.line);
+    const normalizedLine = normalizeSpokenDialogueForComparison(line.line);
     const speaker = normalizeDialogueForQualityGate(line.character);
     const hasLine = normalizedLine.length > 0 && normalizedCombined.includes(normalizedLine);
     const normalizedVoiceDirection = normalizeDialogueForQualityGate(
@@ -319,6 +330,7 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
     ['Character Position', shot.character_position], ['Character Action', shot.character_action],
     ['Facial Expression', shot.facial_expression], ['Color Palette', shot.color_palette],
     ['Negative Prompt', shot.negative_prompt], ['Continuity Notes', shot.continuity_notes],
+    ['Voice Direction', shot.voice_direction],
   ];
   return fields.flatMap(([label, prompt]) => {
     const visualText = identityLabels.reduce(
@@ -334,7 +346,6 @@ function validateFlowAiEnglishVisualPrompts(shot: ShotRecord, project?: NovelPro
 function validateBurmeseSpokenDialogue(project: NovelProject, shot: ShotRecord): string[] {
   const language = project.story_input.language?.trim().toLocaleLowerCase() ?? '';
   if (!/^(myanmar|burmese|မြန်မာ)(?:\b|$)/iu.test(language)) return [];
-  const scene = project.scenes.find((item) => item.scene_id === shot.scene_id);
   if (!shot.dialogue.trim()) return [];
   if (!containsMyanmarScript(shot.dialogue)) {
     return [`Burmese spoken dialogue: Shot ${shot.shot_id} must retain spoken lines in natural Burmese script.`];

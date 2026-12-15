@@ -1798,6 +1798,12 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
   const leakedResult = validateShotForAutomation(leakedVisual.shots[0], leakedVisual);
   assert.ok(leakedResult.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
 
+  const polishedDialogue = structuredClone(project);
+  polishedDialogue.scenes[0].dialogue[0].line = 'ကျွန်ုပ် သင့်အား ကူညီပါမည်။';
+  polishedDialogue.shots[0].dialogue = 'မေသူဇာ: ငါ နင့်ကို ကူညီပါမည်။';
+  const polishedResult = validateShotForAutomation(polishedDialogue.shots[0], polishedDialogue);
+  assert.equal(polishedResult.reasons.some((reason) => reason.includes('Scene dialogue preservation')), false);
+
   const stiffDialogue = structuredClone(project);
   stiffDialogue.shots[0].dialogue = 'မေသူဇာ: ကျွန်ုပ် သင့်အား ကူညီပါမည်။';
   const stiffResult = validateShotForAutomation(stiffDialogue.shots[0], stiffDialogue);
