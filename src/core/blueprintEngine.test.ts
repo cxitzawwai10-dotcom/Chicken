@@ -12,6 +12,7 @@ import {
   updateBlueprintSectionTransaction,
   validateBlueprintReferenceIntegrity,
   normalizeBlueprintSceneTimeCanon,
+  validateBlueprintReadyForApproval,
 } from './blueprintEngine';
 import { resolveApprovedBlueprintVersion } from './blueprintHash';
 import { buildApprovedEnvironmentIdentityLock } from './canonContext';
@@ -201,6 +202,8 @@ function seedReadyBlueprintProject(): NovelProject {
     },
   ];
   project.story_blueprint = buildBlueprintFromProjectFields(project);
+  (project.story_blueprint.main_story_info as Record<string, unknown>).art_visual_style =
+    'Live-action photorealistic film-noir cinema, 35mm anamorphic camera aesthetic, warm tungsten lantern lighting, and a muted amber-charcoal palette.';
   return project;
 }
 
@@ -860,12 +863,71 @@ test('Blueprint approval blocks missing or conflicting scene time canon before a
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
 });
 
+test('Blueprint approval rejects prose-only style and accepts explicit visual art direction', () => {
+  const missing = seedReadyBlueprintProject();
+  const missingInfo = missing.story_blueprint!.main_story_info as Record<string, unknown>;
+  delete missingInfo.art_visual_style;
+  missingInfo.writing_style = 'Literary Burmese prose with restrained emotional narration';
+  const rejected = validateBlueprintReadyForApproval(missing);
+  assert.equal(rejected.valid, false);
+  assert.match(rejected.reason ?? '', /explicit art_visual_style/i);
+
+  const explicit = seedReadyBlueprintProject();
+  const accepted = validateBlueprintReadyForApproval(explicit);
+  assert.equal(accepted.valid, true);
+  const approved = approveStoryBlueprintTransaction(explicit, 'Approve explicit visual art direction');
+  const scene = {
+    scene_id: 'SCENE_VISUAL_STYLE_001',
+    scene_number: 1,
+    source_chapter_id: 'CH_001',
+    source_part_id: null,
+    scene_title: 'Opening bookshop',
+    location: 'ပန်းဆိုးတန်း စာအုပ်ဆိုင်',
+    interior_or_exterior: 'INT',
+    day_or_night: 'DAY',
+    characters: ['ကိုသက်နိုင်'],
+    character_ids: ['CHAR_001'],
+    action: 'The protagonist inspects the film reel.',
+    dialogue: [],
+    emotional_tone: 'Curious',
+    scene_description: 'A quiet morning in the old bookshop.',
+    approval_status: 'draft',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  } as SceneRecord;
+  const lock = buildApprovedEnvironmentIdentityLock(approved, scene);
+  assert.match(lock, /art_visual_style=Live-action photorealistic film-noir cinema/);
+  assert.match(lock, /style_markers=photorealistic, film-noir/);
+});
+
+test('generated Blueprint style updates never mutate an existing approved version', () => {
+  const approved = approveStoryBlueprintTransaction(seedReadyBlueprintProject(), 'Immutable visual canon');
+  const approvedBlueprint = approved.story_blueprint!;
+  const approvedVersion = structuredClone(approvedBlueprint.versions[0]);
+  const approvedHash = approvedBlueprint.approved_content_hash;
+  const payload = buildBlueprintFromProjectFields(approved);
+  (payload.main_story_info as Record<string, unknown>).art_visual_style =
+    '2D watercolor animation, hand-painted paper texture, soft diffuse window light, and a muted indigo-ochre palette.';
+
+  const draft = applyGeneratedStoryBlueprint(approved, payload, 'Regenerate visual style draft');
+  assert.deepEqual(approved.story_blueprint!.versions[0], approvedVersion);
+  assert.deepEqual(draft.story_blueprint!.versions[0], approvedVersion);
+  assert.equal(draft.story_blueprint!.approved_content_hash, approvedHash);
+  assert.equal(draft.story_blueprint!.approved_version_id, approvedBlueprint.approved_version_id);
+  assert.equal(
+    (draft.story_blueprint!.main_story_info as Record<string, unknown>).art_visual_style,
+    '2D watercolor animation, hand-painted paper texture, soft diffuse window light, and a muted indigo-ochre palette.'
+  );
+});
+
 test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without weakening Environment Identity Lock', () => {
   const project = seedReadyBlueprintProject();
   project.production_mode = 'direct_video';
   const blueprint = project.story_blueprint!;
   blueprint.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
-  blueprint.main_story_info.writing_style = 'Cinematic film noir visual style';
+  blueprint.main_story_info.writing_style = 'မြန်မာစာပေဟန်';
+  (blueprint.main_story_info as Record<string, unknown>).art_visual_style =
+    'Live-action photorealistic film-noir cinema, 35mm anamorphic lens character, warm lantern lighting, and a muted amber-charcoal palette.';
   blueprint.world_building.locations[0].atmosphere = 'Rainy morning atmosphere with warm lantern light.';
   blueprint.world_building.locations[0].visual_details = 'Old bookshop with timber shelves, brick walls, and tall arched windows.';
   blueprint.chapter_outlines[0].important_scenes = ['Morning at the old bookshop as the film canister is discovered'];
@@ -974,6 +1036,9 @@ test('character identity generation schemas keep Burmese display names optional 
     assert.match(JSON.stringify(schema), /character_id/);
   }
   const blueprintSchema = JSON.stringify(FULL_STORY_BLUEPRINT_SCHEMA);
+  const mainInfoSchema = (FULL_STORY_BLUEPRINT_SCHEMA.properties as Record<string, unknown>).main_story_info as Record<string, unknown>;
+  assert.ok((mainInfoSchema.required as string[]).includes('art_visual_style'));
+  assert.match(blueprintSchema, /art_visual_style/);
   assert.match(blueprintSchema, /"name"/);
   assert.match(blueprintSchema, /localized_name_my/);
 });
