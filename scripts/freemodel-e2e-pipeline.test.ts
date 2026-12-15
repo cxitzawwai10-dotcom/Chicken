@@ -310,7 +310,7 @@ test('Novel Mode still requires explicit Chapter approval before Process 02', as
 
   assert.throws(
     () => resolveScreenplaySceneContext(project, chapter.chapter_id),
-    /Only explicitly approved chapters can be converted to screenplay scenes\\./
+    /Only explicitly approved chapters can be converted to screenplay scenes\./
   );
 
   const calls: string[] = [];
