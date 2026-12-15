@@ -119,6 +119,38 @@ export interface ValidationOutcome {
   reasons: string[];
 }
 
+export const MAX_PROCESS_02_SCENES_PER_CHAPTER = 12;
+export const MAX_PROCESS_02_SHOTS_PER_SCENE = 8;
+export const MAX_PROCESS_02_FINAL_PROMPTS_PER_CHAPTER = 96;
+export const PROCESS_02_PROMPT_BOXES_PER_SHOT = 3;
+
+export function validateProcess02OutputCaps(
+  scenes: SceneRecord[],
+  shots: ShotRecord[]
+): ValidationOutcome {
+  const reasons: string[] = [];
+  if (scenes.length > MAX_PROCESS_02_SCENES_PER_CHAPTER) {
+    reasons.push(`Process 02 scene cap exceeded: ${scenes.length}/${MAX_PROCESS_02_SCENES_PER_CHAPTER} scenes per chapter.`);
+  }
+
+  const shotsByScene = new Map<string, number>();
+  for (const shot of shots) {
+    shotsByScene.set(shot.scene_id, (shotsByScene.get(shot.scene_id) ?? 0) + 1);
+  }
+  for (const [sceneId, count] of shotsByScene) {
+    if (count > MAX_PROCESS_02_SHOTS_PER_SCENE) {
+      reasons.push(`Process 02 shot cap exceeded for Scene ${sceneId}: ${count}/${MAX_PROCESS_02_SHOTS_PER_SCENE} shots.`);
+    }
+  }
+
+  const finalPromptCount = shots.length * PROCESS_02_PROMPT_BOXES_PER_SHOT;
+  if (finalPromptCount > MAX_PROCESS_02_FINAL_PROMPTS_PER_CHAPTER) {
+    reasons.push(`Process 02 final prompt cap exceeded: ${finalPromptCount}/${MAX_PROCESS_02_FINAL_PROMPTS_PER_CHAPTER} prompt boxes per chapter.`);
+  }
+  return { valid: reasons.length === 0, reasons };
+}
+
+
 export function validateNovelPartForAutomation(part: PartRecord): ValidationOutcome {
   const reasons: string[] = [];
   if (!part.novel_text || part.novel_text.trim().length < 60) {
@@ -3091,6 +3123,14 @@ export async function runCinematicProductionPipeline(
           );
         }
 
+        if (rawScenes.length > MAX_PROCESS_02_SCENES_PER_CHAPTER) {
+          return await failStage(
+            'converting_novel_into_screenplay',
+            'failed',
+            `Scene conversion exceeded the Process 02 limit (${rawScenes.length}/${MAX_PROCESS_02_SCENES_PER_CHAPTER}) for Chapter "${selectedSnapCh.chapter_id}". Existing Chapter scenes were preserved.`
+          );
+        }
+
         const invalidChapterScene = rawScenes.find(
           (scene) => scene.source_chapter_id?.trim() !== selectedSnapCh.chapter_id
         );
@@ -3262,6 +3302,22 @@ export async function runCinematicProductionPipeline(
           currentChShots.length > 0 ? currentChShots.length : 1
         );
         if (afterShotsCheck) return afterShotsCheck;
+
+        if (!Array.isArray(rawGeneratedShots) || rawGeneratedShots.length === 0) {
+          return await failStage(
+            'breaking_down_shots',
+            'failed',
+            `Shot generation returned no valid shots for Scene ${sc.scene_id}; existing chapter shots were preserved.`
+          );
+        }
+        const prospectiveShots = [
+          ...getChapterShots().filter((shot) => shot.scene_id !== sc.scene_id),
+          ...rawGeneratedShots,
+        ];
+        const capCheck = validateProcess02OutputCaps(getChapterScenes(), prospectiveShots);
+        if (!capCheck.valid) {
+          return await failStage('breaking_down_shots', 'failed', capCheck.reasons.join(' '));
+        }
         const approvedBpVerForShots = !project.story_blueprint?.migration_review_required
           ? resolveApprovedBlueprintVersion(project.story_blueprint)
           : null;
@@ -3860,6 +3916,10 @@ export async function runCinematicProductionPipeline(
 
       const chapterScenes = getChapterScenes();
       const chapterShots = getChapterShots();
+      const capCheck = validateProcess02OutputCaps(chapterScenes, chapterShots);
+      if (!capCheck.valid) {
+        return await failStage('preparing_final_production_package', 'failed', capCheck.reasons.join(' '));
+      }
       for (const sh of chapterShots) {
         const scene = chapterScenes.find((s) => s.scene_id === sh.scene_id);
         const boxes = formatShotThreeBoxes(sh, scene);
