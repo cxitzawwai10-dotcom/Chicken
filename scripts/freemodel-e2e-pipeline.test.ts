@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertStoryInputQualityGate, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
+import { resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
 import { resolveScreenplaySceneContext } from '../src/core/canonContext';
 import { applyStoryBlueprintDraftToProject, buildStoryBlueprintDraft } from '../src/core/storyBlueprintDraft';
 import { applyNovelOutlineDraftToProject, buildInitialNovelOutlineDraft } from '../src/core/novelOutlineEngine';
@@ -360,4 +361,54 @@ test('Direct Video screenplay authorization rejects Chapter IDs absent from the 
     () => resolveScreenplaySceneContext(project, 'CHAPTER_NOT_IN_APPROVED_BLUEPRINT'),
     /not found in the approved Story Blueprint/
   );
+});
+
+
+test('FreeModel E2E smoke bounds use the minimum valid two-chapter outline scope', () => {
+  const project = createProductionSampleStudioProject('E2E_SMOKE_BOUNDS');
+  project.story_input.target_chapters = 10;
+  const bounded = applyFreeModelE2ESmokeBounds(project);
+  assert.equal(bounded.story_input.target_chapters, 2);
+  assert.equal(FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, 2);
+});
+
+test('Markdown report includes every generated shot beyond the three-shot quick preview', () => {
+  const finalPrompts = Array.from({ length: 5 }, (_, index) => ({
+    shotId: `SHOT_${String(index + 1).padStart(3, '0')}`,
+    sceneTitle: `Scene ${index + 1}`,
+    boxes: {
+      box1FirstFrame: `FIRST_FRAME_FULL_CONTENT_${index + 1}_${'A'.repeat(240)}`,
+      box2LastFrame: `LAST_FRAME_FULL_CONTENT_${index + 1}_${'B'.repeat(240)}`,
+      box3CompleteMotionAndCinematic: `MOTION_FULL_CONTENT_${index + 1}_${'C'.repeat(240)}`,
+    },
+  }));
+  const report = buildMarkdownReport({
+    model: 'claude-haiku-5.5',
+    mode: 'generate_ideas_direct_video',
+    genre: 'Drama',
+    ideaPrompt: '',
+    finalPrompts,
+  });
+  assert.match(report, /Quick Preview \(first 3 shots\)/);
+  assert.match(report, /All Generated Shot Prompts/);
+  for (const prompt of finalPrompts) {
+    assert.ok(report.includes(prompt.shotId), `Missing ${prompt.shotId}`);
+    assert.ok(report.includes(prompt.boxes.box1FirstFrame), `Truncated first frame for ${prompt.shotId}`);
+    assert.ok(report.includes(prompt.boxes.box2LastFrame), `Truncated last frame for ${prompt.shotId}`);
+    assert.ok(report.includes(prompt.boxes.box3CompleteMotionAndCinematic), `Truncated motion for ${prompt.shotId}`);
+  }
+});
+
+
+test('requested chapter limit rejects values outside the approved 2–12 range without clamping', () => {
+  const project = createProductionSampleStudioProject('E2E_CHAPTER_LIMIT');
+  for (const invalid of [1, 13, 2.5]) {
+    project.story_input.target_chapters = invalid;
+    assert.throws(
+      () => resolveApprovedTargetChapterCount(project, 'Test chapter limit'),
+      /target_chapters must be an integer between 2 and 12/
+    );
+  }
+  project.story_input.target_chapters = 7;
+  assert.equal(resolveApprovedTargetChapterCount(project, 'Test chapter limit'), 7);
 });

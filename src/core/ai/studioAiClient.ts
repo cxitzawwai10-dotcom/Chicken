@@ -1804,6 +1804,14 @@ CRITICAL ANALYSIS RULES:
   return chunkResults.flat();
 }
 
+export function resolveApprovedTargetChapterCount(project: NovelProject, operationLabel: string): number {
+  const requested = project.story_input.target_chapters || 4;
+  if (!Number.isInteger(requested) || requested < 2 || requested > 12) {
+    throw new Error(`${operationLabel}: target_chapters must be an integer between 2 and 12; received ${String(requested)}.`);
+  }
+  return requested;
+}
+
 export async function generateMacroOutlineDirect(
   project: NovelProject,
   notes: string | undefined,
@@ -1811,7 +1819,7 @@ export async function generateMacroOutlineDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<NovelOutlineDraft> {
-  const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
+  const targetChapters = resolveApprovedTargetChapterCount(project, 'Generate Story Outline (Step 1.5)');
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
   const prompt = `Execute STEP 1.5 MACRO NOVEL OUTLINE PLANNER for this Burmese novel project.
 IMPORTANT:
@@ -1922,7 +1930,7 @@ export async function generateFullStoryBlueprintDirect(
   client: DirectAiClient = defaultDirectClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<BlueprintPayloadInput> {
-  const targetChapters = Math.max(2, Math.min(12, project.story_input.target_chapters || 4));
+  const targetChapters = resolveApprovedTargetChapterCount(project, 'Generate Full Story Blueprint');
   const settings = normalizeGenerationBudgetSettings(project.generation_budget_settings);
   const blueprintModel = resolveProviderModel(byok.providerId, byok.modelId, byok.discoveredModels);
   const maxTokens = resolveBlueprintOutputTokenBudget(blueprintModel);
