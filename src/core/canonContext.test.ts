@@ -1093,6 +1093,8 @@ test('Approved Environment Identity Lock recognizes canonical weather tags and B
     ['မိုးသည်း', 'rain'],
     ['မိုးအုံ့', 'overcast'],
     ['မိုးခြိမ်း', 'storm'],
+    ['မိုးကြိုး', 'storm'],
+    ['ကြည်လင်သောကောင်းကင်', 'clear'],
     ['လျှပ်စီး', 'storm'],
     ['မြူ', 'fog'],
     ['မြူခိုး', 'fog'],
