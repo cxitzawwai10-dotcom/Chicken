@@ -63,7 +63,7 @@ import {
   validateApprovedNovelSnapshotForProcess02,
 } from './twoStageProcess';
 import { computeNovelReviewReport } from './novelReviewMetrics';
-import type { NovelProject, SceneRecord, StoryConceptState, StoryIdeaItem, StoryInputForm, WorkflowNotificationEvent } from './types';
+import type { NovelProject, SceneRecord, ShotRecord, StoryConceptState, StoryIdeaItem, StoryInputForm, WorkflowNotificationEvent } from './types';
 
 /** Test-only live-generator boundary: deterministic fixtures injected through aiGenerators. */
 function createTestAiGenerators() {
@@ -258,6 +258,16 @@ function createTestAiGenerators() {
         shot_id: scene.scene_id + '_SHOT_' + (index + 1),
         scene_id: scene.scene_id,
         shot_number: index + 1,
+        dialogue: scene.dialogue?.length
+          ? index === 0
+            ? scene.dialogue.map((line) => `${line.character}: ${line.line}`).join('\\n')
+            : ''
+          : shot.dialogue,
+        dialogue_character_ids: scene.dialogue?.length
+          ? index === 0
+            ? scene.dialogue.map((line) => line.character_id).filter((id): id is string => Boolean(id))
+            : []
+          : shot.dialogue_character_ids,
       }))
     ),
   };
@@ -1702,3 +1712,63 @@ test('Quality Gate blocks a target Shot missing the continuing character start-f
   assert.ok(result.reasons.some((reason) => reason.includes('has no target start-frame state')));
 });
 
+
+
+test('Final Three-Box quality gate preserves screenplay dialogue and enforces English visuals and Burmese speech', () => {
+  const project = createEmptyProject('PROJECT_THREE_BOX_LANGUAGE_GATE', 'Dialogue quality gate');
+  project.story_input.language = 'myanmar';
+  const scene: SceneRecord = {
+    scene_id: 'SCN_THREE_BOX_LANGUAGE', scene_number: 1,
+    source_chapter_id: 'CH_THREE_BOX_LANGUAGE', source_part_id: null,
+    scene_title: 'Spoken line', location: 'Yangon', interior_or_exterior: 'EXT',
+    day_or_night: 'NIGHT', characters: ['မေသူဇာ'], character_ids: ['CHAR_DIALOGUE_01'],
+    action: 'The character speaks before leaving.',
+    dialogue: [{ character: 'မေသူဇာ', character_id: 'CHAR_DIALOGUE_01', line: 'ငါတို့ အခုသွားရမယ်။' }],
+    emotional_tone: 'Urgent', scene_description: 'A quiet Yangon street at night.',
+    approval_status: 'approved', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  };
+  const shot: ShotRecord = {
+    shot_id: 'SHOT_THREE_BOX_LANGUAGE', scene_id: scene.scene_id, shot_number: 1,
+    shot_duration: '5s', shot_type: 'Medium Shot', camera_angle: 'Eye Level',
+    camera_movement: 'Static', lens: '35mm', composition: 'Centered',
+    character_position: 'Center frame', character_action: 'Turns toward the exit',
+    facial_expression: 'Urgent', environment: 'Yangon street at night',
+    lighting: 'Lantern light', color_palette: 'Warm amber and deep blue',
+    first_frame_prompt: 'A complete English cinematic first frame showing the character.',
+    last_frame_prompt: 'A complete English cinematic last frame showing the character.',
+    motion_prompt: 'The character turns and walks toward the exit in a continuous motion.',
+    dialogue: 'မေသူဇာ: ငါတို့ အခုသွားရမယ်။',
+    voice_direction: 'Natural Burmese delivery, urgent but controlled.',
+    sound_effects: 'Footsteps', ambient_sound: 'Quiet night traffic',
+    background_music: 'Low restrained strings', negative_prompt: 'No subtitles or watermark',
+    continuity_notes: '', character_ids: ['CHAR_DIALOGUE_01'],
+    dialogue_character_ids: ['CHAR_DIALOGUE_01'],
+    transition_continuity: {
+      incoming_transition: 'Cut', outgoing_transition: 'Cut', transition_type: 'Match Cut',
+      transition_timing: 'On action', visual_continuity: 'Preserve the same character and street layout.',
+      audio_continuity: 'Street ambience continues.', previous_shot_id: null, next_shot_id: null, validated: true,
+    },
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  project.scenes = [scene];
+  project.shots = [shot];
+  assert.equal(validateShotForAutomation(shot, project).valid, true);
+
+  const droppedDialogue = structuredClone(project);
+  droppedDialogue.shots[0].dialogue = '';
+  droppedDialogue.shots[0].dialogue_character_ids = [];
+  const droppedResult = validateShotForAutomation(droppedDialogue.shots[0], droppedDialogue);
+  assert.ok(droppedResult.reasons.some((reason) => reason.includes('Scene dialogue preservation')));
+
+  const leakedVisual = structuredClone(project);
+  leakedVisual.shots[0].first_frame_prompt =
+    'A complete cinematic first frame showing မိုးရွာနေသော လမ်းအခြေအနေ.';
+  const leakedResult = validateShotForAutomation(leakedVisual.shots[0], leakedVisual);
+  assert.ok(leakedResult.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
+
+  const translatedDialogue = structuredClone(project);
+  translatedDialogue.shots[0].dialogue = 'Ma Thu Zar: We must leave now.';
+  const translatedResult = validateShotForAutomation(translatedDialogue.shots[0], translatedDialogue);
+  assert.ok(translatedResult.reasons.some((reason) => reason.includes('Burmese spoken dialogue')));
+  assert.ok(translatedResult.reasons.some((reason) => reason.includes('Scene dialogue preservation')));
+});

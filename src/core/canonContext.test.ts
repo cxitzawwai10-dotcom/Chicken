@@ -1264,3 +1264,47 @@ test('P5.2 combined Character, Voice, State, and Environment acceptance requires
   assert.equal(stateGate.valid, false);
   assert.ok(stateGate.reasons.some((reason) => /Character state continuity/.test(reason)));
 });
+
+
+test('explicit Production visual-style overrides supersede Blueprint art style while Auto remains strict', () => {
+  const project = createApprovedBlueprintProject();
+  const canonical = resolveApprovedCanonContext(project).character_architecture[0];
+  const scene: SceneRecord = {
+    scene_id: 'SCN_STYLE_OVERRIDE', scene_number: 1, source_chapter_id: 'CH_001',
+    source_part_id: null, scene_title: 'Style override', location: 'Yangon',
+    interior_or_exterior: 'EXT', day_or_night: 'NIGHT',
+    characters: [canonical.name], character_ids: [canonical.character_id],
+    action: 'The character walks through the old street.', dialogue: [],
+    emotional_tone: 'Tense', scene_description: 'An old Yangon street at night.',
+    approval_status: 'approved', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  };
+  const shot: ShotRecord = {
+    shot_id: 'SHOT_STYLE_OVERRIDE', scene_id: scene.scene_id, shot_number: 1,
+    shot_duration: '5s', shot_type: 'Wide Shot', camera_angle: 'Eye Level',
+    camera_movement: 'Slow Push', lens: '35mm', composition: 'Centered',
+    character_position: 'Center frame', character_action: 'Walks forward',
+    facial_expression: 'Focused', environment: 'Yangon alley at night',
+    lighting: 'Lantern light', color_palette: 'Deep navy and amber',
+    first_frame_prompt: 'Anime style, a wide cinematic opening frame under lantern light at night.',
+    last_frame_prompt: 'Anime style, the character reaches the old doorway under lantern light at night.',
+    motion_prompt: 'Anime style motion, the character walks forward with measured steps at night.',
+    dialogue: '', voice_direction: 'Silent scene; no spoken dialogue.',
+    sound_effects: 'Soft footsteps', ambient_sound: 'Quiet city ambience',
+    background_music: 'Low strings', negative_prompt: 'No modern objects',
+    continuity_notes: '', character_ids: [canonical.character_id], updated_at: '2026-01-01T00:00:00Z',
+  };
+  project.visualStyleConfig = {
+    ...project.visualStyleConfig!, animationType: 'Auto', animationStyle: 'Auto', artStyle: 'Anime',
+  };
+  const overrideContext = resolveShotProductionContext(project, scene);
+  assert.match(overrideContext.environment_identity_lock ?? '', /style_authority=USER_OVERRIDE/);
+  assert.doesNotThrow(() => stampShotCharacterIdentityLock(shot, overrideContext));
+
+  const autoProject = structuredClone(project);
+  autoProject.visualStyleConfig = {
+    ...autoProject.visualStyleConfig!, animationType: 'Auto', animationStyle: 'Auto', artStyle: 'Auto',
+  };
+  const autoContext = resolveShotProductionContext(autoProject, scene);
+  assert.match(autoContext.environment_identity_lock ?? '', /style_authority=APPROVED_BLUEPRINT/);
+  assert.throws(() => stampShotCharacterIdentityLock(shot, autoContext), /unapproved art\/visual style/);
+});
