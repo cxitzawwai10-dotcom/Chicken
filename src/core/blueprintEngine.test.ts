@@ -872,6 +872,12 @@ test('Blueprint approval rejects prose-only style and accepts explicit visual ar
   assert.equal(rejected.valid, false);
   assert.match(rejected.reason ?? '', /explicit art_visual_style/i);
 
+  const incomplete = seedReadyBlueprintProject();
+  (incomplete.story_blueprint!.main_story_info as Record<string, unknown>).art_visual_style = '2D animation';
+  const incompleteResult = validateBlueprintReadyForApproval(incomplete);
+  assert.equal(incompleteResult.valid, false);
+  assert.match(incompleteResult.reason ?? '', /lighting, camera\/film aesthetic, and color palette/i);
+
   const explicit = seedReadyBlueprintProject();
   const accepted = validateBlueprintReadyForApproval(explicit);
   assert.equal(accepted.valid, true);
