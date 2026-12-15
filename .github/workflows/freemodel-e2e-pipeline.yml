@@ -88,7 +88,7 @@ jobs:
             generate_ideas_novel|generate_ideas_direct_video|ai_novel_creation_novel|ai_novel_creation_direct_video|story_input_direct_video) ;;
             *) echo 'Invalid mode parameter.' >&2; exit 1 ;;
           esac
-          printf 'model=%s\\nmode=%s\\n' "$model" "$mode" >> "$GITHUB_OUTPUT"
+          printf 'model=%s\nmode=%s\n' "$model" "$mode" >> "$GITHUB_OUTPUT"
 
       - name: Checkout repository
         uses: actions/checkout@v4
