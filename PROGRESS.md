@@ -198,5 +198,16 @@ _Last reviewed: 2026-12-14 (UTC+07:00)_
 - Process 02 accepts only exact `DAY` / `NIGHT` values and no longer silently maps invalid values to `NIGHT`. Existing `canonContext.ts` Environment Identity Lock is unchanged and covered by an Approved Blueprint regression.
 - Regression coverage added for prompt/schema rules, English/Burmese normalization, approval rejection, and Direct Video Process 02 gate + environment lock.
 - **P5.3 tracker status remains unchanged: Next.** This follow-up does not claim P5.3 completion or advance the phase.
-- **Status:** PR #218 remains open and unmerged. CI Run #49450401598 passed TypeScript, 516 unit tests, Web production build, Android Debug/Release APK builds, and JVM tests; PR Safety Guards Run #49450401627 passed actionlint.
+- **Status:** PR #218 was squash-merged into `main` (merge commit `a1fdb002d81747d458d6286f2867baad2f314fdb`). CI Run #49450888613 passed TypeScript, unit tests, Web production build, Android Debug/Release APK builds, and JVM tests; PR Safety Guards Run #49450888699 passed actionlint.
 - **Next:** Keep P5.3 — First Frame & Last Frame Quality as the next CPQE phase after this bug-fix PR is accepted.
+
+## Blueprint canonical weather and time normalization follow-up
+
+- Branch: `fix/blueprint-canonical-weather`, based on the current `main` HEAD after PR #218.
+- Blueprint AI generation and chapter-outline/section regeneration now require one canonical `[WEATHER: CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY]` tag per scene alongside the preserved Burmese/English narrative.
+- Pre-approval normalization maps canonical tags and explicit English/Burmese weather cues, rejects missing or contradictory weather, and records canonical weather states in the Blueprint atmosphere canon. Environment Identity Lock recognizes the canonical states and expanded Burmese weather vocabulary while retaining its missing-weather fail-closed guard.
+- Scene-time normalization preserves the original description and deterministically maps Burmese/English intervals plus clock times: DAY `05:00–18:29`, NIGHT `18:30–04:59`. Conflicting or absent time cues remain approval-blocking.
+- Regression coverage added for canonical weather tags, Burmese weather vocabulary including `မိုးမှုန်`, genuine missing-weather rejection, Burmese/English time cues, and clock-time boundaries.
+- **P5.3 tracker status remains unchanged: Next.** This follow-up does not claim P5.3 completion or advance the phase.
+- **Status:** PR #219 opened: https://github.com/cxitzawwai10-dotcom/Chicken/pull/219. CI Run #49454910646 completed successfully: TypeScript, 519/519 unit tests, Web production build, Android Debug/Release APKs, JVM unit tests, and actionlint all passed. The PR remains open and unmerged.
+- **Next:** Keep PR #219 open for review/merge; after merge, continue with P5.3 First Frame & Last Frame Quality. P5.3 remains the next CPQE phase.

@@ -1094,9 +1094,13 @@ export interface ApprovedEnvironmentIdentityLock {
 function environmentMarkers(value: string, kind: 'weather' | 'time' | 'style' | 'lighting'): string[] {
   const patterns: Record<typeof kind, Array<[string, RegExp]>> = {
     weather: [
-      ['rain', /rain(?:y|ing)?|မိုးရွာ|မိုးစို|မိုးသည်း/i], ['snow', /snow(?:y|ing)?|နှင်းကျ/i],
-      ['fog', /fog(?:gy)?|mist(?:y)?|မြူ/i], ['wind', /wind(?:y)?|လေပြင်း|လေတိုက်/i],
-      ['storm', /storm|မုန်တိုင်း|မိုးကြိုး/i], ['clear', /clear sky|clear weather|ကြည်လင်သောကောင်းကင်/i],
+      ['rain', /\[WEATHER:\s*RAIN\]|မိုးမှုန်|မိုးရွာ|မိုးဖွဲ|မိုးစို|မိုးသည်း|စိုစွတ်|\b(?:rain|rainy|raining|drizzle|drizzling|shower|showers|wet weather)\b/i],
+      ['snow', /\[WEATHER:\s*SNOW\]|နှင်းကျ|နှင်းမှုန်|ဆီးနှင်း|နှင်း|\b(?:snow|snowy|snowfall)\b/i],
+      ['fog', /\[WEATHER:\s*FOG\]|မြူခိုး|မြူမှုန်|မြူ|\b(?:fog|foggy|mist|misty|haze)\b/i],
+      ['wind', /\[WEATHER:\s*WINDY\]|လေပြင်း|လေအေး|လေတိုက်|\b(?:wind|windy|breezy)\b/i],
+      ['storm', /\[WEATHER:\s*STORM\]|မိုးခြိမ်း|မိုးကြိုး|လျှပ်စီး|မုန်တိုင်း|မိုးသက်လေပြင်း|\b(?:storm|thunder|lightning|squall)\b/i],
+      ['overcast', /\[WEATHER:\s*OVERCAST\]|မိုးအုံ့|တိမ်ထူ|တိမ်ဖုံး|\b(?:overcast|cloudy)\b/i],
+      ['clear', /\[WEATHER:\s*CLEAR\]|တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|ကြည်လင်သောကောင်းကင်|\b(?:clear sky|clear weather|sunny|sunshine|hot weather|dry weather)\b/i],
     ],
     time: [
       ['DAY', /\bday(?:light|time)?\b|နေ့ခင်း|နေ့အချိန်/i], ['NIGHT', /\bnight(?:time)?\b|ညအချိန်|ညဘက်/i],
@@ -1168,8 +1172,10 @@ export function buildApprovedEnvironmentIdentityLock(project: NovelProject, scen
 function validateEnvironmentShotAgainstLock(shot: ShotRecord, lock: string, previousShot: ShotRecord | null): void {
   const block = [shot.environment, shot.lighting, shot.color_palette, shot.first_frame_prompt, shot.motion_prompt, shot.last_frame_prompt].filter(Boolean).join(' ');
   const approvedWeather = (lock.match(/approved_weather=([^\n]+)/)?.[1] ?? '').split(',').map((v) => v.trim()).filter(Boolean);
-  if (environmentMarkers(block, 'weather').some((marker) => !approvedWeather.includes(marker))) {
-    throw new Error(`Shot ${shot.shot_id} introduces weather outside the Approved Blueprint environment lock.`);
+  const shotWeather = environmentMarkers(block, 'weather');
+  const unapprovedWeather = shotWeather.filter((marker) => !approvedWeather.includes(marker));
+  if (unapprovedWeather.length) {
+    throw new Error(`Shot ${shot.shot_id} introduces weather outside the Approved Blueprint environment lock. Detected: ${unapprovedWeather.join(', ')}; approved: ${approvedWeather.join(', ')}.`);
   }
   const expectedTime = lock.match(/day_or_night=([^\n]+)/)?.[1]?.trim();
   if (environmentMarkers(block, 'time').some((marker) => marker !== expectedTime)) {

@@ -1010,12 +1010,27 @@ test('Multi-character dialogue speaker IDs cannot be reassigned to another chara
 });
 
 
-function createEnvironmentLockedProject() {
+function createEnvironmentLockedProject(weatherCue = 'rainy') {
   const project = createVoiceApprovedProject();
+  project.story_input.raw_idea = 'A missing archive record in 1998 Yangon';
+  project.story_input.setting_and_era = 'Yangon, 1998';
+  if (project.writing_preferences) {
+    project.writing_preferences.chronology_notes = '';
+    project.writing_preferences.special_instructions = '';
+  }
+  project.story_bible.timeline_chronology = '';
+  project.story_bible.custom_instructions = '';
+  if (project.story_blueprint) {
+    project.story_blueprint.main_story_info.story_setting = 'Yangon, 1998';
+    project.story_blueprint.main_story_info.chronology_notes = '';
+    project.story_blueprint.main_story_info.special_instructions = '';
+    project.story_blueprint.world_building.atmosphere_and_culture = 'Night environment';
+  }
   const draft = buildStoryBlueprintDraft(project);
   draft.writing_style = 'Cinematic film noir visual style';
-  draft.setting_and_era = 'Yangon, 1998; three rainy nights';
-  draft.locations[0].atmosphere = 'Rainy night atmosphere with lantern light.';
+  draft.setting_and_era = 'Yangon, 1998';
+  draft.social_context = 'Night environment';
+  draft.locations[0].atmosphere = `Night scene; lantern light; ${weatherCue}`;
   draft.locations[0].visual_details = 'Old railway station building, long timber platform, brick walls, arched windows, lantern-lit interior.';
   return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
 }
@@ -1061,6 +1076,57 @@ test('Approved Environment Identity Lock preserves approved location, layout, ni
   assert.match(shot.environment, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.match(shot.first_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
   assert.match(shot.last_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
+});
+
+test('Approved Environment Identity Lock recognizes canonical weather tags and Burmese weather vocabulary', () => {
+  const cases: Array<[string, string]> = [
+    ['[WEATHER: CLEAR]', 'clear'],
+    ['[WEATHER: OVERCAST]', 'overcast'],
+    ['[WEATHER: RAIN]', 'rain'],
+    ['[WEATHER: STORM]', 'storm'],
+    ['[WEATHER: FOG]', 'fog'],
+    ['[WEATHER: SNOW]', 'snow'],
+    ['[WEATHER: WINDY]', 'wind'],
+    ['မိုးမှုန်', 'rain'],
+    ['မိုးရွာ', 'rain'],
+    ['မိုးဖွဲ', 'rain'],
+    ['မိုးသည်း', 'rain'],
+    ['မိုးအုံ့', 'overcast'],
+    ['မိုးခြိမ်း', 'storm'],
+    ['မိုးကြိုး', 'storm'],
+    ['ကြည်လင်သောကောင်းကင်', 'clear'],
+    ['လျှပ်စီး', 'storm'],
+    ['မြူ', 'fog'],
+    ['မြူခိုး', 'fog'],
+    ['မြူမှုန်', 'fog'],
+    ['နှင်း', 'snow'],
+    ['နှင်းမှုန်', 'snow'],
+    ['ဆီးနှင်း', 'snow'],
+    ['နေသာ', 'clear'],
+    ['နေပူ', 'clear'],
+    ['ပူပြင်း', 'clear'],
+    ['တိမ်ထူ', 'overcast'],
+    ['တိမ်ဖုံး', 'overcast'],
+    ['တိမ်ကင်းစင်', 'clear'],
+    ['လေပြင်း', 'wind'],
+    ['လေအေး', 'wind'],
+    ['မုန်တိုင်း', 'storm'],
+    ['ခြောက်သွေ့', 'clear'],
+    ['စိုစွတ်', 'rain'],
+  ];
+  for (const [cue, expected] of cases) {
+    const project = createEnvironmentLockedProject(cue);
+    const lock = buildApprovedEnvironmentIdentityLock(project, createEnvironmentScene(project));
+    assert.ok(lock.includes(`approved_weather=${expected}`), `Expected ${cue} to map to ${expected}: ${lock}`);
+  }
+});
+
+test('Approved Environment Identity Lock still rejects genuinely missing weather', () => {
+  const project = createEnvironmentLockedProject('clear of debris');
+  assert.throws(
+    () => buildApprovedEnvironmentIdentityLock(project, createEnvironmentScene(project)),
+    /Missing approved Blueprint weather for Scene SCN_ENV_001/
+  );
 });
 
 test('Missing Approved Blueprint environment blocks Shot production rather than accepting an invented location', () => {

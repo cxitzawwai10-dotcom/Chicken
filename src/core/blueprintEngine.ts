@@ -598,50 +598,124 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
   world_building: BlueprintWorldBuilding;
 }>(blueprint: T): T {
   const next = structuredClone(blueprint);
-  const chapterStates: string[] = [];
+  const atmosphere = next.world_building.atmosphere_and_culture;
   const enforceSceneTimeCanon =
-    /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
-      next.world_building.atmosphere_and_culture
-    );
-  if (!enforceSceneTimeCanon) return next;
+    /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(atmosphere);
+  const enforceSceneWeatherCanon =
+    /Approved Blueprint scene weather canon:|Blueprint scene weather canon required: true/.test(atmosphere);
+  if (!enforceSceneTimeCanon && !enforceSceneWeatherCanon) return next;
 
+  const timeStates: string[] = [];
+  const weatherStates: string[] = [];
   next.chapter_outlines = next.chapter_outlines.map((chapter) => {
     if (!Array.isArray(chapter.important_scenes) || chapter.important_scenes.length === 0) {
-      if (enforceSceneTimeCanon) {
-        throw new Error(`Blueprint Chapter ${chapter.chapter_id} is missing important_scenes; every generated chapter requires explicit DAY/NIGHT scene canon before approval.`);
-      }
-      return chapter;
+      throw new Error(`Blueprint Chapter ${chapter.chapter_id} is missing important_scenes; every generated chapter requires explicit scene canon before approval.`);
     }
-    const states: string[] = [];
     const importantScenes = chapter.important_scenes.map((scene, index) => {
-      const text = String(scene ?? '').trim();
-      const dayCue = /\b(?:day|daytime|daylight|morning|afternoon|noon|sunrise|dawn)\b|sunlight|sunlit|မနက်(?:ပိုင်း)?|နံနက်(?:ပိုင်း)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|အရုဏ်|နေရောင်/i.test(text);
-      const nightCue = /\b(?:night|nighttime|evening|midnight|dusk|sunset)\b|moonlight|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညနေ|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(text);
-      if (dayCue && nightCue) {
-        throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has conflicting DAY/NIGHT cues; repair the scene description before approval.`);
+      let text = String(scene ?? '').trim();
+      let timeState: 'DAY' | 'NIGHT' | undefined;
+      let weatherState: string | undefined;
+
+      if (enforceSceneTimeCanon) {
+        const explicitTime = [...text.matchAll(/\[(?:CANONICAL TIME:\s*)?(DAY|NIGHT)\]/gi)]
+          .map((match) => match[1].toUpperCase());
+        text = text.replace(/\s*\[(?:CANONICAL TIME:\s*)?(?:DAY|NIGHT)\]/gi, '').trim();
+
+        const clockStates: Array<'DAY' | 'NIGHT'> = [];
+        const clockPattern = /\b(?:([01]?\d|2[0-3]):([0-5]\d)\s*(AM|PM)?|([01]?\d|2[0-3])\s*(AM|PM))\b/gi;
+        for (const match of text.matchAll(clockPattern)) {
+          let hour = Number(match[1] ?? match[4]);
+          const minute = Number(match[2] ?? 0);
+          const meridiem = (match[3] ?? match[5] ?? '').toUpperCase();
+          if (meridiem) {
+            if (hour < 1 || hour > 12) {
+              throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains an invalid clock time; repair it before approval.`);
+            }
+            hour = hour % 12 + (meridiem === 'PM' ? 12 : 0);
+          }
+          const totalMinutes = hour * 60 + minute;
+          clockStates.push(totalMinutes >= 5 * 60 && totalMinutes < 18 * 60 + 30 ? 'DAY' : 'NIGHT');
+        }
+
+        const dayCue = /\b(?:day|daytime|daylight|morning|noon|afternoon|late afternoon|sunrise|dawn)\b|sunlight|sunlit|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/i.test(text);
+        const nightCue = /\b(?:night|nighttime|evening|midnight|dusk|twilight|late night|sunset)\b|moonlight|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/i.test(text);
+        const inferred = [
+          ...(dayCue ? ['DAY' as const] : []),
+          ...(nightCue ? ['NIGHT' as const] : []),
+          ...clockStates,
+          ...explicitTime as Array<'DAY' | 'NIGHT'>,
+        ];
+        const unique = [...new Set(inferred)];
+        if (unique.length !== 1) {
+          const reason = unique.length > 1 ? 'conflicting DAY/NIGHT cues' : 'missing an explicit time-of-day cue';
+          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has ${reason}; add one unambiguous time state before approval.`);
+        }
+        timeState = unique[0];
+        timeStates.push(timeState);
       }
-      if (!dayCue && !nightCue) {
-        throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} is missing an explicit time-of-day cue; add an unambiguous DAY or NIGHT cue before approval.`);
+
+      if (enforceSceneWeatherCanon) {
+        const weatherTags = [...text.matchAll(/\[WEATHER:\s*([A-Z][A-Z_-]*)\]/gi)]
+          .map((match) => match[1].toUpperCase());
+        const validWeatherStates = new Set(['CLEAR', 'OVERCAST', 'RAIN', 'STORM', 'FOG', 'SNOW', 'WINDY']);
+        const invalidWeatherTags = weatherTags.filter((state) => !validWeatherStates.has(state));
+        if (invalidWeatherTags.length) {
+          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains unsupported canonical weather tag(s): ${invalidWeatherTags.join(', ')}; repair before approval.`);
+        }
+        const explicitWeather = weatherTags;
+        text = text.replace(/\s*\[WEATHER:\s*(?:CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/gi, '').trim();
+        const cues: Array<[string, RegExp]> = [
+          ['STORM', /မိုးသက်လေပြင်း|မိုးခြိမ်း|မိုးကြိုး|လျှပ်စီး|မုန်တိုင်း|\b(?:thunderstorm|thunder|lightning|storm|squall)\b/i],
+          ['RAIN', /မိုးမှုန်|မိုးရွာ|မိုးဖွဲ|မိုးစို|မိုးသည်း|စိုစွတ်|\b(?:rain|rainy|raining|drizzle|drizzly|shower|showers|wet weather)\b/i],
+          ['OVERCAST', /မိုးအုံ့|တိမ်ထူ|တိမ်ဖုံး|\b(?:overcast|cloudy|cloud-covered|heavy clouds)\b/i],
+          ['FOG', /မြူခိုး|မြူမှုန်|မြူ|\b(?:fog|foggy|mist|misty|haze|hazy)\b/i],
+          ['SNOW', /ဆီးနှင်း|နှင်းမှုန်|နှင်းကျ|နှင်း|\b(?:snow|snowy|snowfall)\b/i],
+          ['WINDY', /လေပြင်း|လေတိုက်|လေအေး|\b(?:wind|windy|strong wind|cold wind|breezy)\b/i],
+          ['CLEAR', /တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|\b(?:clear sky|clear weather|sunny|sunshine|hot|dry weather)\b/i],
+        ];
+        const detected = cues.filter(([, pattern]) => pattern.test(text)).map(([state]) => state);
+        const allWeatherStates = [...new Set([...explicitWeather, ...detected])];
+        const stormPresent = allWeatherStates.includes('STORM');
+        const stormCompatible = allWeatherStates.every((state) => state === 'STORM' || state === 'RAIN' || state === 'WINDY');
+        const detectedStates = stormPresent && stormCompatible
+          ? ['STORM']
+          : allWeatherStates;
+        if (detectedStates.length !== 1) {
+          const reason = detectedStates.length > 1
+            ? `conflicting weather cues (${detectedStates.join(', ')})`
+            : 'missing an explicit weather cue';
+          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has ${reason}; add one canonical weather state before approval.`);
+        }
+        weatherState = detectedStates[0];
+        weatherStates.push(weatherState);
       }
-      const state = dayCue ? 'DAY' : 'NIGHT';
-      states.push(state);
-      const canonical = /\[(?:CANONICAL TIME:\s*)?(?:DAY|NIGHT)\]/i;
-      const clean = text.replace(canonical, '').trim();
-      return `${clean} [${state}]`;
+
+      const suffixes = [
+        ...(timeState ? [`[${timeState}]`] : []),
+        ...(weatherState ? [`[WEATHER: ${weatherState}]`] : []),
+      ];
+      return [text, ...suffixes].filter(Boolean).join(' ').trim();
     });
-    chapterStates.push(`${chapter.chapter_id}: ${states.join(', ')}`);
     return { ...chapter, important_scenes: importantScenes };
   });
 
-  if (chapterStates.length > 0) {
-    const existing = next.world_building.atmosphere_and_culture
-      .replace(/(?:^|\n)Approved Blueprint scene time canon:.*$/m, '')
-      .trim();
-    next.world_building.atmosphere_and_culture = [
-      existing,
-      `Approved Blueprint scene time canon: ${chapterStates.join('; ')}`,
-    ].filter(Boolean).join('\n');
+  let normalizedAtmosphere = atmosphere
+    .replace(/(?:^|\n)Approved Blueprint scene time canon:.*$/m, '')
+    .replace(/(?:^|\n)Approved Blueprint scene weather canon:.*$/m, '')
+    .trim();
+  if (enforceSceneTimeCanon && timeStates.length) {
+    const perChapter = next.chapter_outlines.map((chapter) =>
+      `${chapter.chapter_id}: ${(chapter.important_scenes ?? []).map((scene) => /\[(DAY|NIGHT)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
+    );
+    normalizedAtmosphere += `\nApproved Blueprint scene time canon: ${perChapter.join('; ')}`;
   }
+  if (enforceSceneWeatherCanon && weatherStates.length) {
+    const perChapter = next.chapter_outlines.map((chapter) =>
+      `${chapter.chapter_id}: ${(chapter.important_scenes ?? []).map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
+    );
+    normalizedAtmosphere += `\nApproved Blueprint scene weather canon: ${perChapter.join('; ')}`;
+  }
+  next.world_building.atmosphere_and_culture = normalizedAtmosphere.trim();
   return next;
 }
 
@@ -653,17 +727,24 @@ function preserveBlueprintSceneTimeCanonRequirement(
     /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
       source.atmosphere_and_culture
     );
-  if (!requiresSceneTimeCanon) return structuredClone(target);
+  const requiresSceneWeatherCanon =
+    /Approved Blueprint scene weather canon:|Blueprint scene weather canon required: true/.test(
+      source.atmosphere_and_culture
+    );
+  if (!requiresSceneTimeCanon && !requiresSceneWeatherCanon) return structuredClone(target);
 
   const atmosphere = target.atmosphere_and_culture
     .replace(/(?:^|\n)Approved Blueprint scene time canon:.*$/m, '')
     .replace(/(?:^|\n)Blueprint scene time canon required: true$/m, '')
+    .replace(/(?:^|\n)Approved Blueprint scene weather canon:.*$/m, '')
+    .replace(/(?:^|\n)Blueprint scene weather canon required: true$/m, '')
     .trim();
   return {
     ...structuredClone(target),
     atmosphere_and_culture: [
       atmosphere,
-      'Blueprint scene time canon required: true',
+      ...(requiresSceneTimeCanon ? ['Blueprint scene time canon required: true'] : []),
+      ...(requiresSceneWeatherCanon ? ['Blueprint scene weather canon required: true'] : []),
     ].filter(Boolean).join('\n'),
   };
 }

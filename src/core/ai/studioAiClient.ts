@@ -101,8 +101,13 @@ import type {
 
 export const BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES = `- Every important_scenes entry MUST contain exactly one explicit canonical time token: [DAY] or [NIGHT]. Never omit the token and never use DUSK, DAWN, morning/evening, or localized time words as substitutes.
 - Preserve the original Burmese scene description and append the canonical token, for example "မနက်ပိုင်းတွင် စာအုပ်ဆိုင်သို့ ဝင်လာခြင်း [DAY]" or "ညဉ့်နက်တွင် ရုံဟောင်း၌ တွေ့ဆုံခြင်း [NIGHT]".
-- Classify morning, dawn, sunrise, daytime, noon, afternoon, and Burmese မနက်/နံနက်/နေ့ခင်း/နေ့လယ်/အရုဏ် as DAY. Classify night, evening, dusk, sunset, midnight, and Burmese ညဉ့်/ညဘက်/ညပိုင်း/ညနေ/သန်းခေါင် as NIGHT.
+- Classify morning, dawn, sunrise, daytime, noon, afternoon, late afternoon, and Burmese မနက်/နံနက်/နေ့ခင်း/နေ့လယ်/မွန်းတည့်/မွန်းလွဲ/အရုဏ်/အရုဏ်တက်/ညနေ/ညနေခင်း/ညနေစောင်း as DAY. Classify night, evening, dusk, twilight, sunset, midnight, late night, and Burmese နေဝင်ရီတရော/ဆည်းဆာ/မှောင်ရီပျိုး/ညဉ့်/ညဉ့်/ညဘက်/ညပိုင်း/သန်းခေါင်/သန်းခေါင်ယံ as NIGHT. Map clock times 05:00–18:29 to DAY and 18:30–04:59 to NIGHT.
 - If a scene's time is genuinely ambiguous or contains conflicting DAY and NIGHT cues, do not guess: the Blueprint must be repaired before approval.`;
+
+export const BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES = `- Every important_scenes entry MUST contain exactly one explicit canonical weather token in the exact form [WEATHER: CLEAR], [WEATHER: OVERCAST], [WEATHER: RAIN], [WEATHER: STORM], [WEATHER: FOG], [WEATHER: SNOW], or [WEATHER: WINDY]. The token is mandatory even when the description is written in Burmese.
+- Preserve the complete creative Burmese/English scene description and append its canonical weather token. Do not replace natural prose with the token.
+- Classify clear/sunny/hot/dry skies and Burmese နေသာ/နေပူ/ပူပြင်း/တိမ်ကင်းစင်/ခြောက်သွေ့ as CLEAR; clouded/overcast skies and မိုးအုံ့/တိမ်ထူ/တိမ်ဖုံး as OVERCAST; rain/drizzle/showers and မိုးမှုန်/မိုးရွာ/မိုးဖွဲ/မိုးစို/မိုးသည်း/စိုစွတ် as RAIN; thunder/lightning/severe squalls and မိုးခြိမ်း/လျှပ်စီး/မိုးသက်လေပြင်း/မုန်တိုင်း as STORM; fog/mist and မြူ/မြူခိုး/မြူမှုန် as FOG; snow and နှင်း/နှင်းမှုန်/နှင်းကျ/ဆီးနှင်း as SNOW; strong/cold wind and လေပြင်း/လေတိုက်/လေအေး as WINDY.
+- Use the strongest explicit weather condition when a storm cue coexists with rain. If cues imply incompatible canonical states or weather is genuinely absent/ambiguous, do not guess: the Blueprint must be repaired before approval.`;
 
 function requireBlueprintSceneTimeCanon(schema: Record<string, unknown>): Record<string, unknown> {
   const next = structuredClone(schema);
@@ -114,8 +119,8 @@ function requireBlueprintSceneTimeCanon(schema: Record<string, unknown>): Record
   itemProperties.important_scenes = {
     type: 'ARRAY',
     minItems: 1,
-    description: 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token.',
-    items: { type: 'STRING', description: 'One scene with exactly one explicit [DAY] or [NIGHT] suffix.' },
+    description: 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token and one canonical [WEATHER: ...] token.',
+    items: { type: 'STRING', description: 'One scene with exactly one explicit [DAY] or [NIGHT] suffix and one [WEATHER: CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY] suffix.' },
   };
   const required = Array.isArray(itemSchema.required) ? itemSchema.required as string[] : [];
   itemSchema.required = Array.from(new Set([...required, 'important_scenes']));
@@ -129,7 +134,7 @@ function requireChapterOutlineSceneTimeCanon(schema: Record<string, unknown>): R
   const properties = next.properties as Record<string, unknown>;
   const scenes = properties.important_scenes as Record<string, unknown>;
   scenes.minItems = 1;
-  scenes.description = 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token.';
+  scenes.description = 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token and one canonical [WEATHER: ...] token.';
   const required = Array.isArray(next.required) ? next.required as string[] : [];
   next.required = Array.from(new Set([...required, 'important_scenes']));
   return next;
@@ -161,8 +166,8 @@ function requireChapterOutlinesSectionSceneTimeCanon(schema: Record<string, unkn
   itemProperties.important_scenes = {
     type: 'ARRAY',
     minItems: 1,
-    description: 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token.',
-    items: { type: 'STRING', description: 'One scene with exactly one explicit [DAY] or [NIGHT] suffix.' },
+    description: 'Every scene description must end with exactly one canonical [DAY] or [NIGHT] token and one canonical [WEATHER: ...] token.',
+    items: { type: 'STRING', description: 'One scene with exactly one explicit [DAY] or [NIGHT] suffix and one [WEATHER: CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY] suffix.' },
   };
   const required = Array.isArray(itemSchema.required) ? itemSchema.required as string[] : [];
   itemSchema.required = Array.from(new Set([...required, 'important_scenes']));
@@ -1928,6 +1933,7 @@ IMPORTANT:
 - Every character must have stable IDs (CHAR_001, CHAR_002...) and every location/rule/object must have stable IDs (LOC_001..., RULE_001..., OBJ_001...).
 - Every chapter outline (CH_001..CH_${String(targetChapters).padStart(3, '0')}) must include concise purpose, 2–4 key events, 1–3 scenes, involved Character IDs, location ID, conflict, emotional change, one reveal/foreshadowing item where relevant, continuity dependency, and ending hook/next-chapter link.
 ${BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES}
+${BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES}
 - Keep every string short (one concise sentence or phrase); use compact arrays and IDs. Do not repeat story input or outline text. Complete all chapters and close the JSON object.
 
 STORY INPUT:
@@ -2079,6 +2085,7 @@ ${buildGlobalVisualDirectionPrompt(project.visualStyleConfig)}`;
   payload.world_building.atmosphere_and_culture = [
     payload.world_building.atmosphere_and_culture.trim(),
     'Blueprint scene time canon required: true',
+    'Blueprint scene weather canon required: true',
   ].filter(Boolean).join('\n');
   payload = normalizeBlueprintSceneTimeCanon(payload);
   assertBlueprintPayloadSchema(payload, 'AI-generated Story Blueprint');
@@ -2097,6 +2104,7 @@ export async function regenerateBlueprintSectionDirect<K extends BlueprintSectio
   const bp = project.story_blueprint;
   const prompt = `Regenerate ONLY the "${sectionKey}" section of the Story Blueprint in rich literary Burmese while preserving consistency with all other sections.
 ${sectionKey === 'chapter_outlines' ? BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES : ''}
+${sectionKey === 'chapter_outlines' ? BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES : ''}
 USER INSTRUCTION: ${instruction?.trim() || 'Refine clarity, dramatic tension, and cinematic visual consistency.'}
 
 CURRENT BLUEPRINT SUMMARY:
@@ -2154,6 +2162,7 @@ export async function regenerateChapterOutlineDirect(
 
   const prompt = `Regenerate ONLY the outline for Chapter ${currentOutline.chapter_number} (${chapterId}) in Burmese while staying consistent with the Story Blueprint and neighboring chapters.
 ${BLUEPRINT_SCENE_TIME_CANON_PROMPT_RULES}
+${BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES}
 USER INSTRUCTION: ${instruction?.trim() || 'Improve dramatic pacing, turning point, and continuity hook.'}
 
 BLUEPRINT ESSENTIALS:
