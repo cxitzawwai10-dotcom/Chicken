@@ -1078,6 +1078,48 @@ test('Approved Environment Identity Lock preserves approved location, layout, ni
   assert.match(shot.last_frame_prompt, /APPROVED ENVIRONMENT IDENTITY LOCK/);
 });
 
+test('Environment lock consumes scene-level canonical time and weather tags from the matching approved chapter scene', () => {
+  const project = createEnvironmentLockedProject();
+  const draft = buildStoryBlueprintDraft(project);
+  draft.chapter_outlines[0].important_scenes = [
+    'A morning scene at the station [DAY] [WEATHER: CLEAR]',
+    'A night scene at the station [NIGHT] [WEATHER: RAIN]',
+  ];
+  const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+  const scene = createEnvironmentScene(approved, 'SCN_ENV_DAY', 1);
+  scene.day_or_night = 'DAY';
+  const dayLock = buildApprovedEnvironmentIdentityLock(approved, scene);
+  assert.match(dayLock, /day_or_night=DAY/);
+  assert.match(dayLock, /approved_weather=clear/);
+  scene.scene_id = 'SCN_ENV_NIGHT';
+  scene.scene_number = 2;
+  scene.day_or_night = 'NIGHT';
+  const nightLock = buildApprovedEnvironmentIdentityLock(approved, scene);
+  assert.match(nightLock, /day_or_night=NIGHT/);
+  assert.match(nightLock, /approved_weather=rain/);
+});
+
+test('Shared canonical time parser resolves Burmese and English intervals consistently', () => {
+  const { resolveCanonicalTimeOfDay } = require('./blueprintEngine') as typeof import('./blueprintEngine');
+  const cases: Array<[string, 'DAY' | 'NIGHT']> = [
+    ['ညနေစောင်း', 'DAY'], ['မွန်းတည့်', 'DAY'], ['မွန်းလွဲ', 'DAY'],
+    ['DAWN', 'DAY'], ['နေဝင်ရီတရော', 'NIGHT'], ['သန်းခေါင်ယံ', 'NIGHT'], ['DUSK', 'NIGHT'],
+    ['05:00', 'DAY'], ['18:29', 'DAY'], ['18:30', 'NIGHT'], ['23:15', 'NIGHT'],
+  ];
+  for (const [cue, expected] of cases) assert.deepEqual(resolveCanonicalTimeOfDay(cue), [expected], cue);
+});
+
+test('Environment visual style uses dedicated art_visual_style instead of prose writing_style', () => {
+  const project = createEnvironmentLockedProject();
+  const draft = buildStoryBlueprintDraft(project);
+  (draft as typeof draft & { art_visual_style?: string }).art_visual_style = 'Photorealistic cinematic rendering';
+  draft.writing_style = 'Literary Burmese prose';
+  const approved = applyStoryBlueprintDraftToProject(project, draft, { approve: true });
+  const lock = buildApprovedEnvironmentIdentityLock(approved, createEnvironmentScene(approved));
+  assert.match(lock, /art_visual_style=Photorealistic cinematic rendering/);
+  assert.doesNotMatch(lock, /art_visual_style=Literary Burmese prose/);
+});
+
 test('Approved Environment Identity Lock recognizes canonical weather tags and Burmese weather vocabulary', () => {
   const cases: Array<[string, string]> = [
     ['[WEATHER: CLEAR]', 'clear'],
