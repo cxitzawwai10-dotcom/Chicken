@@ -612,8 +612,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
       throw new Error(`Blueprint Chapter ${chapter.chapter_id} is missing important_scenes; every generated chapter requires explicit scene canon before approval.`);
     }
     const importantScenes = chapter.important_scenes.map((scene, index) => {
-      const original = String(scene ?? '').trim();
-      let text = original;
+      let text = String(scene ?? '').trim();
       let timeState: 'DAY' | 'NIGHT' | undefined;
       let weatherState: string | undefined;
 
@@ -671,7 +670,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
         const detected = cues.filter(([, pattern]) => pattern.test(text)).map(([state]) => state);
         const allWeatherStates = [...new Set([...explicitWeather, ...detected])];
         const stormPresent = allWeatherStates.includes('STORM');
-        const stormCompatible = allWeatherStates.every((state) => state === 'STORM' || state === 'RAIN');
+        const stormCompatible = allWeatherStates.every((state) => state === 'STORM' || state === 'RAIN' || state === 'WINDY');
         const detectedStates = stormPresent && stormCompatible
           ? ['STORM']
           : allWeatherStates;
