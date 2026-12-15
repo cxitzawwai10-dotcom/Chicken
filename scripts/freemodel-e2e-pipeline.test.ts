@@ -252,6 +252,10 @@ test('does not report resolved or non-Critical continuity issues as blocking fin
 function createDirectVideoBlueprintProject() {
   const project = createProductionSampleStudioProject('E2E_DIRECT_VIDEO_BLUEPRINT');
   project.production_mode = 'direct_video';
+  project.story_input.central_conflict = 'Truth versus secrecy over the missing film reel.';
+  project.story_input.planned_ending = 'The original film reel reveals the hidden truth.';
+  project.story_bible.central_conflict = project.story_input.central_conflict;
+  project.story_bible.planned_ending = project.story_input.planned_ending;
   const draft = buildStoryBlueprintDraft(project);
   return applyStoryBlueprintDraftToProject(project, draft, { approve: true });
 }
