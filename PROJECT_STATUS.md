@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-15T06:50:28.848Z
-- **Current main commit:** [6bfc3314b8a3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6bfc3314b8a3abbe7c869953922f29179ffdf794)
+- **Last updated (UTC):** 2026-12-15T06:51:48.260Z
+- **Current main commit:** [06006c126ce4](https://github.com/cxitzawwai10-dotcom/Chicken/commit/06006c126ce4c7c308b4e8af80a15999ac35c7bb)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#223](https://github.com/cxitzawwai10-dotcom/Chicken/pull/223) | fix: honor custom style overrides and gate final video prompts | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49482582735) |
+| [#223](https://github.com/cxitzawwai10-dotcom/Chicken/pull/223) | fix: honor custom style overrides and gate final video prompts | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49482821501) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
