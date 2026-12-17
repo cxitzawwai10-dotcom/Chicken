@@ -661,7 +661,11 @@ export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'>
     canonicalTags.push({ index: match.index ?? 0, state: match[1].toUpperCase() as 'DAY' | 'NIGHT' });
   }
   const clockPattern = /\b(?:([01]?\d|2[0-3]):([0-5]\d)\s*(AM|PM)?|([01]?\d|2[0-3])\s*(AM|PM))\b/gi;
-  for (const match of value.matchAll(clockPattern)) {
+  const narrativeText = value.replace(
+    /\\[(?:CANONICAL TIME:\\s*)?(?:DAY|NIGHT)\\]/gi,
+    (tag) => ' '.repeat(tag.length)
+  );
+  for (const match of narrativeText.matchAll(clockPattern)) {
     let hour = Number(match[1] ?? match[4]);
     const minute = Number(match[2] ?? 0);
     const meridiem = (match[3] ?? match[5] ?? '').toUpperCase();
@@ -674,8 +678,8 @@ export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'>
   }
   const dayCuePattern = /\b(?:day|daytime|daylight|morning|noon|afternoon|late\s+afternoon|sunrise|dawn|sunlight|sunlit)\b|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/gi;
   const nightCuePattern = /\b(?:night|nighttime|evening|midnight|dusk|twilight|late\s+night|sunset|moonlight)\b|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/gi;
-  for (const match of value.matchAll(dayCuePattern)) narrativeCues.push({ index: match.index ?? 0, state: 'DAY' });
-  for (const match of value.matchAll(nightCuePattern)) narrativeCues.push({ index: match.index ?? 0, state: 'NIGHT' });
+  for (const match of narrativeText.matchAll(dayCuePattern)) narrativeCues.push({ index: match.index ?? 0, state: 'DAY' });
+  for (const match of narrativeText.matchAll(nightCuePattern)) narrativeCues.push({ index: match.index ?? 0, state: 'NIGHT' });
   if (narrativeCues.length > 0) {
     narrativeCues.sort((a, b) => a.index - b.index);
     return [narrativeCues[narrativeCues.length - 1].state];
