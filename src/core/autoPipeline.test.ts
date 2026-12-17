@@ -1989,6 +1989,17 @@ test('Process 02 soft-passes short and varied prompts while retaining structural
   assert.equal(softPassed.valid, true, softPassed.reasons.join('; '));
   assert.ok(softPassed.reasons.some((reason) => reason.includes('recommended prompt length')));
 
+  const languageProject = createEmptyProject('PROJECT_STAGE13_LANGUAGE_SOFT_PASS', 'Language heuristic');
+  languageProject.story_input.language = 'myanmar';
+  const languageSoftPass = validateShotForAutomation({
+    ...shot,
+    first_frame_prompt: 'မိုးရွာသော လမ်း',
+    dialogue: 'Ma Thu Zar: We should leave now.',
+  }, languageProject);
+  assert.equal(languageSoftPass.valid, true, languageSoftPass.reasons.join('; '));
+  assert.ok(languageSoftPass.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
+  assert.ok(languageSoftPass.reasons.some((reason) => reason.includes('Burmese spoken dialogue')));
+
   const missingPrompt = validateShotForAutomation({ ...shot, first_frame_prompt: '' });
   assert.equal(missingPrompt.valid, false);
   assert.ok(missingPrompt.reasons.some((reason) => reason.includes('First Frame Prompt is missing')));
@@ -1996,6 +2007,9 @@ test('Process 02 soft-passes short and varied prompts while retaining structural
   const missingShotId = validateShotForAutomation({ ...shot, shot_id: '' });
   assert.equal(missingShotId.valid, false);
   assert.ok(missingShotId.reasons.some((reason) => reason.includes('structural shot ID')));
+  const missingSceneReference = validateShotForAutomation({ ...shot, scene_id: '' });
+  assert.equal(missingSceneReference.valid, false);
+  assert.ok(missingSceneReference.reasons.some((reason) => reason.includes('structural scene ID')));
 });
 
 test('Stage 13 carries intended sequence transition findings forward without changing Shot identity or transition intent', () => {
@@ -2036,6 +2050,7 @@ test('Stage 13 carries cinematic continuity findings as non-blocking review item
   };
   const [carried] = carryForwardCinematicContinuityFindings([critical]);
   assert.equal(carried.severity, 'MAJOR');
+  assert.equal(critical.severity, 'CRITICAL', 'The source finding remains immutable.');
   assert.equal(carried.requires_user_review, true);
   assert.equal(carried.resolved, false);
   assert.equal(carried.finding_id, critical.finding_id);
@@ -2074,4 +2089,35 @@ test('Process 02 technical JSON, snapshot digest, and chapter identity stops rem
     () => runCinematicProductionPipeline(badChapterId, { chapterId: snapshotPath.chapters[0].chapter_id, stepDelayMs: 0 }),
     /snapshot|chapter|identity|approved/i
   );
+});
+
+
+test('Direct AI HTTP and timeout failures remain hard errors after Stage 13 soft-pass changes', async () => {
+  const client = new DirectAiClient();
+  const context = { keyId: 'test-gemini-key', provider: 'Gemini' as const, modelId: 'gemini-4-hydrogen' };
+  const request = { userPrompt: 'Return a small JSON response.', responseFormat: 'json' as const };
+
+  await assert.rejects(() => client.generate(request, context, {
+    transportMode: 'direct_fetch',
+    ephemeralApiKey: TEST_GEMINI_API_KEY,
+    fetchImpl: async () => new Response(JSON.stringify({ error: { message: 'Temporary provider outage' } }), {
+      status: 503,
+      headers: { 'content-type': 'application/json' },
+    }),
+  }));
+
+  await assert.rejects(() => client.generate({ ...request, timeoutMs: 1 }, context, {
+    transportMode: 'direct_fetch',
+    ephemeralApiKey: TEST_GEMINI_API_KEY,
+    fetchImpl: async (_input, init) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) {
+        reject(new DOMException('The operation was aborted.', 'AbortError'));
+        return;
+      }
+      signal?.addEventListener('abort', () => {
+        reject(new DOMException('The operation was aborted.', 'AbortError'));
+      }, { once: true });
+    }),
+  }));
 });
