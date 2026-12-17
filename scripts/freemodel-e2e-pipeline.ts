@@ -130,7 +130,7 @@ function detectFreeModelRetryTrigger(requestBody: string, attemptIndex: number):
 export function buildFreeModelRequestDiagnostic(input: {
   timestamp?: string; runId?: string; commitSha?: string; model: string; mode: string;
   stageName: string; attemptIndex: number; requestBody?: string; httpStatus?: number | null;
-  latencyMs: number; responseText?: string; error?: string | null; retryTrigger?: string;
+  latencyMs: number; responseText?: string; error?: string | null; abortOrTimeout?: string | null; retryTrigger?: string;
 }): FreeModelRequestDiagnostic {
   let body: Record<string, unknown> = {};
   try { body = asRecord(JSON.parse(input.requestBody ?? '{}')) ?? {}; } catch { /* Non-JSON request body. */ }
@@ -590,6 +590,9 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
         model: activeE2EModel, mode: activeE2EMode, stageName, attemptIndex,
         requestBody, latencyMs: Date.now() - startedAt,
         error: error instanceof Error ? error.message : String(error),
+        abortOrTimeout: init?.signal?.aborted
+          ? (init.signal.reason instanceof Error ? init.signal.reason.message : String(init.signal.reason ?? 'Request aborted'))
+          : null,
       });
       requestDiagnostics.push(diagnostic);
       pendingRequestLogs.push(appendFile('request-log.jsonl', `${formatFreeModelRequestLogLine(diagnostic)}\n`, 'utf8'));
