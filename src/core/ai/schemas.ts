@@ -100,8 +100,8 @@ export const INTERPRET_STORY_INPUT_SCHEMA: Record<string, unknown> = {
         properties: {
           field: { type: 'STRING' },
           question_my: { type: 'STRING' },
-          importance: { type: 'STRING' },
-          status: { type: 'STRING' },
+          importance: { type: 'STRING', enum: ['required', 'recommended'] },
+          status: { type: 'STRING', enum: ['missing', 'resolved', 'unknown'] },
         },
         required: ['field', 'question_my', 'importance', 'status'],
       },
