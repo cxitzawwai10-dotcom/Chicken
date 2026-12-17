@@ -32,9 +32,14 @@ on:
         default: ''
         type: string
       story_input:
-        description: Raw story premise for story_input_direct_video mode
+        description: Complete English-core story premise for story_input_direct_video mode
         required: false
-        default: 'ရန်ကုန်မြို့ဟောင်းတွင် မိုးရာသီအတွင်း ပျောက်ဆုံးသွားသော မိသားစုစာတစ်စောင်ကို ရှာဖွေရာမှ မိတ်ဆွေဟောင်းနှစ်ဦး၏ လျှို့ဝှက်ချက်နှင့် ပြန်လည်သင့်မြတ်ရေးကို ဖော်ထုတ်မိသည့် ဇာတ်လမ်း။'
+        default: >-
+          Setting and era: 2024 Yangon, old colonial house during a heavy monsoon night.
+          Main characters: Maung Maung, a stubborn older brother who claims his late grandmother left the house to him, and Su Su, his younger sister who suspects the deed is forged to hide family debt.
+          Central conflict: During a midnight storm, Maung Maung and Su Su argue fiercely over ownership of the house until they discover a hidden brass key leading to a locked cellar containing the real family letter and debt ledger.
+          Planned ending: The real letter reveals their grandmother split the house equally and asked them to forgive each other. Maung Maung admits his mistake and reconciles with Su Su as the rain clears at dawn.
+          Visual style: moody 2D cinematic noir with rain reflections and warm lantern light.
         type: string
 
 permissions:
