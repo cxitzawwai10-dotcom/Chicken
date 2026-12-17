@@ -180,7 +180,7 @@ export function buildFreeModelRunSummary(input: {
   };
 }
 export function formatFreeModelHistoryMarkdownRow(summary: FreeModelRunSummary): string {
-  const cell = (value: unknown) => String(value ?? '—').replace(/\\|/g, '\\\\|').replace(/[\r\n]+/g, ' ');
+  const cell = (value: unknown) => String(value ?? '—').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
   return `| ${cell(summary.runNumber)} | ${cell(summary.runId)} | ${cell(summary.timestamp)} | ${cell(summary.commitSha)} | ${cell(summary.model)} | ${cell(summary.mode)} | ${cell(summary.status)} | ${cell(summary.failedStage)} | ${summary.totalRequests} | ${summary.totalInputTokens} | ${summary.totalOutputTokens} | ${summary.durationMs} | ${cell(summary.exactError)} |`;
 }
 
