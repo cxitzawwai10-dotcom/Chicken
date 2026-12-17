@@ -1991,6 +1991,7 @@ test('Process 02 soft-passes short and varied prompts while retaining structural
 
   const languageProject = createEmptyProject('PROJECT_STAGE13_LANGUAGE_SOFT_PASS', 'Language heuristic');
   languageProject.story_input.language = 'myanmar';
+  languageProject.scenes = [scene];
   const languageSoftPass = validateShotForAutomation({
     ...shot,
     first_frame_prompt: 'မိုးရွာသော လမ်း',
@@ -2010,6 +2011,20 @@ test('Process 02 soft-passes short and varied prompts while retaining structural
   const missingSceneReference = validateShotForAutomation({ ...shot, scene_id: '' });
   assert.equal(missingSceneReference.valid, false);
   assert.ok(missingSceneReference.reasons.some((reason) => reason.includes('structural scene ID')));
+  const danglingSceneReference = validateShotForAutomation({ ...shot, scene_id: 'SCENE_UNKNOWN' }, languageProject);
+  assert.equal(danglingSceneReference.valid, false);
+  assert.ok(danglingSceneReference.reasons.some((reason) => reason.includes('unknown Scene ID')));
+
+  const characterReferenceProject = createEmptyProject('PROJECT_STAGE13_CHARACTER_REF', 'Character reference');
+  characterReferenceProject.scenes = [scene];
+  characterReferenceProject.characters = [{ character_id: 'CHAR_KNOWN', character_name: 'Known Character' } as NovelProject['characters'][number]];
+  const danglingCharacterReference = validateShotForAutomation({ ...shot, character_ids: ['CHAR_MISSING'] }, characterReferenceProject);
+  assert.equal(danglingCharacterReference.valid, false);
+  assert.ok(danglingCharacterReference.reasons.some((reason) => reason.includes('unknown Character ID')));
+
+  const danglingSceneCharacterReference = validateSceneForAutomation({ ...scene, character_ids: ['CHAR_MISSING'] }, characterReferenceProject);
+  assert.equal(danglingSceneCharacterReference.valid, false);
+  assert.ok(danglingSceneCharacterReference.reasons.some((reason) => reason.includes('unknown Character ID')));
 });
 
 test('Stage 13 carries intended sequence transition findings forward without changing Shot identity or transition intent', () => {
