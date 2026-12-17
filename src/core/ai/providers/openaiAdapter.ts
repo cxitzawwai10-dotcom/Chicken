@@ -143,12 +143,12 @@ export async function executeOpenAiCompatibleChat(params: {
     payload.temperature = Math.max(0, Math.min(2, request.temperature));
   }
 
-  const maxTokens =
-    typeof request.maxTokens === 'number' && request.maxTokens > 0
-      ? Math.min(request.maxTokens, request.model.capabilities.maxOutputTokensLimit)
-      : request.model.capabilities.defaultMaxTokens;
+  const hasExplicitMaxTokens = typeof request.maxTokens === 'number' && request.maxTokens > 0;
+  const maxTokens = hasExplicitMaxTokens
+    ? Math.min(request.maxTokens as number, request.model.capabilities.maxOutputTokensLimit)
+    : request.model.capabilities.defaultMaxTokens;
 
-  if (request.model.capabilities.supportsMaxTokens) {
+  if (request.model.capabilities.supportsMaxTokens && (provider !== 'Custom' || hasExplicitMaxTokens)) {
     if (request.model.capabilities.usesMaxCompletionTokens) {
       payload.max_completion_tokens = maxTokens;
     } else {
