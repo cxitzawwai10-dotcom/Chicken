@@ -1,12 +1,12 @@
 # Chicken — Phase 5 Progress
 
-_Last reviewed: 2026-12-15 (UTC+07:00)_
+_Last reviewed: 2026-12-17 (UTC+07:00)_
 
 ## Repository baseline
 
 - Repository: [cxitzawwai10-dotcom/Chicken](https://github.com/cxitzawwai10-dotcom/Chicken)
 - Base branch: `main`
-- Main HEAD at review: `2034cbe9d04a8eeb745fe45a0ca88d1af17c6f8b` (after PR #222 and PR #223 merge commits; latest status-only refresh commit).
+- Main HEAD at review: `b68c3c78c3bbc7b8c60d3ba42c4968fee6d96733` (after PR #222 and PR #223 merge commits; latest status-only refresh commit).
 
 ## Phase tracker
 
@@ -242,3 +242,13 @@ _Last reviewed: 2026-12-15 (UTC+07:00)_
 - **PR:** [fix/chapter-limit-and-e2e-report-completeness](https://github.com/cxitzawwai10-dotcom/Chicken/pull/224) — implementation and CI validation pending.
 - **P5.3 status remains unchanged: Next.** This E2E and chapter-limit work does not claim First Frame & Last Frame Quality completion.
 - **Next:** Complete TypeScript, full unit tests, Web production build, Android Debug/Release APK builds, JVM tests, and actionlint for this PR.
+
+## Carry-the-Story Plan — completion record (PRs #248–#250)
+
+- **PR #248 — Page 01 Story Input carry-forward & generic fallback removal:** **MERGED** to `main`; merge commit `3c513a383b387d1aaa09241bafd2138c4c809bae`.
+- **PR #249 — Page 1 Blueprint visual/DAY-NIGHT/weather auto-normalize:** **MERGED** to `main`; merge commit `c5fec1dca6e8e76cd5fc26a2fd34e061a90a2b2f`.
+- **PR #250 — Process 02 Stage 13 soft-pass / non-blocking continuity:** **MERGED** to `main`; merge commit `56bce556476d9d8ba0b8dfb29162a0bd8bce69e3`. CI #1947 **PASS**.
+- The three Carry-the-Story implementation PRs are complete. This record does not change application source, workflow files, tests, runtime architecture, or approved Blueprint content.
+- **Unverified / Next:** Live E2E reproduction for Run #39 / #33 / #36 remains outstanding; no live E2E run is claimed. Physical Android-device testing also remains outstanding; CI Android Debug/Release builds and JVM tests do not establish physical-device validation.
+- **Phase tracker preserved:** P5.1 — Story & Canon Accuracy remains **Completed**. P5.3 — First Frame & Last Frame Quality remains **Next**, unchanged from the existing tracker. No phase advancement is implied by the Carry-the-Story Plan.
+- **Next:** Perform the separately authorized Live E2E reproduction and record its actual artifacts/results; physical Android-device validation remains separate. Do not mark either item complete without evidence.
