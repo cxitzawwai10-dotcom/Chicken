@@ -1,4 +1,4 @@
-import { DirectAiClient } from './ai/DirectAiClient';
+import { DirectAiClient, parseStructuredJsonText } from './ai/DirectAiClient';
 import { assertStoryInputQualityGate } from './ai/studioAiClient';
 import { INTERPRET_STORY_INPUT_SCHEMA } from './ai/schemas';
 import test, { mock } from 'node:test';
@@ -39,7 +39,10 @@ import {
   resolveStoryConceptFallback,
   runNovelCreationPipeline as runNovelCreationPipelineWithGenerators,
   runSingleChapterPipeline as runSingleChapterPipelineWithGenerators,
+  validateSceneForAutomation,
   validateShotForAutomation,
+  carryForwardSequenceContinuityIssues,
+  carryForwardCinematicContinuityFindings,
   stripNonEnglishAtomicActionSequence,
   buildVisualContinuityDescriptor,
   ensureFramePromptCharacterContinuity,
@@ -1953,4 +1956,174 @@ test('Story concept fallback uses only raw idea, initial concept, or selected St
   } as StoryIdeaItem), 'Selected idea premise');
 
   assert.equal(resolveStoryConceptFallback(project), '');
+});
+
+
+test('Process 02 soft-passes short and varied prompts while retaining structural Scene/Shot hard stops', () => {
+  const fixture = createProductionSampleStudioProject('PROJECT_STAGE13_SOFT_PASS');
+  const scene = structuredClone(fixture.scenes[0]);
+  assert.equal(validateSceneForAutomation(scene).valid, true);
+  assert.equal(validateSceneForAutomation({ ...scene, scene_id: '' }).valid, false);
+  assert.equal(validateSceneForAutomation({ ...scene, scene_title: '', location: '', action: '', scene_description: '', characters: [] }).valid, false);
+
+  const shot: ShotRecord = {
+    ...fixture.shots[0],
+    shot_id: 'SHOT_STAGE13_SOFT_PASS',
+    scene_id: scene.scene_id,
+    first_frame_prompt: 'A',
+    last_frame_prompt: 'Short final image.',
+    motion_prompt: 'Moves.',
+    voice_direction: 'Natural, restrained delivery.',
+    transition_continuity: {
+      incoming_transition: 'Cut in',
+      outgoing_transition: 'Cut out',
+      transition_type: 'Hard Cut',
+      transition_timing: 'Immediate',
+      visual_continuity: 'Preserve intended scene transition.',
+      audio_continuity: 'Carry ambient sound.',
+      previous_shot_id: null,
+      next_shot_id: null,
+      validated: true,
+    },
+  };
+  const softPassed = validateShotForAutomation(shot);
+  assert.equal(softPassed.valid, true, softPassed.reasons.join('; '));
+  assert.ok(softPassed.reasons.some((reason) => reason.includes('recommended prompt length')));
+
+  const languageProject = createEmptyProject('PROJECT_STAGE13_LANGUAGE_SOFT_PASS', 'Language heuristic');
+  languageProject.story_input.language = 'myanmar';
+  languageProject.scenes = [{ ...scene, dialogue: [] }];
+  const languageSoftPass = validateShotForAutomation({
+    ...shot,
+    first_frame_prompt: 'မိုးရွာသော လမ်း',
+    dialogue: 'Ma Thu Zar: We should leave now.',
+  }, languageProject);
+  assert.equal(languageSoftPass.valid, true, languageSoftPass.reasons.join('; '));
+  assert.ok(languageSoftPass.reasons.some((reason) => reason.includes('Flow AI English visual prompt')));
+  assert.ok(languageSoftPass.reasons.some((reason) => reason.includes('Burmese spoken dialogue')));
+
+  const missingPrompt = validateShotForAutomation({ ...shot, first_frame_prompt: '' });
+  assert.equal(missingPrompt.valid, false);
+  assert.ok(missingPrompt.reasons.some((reason) => reason.includes('Box 1 (First Frame Prompt) is missing')));
+
+  const missingShotId = validateShotForAutomation({ ...shot, shot_id: '' });
+  assert.equal(missingShotId.valid, false);
+  assert.ok(missingShotId.reasons.some((reason) => reason.includes('structural shot ID')));
+  const missingSceneReference = validateShotForAutomation({ ...shot, scene_id: '' });
+  assert.equal(missingSceneReference.valid, false);
+  assert.ok(missingSceneReference.reasons.some((reason) => reason.includes('structural scene ID')));
+  const danglingSceneReference = validateShotForAutomation({ ...shot, scene_id: 'SCENE_UNKNOWN' }, languageProject);
+  assert.equal(danglingSceneReference.valid, false);
+  assert.ok(danglingSceneReference.reasons.some((reason) => reason.includes('unknown Scene ID')));
+
+});
+
+test('Stage 13 carries intended sequence transition findings forward without changing Shot identity or transition intent', () => {
+  const fixture = createProductionSampleStudioProject('PROJECT_STAGE13_SEQUENCE_CARRY');
+  const original = fixture.shots[0];
+  const shot: ShotRecord = {
+    ...original,
+    shot_id: 'SHOT_SEQUENCE_CARRY',
+    transition_continuity: {
+      incoming_transition: 'Cross Dissolve from the previous dusk scene',
+      outgoing_transition: 'Match Cut into the following archive insert',
+      transition_type: 'Match Cut',
+      transition_timing: '0.8s transition after the character completes the movement',
+      visual_continuity: 'Carry the intended prop handoff across the scene boundary.',
+      audio_continuity: 'Carry the rain ambience under the transition.',
+      previous_shot_id: 'SHOT_PREVIOUS',
+      next_shot_id: 'SHOT_NEXT',
+      validated: true,
+    },
+  };
+  const message = 'Bounded repair retained the intended scene transition for review.';
+  const carried = carryForwardSequenceContinuityIssues([shot], [
+    { shot_id: shot.shot_id, message },
+  ])[0];
+  assert.equal(carried.shot_id, shot.shot_id);
+  assert.equal(carried.transition_continuity?.transition_type, 'Match Cut');
+  assert.equal(carried.transition_continuity?.incoming_transition, shot.transition_continuity?.incoming_transition);
+  assert.ok(carried.transition_continuity?.continuity_warnings?.includes(message));
+});
+
+test('Stage 13 carries cinematic continuity findings as non-blocking review items', () => {
+  const critical = {
+    finding_id: 'CIN_CONT_001',
+    severity: 'CRITICAL' as const,
+    requires_user_review: true,
+    resolved: false,
+    message: 'The scene transition needs a human continuity review.',
+  };
+  const [carried] = carryForwardCinematicContinuityFindings([critical]);
+  assert.equal(carried.severity, 'MAJOR');
+  assert.equal(critical.severity, 'CRITICAL', 'The source finding remains immutable.');
+  assert.equal(carried.requires_user_review, true);
+  assert.equal(carried.resolved, false);
+  assert.equal(carried.finding_id, critical.finding_id);
+});
+
+test('Process 02 technical JSON, snapshot digest, and chapter identity stops remain fail-closed', async () => {
+  assert.throws(
+    () => parseStructuredJsonText('{ malformed json', 'Gemini'),
+    (error: unknown) =>
+      Boolean(error && typeof error === 'object' && 'code' in error &&
+        (error as { code?: unknown }).code === 'INVALID_PROVIDER_RESPONSE')
+  );
+
+  const p1 = await runV5BlueprintAndChaptersSequentially(
+    createEmptyProject('PROJECT_STAGE13_TECHNICAL_STOPS', 'Stage 13 Technical Stops'),
+    { topicHint: 'Approved snapshot technical-stop regression', stepDelayMs: 0 }
+  );
+  const approved = approveCompleteNovelTransaction(p1.project, 'Approved for technical-stop regression');
+  const snapshotPath = approved.process_architecture!.process_02_source_snapshot!;
+  assert.equal((await validateApprovedNovelSnapshotForProcess02(approved)).valid, true);
+
+  const badDigest = structuredClone(approved);
+  badDigest.process_architecture!.process_02_source_snapshot!.content_digest = 'CORRUPTED_DIGEST';
+  const digestCheck = await validateApprovedNovelSnapshotForProcess02(badDigest);
+  assert.equal(digestCheck.valid, false);
+  await assert.rejects(
+    () => runCinematicProductionPipeline(badDigest, { chapterId: snapshotPath.chapters[0].chapter_id, stepDelayMs: 0 }),
+    /snapshot|digest|approved/i
+  );
+
+  const badChapterId = structuredClone(approved);
+  badChapterId.process_architecture!.process_02_source_snapshot!.chapters[0].chapter_id = '';
+  const chapterCheck = await validateApprovedNovelSnapshotForProcess02(badChapterId);
+  assert.equal(chapterCheck.valid, false);
+  await assert.rejects(
+    () => runCinematicProductionPipeline(badChapterId, { chapterId: snapshotPath.chapters[0].chapter_id, stepDelayMs: 0 }),
+    /snapshot|chapter|identity|approved/i
+  );
+});
+
+
+test('Direct AI HTTP and timeout failures remain hard errors after Stage 13 soft-pass changes', async () => {
+  const client = new DirectAiClient();
+  const context = { keyId: 'test-gemini-key', provider: 'Gemini' as const, modelId: 'gemini-4-hydrogen' };
+  const request = { userPrompt: 'Return a small JSON response.', responseFormat: 'json' as const };
+
+  await assert.rejects(() => client.generate(request, context, {
+    transportMode: 'direct_fetch',
+    ephemeralApiKey: TEST_GEMINI_API_KEY,
+    fetchImpl: async () => new Response(JSON.stringify({ error: { message: 'Temporary provider outage' } }), {
+      status: 503,
+      headers: { 'content-type': 'application/json' },
+    }),
+  }));
+
+  await assert.rejects(() => client.generate({ ...request, timeoutMs: 1 }, context, {
+    transportMode: 'direct_fetch',
+    ephemeralApiKey: TEST_GEMINI_API_KEY,
+    fetchImpl: async (_input, init) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) {
+        reject(new DOMException('The operation was aborted.', 'AbortError'));
+        return;
+      }
+      signal?.addEventListener('abort', () => {
+        reject(new DOMException('The operation was aborted.', 'AbortError'));
+      }, { once: true });
+    }),
+  }));
 });
