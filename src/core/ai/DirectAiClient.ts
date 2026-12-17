@@ -115,21 +115,76 @@ export function buildJsonResponseDiagnostic(rawText: string, extraSecrets: Array
   return safe.length > 500 ? 'first 500 chars: ' + first + '\nlast 500 chars: ' + last : 'first 500 chars: ' + first;
 }
 
+export interface StructuredJsonResponseMetadata {
+  responseType: 'ARRAY' | 'OBJECT' | 'STRING' | 'NUMBER' | 'BOOLEAN' | 'NULL' | 'INVALID';
+  responseKeys: string[];
+  expectedType: string | null;
+  arrayLength: number | null;
+  parserStatus: 'parsed' | 'rejected';
+  parserRejectionReason: string | null;
+  sanitizedSnippet: string;
+}
+
+export function buildStructuredJsonResponseMetadata(
+  rawText: string,
+  expectedType: string | null,
+  parserStatus: 'parsed' | 'rejected',
+  parserRejectionReason: string | null = null,
+  extraSecrets: Array<string | undefined | null> = []
+): StructuredJsonResponseMetadata {
+  let parsed: unknown;
+  let responseType: StructuredJsonResponseMetadata['responseType'] = 'INVALID';
+  let responseKeys: string[] = [];
+  let arrayLength: number | null = null;
+  try {
+    parsed = JSON.parse(cleanJsonModelResponseText(rawText));
+    if (Array.isArray(parsed)) {
+      responseType = 'ARRAY';
+      arrayLength = parsed.length;
+      const firstItem = parsed[0];
+      if (firstItem && typeof firstItem === 'object' && !Array.isArray(firstItem)) {
+        responseKeys = Object.keys(firstItem as Record<string, unknown>).slice(0, 40);
+      }
+    } else if (parsed === null) responseType = 'NULL';
+    else if (typeof parsed === 'object') {
+      responseType = 'OBJECT';
+      responseKeys = Object.keys(parsed as Record<string, unknown>).slice(0, 40);
+    } else if (typeof parsed === 'string') responseType = 'STRING';
+    else if (typeof parsed === 'number') responseType = 'NUMBER';
+    else if (typeof parsed === 'boolean') responseType = 'BOOLEAN';
+  } catch {
+    // Keep INVALID; parserRejectionReason carries the failure classification.
+  }
+  return {
+    responseType,
+    responseKeys,
+    expectedType: expectedType?.toUpperCase() ?? null,
+    arrayLength,
+    parserStatus,
+    parserRejectionReason,
+    sanitizedSnippet: buildJsonResponseDiagnostic(rawText, extraSecrets).slice(0, 500),
+  };
+}
+
 export function parseStructuredJsonText<T>(
   rawText: string,
   provider: AiProviderId,
   extraSecrets: Array<string | undefined | null> = [],
-  finishReason: string | null = null
+  finishReason: string | null = null,
+  expectedType: string | null = null
 ): T {
   const cleaned = cleanJsonModelResponseText(rawText);
   const diagnostic = buildJsonResponseDiagnostic(rawText, extraSecrets);
   const finishReasonLabel = finishReason ? ` (finish_reason=${finishReason})` : '';
+  const expectedRootType = expectedType?.toUpperCase() ?? null;
+  const metadata = (status: 'parsed' | 'rejected', reason: string | null = null) =>
+    JSON.stringify(buildStructuredJsonResponseMetadata(rawText, expectedRootType, status, reason, extraSecrets));
   if (finishReason && ['length', 'max_tokens'].includes(finishReason.toLowerCase())) {
     throw new AiClientError({
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
       provider,
-      message: provider + ' returned truncated JSON' + finishReasonLabel + '. Refusing incomplete structured output. Sanitized raw response: ' + diagnostic,
+      message: provider + ' returned truncated JSON' + finishReasonLabel + '. Refusing incomplete structured output. Diagnostic: ' + metadata('rejected', 'finish_reason indicates output truncation') + '. Sanitized raw response: ' + diagnostic,
     });
   }
   if (!cleaned) {
@@ -137,19 +192,31 @@ export function parseStructuredJsonText<T>(
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
       provider,
-      message: provider + ' returned an empty JSON response' + finishReasonLabel + '. Sanitized raw response: ' + diagnostic,
+      message: provider + ' returned an empty JSON response' + finishReasonLabel + '. Diagnostic: ' + metadata('rejected', 'empty response text') + '. Sanitized raw response: ' + diagnostic,
     });
   }
+  let parsed: unknown;
   try {
-    return JSON.parse(cleaned) as T;
+    parsed = JSON.parse(cleaned) as unknown;
   } catch (err) {
     throw new AiClientError({
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
       provider,
-      message: provider + ' returned malformed JSON' + finishReasonLabel + ': ' + (err instanceof Error ? err.message : String(err)) + '. Sanitized raw response: ' + diagnostic,
+      message: provider + ' returned malformed JSON' + finishReasonLabel + ': ' + (err instanceof Error ? err.message : String(err)) + '. Diagnostic: ' + metadata('rejected', 'malformed JSON') + '. Sanitized raw response: ' + diagnostic,
     });
   }
+  const actualType = Array.isArray(parsed) ? 'ARRAY' : parsed === null ? 'NULL' : typeof parsed === 'object' ? 'OBJECT' : typeof parsed === 'string' ? 'STRING' : typeof parsed === 'number' ? 'NUMBER' : 'BOOLEAN';
+  if (expectedRootType && ['ARRAY', 'OBJECT'].includes(expectedRootType) && actualType !== expectedRootType) {
+    const reason = `root type mismatch: expected ${expectedRootType}, received ${actualType}`;
+    throw new AiClientError({
+      code: 'INVALID_PROVIDER_RESPONSE',
+      statusCode: 502,
+      provider,
+      message: provider + ' returned structured JSON with the wrong root type. Diagnostic: ' + metadata('rejected', reason),
+    });
+  }
+  return parsed as T;
 }
 
 export class DirectAiClient {
@@ -581,13 +648,15 @@ export class DirectAiClient {
 
       const correctionSuffix =
         attempt > 0
-          ? '\n\n[STRICT JSON REPAIR: Your previous response was not valid JSON. Return ONLY one concise, minified JSON object matching the requested schema. Do not include Markdown, code fences, explanations, reasoning, or Burmese/English prose outside JSON. Keep every string field concise and complete.]'
+          ? `\n\n[STRICT JSON REPAIR: Your previous response was not valid JSON. Return ONLY one concise, minified JSON ${String(request.responseSchema?.type ?? '').toUpperCase() === 'ARRAY' ? 'array' : 'object'} matching the requested schema. Do not include Markdown, code fences, explanations, reasoning, or Burmese/English prose outside JSON. Keep every string field concise and complete.]`
           : '';
       const schemaGuard = customJsonRepair && request.responseSchema
         ? '\n\nRequired JSON schema (follow keys, types, and required fields exactly): ' + JSON.stringify(request.responseSchema)
         : '';
+      const expectedJsonType = String(request.responseSchema?.type ?? '').toUpperCase();
+      const jsonRootLabel = expectedJsonType === 'ARRAY' ? 'array' : 'object';
       const jsonOnlyGuard = customJsonRepair
-        ? 'You are a JSON-only response engine. Output ONLY one syntactically valid, minified JSON object matching the supplied schema. No Markdown, code fences, comments, explanations, reasoning, preamble, or trailing text in Burmese or English. Keep all string values concise (one short sentence or phrase where possible), preserve every required key, and finish the complete JSON object. Never exceed the requested output budget.' + schemaGuard
+        ? 'You are a JSON-only response engine. Output ONLY one syntactically valid, minified JSON ' + jsonRootLabel + ' matching the supplied schema. No Markdown, code fences, comments, explanations, reasoning, preamble, or trailing text in Burmese or English. Keep all string values concise (one short sentence or phrase where possible), preserve every required key, and finish the complete JSON ' + jsonRootLabel + '. Never exceed the requested output budget.' + schemaGuard
         : '';
       const attemptSystemInstruction = [request.systemInstruction?.trim(), jsonOnlyGuard].filter(Boolean).join('\n\n');
 
@@ -619,7 +688,13 @@ export class DirectAiClient {
           throw createAbortedRequestError(resolved.provider);
         }
 
-        return parseStructuredJsonText<T>(result.text, resolved.provider, [runtimeOverrides?.ephemeralApiKey ?? this.defaults.ephemeralApiKey], result.finishReason);
+        return parseStructuredJsonText<T>(
+          result.text,
+          resolved.provider,
+          [runtimeOverrides?.ephemeralApiKey ?? this.defaults.ephemeralApiKey],
+          result.finishReason,
+          typeof request.responseSchema?.type === 'string' ? request.responseSchema.type : null
+        );
       } catch (err) {
         lastError = err;
         if (err instanceof AiClientError) {

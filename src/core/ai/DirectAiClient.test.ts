@@ -13,7 +13,7 @@ import {
   setCachedDiscoveredModelsForKey,
   subscribeActiveAiSelection,
 } from './activeSelectionStore';
-import { DirectAiClient, parseStructuredJsonText } from './DirectAiClient';
+import { DirectAiClient, buildStructuredJsonResponseMetadata, parseStructuredJsonText } from './DirectAiClient';
 import { activateLocalSession, clearNativeLocalSession, setActiveBrowserLocalSessionOwnerUid } from '../localSession';
 import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 import { AiClientError, scrubSecretsFromText } from './errors';
@@ -37,6 +37,7 @@ import {
   buildStoryArchitectureDirect,
   convertChapterToScenesDirect,
   buildBurmeseSpokenDialogueInstruction,
+  assertStage7ScenePayload,
   loadSpokenDialogueLanguagePack,
   resetSpokenDialogueLanguagePackForTests,
   naturalizeBurmeseDialogueLine,
@@ -114,6 +115,72 @@ test('structured JSON rejects length-truncated responses and preserves finish_re
   assert.throws(
     () => parseStructuredJsonText('{"chapter_outlines":[{"key_events":["cut off', 'Custom', [], 'stop'),
     (error: unknown) => error instanceof AiClientError && /malformed JSON.*finish_reason=stop/.test(error.message)
+  );
+});
+
+
+test('structured JSON root type guard follows ARRAY and OBJECT schemas', () => {
+  const arrayGuard = buildStructuredJsonResponseMetadata('[{"scene_title":"Opening"}]', 'ARRAY', 'parsed');
+  const objectGuard = buildStructuredJsonResponseMetadata('{"scenes":[]}', 'OBJECT', 'parsed');
+  assert.equal(arrayGuard.responseType, 'ARRAY');
+  assert.equal(arrayGuard.expectedType, 'ARRAY');
+  assert.equal(arrayGuard.arrayLength, 1);
+  assert.equal(objectGuard.responseType, 'OBJECT');
+  assert.deepEqual(objectGuard.responseKeys, ['scenes']);
+  assert.throws(
+    () => parseStructuredJsonText('{"scenes":[]}', 'Custom', [], 'stop', 'ARRAY'),
+    (error: unknown) => error instanceof AiClientError && /root type mismatch: expected ARRAY, received OBJECT/.test(error.message) && /responseKeys/.test(error.message)
+  );
+  assert.throws(
+    () => parseStructuredJsonText('[{"scene_title":"Opening"}]', 'Custom', [], 'stop', 'OBJECT'),
+    (error: unknown) => error instanceof AiClientError && /root type mismatch: expected OBJECT, received ARRAY/.test(error.message)
+  );
+});
+
+test('Stage 7 scene diagnostics classify wrappers, empty arrays, missing fields, and Burmese dialogue safely', () => {
+  const validScene = {
+    scene_title: 'Opening', source_part_id: 'PART_001', location: 'Yangon',
+    interior_or_exterior: 'INT', day_or_night: 'DAY', characters: [],
+    action: 'A character enters.', dialogue: [{ character: 'CHAR_001', line: 'မင်္ဂလာပါ။' }],
+    emotional_tone: 'Calm', scene_description: 'A quiet room.',
+  };
+  assert.doesNotThrow(() => assertStage7ScenePayload([validScene], 'Custom'), 'complete Scene[] with Burmese dialogue must pass');
+  const valid = buildStructuredJsonResponseMetadata(JSON.stringify([validScene]), 'ARRAY', 'parsed');
+  assert.equal(valid.responseType, 'ARRAY');
+  assert.equal(valid.arrayLength, 1);
+  assert.match(valid.sanitizedSnippet, /မင်္ဂလာပါ/u);
+
+  for (const payload of [{ scenes: [validScene] }, { screenplay_scenes: [validScene] }, [], [{ scene_title: 'Opening' }]]) {
+    assert.throws(
+      () => assertStage7ScenePayload(payload, 'Custom'),
+      (error: unknown) => error instanceof AiClientError &&
+        /Stage 7 screenplay response rejected/.test(error.message) &&
+        /parserStatus/.test(error.message) && /parserRejectionReason/.test(error.message)
+    );
+  }
+  const missingDay = { ...validScene } as Record<string, unknown>;
+  delete missingDay.day_or_night;
+  assert.throws(() => assertStage7ScenePayload([missingDay], 'Custom'), (error: unknown) => error instanceof AiClientError && /day_or_night/.test(error.message));
+  const missingInterior = { ...validScene, interior_or_exterior: undefined };
+  assert.throws(() => assertStage7ScenePayload([missingInterior], 'Custom'), (error: unknown) => error instanceof AiClientError && /interior_or_exterior/.test(error.message));
+});
+
+test('structured JSON diagnostic snippets redact API keys and cap the snippet at 500 characters', () => {
+  const secret = 'fm_stage7_secret_987654321';
+  const raw = JSON.stringify([{ dialogue: [{ line: 'မြန်မာစကား ' + secret }] }]).padEnd(900, 'x');
+  const metadata = buildStructuredJsonResponseMetadata(raw, 'ARRAY', 'rejected', 'test rejection', [secret]);
+  assert.ok(metadata.sanitizedSnippet.length <= 500);
+  assert.equal(metadata.sanitizedSnippet.includes(secret), false);
+  assert.match(metadata.sanitizedSnippet, /REDACTED/);
+});
+
+test('structured JSON finish_reason length remains a hard-block with safe diagnostic metadata', () => {
+  assert.throws(
+    () => parseStructuredJsonText('[{"scene_title":"unfinished"', 'Custom', ['fm_truncation_secret_123456'], 'length', 'ARRAY'),
+    (error: unknown) => error instanceof AiClientError &&
+      /truncated JSON.*finish_reason=length/.test(error.message) &&
+      /parserStatus/.test(error.message) &&
+      !error.message.includes('fm_truncation_secret_123456')
   );
 });
 
@@ -481,6 +548,25 @@ test('Custom structured JSON adds a JSON-only guard and retries one malformed Bu
   const secondMessages = requestBodies[1].messages as Array<{ role: string; content: string }>;
   assert.match(secondMessages[0].content, /JSON-only response engine/i);
   assert.match(secondMessages[1].content, /STRICT JSON REPAIR/i);
+});
+
+
+test('Custom structured JSON guard requests a JSON array for ARRAY response schemas', async () => {
+  const client = new DirectAiClient();
+  let capturedSystemInstruction = '';
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ role: string; content: string }> };
+    capturedSystemInstruction = body.messages?.[0]?.content ?? '';
+    return makeJsonResponse({ choices: [{ message: { content: '[]' }, finish_reason: 'stop' }] });
+  };
+  const result = await client.generateStructuredJson<unknown[]>(
+    { userPrompt: 'Return an empty array for this schema guard test.', responseSchema: { type: 'ARRAY', items: { type: 'OBJECT', properties: {} } }, maxJsonRetries: 0 },
+    { keyId: 'key_custom_array_guard', provider: 'Custom', modelId: 'claude-haiku-5.5', apiBaseUrl: 'https://freemodel.in/v1' },
+    { transportMode: 'direct_fetch', ephemeralApiKey: 'fm_array_guard_secret', fetchImpl }
+  );
+  assert.deepEqual(result, []);
+  assert.match(capturedSystemInstruction, /JSON array matching the supplied schema/i);
+  assert.doesNotMatch(capturedSystemInstruction, /JSON object matching the supplied schema/i);
 });
 
 test('Custom malformed JSON diagnostics include sanitized first/last snippets without ephemeral API keys', async () => {
