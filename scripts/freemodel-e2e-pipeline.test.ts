@@ -964,6 +964,13 @@ test('FreeModel request diagnostics redact secrets and record only prompt length
     latencyMs: 5,
   });
   assert.match(canonRepair.retryTrigger, /Blueprint canon-repair retry/);
+  const jsonRepair = buildFreeModelRequestDiagnostic({
+    model: 'test-model', mode: 'story_input_direct_video', stageName: 'Blueprint',
+    attemptIndex: 2,
+    requestBody: JSON.stringify({ messages: [{ role: 'user', content: '[STRICT JSON REPAIR: Return valid JSON only.]' }] }),
+    latencyMs: 5,
+  });
+  assert.match(jsonRepair.retryTrigger, /structured-JSON repair retry/);
   const jsonlLine = formatFreeModelRequestLogLine(diagnostic);
   assert.equal(JSON.parse(jsonlLine).stageName, 'Blueprint');
   assert.equal(jsonlLine.includes('\\n'), false);
