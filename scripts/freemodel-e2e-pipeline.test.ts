@@ -926,6 +926,7 @@ test('normal E2E request budget configuration stays bounded and does not cap gen
   assert.match(report, /Configured total limit:/);
 });
 
+
 test('FreeModel request diagnostics redact secrets and record only prompt length and safe response metadata', () => {
   const diagnostic = buildFreeModelRequestDiagnostic({
     timestamp: '2026-12-17T00:00:00.000Z',
@@ -953,8 +954,8 @@ test('FreeModel request diagnostics redact secrets and record only prompt length
   assert.equal(diagnostic.inputTokens, 11);
   assert.equal(diagnostic.outputTokens, 7);
   assert.equal(diagnostic.totalTokens, 18);
-  assert.match(diagnostic.responsePreview, /Bearer \\[REDACTED\\]/);
-  assert.doesNotMatch(JSON.stringify(diagnostic), /user prompt must not be copied|abc\\.def\\.secret/);
+  assert.match(diagnostic.responsePreview, /Bearer \[REDACTED\]/);
+  assert.doesNotMatch(JSON.stringify(diagnostic), /user prompt must not be copied|abc\.def\.secret/);
   assert.equal(diagnostic.retryTrigger.startsWith('Subsequent provider dispatch'), true);
 });
 
@@ -966,8 +967,8 @@ test('FreeModel request diagnostics mark omitted max_tokens and redact authoriza
   });
   assert.equal(diagnostic.maxTokensStatus, 'omitted');
   assert.equal(diagnostic.maxTokens, null);
-  assert.match(diagnostic.error ?? '', /Bearer \\[REDACTED\\]/);
-  assert.match(sanitizeFreeModelDiagnosticText('api_key=sk-12345678901234567890'), /\\[REDACTED\\]/);
+  assert.match(diagnostic.error ?? '', /Bearer \[REDACTED\]/);
+  assert.match(sanitizeFreeModelDiagnosticText('api_key=sk-12345678901234567890'), /\[REDACTED\]/);
   assert.equal(diagnostic.abortOrTimeout, diagnostic.error);
 });
 
@@ -996,7 +997,7 @@ test('FreeModel run summary aggregates request usage and formats one Markdown hi
   assert.equal(summary.totalOutputTokens, 10);
   assert.equal(summary.failedStage, 'Blueprint');
   const row = formatFreeModelHistoryMarkdownRow(summary);
-  assert.match(row, /^\\| 52 \\| 77 \\|/);
+  assert.match(row, /^\| 52 \| 77 \|/);
   assert.match(row, /failed/);
-  assert.match(row, /Custom request was cancelled\\./);
+  assert.match(row, /Custom request was cancelled\./);
 });
