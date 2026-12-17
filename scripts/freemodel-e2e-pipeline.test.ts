@@ -488,7 +488,7 @@ test('Stage 2 Story Concept runs when required story facts remain unresolved and
           logline: 'A family investigates disputed warehouse ownership.',
           target_tone: 'Suspenseful drama',
           visual_direction: 'Grounded cinematic realism',
-          approval_status: 'draft',
+          approval_status: 'pending_user_approval',
           rejection_reason: null,
           source_tag: 'AI GENERATED',
           updated_at: null,
@@ -498,7 +498,7 @@ test('Stage 2 Story Concept runs when required story facts remain unresolved and
   });
   assert.equal(conceptCalls, 1);
   assert.equal(executedStages.includes('developing_story_concept'), true);
-  assert.notMatch(result.blockedReason ?? '', /Story Input quality gate blocked/i);
+  assert.equal(/Story Input quality gate blocked/i.test(result.blockedReason ?? ''), false);
   assert.equal(result.project.input_profile?.missing_information_report[0]?.field, 'asset_legal_ownership');
   assert.equal(result.project.input_profile?.missing_information_report[0]?.status, 'missing');
 });
