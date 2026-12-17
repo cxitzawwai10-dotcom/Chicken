@@ -616,8 +616,8 @@ export function syncBlueprintToProjectCore(
 
 /**
  * Normalize each Blueprint scene's explicit time-of-day canon before approval.
- * Localized descriptions remain intact; a single canonical token is appended.
- * Ambiguous or missing cues are rejected instead of being guessed.
+ * Localized descriptions remain intact; conflicting cues normalize to their final
+ * chronological state, while missing essential time evidence remains blocked.
  */
 /**
  * Resolve explicit localized and clock-time cues to canonical DAY/NIGHT intervals.
@@ -634,9 +634,10 @@ function normalizeBlueprintVisualDirection<T extends {
 }>(blueprint: T): T {
   const next = structuredClone(blueprint);
   const info = next.main_story_info;
-  const source = [info.art_visual_style, info.visual_style, info.art_style, info.animation_style]
+  const rawSource = [info.art_visual_style, info.visual_style, info.art_style, info.animation_style]
     .find((value) => typeof value === 'string' && value.trim().length > 0)?.trim();
-  if (!source) return next;
+  if (!rawSource) return next;
+  const source = rawSource.split(/;\s*(?:Lighting direction|Camera\/film aesthetic|Color palette):/i)[0].trim();
   const lighting = /(?:light(?:ing)?|illumination|illuminance|sunlit|sunlight|moonlight|golden[- ]hour|backlit|backlight|rim[- ]light|soft[- ]light|diffuse|tungsten|lantern|candle|neon|glow|အလင်း|မီးအိမ်|နေရောင်|လရောင်)/i;
   const camera = /(?:camera|lens|35mm|50mm|85mm|anamorphic|cinema(?:tic)?|film(?:ic)?|depth of field|dof|framing|wide[- ]angle|close[- ]up|overhead|handheld|tracking shot|ကင်မရာ|မှန်ဘီလူး|ရိုက်ကွင်း)/i;
   const palette = /(?:colou?r|chromatic|hue|tonal|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted|pastel|earthy|warm tones|cool tones|အရောင်|ရောင်စဉ်)/i;
@@ -1607,16 +1608,16 @@ export function validateBlueprintReadyForApproval(
       reason: 'Blueprint requires an explicit art_visual_style (or visual_style/animation_style) separate from prose writing_style.',
     };
   }
-  if (!/(anime|manga|cartoon|toon|watercolou?r|photoreal(?:istic)?|hyperreal(?:istic)?|film\s*noir|\b2d\b|two[- ]dimensional|\b3d\b|three[- ]dimensional|cgi|stop[- ]motion)/i.test(visualStyle)) {
+  if (!/(anime|manga|cartoon|toon|watercolou?r|photoreal(?:istic)?|hyperreal(?:istic)?|film\s*noir|\b2d\b|two[- ]dimensional|\b3d\b|three[- ]dimensional|cgi|stop[- ]motion|hand[- ]drawn|hand[- ]painted|cel(?:[- ]shaded)?|live[- ]action|animation|illustration|graphic novel)/i.test(visualStyle)) {.test(visualStyle)) {
     return {
       valid: false,
       reason: 'Blueprint art/visual style must identify a concrete medium or recognizable visual treatment (for example live-action photorealistic, film noir, 2D, 3D CGI, anime, watercolor, or stop-motion).',
     };
   }
   const visualStyleCompleteness = [
-    { label: 'lighting direction', pattern: /light(?:ing)?|illumination|lantern|tungsten|candle|neon|sunlight|moonlight/i },
-    { label: 'camera/film aesthetic', pattern: /camera|lens|35mm|anamorphic|film|cinematic|depth of field|dof/i },
-    { label: 'color palette', pattern: /colou?r|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted/i },
+    { label: 'lighting direction', pattern: /light(?:ing)?|illumination|illuminance|sunlit|sunlight|moonlight|golden[- ]hour|backlit|backlight|rim[- ]light|soft[- ]light|diffuse|tungsten|lantern|candle|neon|glow|အလင်း|မီးအိမ်|နေရောင်|လရောင်/i },
+    { label: 'camera/film aesthetic', pattern: /camera|lens|35mm|50mm|85mm|anamorphic|film|cinema|depth of field|dof|framing|wide[- ]angle|close[- ]up|overhead|handheld|tracking shot|ကင်မရာ|မှန်ဘီလူး|ရိုက်ကွင်း/i },
+    { label: 'color palette', pattern: /colou?r|chromatic|hue|tonal|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted|pastel|earthy|warm tones|cool tones|အရောင်|ရောင်စဉ်/i },
   ];
   const missingVisualElements = visualStyleCompleteness
     .filter(({ pattern }) => !pattern.test(visualStyle))
