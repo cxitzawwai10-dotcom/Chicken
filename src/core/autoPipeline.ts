@@ -2163,7 +2163,8 @@ export async function runNovelCreationPipeline(
             const repairedProject = await generateBlueprintDraftWithCanonRepair(
               project,
               async (repairFeedback) => {
-                const visualDirectionHandoff = resolveBlueprintVisualDirectionHandoff(project);\n                const generated = await generateBlueprint(project, visualDirectionHandoff, repairFeedback);
+                const visualDirectionHandoff = resolveBlueprintVisualDirectionHandoff(project);
+                const generated = await generateBlueprint(project, visualDirectionHandoff, repairFeedback);
                 const afterGenerationCheck = await checkControlInterrupt(
                   'building_story_structure',
                   'Applying generated Full Story Blueprint'
