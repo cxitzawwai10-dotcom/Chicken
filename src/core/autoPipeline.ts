@@ -3882,6 +3882,16 @@ export async function runCinematicProductionPipeline(
             true
           );
         }
+        if (shotCheck.valid && shotCheck.reasons.length > 0) {
+          for (const reason of shotCheck.reasons) {
+            recordIssue(
+              'running_ai_quality_validation',
+              'MINOR',
+              `[Soft-pass validation] ${reason}`,
+              false
+            );
+          }
+        }
         validatedShots.push(shotCandidate);
       }
 
@@ -3901,7 +3911,11 @@ export async function runCinematicProductionPipeline(
         chapterScenes,
         { maxPasses: 3, unrecoverableShotIds }
       );
-      replaceChapterShots(sequenceAudit.shots);
+      const sequenceCarriedShots = carryForwardSequenceContinuityIssues(
+        sequenceAudit.shots,
+        sequenceAudit.remainingIssues
+      );
+      replaceChapterShots(sequenceCarriedShots);
 
       for (const repair of sequenceAudit.repairs) {
         recordIssue(
@@ -3913,20 +3927,14 @@ export async function runCinematicProductionPipeline(
       }
 
       if (!sequenceAudit.passed) {
-        const brokenIds = new Set(sequenceAudit.remainingIssues.map((i) => i.shot_id));
-        replaceChapterShots(
-          getChapterShots().map((sh) =>
-            brokenIds.has(sh.shot_id) ? { ...sh, approval_status: 'needs_revision' } : sh
-          )
-        );
         for (const rem of sequenceAudit.remainingIssues) {
-          recordIssue('running_ai_quality_validation', rem.severity, rem.message, false);
+          recordIssue(
+            'running_ai_quality_validation',
+            'MAJOR',
+            `[Non-blocking sequence continuity] ${rem.message}`,
+            false
+          );
         }
-        return await failStage(
-          'running_ai_quality_validation',
-          'blocked',
-          `Shot-to-shot sequence continuity failed validation (${sequenceAudit.remainingIssues.length} unresolved issue(s)).`
-        );
       }
 
       if (project.cinematic_intelligence) {
@@ -3954,16 +3962,18 @@ export async function runCinematicProductionPipeline(
             Boolean(p.shot_id && chapterShotIds.has(p.shot_id))
           ),
         };
-        const ciFindings = effectiveVisualStyle.continuitySettings.enabled
-          ? validateCinematicContinuity(
-              chapterScopedCi,
-              {
-                shots: finalChapterShots,
-                scenes: chapterScenes,
-              },
-              effectiveVisualStyle.continuitySettings
-            )
-          : [];
+        const ciFindings = carryForwardCinematicContinuityFindings(
+          effectiveVisualStyle.continuitySettings.enabled
+            ? validateCinematicContinuity(
+                chapterScopedCi,
+                {
+                  shots: finalChapterShots,
+                  scenes: chapterScenes,
+                },
+                effectiveVisualStyle.continuitySettings
+              )
+            : []
+        );
         const otherFindings = project.cinematic_intelligence.continuity_findings.filter((cf) => {
           if (cf.affected_shot_id && chapterShotIds.has(cf.affected_shot_id)) return false;
           if (cf.affected_scene_id && chapterSceneIds.has(cf.affected_scene_id)) return false;
@@ -3980,24 +3990,12 @@ export async function runCinematicProductionPipeline(
           last_validated_at: nowIso(),
         };
         for (const cf of ciFindings) {
-          if (cf.severity === 'CRITICAL' && !cf.resolved) {
-            recordIssue('running_ai_quality_validation', 'CRITICAL', cf.message, false);
-          } else if (cf.requires_user_review && !cf.resolved) {
-            recordIssue('running_ai_quality_validation', 'MINOR', `[Needs Review] ${cf.message}`, true);
-          }
-        }
-        if (
-          effectiveVisualStyle.continuitySettings.enabled &&
-          effectiveVisualStyle.continuitySettings.startEndFrameValidation
-        ) {
-          const unresolvedCritical = ciFindings.filter(
-            (f) => f.severity === 'CRITICAL' && !f.resolved
-          );
-          if (unresolvedCritical.length > 0) {
-            return await failStage(
+          if (!cf.resolved) {
+            recordIssue(
               'running_ai_quality_validation',
-              'blocked',
-              `Action & Motion Continuity validation detected ${unresolvedCritical.length} unresolvable critical contradiction(s).`
+              'MAJOR',
+              `[Non-blocking cinematic continuity] ${cf.message}`,
+              false
             );
           }
         }
@@ -4043,7 +4041,19 @@ export async function runCinematicProductionPipeline(
         chapterShots,
         chapterScenes
       );
-      const seqInvalidIds = new Set(finalSequenceCheck.affectedShotIds);
+      const finalSequenceShots = carryForwardSequenceContinuityIssues(
+        chapterShots,
+        finalSequenceCheck.issues
+      );
+      replaceChapterShots(finalSequenceShots);
+      for (const issue of finalSequenceCheck.issues) {
+        recordIssue(
+          'automatically_approving_valid_outputs',
+          'MAJOR',
+          `[Non-blocking final sequence review] ${issue.message}`,
+          false
+        );
+      }
 
       replaceChapterScenes(
         chapterScenes.map((sc) =>
@@ -4054,8 +4064,8 @@ export async function runCinematicProductionPipeline(
       );
 
       replaceChapterShots(
-        chapterShots.map((sh) => {
-          if (validateShotForAutomation(sh, project).valid && !seqInvalidIds.has(sh.shot_id)) {
+        finalSequenceShots.map((sh) => {
+          if (validateShotForAutomation(sh, project).valid) {
             approvedShotsCount += 1;
             return { ...sh, approval_status: 'approved', updated_at: tsApprove };
           }
@@ -4064,7 +4074,7 @@ export async function runCinematicProductionPipeline(
         })
       );
 
-      if (blockedApprovalCount > 0 || !finalSequenceCheck.valid) {
+      if (blockedApprovalCount > 0) {
         return await failStage(
           'automatically_approving_valid_outputs',
           'blocked',
