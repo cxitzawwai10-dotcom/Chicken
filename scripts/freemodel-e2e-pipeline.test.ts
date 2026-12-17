@@ -956,7 +956,14 @@ test('FreeModel request diagnostics redact secrets and record only prompt length
   assert.equal(diagnostic.totalTokens, 18);
   assert.match(diagnostic.responsePreview, /Bearer \[REDACTED\]/);
   assert.doesNotMatch(JSON.stringify(diagnostic), /user prompt must not be copied|abc\.def\.secret/);
-  assert.equal(diagnostic.retryTrigger.startsWith('Subsequent provider dispatch'), true);
+  assert.equal(diagnostic.retryTrigger.startsWith('Repeated provider dispatch'), true);
+  const canonRepair = buildFreeModelRequestDiagnostic({
+    model: 'test-model', mode: 'story_input_direct_video', stageName: 'Blueprint',
+    attemptIndex: 2,
+    requestBody: JSON.stringify({ messages: [{ role: 'user', content: 'CANON REPAIR FEEDBACK (when supplied, resolve this exact validation defect):\\nScene time conflict in Chapter 1.' }] }),
+    latencyMs: 5,
+  });
+  assert.match(canonRepair.retryTrigger, /Blueprint canon-repair retry/);
   const jsonlLine = formatFreeModelRequestLogLine(diagnostic);
   assert.equal(JSON.parse(jsonlLine).stageName, 'Blueprint');
   assert.equal(jsonlLine.includes('\\n'), false);
