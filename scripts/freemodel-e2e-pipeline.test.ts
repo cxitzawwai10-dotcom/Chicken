@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertCanonicalProcess02Completed, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, resolveFreeModelE2EMode, runCanonicalProcess02ForE2E, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertCanonicalProcess02Completed, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, sanitizeFreeModelDiagnosticText, buildFreeModelRequestDiagnostic, buildFreeModelRequestAttemptKey, buildFreeModelRunSummary, formatFreeModelRequestLogLine, formatFreeModelHistoryMarkdownRow, resolveFreeModelE2EMode, runCanonicalProcess02ForE2E, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { assertStoryInputQualityGate, buildStoryInputProfilePromptContext, normalizeStoryIdeaDecisionTiming, resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
@@ -924,4 +924,110 @@ test('normal E2E request budget configuration stays bounded and does not cap gen
   assert.match(report, /SHOT_130/);
   assert.match(report, /Total actual provider requests:/);
   assert.match(report, /Configured total limit:/);
+});
+
+
+test('FreeModel request diagnostics redact secrets and record only prompt length and safe response metadata', () => {
+  const diagnostic = buildFreeModelRequestDiagnostic({
+    timestamp: '2026-12-17T00:00:00.000Z',
+    runId: '123', commitSha: 'abc123', model: 'gpt-6.2-astra',
+    mode: 'story_input_direct_video', stageName: 'Blueprint', attemptIndex: 2,
+    requestBody: JSON.stringify({
+      model: 'gpt-6.2-astra',
+      messages: [
+        { role: 'system', content: 'system instruction' },
+        { role: 'user', content: 'user prompt must not be copied' },
+      ],
+      max_tokens: 4096,
+    }),
+    httpStatus: 200, latencyMs: 1234,
+    responseText: JSON.stringify({
+      choices: [{ message: { content: 'Bearer abc.def.secret safe preview' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 },
+    }),
+  });
+  assert.equal(diagnostic.promptChars, 'system instruction'.length + 'user prompt must not be copied'.length);
+  assert.equal(diagnostic.maxTokensStatus, 'sent');
+  assert.equal(diagnostic.maxTokens, 4096);
+  assert.equal(diagnostic.httpStatus, 200);
+  assert.equal(diagnostic.finishReason, 'stop');
+  assert.equal(diagnostic.inputTokens, 11);
+  assert.equal(diagnostic.outputTokens, 7);
+  assert.equal(diagnostic.totalTokens, 18);
+  assert.match(diagnostic.responsePreview, /Bearer \[REDACTED\]/);
+  assert.doesNotMatch(JSON.stringify(diagnostic), /user prompt must not be copied|abc\.def\.secret/);
+  assert.equal(diagnostic.retryTrigger.startsWith('Repeated provider dispatch'), true);
+  const canonRepair = buildFreeModelRequestDiagnostic({
+    model: 'test-model', mode: 'story_input_direct_video', stageName: 'Blueprint',
+    attemptIndex: 2,
+    requestBody: JSON.stringify({ messages: [{ role: 'user', content: 'CANON REPAIR FEEDBACK (when supplied, resolve this exact validation defect):\\nScene time conflict in Chapter 1.' }] }),
+    latencyMs: 5,
+  });
+  assert.match(canonRepair.retryTrigger, /Blueprint canon-repair retry/);
+  const jsonRepair = buildFreeModelRequestDiagnostic({
+    model: 'test-model', mode: 'story_input_direct_video', stageName: 'Blueprint',
+    attemptIndex: 2,
+    requestBody: JSON.stringify({ messages: [{ role: 'user', content: '[STRICT JSON REPAIR: Return valid JSON only.]' }] }),
+    latencyMs: 5,
+  });
+  assert.match(jsonRepair.retryTrigger, /structured-JSON repair retry/);
+  const jsonlLine = formatFreeModelRequestLogLine(diagnostic);
+  assert.equal(JSON.parse(jsonlLine).stageName, 'Blueprint');
+  assert.equal(jsonlLine.includes('\\n'), false);
+  assert.doesNotMatch(jsonlLine, /user prompt must not be copied/);
+});
+
+test('FreeModel request attempt indexes are per logical prompt, not per stage request count', () => {
+  const initial = JSON.stringify({ messages: [{ role: 'user', content: 'Blueprint prompt\n\nCANON REPAIR FEEDBACK (when supplied, resolve this exact validation defect):\nNone. Generate a canon-consistent first draft.\n\nVISUAL STYLE DIRECTION:\nApproved style.' }] });
+  const repair = JSON.stringify({ messages: [{ role: 'user', content: 'Blueprint prompt\n\nCANON REPAIR FEEDBACK (when supplied, resolve this exact validation defect):\nScene time conflict.\n\nVISUAL STYLE DIRECTION:\nApproved style.' }] });
+  assert.equal(buildFreeModelRequestAttemptKey(initial, 'Blueprint', 'test-model'), buildFreeModelRequestAttemptKey(repair, 'Blueprint', 'test-model'));
+  const firstJson = JSON.stringify({ messages: [{ role: 'user', content: 'Generate a schema-valid object.' }] });
+  const repairJson = JSON.stringify({ messages: [{ role: 'user', content: 'Generate a schema-valid object.\n\n[STRICT JSON REPAIR: Return valid JSON only.]' }] });
+  assert.equal(buildFreeModelRequestAttemptKey(firstJson, 'Blueprint', 'test-model'), buildFreeModelRequestAttemptKey(repairJson, 'Blueprint', 'test-model'));
+  assert.notEqual(buildFreeModelRequestAttemptKey(firstJson, 'Concept', 'test-model'), buildFreeModelRequestAttemptKey(firstJson, 'Blueprint', 'test-model'));
+});
+
+test('FreeModel request diagnostics mark omitted max_tokens and redact authorization/key patterns', () => {
+  const diagnostic = buildFreeModelRequestDiagnostic({
+    model: 'test-model', mode: 'story_input_direct_video', stageName: 'Concept',
+    attemptIndex: 1, requestBody: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }),
+    latencyMs: 12, error: 'Request cancelled: Authorization: Bearer abc.def.ghi',
+    abortOrTimeout: 'Full Story Blueprint + Canon Approval exceeded 180000ms',
+  });
+  assert.equal(diagnostic.maxTokensStatus, 'omitted');
+  assert.equal(diagnostic.maxTokens, null);
+  assert.ok((diagnostic.error ?? '').includes('[REDACTED]'));
+  assert.doesNotMatch(diagnostic.error ?? '', /abc\.def\.ghi/);
+  assert.match(sanitizeFreeModelDiagnosticText('api_key=sk-12345678901234567890'), /\[REDACTED\]/);
+  assert.equal(diagnostic.abortOrTimeout, 'Full Story Blueprint + Canon Approval exceeded 180000ms');
+});
+
+test('FreeModel run summary aggregates request usage and formats one Markdown history row', () => {
+  const requestDiagnostics = [
+    { inputTokens: 10, outputTokens: 4 },
+    { inputTokens: 20, outputTokens: 6 },
+  ].map((usage, index) => ({
+    timestamp: '2026-12-17T00:00:00.000Z', runId: '77', commitSha: 'sha77',
+    model: 'test-model', mode: 'story_input_direct_video', stageName: 'Blueprint',
+    attemptIndex: index + 1, promptChars: 100, maxTokens: null, maxTokensStatus: 'omitted' as const,
+    httpStatus: 200, latencyMs: 50, finishReason: 'stop', inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens, totalTokens: usage.inputTokens + usage.outputTokens,
+    responsePreview: '', error: null, abortOrTimeout: null, retryTrigger: 'test',
+  }));
+  const summary = buildFreeModelRunSummary({
+    runNumber: 52, runId: '77', timestamp: '2026-12-17T00:00:00.000Z', commitSha: 'sha77',
+    model: 'test-model', mode: 'story_input_direct_video', status: 'failed',
+    stages: [{ name: 'Blueprint', status: 'failed', latencyMs: 180000, httpStatus: 200,
+      tokenUsage: { inputTokens: 30, outputTokens: 10, totalTokens: 40 }, requests: 2,
+      finishReasons: ['stop'], validation: 'FAIL' }],
+    requestDiagnostics, durationMs: 180006, exactError: 'Custom request was cancelled.',
+  });
+  assert.equal(summary.totalRequests, 2);
+  assert.equal(summary.totalInputTokens, 30);
+  assert.equal(summary.totalOutputTokens, 10);
+  assert.equal(summary.failedStage, 'Blueprint');
+  const row = formatFreeModelHistoryMarkdownRow(summary);
+  assert.match(row, /^\| 52 \| 77 \|/);
+  assert.match(row, /failed/);
+  assert.match(row, /Custom request was cancelled\./);
 });

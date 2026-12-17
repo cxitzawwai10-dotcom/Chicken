@@ -262,3 +262,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 - PR #252 fail-closed `finish_reason=length` handling and JSON-only/schema guards are unchanged. No workflow, persistence, Android, auth, Gateway, or Local Mode changes. No live E2E run.
 - Validation: GitHub PR CI must verify type checking and unit tests, including `src/core/ai/providers/openaiAdapter.test.ts`, `src/core/ai/DirectAiClient.test.ts`, and `scripts/freemodel-e2e-pipeline.test.ts`. FreeModel proxy behavior when `max_tokens` is omitted remains unverified until a separately authorized live E2E run.
 - Phase tracker: CPQE P5.3 remains the next phase; this provider transport correction does not complete or advance a CPQE phase.
+
+## FreeModel E2E sanitized request diagnostics and run-history summary — PR #254
+
+- PR #254 — [Sanitized per-request diagnostics and E2E run summary](https://github.com/cxitzawwai10-dotcom/Chicken/pull/254), branch `chore/freemodel-e2e-observability`, based on current `main` SHA `80d0bb7816bebe552db78c466f41f6da7ee5fe2f`.
+- Adds `request-log.jsonl` with request metadata, prompt character count only, max-token sent/omitted state, HTTP status/latency, finish reason, usage, redacted response preview, exact sanitized transport error/abort/timeout, and detectable retry markers. Full prompts, headers, credentials, and raw environment values are not written.
+- Adds single-line `run-summary.json` / `e2e-summary.json`, `e2e-history.jsonl`, and `e2e-history.md` table row; the run summary row is also appended to `GITHUB_STEP_SUMMARY`. New files are uploaded only as the `freemodel-e2e-output` artifact; no runtime log/ledger is committed to `main`.
+- Focused tests cover secret redaction, prompt-length-only handling, max-token omission, token/finish-reason extraction, JSONL serialization, repair-trigger classification, summary aggregation, and Markdown row formatting.
+- `FREEMODEL_E2E_STAGE_TIMEOUT_MS` and `.github/workflows/gdrive-sync.yml` are unchanged. Existing Drive artifact-ledger sync can be added as a separate `workflow_run`/artifact-download + rclone follow-up reusing existing Drive secrets; no Drive secret/auth changes are needed for this PR.
+- No live E2E was dispatched. Retry cause is classified when JSON/canon repair markers are present; repeated requests without such markers remain explicitly unclassified rather than guessed.
+- **Validation:** CI Run #1977 verify job passed on code SHA `d313b855ff775b61601a355f3ac812de506481eb`: `bun run lint` PASS, `bun run test` **591/591 PASS**, Web production build PASS. PR Safety Guards Run #571 (actionlint) and Sensitive-Area PR Alert Run #571 PASS. Latest head `ad3e02ce42ec82505e30b2be05b3284e733c4ab2` adds the failure-path request-log flush before summary aggregation; CI Run #1978 is pending for this latest head. Android Debug/Release APK and JVM checks have not yet completed.
+- **Phase tracker unchanged:** P5.3 — First Frame & Last Frame Quality remains **Next**.
+- **Status:** PR #254 remains open and unmerged. No live E2E was dispatched.
+- **Next:** Complete CI for latest PR head, including Android Debug/Release APK and JVM checks; CPQE next phase remains P5.3.
