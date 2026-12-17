@@ -903,7 +903,7 @@ test('generated Blueprint with unresolved scene time remains an unapproved repai
   assert.equal(draft.story_blueprint!.approved_version_id, null);
 });
 
-test('Blueprint approval blocks missing or conflicting scene time canon before approval', () => {
+test('Blueprint approval blocks missing time and normalizes DAY/NIGHT conflicts', () => {
   const missing = seedReadyBlueprintProject();
   missing.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   missing.story_blueprint!.chapter_outlines[0].important_scenes = ['A quiet room'];
