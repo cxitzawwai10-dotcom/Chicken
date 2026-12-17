@@ -1570,8 +1570,7 @@ export function assertStage7ScenePayload(rawScenes: unknown, provider: AiProvide
       message: `Stage 7 screenplay response rejected. Diagnostic: ${JSON.stringify(metadata)}`,
     });
   };
-  if (!Array.isArray(rawScenes)) reject('expected root ARRAY');
-  const sceneArray: unknown[] = rawScenes;
+  const sceneArray: unknown[] = Array.isArray(rawScenes) ? rawScenes : reject('expected root ARRAY');
   if (sceneArray.length === 0) reject('empty scene array');
   const requiredFields = ['scene_title', 'source_part_id', 'location', 'interior_or_exterior', 'day_or_night', 'characters', 'action', 'dialogue', 'emotional_tone', 'scene_description'];
   sceneArray.forEach((scene: unknown, index: number) => {
