@@ -103,6 +103,7 @@ function extractDiagnosticResponsePreview(value: string): string {
         if (content) snippets.push(content);
       }
       if (typeof event.error === 'string') snippets.push(event.error);
+      if (typeof event.message === 'string') snippets.push(event.message);
       else if (event.error && typeof event.error === 'object') {
         const message = asRecord(event.error)?.message;
         if (typeof message === 'string') snippets.push(message);
@@ -118,7 +119,7 @@ function detectFreeModelRetryTrigger(requestBody: string, attemptIndex: number):
   const messages = Array.isArray(body.messages) ? body.messages.map(asRecord).filter(Boolean) : [];
   const system = [body.systemInstruction, ...messages.filter((m) => m?.role === 'system').map((m) => m?.content)].map(textContent).join('\n');
   const user = [body.prompt, ...messages.filter((m) => m?.role === 'user').map((m) => m?.content)].map(textContent).join('\n');
-  if (/\[STRICT JSON REPAIR:/i.test(system)) return 'DirectAiClient structured-JSON repair retry after invalid or empty JSON response.';
+  if (/\[STRICT JSON REPAIR:/i.test(`${system}\n${user}`)) return 'DirectAiClient structured-JSON repair retry after invalid or empty JSON response.';
   if (/CANON REPAIR FEEDBACK \(when supplied/i.test(user) &&
       !/CANON REPAIR FEEDBACK \(when supplied[^\n]*\nNone\. Generate a canon-consistent first draft\./i.test(user)) {
     return 'Blueprint canon-repair retry; validation feedback was included in the follow-up prompt.';
