@@ -1923,7 +1923,11 @@ test('Story Input report gate accepts unresolved facts and mystery hooks but rej
 
 test('INTERPRET_STORY_INPUT_SCHEMA constrains importance and status to supported enums', () => {
   const properties = (INTERPRET_STORY_INPUT_SCHEMA as {
-    properties: { missing_information_report: { items: { properties: Record<string, { enum?: string[] }> } };
+    properties: {
+      missing_information_report: {
+        items: { properties: Record<string, { enum?: string[] }> };
+      };
+    };
   }).properties.missing_information_report.items.properties;
 
   assert.deepEqual(properties.importance.enum, ['required', 'recommended']);
