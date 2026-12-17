@@ -1570,9 +1570,11 @@ export function assertStage7ScenePayload(rawScenes: unknown, provider: AiProvide
       message: `Stage 7 screenplay response rejected. Diagnostic: ${JSON.stringify(metadata)}`,
     });
   };
-  if (!Array.isArray(rawScenes) || rawScenes.length === 0) reject(!Array.isArray(rawScenes) ? 'expected root ARRAY' : 'empty scene array');
+  if (!Array.isArray(rawScenes)) reject('expected root ARRAY');
+  const sceneArray: unknown[] = rawScenes;
+  if (sceneArray.length === 0) reject('empty scene array');
   const requiredFields = ['scene_title', 'source_part_id', 'location', 'interior_or_exterior', 'day_or_night', 'characters', 'action', 'dialogue', 'emotional_tone', 'scene_description'];
-  rawScenes.forEach((scene: unknown, index: number) => {
+  sceneArray.forEach((scene: unknown, index: number) => {
     if (!scene || typeof scene !== 'object' || Array.isArray(scene)) reject(`scene[${index}] is not an object`);
     const record = scene as Record<string, unknown>;
     const missingFields = requiredFields.filter(field => !Object.prototype.hasOwnProperty.call(record, field) || record[field] === null || record[field] === undefined);
@@ -1694,7 +1696,7 @@ ${ctx.visual_style_direction}`;
 
   return rawScenes.map((rs, idx) => {
     const intExt = rs.interior_or_exterior.trim().toUpperCase();
-    const tod = rs.day_or_night.trim().toUpperCase();
+    const tod = rs.day_or_night.trim().toUpperCase() as SceneRecord['day_or_night'];
     return stampSceneCanonProvenance(
       stampSceneCanonicalCharacterIds(project, {
         scene_id: allocateId(project, 'SCENE'),
