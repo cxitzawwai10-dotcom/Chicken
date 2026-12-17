@@ -649,17 +649,24 @@ export function normalizeStoryIdeaDecisionTiming(premise: string, ending: string
   return { premise: normalizedPremise, ending: normalizedEnding, conflict: normalizedConflict };
 }
 
-export function assertStoryInputQualityGate(
-  profile: Pick<StoryInputProfile, 'missing_information_report' | 'contradictions_detected'>
-): void {
-  const report = Array.isArray(profile?.missing_information_report) ? profile.missing_information_report : null;
-  const contradictions = Array.isArray(profile?.contradictions_detected) ? profile.contradictions_detected : null;
-  const validReport = report?.every((item) =>
-    Boolean(item) && typeof item.field === 'string' && item.field.trim().length > 0 &&
-    typeof item.question_my === 'string' &&
-    (item.importance === 'required' || item.importance === 'recommended') &&
-    (item.status === 'missing' || item.status === 'resolved' || item.status === 'unknown')
-  );
+export function assertStoryInputQualityGate(profile: unknown): void {
+  const candidate = profile && typeof profile === 'object'
+    ? profile as Record<string, unknown>
+    : null;
+  const report = Array.isArray(candidate?.missing_information_report)
+    ? candidate.missing_information_report
+    : null;
+  const contradictions = Array.isArray(candidate?.contradictions_detected)
+    ? candidate.contradictions_detected
+    : null;
+  const validReport = report?.every((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const entry = item as Record<string, unknown>;
+    return typeof entry.field === 'string' && entry.field.trim().length > 0 &&
+      typeof entry.question_my === 'string' &&
+      (entry.importance === 'required' || entry.importance === 'recommended') &&
+      (entry.status === 'missing' || entry.status === 'resolved' || entry.status === 'unknown');
+  });
   if (!report || !contradictions || !validReport || !contradictions.every((item) => typeof item === 'string')) {
     throw new Error('Story Input report blocked: missing-information or contradiction report is unavailable or malformed.');
   }
