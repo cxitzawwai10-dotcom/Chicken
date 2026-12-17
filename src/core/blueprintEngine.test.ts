@@ -913,7 +913,8 @@ test('Blueprint approval blocks missing or conflicting scene time canon before a
   const conflicting = seedReadyBlueprintProject();
   conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise in the evening after midnight'];
-  assert.throws(() => approveStoryBlueprintTransaction(conflicting), /conflicting DAY\/NIGHT cues/);
+  const normalizedConflict = approveStoryBlueprintTransaction(conflicting);
+  assert.match(String(normalizedConflict.story_blueprint!.chapter_outlines[0].important_scenes[0]), /\[NIGHT\]$/);
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
 });
 
@@ -926,7 +927,7 @@ test('Smart scene-time resolver allows intentional transitions and selects the r
   assert.deepEqual(resolveCanonicalTimeOfDay('An eclipse begins in daylight and ends under moonlight'), ['NIGHT']);
 });
 
-test('Smart scene-time normalization accepts explicit transitions but still rejects unexplained static contradictions', () => {
+test('Smart scene-time normalization accepts transitions and normalizes static contradictions', () => {
   const intentional = buildBlueprintFromProjectFields(seedReadyBlueprintProject());
   intentional.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   for (const chapter of intentional.chapter_outlines) chapter.important_scenes = ['Morning at the old bookshop'];
@@ -1216,6 +1217,70 @@ test('Blueprint scene canon normalizes stale DAY/NIGHT and English/Burmese weath
   blueprint.chapter_outlines[1].important_scenes = [
     '06:00 AM at the bridge, drizzle begins [NIGHT] [WEATHER: CLEAR]',
   ];
+  const normalized = normalizeBlueprintSceneTimeCanon(blueprint);
+  assert.deepEqual(normalized.chapter_outlines[0].important_scenes, [
+    'Sunrise at the station, then midnight at the archive, followed by rain [NIGHT] [WEATHER: RAIN]',
+    'ညဉ့်နက်တွင် စာဖတ်ပြီး မနက်ပိုင်းတွင် ဆိုင်ဖွင့်သည်၊ နောက်ဆုံး မိုးမှုန်ကျသည် [DAY] [WEATHER: RAIN]',
+  ]);
+  assert.deepEqual(normalized.chapter_outlines[1].important_scenes, [
+    '06:00 AM at the bridge, drizzle begins [DAY] [WEATHER: RAIN]',
+  ]);
+  assert.deepEqual(normalized.chapter_outlines.map((chapter) => chapter.chapter_id), blueprint.chapter_outlines.map((chapter) => chapter.chapter_id));
+});
+
+test('Blueprint draft auto-normalization preserves approved hash, Character IDs, and Chapter ordering', async () => {
+  const source = seedReadyBlueprintProject();
+  const approved = approveStoryBlueprintTransaction(source);
+  const approvedVersion = resolveApprovedBlueprintVersion(approved.story_blueprint);
+  assert.ok(approvedVersion);
+  const approvedHash = approvedVersion.content_hash;
+  const approvedVersionSnapshot = structuredClone(approvedVersion);
+  const characterIds = approved.story_blueprint!.character_architecture.map((character) => character.character_id);
+  const chapterIds = approved.story_blueprint!.chapter_outlines.map((chapter) => chapter.chapter_id);
+  const payload = buildBlueprintFromProjectFields(approved);
+  payload.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true\nBlueprint scene weather canon required: true';
+  payload.chapter_outlines = payload.chapter_outlines.map((chapter, index) => ({
+    ...chapter,
+    important_scenes: [index === 0
+      ? 'Sunrise then midnight at the station [DAY] [WEATHER: CLEAR]'
+      : 'မနက်ပိုင်းတွင် မှတ်တမ်းရှာပြီး မိုးမှုန်ကျသည် [NIGHT] [WEATHER: FOG]'],
+  }));
+  const draft = await generateBlueprintDraftWithCanonRepair(approved, async () => payload);
+  assert.ok(draft?.story_blueprint);
+  assert.equal(draft.story_blueprint.status, 'under_review');
+  assert.equal(draft.story_blueprint.approved_content_hash, approvedHash);
+  assert.equal(resolveApprovedBlueprintVersion(draft.story_blueprint)?.content_hash, approvedHash);
+  assert.deepEqual(draft.story_blueprint.versions.find((version) => version.version_id === approvedVersion.version_id), approvedVersionSnapshot);
+  assert.deepEqual(draft.story_blueprint.character_architecture.map((character) => character.character_id), characterIds);
+  assert.deepEqual(draft.story_blueprint.chapter_outlines.map((chapter) => chapter.chapter_id), chapterIds);
+  assert.deepEqual(draft.story_blueprint.chapter_outlines.map((chapter) => chapter.chapter_number), [1, 2]);
+  assert.match(draft.story_blueprint.chapter_outlines[0].important_scenes[0], /\[NIGHT\] \[WEATHER: UNKNOWN\]$/);
+  assert.match(draft.story_blueprint.chapter_outlines[1].important_scenes[0], /\[DAY\] \[WEATHER: RAIN\]$/);
+});
+
+test('Blueprint visual aliases and lighting/camera/palette synonyms normalize without using writing_style', () => {
+  const project = seedReadyBlueprintProject();
+  const payload = buildBlueprintFromProjectFields(project);
+  const mainInfo = payload.main_story_info as unknown as Record<string, unknown>;
+  delete mainInfo.art_visual_style;
+  mainInfo.visual_style = 'Anime-inspired hand-painted cel art with golden-hour illumination, wide-angle framing, and earthy ochre-indigo hues';
+  const generated = applyGeneratedStoryBlueprint(project, payload);
+  const style = generated.story_blueprint!.main_story_info.art_visual_style;
+  assert.match(style, /Anime-inspired/);
+  assert.match(style, /Lighting direction:/);
+  assert.match(style, /Camera\/film aesthetic:/);
+  assert.match(style, /Color palette:/);
+  assert.equal(validateBlueprintReadyForApproval(generated).valid, true);
+});
+
+test('Blueprint scene canon normalizes stale DAY/NIGHT and English/Burmese weather tags chronologically', () => {
+  const blueprint = structuredClone(seedReadyBlueprintProject().story_blueprint!);
+  blueprint.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true\nBlueprint scene weather canon required: true';
+  blueprint.chapter_outlines[0].important_scenes = [
+    'Sunrise at the station, then midnight at the archive [DAY] [WEATHER: CLEAR], followed by rain',
+    'ညဉ့်နက်တွင် စာဖတ်ပြီး မနက်ပိုင်းတွင် ဆိုင်ဖွင့်သည် [NIGHT] [WEATHER: FOG]၊ နောက်ဆုံး မိုးမှုန်ကျသည်',
+  ];
+  blueprint.chapter_outlines[1].important_scenes = ['06:00 AM at the bridge, drizzle begins [NIGHT] [WEATHER: CLEAR]'];
   const normalized = normalizeBlueprintSceneTimeCanon(blueprint);
   assert.deepEqual(normalized.chapter_outlines[0].important_scenes, [
     'Sunrise at the station, then midnight at the archive, followed by rain [NIGHT] [WEATHER: RAIN]',
