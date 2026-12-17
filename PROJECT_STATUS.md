@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-17T14:33:41.717Z
-- **Current main commit:** [0cca8abf91e3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0cca8abf91e3978ac13b9ae9b22bf6593ade0f43)
+- **Last updated (UTC):** 2026-12-17T14:46:26.558Z
+- **Current main commit:** [884430095a86](https://github.com/cxitzawwai10-dotcom/Chicken/commit/884430095a86fde4e06513da5d118bb0bb865956)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#256](https://github.com/cxitzawwai10-dotcom/Chicken/pull/256) | chore(e2e): make default story a single continuous scene | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50079682040) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
