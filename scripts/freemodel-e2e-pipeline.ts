@@ -111,6 +111,21 @@ function extractDiagnosticResponsePreview(value: string): string {
   }
   return snippets.join('').slice(0, 500);
 }
+function detectFreeModelRetryTrigger(requestBody: string, attemptIndex: number): string {
+  if (attemptIndex <= 1) return 'Initial provider dispatch';
+  let body: Record<string, unknown> = {};
+  try { body = asRecord(JSON.parse(requestBody)) ?? {}; } catch { return 'Repeated dispatch; request body unavailable for retry classification.'; }
+  const messages = Array.isArray(body.messages) ? body.messages.map(asRecord).filter(Boolean) : [];
+  const system = [body.systemInstruction, ...messages.filter((m) => m?.role === 'system').map((m) => m?.content)].map(textContent).join('\\n');
+  const user = [body.prompt, ...messages.filter((m) => m?.role === 'user').map((m) => m?.content)].map(textContent).join('\\n');
+  if (/\\[STRICT JSON REPAIR:/i.test(system)) return 'DirectAiClient structured-JSON repair retry after invalid or empty JSON response.';
+  if (/CANON REPAIR FEEDBACK \\(when supplied/i.test(user) &&
+      !/CANON REPAIR FEEDBACK \\(when supplied[^\\n]*\\nNone\\. Generate a canon-consistent first draft\\./i.test(user)) {
+    return 'Blueprint canon-repair retry; validation feedback was included in the follow-up prompt.';
+  }
+  return 'Repeated provider dispatch; no JSON/canon repair marker found, so caller-level retry reason is not identifiable from the outbound request.';
+}
+
 export function buildFreeModelRequestDiagnostic(input: {
   timestamp?: string; runId?: string; commitSha?: string; model: string; mode: string;
   stageName: string; attemptIndex: number; requestBody?: string; httpStatus?: number | null;
@@ -139,9 +154,7 @@ export function buildFreeModelRequestDiagnostic(input: {
     responsePreview: sanitizeFreeModelDiagnosticText(extractDiagnosticResponsePreview(input.responseText ?? '').slice(0, 500)),
     error: rawError ? sanitizeFreeModelDiagnosticText(rawError) : null,
     abortOrTimeout: abortOrTimeout ? sanitizeFreeModelDiagnosticText(abortOrTimeout) : null,
-    retryTrigger: input.retryTrigger ?? (input.attemptIndex > 1
-      ? 'Subsequent provider dispatch observed; caller-level retry reason is not exposed by fetch instrumentation.'
-      : 'Initial provider dispatch'),
+    retryTrigger: input.retryTrigger ?? detectFreeModelRetryTrigger(input.requestBody ?? '', input.attemptIndex),
   };
 }
 export function formatFreeModelRequestLogLine(diagnostic: FreeModelRequestDiagnostic): string {
