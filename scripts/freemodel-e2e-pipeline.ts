@@ -592,11 +592,11 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
   const budgetedFetch = createBudgetedFetch(baseFetch, activeE2ERequestBudget, () => activeE2EStageName);
   return async (input, init) => {
     const stageName = activeE2EStageName || 'Unassigned';
+    const startedAt = Date.now();
+    const requestBody = typeof init?.body === 'string' ? init.body : '';
     const attemptKey = buildFreeModelRequestAttemptKey(requestBody, stageName, activeE2EModel);
     const attemptIndex = (requestAttemptCounters.get(attemptKey) ?? 0) + 1;
     requestAttemptCounters.set(attemptKey, attemptIndex);
-    const startedAt = Date.now();
-    const requestBody = typeof init?.body === 'string' ? init.body : '';
     let response: Response;
     try {
       response = await budgetedFetch(input, init);
