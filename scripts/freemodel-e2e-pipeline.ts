@@ -120,6 +120,7 @@ export function buildFreeModelRequestAttemptKey(requestBody: string, stageName: 
   const user = [body.prompt, ...messages.filter((m) => m?.role === 'user').map((m) => m?.content)].map(textContent).join('\n');
   const normalized = system.replace(/\[STRICT JSON REPAIR:[\s\S]*?\]/g, '[JSON_REPAIR]') + '\n' + user
     .replace(/\[STRICT JSON REPAIR:[\s\S]*?\]/g, '')
+    .replace(/\[STRICT JSON REPAIR:[\s\S]*?\]/g, '')
     .replace(/CANON REPAIR FEEDBACK \(when supplied,[\s\S]*?\):[\s\S]*?(?=\n\nVISUAL STYLE DIRECTION)/g, 'CANON REPAIR FEEDBACK [REPAIR_INPUT]');
   let hash = 2166136261;
   for (let i = 0; i < normalized.length; i += 1) hash = Math.imul(hash ^ normalized.charCodeAt(i), 16777619);
