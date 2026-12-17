@@ -136,5 +136,10 @@ jobs:
           path: |
             freemodel-e2e-output.json
             freemodel-e2e-output.md
+            request-log.jsonl
+            run-summary.json
+            e2e-summary.json
+            e2e-history.jsonl
+            e2e-history.md
           if-no-files-found: warn
           retention-days: 14
