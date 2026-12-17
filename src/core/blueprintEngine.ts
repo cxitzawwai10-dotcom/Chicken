@@ -1684,11 +1684,27 @@ export async function generateBlueprintDraftWithCanonRepair(
     }
 
     const candidate = applyGeneratedStoryBlueprint(project, payload, reason);
-    const sceneCanonRequired = /Approved Blueprint scene time canon:|Blueprint scene time canon required: true|Approved Blueprint scene weather canon:|Blueprint scene weather canon required: true/.test(
-      candidate.story_blueprint?.world_building.atmosphere_and_culture ?? ''
-    );
-    // Normalize only this new under-review draft. The prior approved version/hash stays immutable.
+    const sourceAtmosphere = [
+      payload.world_building?.atmosphere_and_culture ?? '',
+      project.story_blueprint?.world_building.atmosphere_and_culture ?? '',
+      candidate.story_blueprint?.world_building.atmosphere_and_culture ?? '',
+    ].join('\n');
+    const requiresSceneTimeCanon =
+      /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(sourceAtmosphere);
+    const requiresSceneWeatherCanon =
+      /Approved Blueprint scene weather canon:|Blueprint scene weather canon required: true/.test(sourceAtmosphere);
+    const sceneCanonRequired = requiresSceneTimeCanon || requiresSceneWeatherCanon;
+    // Carry the source requirements onto this new under-review draft only. The prior
+    // approved version/hash remains immutable even when payload reconstruction omits flags.
     if (sceneCanonRequired && candidate.story_blueprint) {
+      const draftAtmosphere = candidate.story_blueprint.world_building.atmosphere_and_culture;
+      candidate.story_blueprint.world_building.atmosphere_and_culture = [
+        draftAtmosphere,
+        ...(requiresSceneTimeCanon && !/Blueprint scene time canon required: true/.test(draftAtmosphere)
+          ? ['Blueprint scene time canon required: true'] : []),
+        ...(requiresSceneWeatherCanon && !/Blueprint scene weather canon required: true/.test(draftAtmosphere)
+          ? ['Blueprint scene weather canon required: true'] : []),
+      ].filter(Boolean).join('\n');
       try {
         let normalized = normalizeBlueprintSceneTimeCanon(
           normalizeBlueprintVisualDirection(candidate.story_blueprint)
