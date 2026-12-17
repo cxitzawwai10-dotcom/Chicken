@@ -429,14 +429,14 @@ test('decision timing normalization avoids duplicate climax prefix and never rew
     'At the climax, She refuses the sale.');
 });
 
-test('Story Input Quality Gate blocks missing funding, ownership, debt/lien, and antagonist motive facts', () => {
+test('Story Input carries missing funding, ownership, debt/lien, and antagonist motive facts without blocking', () => {
   for (const field of ['funding_source', 'asset_legal_ownership', 'debt_or_lien_status', 'antagonist_motive_and_outcome']) {
-    assert.throws(() => assertStoryInputQualityGate({
+    assert.doesNotThrow(() => assertStoryInputQualityGate({
       missing_information_report: [{
         field, question_my: 'ဤအချက်ကို ရှင်းလင်းပေးပါ။', importance: 'required', status: 'missing', user_answer: null,
       }],
       contradictions_detected: [],
-    }), new RegExp(field));
+    }));
   }
 });
 
@@ -458,8 +458,8 @@ test('structured Story Input profile context carries extracted facts and user-de
   assert.ok(context.includes('A possible courtroom confrontation.'));
 });
 
-test('Stage 2 Story Concept is never called when the shared Story Input Quality Gate fails', async () => {
-  const project = createProductionSampleStudioProject('E2E_STAGE2_GATE_BLOCK');
+test('Stage 2 Story Concept runs when required story facts remain unresolved and carries them forward', async () => {
+  const project = createProductionSampleStudioProject('E2E_STAGE2_CARRY_FORWARD');
   project.story_input.raw_idea = 'A family disputes ownership of a riverside warehouse.';
   let conceptCalls = 0;
   const executedStages: string[] = [];
@@ -471,34 +471,49 @@ test('Stage 2 Story Concept is never called when the shared Story Input Quality 
         extracted_title: 'Riverside Warehouse', extracted_genres: ['Drama'], extracted_setting: 'Yangon',
         extracted_themes: ['Ownership'], extracted_characters: ['Aung Kyaw'],
         extracted_conflict: 'A disputed warehouse sale', extracted_ending: null,
-        user_defined_facts: [], ai_suggestions: [], contradictions_detected: [],
+        user_defined_facts: [], ai_suggestions: [], contradictions_detected: ['Competing warehouse ownership claims remain unresolved.'],
         initial_story_concept: 'A family ownership drama.',
+        open_plot_hooks: ['The legal ownership of the warehouse remains disputed.'],
+        narrative_questions: ['Which ownership record is valid?'],
         missing_information_report: [{
           field: 'asset_legal_ownership', question_my: 'ဂိုဒေါင်၏ တရားဝင်ပိုင်ရှင်မှာ မည်သူနည်း။',
           importance: 'required', status: 'missing', user_answer: null,
         }],
         validated_at: null,
       }),
-      generateStoryConcept: async () => { conceptCalls += 1; throw new Error('Stage 2 must not run.'); },
+      generateStoryConcept: async () => {
+        conceptCalls += 1;
+        return {
+          concept_summary: 'မိသားစုဂိုဒေါင်၏ ပိုင်ဆိုင်မှုအငြင်းပွားမှုကို စုံစမ်းသည့် ဇာတ်လမ်း။',
+          logline: 'A family investigates disputed warehouse ownership.',
+          target_tone: 'Suspenseful drama',
+          visual_direction: 'Grounded cinematic realism',
+          approval_status: 'draft',
+          rejection_reason: null,
+          source_tag: 'AI GENERATED',
+          updated_at: null,
+        };
+      },
     },
   });
-  assert.equal(result.completed, false);
-  assert.match(result.blockedReason ?? '', /Story Input quality gate blocked.*asset_legal_ownership/);
-  assert.equal(conceptCalls, 0);
-  assert.equal(executedStages.includes('developing_story_concept'), false);
+  assert.equal(conceptCalls, 1);
+  assert.equal(executedStages.includes('developing_story_concept'), true);
+  assert.notMatch(result.blockedReason ?? '', /Story Input quality gate blocked/i);
+  assert.equal(result.project.input_profile?.missing_information_report[0]?.field, 'asset_legal_ownership');
+  assert.equal(result.project.input_profile?.missing_information_report[0]?.status, 'missing');
 });
 
-test('Story Input quality gate blocks unresolved required fields and contradictions before Concept/Outline', () => {
-  assert.throws(() => assertStoryInputQualityGate({
+test('Story Input carries missing required facts and narrative contradictions while preserving recommended-field reporting', () => {
+  assert.doesNotThrow(() => assertStoryInputQualityGate({
     missing_information_report: [
       { field: 'main_characters', question_my: 'ဇာတ်ကောင်များက ဘယ်သူတွေလဲ။', importance: 'required', status: 'missing', user_answer: null },
     ],
     contradictions_detected: [],
-  }), /required information unresolved: main_characters/);
-  assert.throws(() => assertStoryInputQualityGate({
+  }));
+  assert.doesNotThrow(() => assertStoryInputQualityGate({
     missing_information_report: [],
-    contradictions_detected: ['The protagonist commits to the sale in Act 1 before the climax, contradicting the stated unresolved decision.'],
-  }), /contradictions detected/);
+    contradictions_detected: ['The protagonist commits to the sale in Act 1 before the climax; the timing remains a story discrepancy.'],
+  }));
   assert.doesNotThrow(() => assertStoryInputQualityGate({
     missing_information_report: [
       { field: 'visual_tone', question_my: 'အမြင်ပုံစံက ဘာလဲ။', importance: 'recommended', status: 'missing', user_answer: null },
