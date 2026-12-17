@@ -631,6 +631,9 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
         model: activeE2EModel, mode: activeE2EMode, stageName, attemptIndex, requestBody,
         httpStatus: response.status, latencyMs: Date.now() - startedAt,
         error: error instanceof Error ? error.message : String(error),
+        abortOrTimeout: init?.signal?.aborted
+          ? (init.signal.reason instanceof Error ? init.signal.reason.message : String(init.signal.reason ?? 'Request aborted'))
+          : null,
       });
       requestDiagnostics.push(diagnostic);
       await appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\n`, 'utf8');
