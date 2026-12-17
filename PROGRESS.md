@@ -252,3 +252,13 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 - **Unverified / Next:** Live E2E reproduction for Run #39 / #33 / #36 remains outstanding; no live E2E run is claimed. Physical Android-device testing also remains outstanding; CI Android Debug/Release builds and JVM tests do not establish physical-device validation.
 - **Phase tracker preserved:** P5.1 — Story & Canon Accuracy remains **Completed**. P5.3 — First Frame & Last Frame Quality remains **Next**, unchanged from the existing tracker. No phase advancement is implied by the Carry-the-Story Plan.
 - **Next:** Perform the separately authorized Live E2E reproduction and record its actual artifacts/results; physical Android-device validation remains separate. Do not mark either item complete without evidence.
+
+
+## PR #253 — Custom provider output-token default removal
+
+- Status: implementation submitted from branch `fix/remove-custom-default-max-tokens`; base `main` at `5ab35943114c01033df6e76a02533f911388c0d8`.
+- Scope: `src/core/ai/providers/openaiAdapter.ts` omits `max_tokens` for Custom requests without a positive explicit `request.maxTokens`; explicit values remain capped by `maxOutputTokensLimit`. Added focused adapter tests for omission, explicit forwarding, and hard-limit capping.
+- `src/core/ai/models.ts` default metadata remains unchanged; non-Custom provider defaults remain unchanged.
+- PR #252 fail-closed `finish_reason=length` handling and JSON-only/schema guards are unchanged. No workflow, persistence, Android, auth, Gateway, or Local Mode changes. No live E2E run.
+- Validation: GitHub PR CI must verify type checking and unit tests, including `src/core/ai/providers/openaiAdapter.test.ts`, `src/core/ai/DirectAiClient.test.ts`, and `scripts/freemodel-e2e-pipeline.test.ts`. FreeModel proxy behavior when `max_tokens` is omitted remains unverified until a separately authorized live E2E run.
+- Phase tracker: CPQE P5.3 remains the next phase; this provider transport correction does not complete or advance a CPQE phase.
