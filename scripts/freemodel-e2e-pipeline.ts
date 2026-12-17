@@ -76,10 +76,10 @@ export type FreeModelRunSummary = {
 };
 export function sanitizeFreeModelDiagnosticText(value: string, secret = activeFreeModelSecret): string {
   return (secret ? value.replaceAll(secret, '[REDACTED]') : value)
-    .replace(/\\bBearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
-    .replace(/\\b(?:fm_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,})\\b/g, '[REDACTED]')
-    .replace(/((?:api[_-]?key|access[_-]?token|secret|authorization)\\s*[:=]\\s*)["']?[^\\s,"'}]+/gi, '$1[REDACTED]')
-    .replace(/(https?:\\/\\/)[^/@\\s]+:[^/@\\s]+@/gi, '$1[REDACTED]@');
+    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
+    .replace(/\b(?:fm_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,})\b/g, '[REDACTED]')
+    .replace(/((?:api[_-]?key|access[_-]?token|secret|authorization)\s*[:=]\s*)["']?[^\s,"'}]+/gi, '$1[REDACTED]')
+    .replace(/(https?:\/\/)[^/@\s]+:[^/@\s]+@/gi, '$1[REDACTED]@');
 }
 function textContent(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -91,7 +91,7 @@ function textContent(value: unknown): string {
 }
 function extractDiagnosticResponsePreview(value: string): string {
   const snippets: string[] = [];
-  for (const line of value.split(/\\r?\\n/)) {
+  for (const line of value.split(/\r?\n/)) {
     const raw = line.startsWith('data:') ? line.slice(5).trim() : line.trim();
     if (!raw || raw === '[DONE]') continue;
     try {
@@ -124,7 +124,7 @@ export function buildFreeModelRequestDiagnostic(input: {
   const usage = usageFromText(input.responseText ?? '');
   const maxTokensValue = body.max_tokens ?? body.max_completion_tokens;
   const rawError = input.error ?? '';
-  const abortOrTimeout = /abort|cancel|timed?\\s*out|timeout/i.test(rawError) ? rawError : null;
+  const abortOrTimeout = /abort|cancel|timed?\s*out|timeout/i.test(rawError) ? rawError : null;
   return {
     timestamp: input.timestamp ?? new Date().toISOString(),
     runId: input.runId ?? process.env.GITHUB_RUN_ID ?? 'local',
@@ -164,7 +164,7 @@ export function buildFreeModelRunSummary(input: {
   };
 }
 export function formatFreeModelHistoryMarkdownRow(summary: FreeModelRunSummary): string {
-  const cell = (value: unknown) => String(value ?? '—').replace(/\\|/g, '\\\\|').replace(/[\\r\\n]+/g, ' ');
+  const cell = (value: unknown) => String(value ?? '—').replace(/\\|/g, '\\\\|').replace(/[\r\n]+/g, ' ');
   return `| ${cell(summary.runNumber)} | ${cell(summary.runId)} | ${cell(summary.timestamp)} | ${cell(summary.commitSha)} | ${cell(summary.model)} | ${cell(summary.mode)} | ${cell(summary.status)} | ${cell(summary.failedStage)} | ${summary.totalRequests} | ${summary.totalInputTokens} | ${summary.totalOutputTokens} | ${summary.durationMs} | ${cell(summary.exactError)} |`;
 }
 
@@ -575,7 +575,7 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
         error: error instanceof Error ? error.message : String(error),
       });
       requestDiagnostics.push(diagnostic);
-      pendingRequestLogs.push(appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\\n`, 'utf8'));
+      pendingRequestLogs.push(appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\n`, 'utf8'));
       throw error;
     }
     const bodyCopy = response.clone();
@@ -590,7 +590,7 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
         error: response.ok ? null : extractDiagnosticResponsePreview(responseText) || `HTTP ${response.status}`,
       });
       requestDiagnostics.push(diagnostic);
-      await appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\\n`, 'utf8');
+      await appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\n`, 'utf8');
     }).catch(async (error) => {
       const diagnostic = buildFreeModelRequestDiagnostic({
         model: activeE2EModel, mode: activeE2EMode, stageName, attemptIndex, requestBody,
@@ -598,7 +598,7 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
         error: error instanceof Error ? error.message : String(error),
       });
       requestDiagnostics.push(diagnostic);
-      await appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\\n`, 'utf8');
+      await appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\n`, 'utf8');
     });
     pendingRequestLogs.push(diagnosticPromise);
     const contentType = response.headers.get('content-type') ?? '';
@@ -618,9 +618,9 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
           return;
         }
         buffer += decoder.decode(next.value, { stream: true });
-        const lines = buffer.split(/\\r?\\n/);
+        const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() ?? '';
-        for (const line of lines) controller.enqueue(encoder.encode(`${stripThinkFromEvent(line, state)}\\n`));
+        for (const line of lines) controller.enqueue(encoder.encode(`${stripThinkFromEvent(line, state)}\n`));
       },
       cancel(reason) { return reader.cancel(reason); },
     });
@@ -971,16 +971,16 @@ async function writeReport(report: string, output: unknown, summary: FreeModelRu
   const safeSummary = { ...summary, exactError: summary.exactError ? sanitizeFreeModelDiagnosticText(summary.exactError) : null };
   const summaryJson = JSON.stringify(safeSummary);
   const historyRow = formatFreeModelHistoryMarkdownRow(safeSummary);
-  const historyHeader = '| Run | Run ID | Timestamp | Commit SHA | Model | Mode | Status | Failed Stage | Requests | Input Tokens | Output Tokens | Duration ms | Exact Error |\\n|---:|---|---|---|---|---|---|---|---:|---:|---:|---:|---|';
-  const historyMarkdown = `# FreeModel E2E Run History\\n\\n${historyHeader}\\n${historyRow}\\n`;
+  const historyHeader = '| Run | Run ID | Timestamp | Commit SHA | Model | Mode | Status | Failed Stage | Requests | Input Tokens | Output Tokens | Duration ms | Exact Error |\n|---:|---|---|---|---|---|---|---|---:|---:|---:|---:|---|';
+  const historyMarkdown = `# FreeModel E2E Run History\n\n${historyHeader}\n${historyRow}\n`;
   await writeFile('freemodel-e2e-output.md', safeReport, 'utf8');
   await writeFile('freemodel-e2e-output.json', JSON.stringify(safeOutput, null, 2), 'utf8');
-  await writeFile('run-summary.json', summaryJson + '\\n', 'utf8');
-  await writeFile('e2e-summary.json', summaryJson + '\\n', 'utf8');
-  await writeFile('e2e-history.jsonl', summaryJson + '\\n', 'utf8');
+  await writeFile('run-summary.json', summaryJson + '\n', 'utf8');
+  await writeFile('e2e-summary.json', summaryJson + '\n', 'utf8');
+  await writeFile('e2e-history.jsonl', summaryJson + '\n', 'utf8');
   await writeFile('e2e-history.md', historyMarkdown, 'utf8');
   if (process.env.GITHUB_STEP_SUMMARY) {
-    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${safeReport}\\n\\n## Run Summary\\n\\n${historyHeader}\\n${historyRow}\\n`, 'utf8');
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${safeReport}\n\n## Run Summary\n\n${historyHeader}\n${historyRow}\n`, 'utf8');
   }
 }
 
@@ -1008,6 +1008,7 @@ export async function runSmokeTest(): Promise<void> {
   requestDiagnostics.length = 0;
   pendingRequestLogs.length = 0;
   stageAttemptCounters.clear();
+  await writeFile('request-log.jsonl', '', 'utf8');
   const genre = process.env.INPUT_GENRE?.trim() || 'Romance / Drama';
   const ideaPrompt = process.env.INPUT_IDEA_PROMPT?.trim() || '';
   const rawStoryInput = process.env.INPUT_STORY_INPUT?.trim() || '';
@@ -1118,7 +1119,7 @@ export async function runSmokeTest(): Promise<void> {
             continuityFindings = extractChapterContinuityFindings(project, firstChapterId);
             if (!chapterDraft.completed) {
               const findingsSummary = buildChapterContinuityFailureSummary(continuityFindings);
-              throw new Error([chapterDraft.blockedReason || `Chapter ${firstChapterId} did not complete draft generation.`, findingsSummary].filter(Boolean).join('\\n'));
+              throw new Error([chapterDraft.blockedReason || `Chapter ${firstChapterId} did not complete draft generation.`, findingsSummary].filter(Boolean).join('\n'));
             }
             return chapterDraft.project;
           },
@@ -1200,8 +1201,8 @@ export async function runSmokeTest(): Promise<void> {
     };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings });
     const runSummary = buildFreeModelRunSummary({
-      model, mode: selectedMode.mode, status: 'failed', stages,
-      requestDiagnostics, durationMs: Date.now() - e2eRunStartedAt, exactError: message,
+      model, mode: selectedMode.mode, status: 'success', stages,
+      requestDiagnostics, durationMs: Date.now() - e2eRunStartedAt,
     });
     await writeReport(report, output, runSummary);
     const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
@@ -1230,7 +1231,11 @@ export async function runSmokeTest(): Promise<void> {
     } : undefined;
     const output = { result: 'failed', requestBudget: activeE2ERequestBudget.summary(), provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, blueprint: project?.story_blueprint, process02Diagnostics, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings, error: message });
-    await writeReport(report, output);
+    const runSummary = buildFreeModelRunSummary({
+      model, mode: selectedMode.mode, status: 'failed', stages,
+      requestDiagnostics, durationMs: Date.now() - e2eRunStartedAt, exactError: message,
+    });
+    await writeReport(report, output, runSummary);
     try {
       const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
       const ideaUsage = ideaStage?.tokenUsage;
