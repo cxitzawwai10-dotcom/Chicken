@@ -462,9 +462,12 @@ test('Stage 2 Story Concept runs when required story facts remain unresolved and
   const project = createProductionSampleStudioProject('E2E_STAGE2_CARRY_FORWARD');
   project.story_input.raw_idea = 'A family disputes ownership of a riverside warehouse.';
   let conceptCalls = 0;
+  let cancelAfterConcept = false;
   const executedStages: string[] = [];
   const result = await runNovelCreationPipeline(project, {
-    stepDelayMs: 0, onStageExecute: (stage) => executedStages.push(stage),
+    stepDelayMs: 0,
+    controlSignal: { getRequestedAction: () => cancelAfterConcept ? 'cancel' : 'none' },
+    onStageExecute: (stage) => executedStages.push(stage),
     aiGenerators: {
       generateStoryIdeas: async () => [SAMPLE_IDEA],
       interpretStoryInput: async () => ({
@@ -483,6 +486,7 @@ test('Stage 2 Story Concept runs when required story facts remain unresolved and
       }),
       generateStoryConcept: async () => {
         conceptCalls += 1;
+        cancelAfterConcept = true;
         return {
           concept_summary: 'မိသားစုဂိုဒေါင်၏ ပိုင်ဆိုင်မှုအငြင်းပွားမှုကို စုံစမ်းသည့် ဇာတ်လမ်း။',
           logline: 'A family investigates disputed warehouse ownership.',
