@@ -1235,6 +1235,7 @@ export async function runSmokeTest(): Promise<void> {
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings });
+    await Promise.all(pendingRequestLogs);
     const runSummary = buildFreeModelRunSummary({
       model, mode: selectedMode.mode, status: 'success', stages,
       requestDiagnostics, durationMs: Date.now() - e2eRunStartedAt,
