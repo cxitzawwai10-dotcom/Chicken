@@ -978,7 +978,8 @@ test('FreeModel request diagnostics mark omitted max_tokens and redact authoriza
   });
   assert.equal(diagnostic.maxTokensStatus, 'omitted');
   assert.equal(diagnostic.maxTokens, null);
-  assert.match(diagnostic.error ?? '', /Bearer \[REDACTED\]/);
+  assert.ok((diagnostic.error ?? '').includes('[REDACTED]'));
+  assert.doesNotMatch(diagnostic.error ?? '', /abc\.def\.ghi/);
   assert.match(sanitizeFreeModelDiagnosticText('api_key=sk-12345678901234567890'), /\[REDACTED\]/);
   assert.equal(diagnostic.abortOrTimeout, diagnostic.error);
 });
