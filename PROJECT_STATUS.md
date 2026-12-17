@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-17T07:40:33.487Z
-- **Current main commit:** [e1f9d43fc8a0](https://github.com/cxitzawwai10-dotcom/Chicken/commit/e1f9d43fc8a069081466ccbb6f39cd9b163e9d95)
+- **Last updated (UTC):** 2026-12-17T09:05:40.573Z
+- **Current main commit:** [b68c3c78c3bb](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b68c3c78c3bbc7b8c60d3ba42c4968fee6d96733)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#251](https://github.com/cxitzawwai10-dotcom/Chicken/pull/251) | docs(progress): record Carry-the-Story PR completion | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50016704220) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
