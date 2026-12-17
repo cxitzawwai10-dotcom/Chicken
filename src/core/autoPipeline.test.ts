@@ -1973,6 +1973,7 @@ test('Process 02 soft-passes short and varied prompts while retaining structural
     first_frame_prompt: 'A',
     last_frame_prompt: 'Short final image.',
     motion_prompt: 'Moves.',
+    voice_direction: 'Natural, restrained delivery.',
     transition_continuity: {
       incoming_transition: 'Cut in',
       outgoing_transition: 'Cut out',
