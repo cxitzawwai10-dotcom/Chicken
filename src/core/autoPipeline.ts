@@ -145,7 +145,7 @@ export function validateNovelPartForAutomation(part: PartRecord): ValidationOutc
   return { valid: reasons.length === 0, reasons };
 }
 
-export function validateSceneForAutomation(scene: SceneRecord): ValidationOutcome {
+export function validateSceneForAutomation(scene: SceneRecord, project?: NovelProject): ValidationOutcome {
   const reasons: string[] = [];
   if (!scene.scene_id?.trim()) reasons.push('Scene is missing its structural scene ID.');
   if (!scene.scene_title.trim()) reasons.push(`Scene ${scene.scene_id} is missing title.`);
@@ -155,6 +155,11 @@ export function validateSceneForAutomation(scene: SceneRecord): ValidationOutcom
   }
   if (!Array.isArray(scene.characters) || scene.characters.length === 0) {
     reasons.push(`Scene ${scene.scene_id} has no characters assigned.`);
+  }
+  if (project && scene.character_ids?.length) {
+    const knownCharacterIds = new Set(project.characters.map((character) => character.character_id));
+    const unresolvedIds = scene.character_ids.filter((id) => !knownCharacterIds.has(id));
+    if (unresolvedIds.length) reasons.push(`Scene ${scene.scene_id} references unknown Character ID(s): ${unresolvedIds.join(', ')}.`);
   }
   return { valid: reasons.length === 0, reasons };
 }
@@ -384,6 +389,14 @@ export function validateShotForAutomation(shot: ShotRecord, project?: NovelProje
   if (!shot.shot_id?.trim()) blockingReasons.push('Shot is missing its structural shot ID.');
   if (!shot.scene_id?.trim()) blockingReasons.push(`Shot ${shot.shot_id || '(unknown)'} is missing its structural scene ID.`);
   if (project) {
+    if (!project.scenes.some((scene) => scene.scene_id === shot.scene_id)) {
+      blockingReasons.push(`Shot ${shot.shot_id} references unknown Scene ID ${shot.scene_id}.`);
+    }
+    if (shot.character_ids?.length && project.characters.length) {
+      const knownCharacterIds = new Set(project.characters.map((character) => character.character_id));
+      const unresolvedIds = shot.character_ids.filter((id) => !knownCharacterIds.has(id));
+      if (unresolvedIds.length) blockingReasons.push(`Shot ${shot.shot_id} references unknown Character ID(s): ${unresolvedIds.join(', ')}.`);
+    }
     blockingReasons.push(...validateShotCharacterStateContinuity(project, shot));
     blockingReasons.push(...validateSceneDialoguePreservation(project, shot));
     softPassReasons.push(...validateBurmeseSpokenDialogue(project, shot));
@@ -3372,7 +3385,7 @@ export async function runCinematicProductionPipeline(
       }
 
       const updatedChapterScenes = chapterScenes.map((sc) => {
-        const scCheck = validateSceneForAutomation(sc);
+        const scCheck = validateSceneForAutomation(sc, project);
         if (scCheck.valid) return sc;
         recordIssue(
           'breaking_down_scenes',
@@ -4057,7 +4070,7 @@ export async function runCinematicProductionPipeline(
 
       replaceChapterScenes(
         chapterScenes.map((sc) =>
-          validateSceneForAutomation(sc).valid
+          validateSceneForAutomation(sc, project).valid
             ? { ...sc, approval_status: 'approved', updated_at: tsApprove }
             : sc
         )
