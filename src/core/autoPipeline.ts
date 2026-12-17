@@ -4046,6 +4046,7 @@ export async function runCinematicProductionPipeline(
       const tsApprove = nowIso();
       let approvedShotsCount = 0;
       let blockedApprovalCount = 0;
+      let blockedSceneCount = 0;
 
       const chapterScenes = getChapterScenes();
       const chapterShots = getChapterShots();
@@ -4069,11 +4070,13 @@ export async function runCinematicProductionPipeline(
       }
 
       replaceChapterScenes(
-        chapterScenes.map((sc) =>
-          validateSceneForAutomation(sc, project).valid
-            ? { ...sc, approval_status: 'approved', updated_at: tsApprove }
-            : sc
-        )
+        chapterScenes.map((sc) => {
+          if (validateSceneForAutomation(sc, project).valid) {
+            return { ...sc, approval_status: 'approved', updated_at: tsApprove };
+          }
+          blockedSceneCount += 1;
+          return { ...sc, approval_status: 'needs_revision', updated_at: tsApprove };
+        })
       );
 
       replaceChapterShots(
@@ -4087,11 +4090,11 @@ export async function runCinematicProductionPipeline(
         })
       );
 
-      if (blockedApprovalCount > 0) {
+      if (blockedApprovalCount > 0 || blockedSceneCount > 0) {
         return await failStage(
           'automatically_approving_valid_outputs',
           'blocked',
-          `Refused to finalize ${blockedApprovalCount} shot(s) with unresolved structural or canon validation issues.`
+          `Refused to finalize ${blockedSceneCount} scene(s) and ${blockedApprovalCount} shot(s) with unresolved structural or canon validation issues.`
         );
       }
 
