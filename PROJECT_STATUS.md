@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-17T05:32:47.426Z
-- **Current main commit:** [b444c5b3a86d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b444c5b3a86deec54e66404179fb4c3ecbec9828)
+- **Last updated (UTC):** 2026-12-17T05:35:55.615Z
+- **Current main commit:** [c5fec1dca6e8](https://github.com/cxitzawwai10-dotcom/Chicken/commit/c5fec1dca6e8e76cd5fc26a2fd34e061a90a2b2f)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#249](https://github.com/cxitzawwai10-dotcom/Chicken/pull/249) | fix(blueprint): normalize visual and scene canon before approval |
 | [#248](https://github.com/cxitzawwai10-dotcom/Chicken/pull/248) | fix(story-input): carry narrative conflicts through Process 01 |
 | [#247](https://github.com/cxitzawwai10-dotcom/Chicken/pull/247) | chore: add Google Drive sync workflow |
 | [#246](https://github.com/cxitzawwai10-dotcom/Chicken/pull/246) | fix(blueprint): smart scene-time gate and bounded E2E repair |
 | [#245](https://github.com/cxitzawwai10-dotcom/Chicken/pull/245) | fix(blueprint): repair ambiguous scene DAY/NIGHT canon once |
-| [#244](https://github.com/cxitzawwai10-dotcom/Chicken/pull/244) | fix(blueprint): require explicit visual art style before approval |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#249](https://github.com/cxitzawwai10-dotcom/Chicken/pull/249) | fix(blueprint): normalize visual and scene canon before approval | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49984485362) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
