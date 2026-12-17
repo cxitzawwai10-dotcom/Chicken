@@ -153,13 +153,11 @@ export function validateSceneForAutomation(scene: SceneRecord, project?: NovelPr
   if (!scene.action.trim() && !scene.scene_description.trim()) {
     reasons.push(`Scene ${scene.scene_id} is missing visual action or description.`);
   }
-  if (!Array.isArray(scene.characters) || scene.characters.length === 0) {
+  if (
+    (!Array.isArray(scene.characters) || scene.characters.length === 0) &&
+    (!project || project.characters.length > 0)
+  ) {
     reasons.push(`Scene ${scene.scene_id} has no characters assigned.`);
-  }
-  if (project && project.characters.length > 0 && scene.character_ids?.length) {
-    const knownCharacterIds = new Set(project.characters.map((character) => character.character_id));
-    const unresolvedIds = scene.character_ids.filter((id) => !knownCharacterIds.has(id));
-    if (unresolvedIds.length) reasons.push(`Scene ${scene.scene_id} references unknown Character ID(s): ${unresolvedIds.join(', ')}.`);
   }
   return { valid: reasons.length === 0, reasons };
 }
@@ -391,11 +389,6 @@ export function validateShotForAutomation(shot: ShotRecord, project?: NovelProje
   if (project) {
     if (!project.scenes.some((scene) => scene.scene_id === shot.scene_id)) {
       blockingReasons.push(`Shot ${shot.shot_id} references unknown Scene ID ${shot.scene_id}.`);
-    }
-    if (shot.character_ids?.length && project.characters.length) {
-      const knownCharacterIds = new Set(project.characters.map((character) => character.character_id));
-      const unresolvedIds = shot.character_ids.filter((id) => !knownCharacterIds.has(id));
-      if (unresolvedIds.length) blockingReasons.push(`Shot ${shot.shot_id} references unknown Character ID(s): ${unresolvedIds.join(', ')}.`);
     }
     blockingReasons.push(...validateShotCharacterStateContinuity(project, shot));
     blockingReasons.push(...validateSceneDialoguePreservation(project, shot));
