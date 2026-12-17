@@ -271,6 +271,7 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 - Focused tests cover secret redaction, prompt-length-only handling, max-token omission, token/finish-reason extraction, JSONL serialization, repair-trigger classification, summary aggregation, and Markdown row formatting.
 - `FREEMODEL_E2E_STAGE_TIMEOUT_MS` and `.github/workflows/gdrive-sync.yml` are unchanged. Existing Drive artifact-ledger sync can be added as a separate `workflow_run`/artifact-download + rclone follow-up reusing existing Drive secrets; no Drive secret/auth changes are needed for this PR.
 - No live E2E was dispatched. Retry cause is classified when JSON/canon repair markers are present; repeated requests without such markers remain explicitly unclassified rather than guessed.
-- **Status:** PR #254 open; type check, full unit tests, focused FreeModel E2E tests, and workflow checks pending CI.
+- **Validation:** CI Run #1977 verify job passed on code SHA `d313b855ff775b61601a355f3ac812de506481eb`: `bun run lint` PASS, `bun run test` **591/591 PASS**, Web production build PASS. PR Safety Guards Run #571 (actionlint) and Sensitive-Area PR Alert Run #571 PASS. Latest head `ad3e02ce42ec82505e30b2be05b3284e733c4ab2` adds the failure-path request-log flush before summary aggregation; CI Run #1978 is pending for this latest head. Android Debug/Release APK and JVM checks have not yet completed.
 - **Phase tracker unchanged:** P5.3 — First Frame & Last Frame Quality remains **Next**.
-- **Next:** Complete PR #254 CI and review; CPQE next phase remains P5.3.
+- **Status:** PR #254 remains open and unmerged. No live E2E was dispatched.
+- **Next:** Complete CI for latest PR head, including Android Debug/Release APK and JVM checks; CPQE next phase remains P5.3.
