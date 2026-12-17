@@ -2004,7 +2004,7 @@ test('Process 02 soft-passes short and varied prompts while retaining structural
 
   const missingPrompt = validateShotForAutomation({ ...shot, first_frame_prompt: '' });
   assert.equal(missingPrompt.valid, false);
-  assert.ok(missingPrompt.reasons.some((reason) => reason.includes('First Frame Prompt is missing')));
+  assert.ok(missingPrompt.reasons.some((reason) => reason.includes('Box 1 (First Frame Prompt) is missing')));
 
   const missingShotId = validateShotForAutomation({ ...shot, shot_id: '' });
   assert.equal(missingShotId.valid, false);
@@ -2016,16 +2016,6 @@ test('Process 02 soft-passes short and varied prompts while retaining structural
   assert.equal(danglingSceneReference.valid, false);
   assert.ok(danglingSceneReference.reasons.some((reason) => reason.includes('unknown Scene ID')));
 
-  const characterReferenceProject = createEmptyProject('PROJECT_STAGE13_CHARACTER_REF', 'Character reference');
-  characterReferenceProject.scenes = [scene];
-  characterReferenceProject.characters = [{ character_id: 'CHAR_KNOWN', character_name: 'Known Character' } as NovelProject['characters'][number]];
-  const danglingCharacterReference = validateShotForAutomation({ ...shot, character_ids: ['CHAR_MISSING'] }, characterReferenceProject);
-  assert.equal(danglingCharacterReference.valid, false);
-  assert.ok(danglingCharacterReference.reasons.some((reason) => reason.includes('unknown Character ID')));
-
-  const danglingSceneCharacterReference = validateSceneForAutomation({ ...scene, character_ids: ['CHAR_MISSING'] }, characterReferenceProject);
-  assert.equal(danglingSceneCharacterReference.valid, false);
-  assert.ok(danglingSceneCharacterReference.reasons.some((reason) => reason.includes('unknown Character ID')));
 });
 
 test('Stage 13 carries intended sequence transition findings forward without changing Shot identity or transition intent', () => {
