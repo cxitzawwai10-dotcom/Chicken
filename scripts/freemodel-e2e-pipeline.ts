@@ -140,7 +140,7 @@ export function buildFreeModelRequestDiagnostic(input: {
   const usage = usageFromText(input.responseText ?? '');
   const maxTokensValue = body.max_tokens ?? body.max_completion_tokens;
   const rawError = input.error ?? '';
-  const abortOrTimeout = /abort|cancel|timed?\s*out|timeout/i.test(rawError) ? rawError : null;
+  const abortOrTimeout = input.abortOrTimeout ?? (/abort|cancel|timed?\s*out|timeout/i.test(rawError) ? rawError : null);
   return {
     timestamp: input.timestamp ?? new Date().toISOString(),
     runId: input.runId ?? process.env.GITHUB_RUN_ID ?? 'local',
