@@ -1256,6 +1256,6 @@ test('Blueprint draft auto-normalization preserves approved hash, Character IDs,
   assert.deepEqual(draft.story_blueprint.character_architecture.map((character) => character.character_id), characterIds);
   assert.deepEqual(draft.story_blueprint.chapter_outlines.map((chapter) => chapter.chapter_id), chapterIds);
   assert.deepEqual(draft.story_blueprint.chapter_outlines.map((chapter) => chapter.chapter_number), [1, 2]);
-  assert.match(String(draft.story_blueprint.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\] \[WEATHER: UNKNOWN\]$/);
+  assert.match(String(draft.story_blueprint.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\] \[WEATHER: CLEAR\]$/);
   assert.match(String(draft.story_blueprint.chapter_outlines[1]?.important_scenes?.[0] ?? ''), /\[DAY\] \[WEATHER: RAIN\]$/);
 });
