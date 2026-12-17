@@ -914,7 +914,7 @@ test('Blueprint approval blocks missing time and normalizes DAY/NIGHT conflicts'
   conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise in the evening after midnight'];
   const normalizedConflict = approveStoryBlueprintTransaction(conflicting);
-  assert.match(String(normalizedConflict.story_blueprint!.chapter_outlines[0].important_scenes[0]), /\[NIGHT\]$/);
+  assert.match(String(normalizedConflict.story_blueprint!.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\]$/);
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
 });
 
@@ -1199,7 +1199,7 @@ test('Blueprint visual aliases and lighting/camera/palette synonyms normalize wi
   mainInfo.visual_style = 'Anime-inspired hand-painted cel art with golden-hour illumination, wide-angle framing, and earthy ochre-indigo hues';
 
   const generated = applyGeneratedStoryBlueprint(project, payload);
-  const style = generated.story_blueprint!.main_story_info.art_visual_style;
+  const style = (generated.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style as string;
   assert.match(style, /Anime-inspired/);
   assert.match(style, /Lighting direction:/);
   assert.match(style, /Camera\/film aesthetic:/);
@@ -1254,6 +1254,6 @@ test('Blueprint draft auto-normalization preserves approved hash, Character IDs,
   assert.deepEqual(draft.story_blueprint.character_architecture.map((character) => character.character_id), characterIds);
   assert.deepEqual(draft.story_blueprint.chapter_outlines.map((chapter) => chapter.chapter_id), chapterIds);
   assert.deepEqual(draft.story_blueprint.chapter_outlines.map((chapter) => chapter.chapter_number), [1, 2]);
-  assert.match(draft.story_blueprint.chapter_outlines[0].important_scenes[0], /\[NIGHT\] \[WEATHER: UNKNOWN\]$/);
-  assert.match(draft.story_blueprint.chapter_outlines[1].important_scenes[0], /\[DAY\] \[WEATHER: RAIN\]$/);
+  assert.match(String(draft.story_blueprint.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\] \[WEATHER: UNKNOWN\]$/);
+  assert.match(String(draft.story_blueprint.chapter_outlines[1]?.important_scenes?.[0] ?? ''), /\[DAY\] \[WEATHER: RAIN\]$/);
 });
