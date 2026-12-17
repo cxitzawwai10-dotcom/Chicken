@@ -982,13 +982,14 @@ test('FreeModel request diagnostics mark omitted max_tokens and redact authoriza
     model: 'test-model', mode: 'story_input_direct_video', stageName: 'Concept',
     attemptIndex: 1, requestBody: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }),
     latencyMs: 12, error: 'Request cancelled: Authorization: Bearer abc.def.ghi',
+    abortOrTimeout: 'Full Story Blueprint + Canon Approval exceeded 180000ms',
   });
   assert.equal(diagnostic.maxTokensStatus, 'omitted');
   assert.equal(diagnostic.maxTokens, null);
   assert.ok((diagnostic.error ?? '').includes('[REDACTED]'));
   assert.doesNotMatch(diagnostic.error ?? '', /abc\.def\.ghi/);
   assert.match(sanitizeFreeModelDiagnosticText('api_key=sk-12345678901234567890'), /\[REDACTED\]/);
-  assert.equal(diagnostic.abortOrTimeout, diagnostic.error);
+  assert.equal(diagnostic.abortOrTimeout, 'Full Story Blueprint + Canon Approval exceeded 180000ms');
 });
 
 test('FreeModel run summary aggregates request usage and formats one Markdown history row', () => {
