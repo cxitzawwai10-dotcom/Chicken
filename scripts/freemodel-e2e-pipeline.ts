@@ -1270,6 +1270,7 @@ export async function runSmokeTest(): Promise<void> {
     } : undefined;
     const output = { result: 'failed', requestBudget: activeE2ERequestBudget.summary(), provider: 'Custom / FreeModel', baseUrl, model, genre, ideaPrompt, generatedIdea, approvedChapterCount, continuityFindings, stages, projectTitle, storyInput: project?.story_input, storyConcept: project?.story_concept, inputProfile: project?.input_profile, blueprint: project?.story_blueprint, process02Diagnostics, scenes: project?.scenes, shots: project?.shots, finalPrompts, error: message };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings, error: message });
+    await Promise.all(pendingRequestLogs);
     const runSummary = buildFreeModelRunSummary({
       model, mode: selectedMode.mode, status: 'failed', stages,
       requestDiagnostics, durationMs: Date.now() - e2eRunStartedAt, exactError: message,
