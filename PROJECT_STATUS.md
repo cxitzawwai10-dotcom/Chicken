@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-17T13:44:17.238Z
-- **Current main commit:** [ea177dbe785a](https://github.com/cxitzawwai10-dotcom/Chicken/commit/ea177dbe785a86924a9b6df59ff639875aa61547)
+- **Last updated (UTC):** 2026-12-17T13:44:32.550Z
+- **Current main commit:** [0d8ae4a21c9e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0d8ae4a21c9e35e3d844f292e16443da91c9471a)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#253](https://github.com/cxitzawwai10-dotcom/Chicken/pull/253) | fix(ai): remove implicit Custom provider output-token cap |
 | [#252](https://github.com/cxitzawwai10-dotcom/Chicken/pull/252) | fix(ai): align Stage 7 JSON array guard and diagnostics |
 | [#251](https://github.com/cxitzawwai10-dotcom/Chicken/pull/251) | docs(progress): record Carry-the-Story PR completion |
 | [#250](https://github.com/cxitzawwai10-dotcom/Chicken/pull/250) | fix(process02): soft-pass Stage 13 semantic continuity findings |
 | [#249](https://github.com/cxitzawwai10-dotcom/Chicken/pull/249) | fix(blueprint): normalize visual and scene canon before approval |
-| [#248](https://github.com/cxitzawwai10-dotcom/Chicken/pull/248) | fix(story-input): carry narrative conflicts through Process 01 |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#253](https://github.com/cxitzawwai10-dotcom/Chicken/pull/253) | fix(ai): remove implicit Custom provider output-token cap | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50066465627) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
