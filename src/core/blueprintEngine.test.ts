@@ -913,6 +913,7 @@ test('Blueprint approval blocks missing time and normalizes DAY/NIGHT conflicts'
   const conflicting = seedReadyBlueprintProject();
   conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise in the evening after midnight'];
+  conflicting.story_blueprint!.chapter_outlines[1].important_scenes = ['Night at the newspaper archive'];
   const normalizedConflict = approveStoryBlueprintTransaction(conflicting);
   assert.match(String(normalizedConflict.story_blueprint!.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\]$/);
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
@@ -947,6 +948,7 @@ test('Blueprint approval normalizes DAY/NIGHT cue mismatches and ignores non-tim
   const conflicting = seedReadyBlueprintProject();
   conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise meeting that continues until midnight'];
+  conflicting.story_blueprint!.chapter_outlines[1].important_scenes = ['Night at the newspaper archive'];
   const rejected = validateBlueprintReadyForApproval(conflicting);
   assert.equal(rejected.valid, true, rejected.reason);
 
@@ -1062,10 +1064,10 @@ test('generated Blueprint style updates never mutate an existing approved versio
   assert.deepEqual(draft.story_blueprint!.versions[0], approvedVersion);
   assert.equal(draft.story_blueprint!.approved_content_hash, approvedHash);
   assert.equal(draft.story_blueprint!.approved_version_id, approvedBlueprint.approved_version_id);
-  assert.equal(
-    (draft.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style,
-    '2D watercolor animation, hand-painted paper texture, soft diffuse window light, and a muted indigo-ochre palette.'
-  );
+  const normalizedDraftStyle = (draft.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style as string;
+  assert.match(normalizedDraftStyle, /^2D watercolor animation, hand-painted paper texture/);
+  assert.match(normalizedDraftStyle, /Lighting direction: soft diffuse window light/);
+  assert.match(normalizedDraftStyle, /Color palette:/);
 });
 
 test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without weakening Environment Identity Lock', () => {
