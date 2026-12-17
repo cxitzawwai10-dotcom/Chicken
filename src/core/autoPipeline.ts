@@ -750,6 +750,45 @@ export interface AutomatedPipelineOptions {
   };
 }
 
+function resolveBlueprintVisualDirectionHandoff(project: NovelProject): string {
+  const directions: string[] = [];
+  const effective = resolveEffectiveVisualStyle(project.visualStyleConfig);
+  if (effective.animationTypeLabel !== 'Auto') directions.push(`Medium: ${effective.animationTypeLabel} (${effective.animationTypePrompt})`);
+  if (effective.artStyleLabel !== 'Auto') directions.push(`Art style: ${effective.artStyleLabel} (${effective.artStylePrompt})`);
+  if (effective.animationStyleLabel !== 'Auto') directions.push(`Animation style: ${effective.animationStyleLabel} (${effective.motionGuidance})`);
+  directions.push(...[
+    effective.lightingPrompt ? `Lighting: ${effective.lightingPrompt}` : '',
+    effective.colorPalettePrompt ? `Color palette: ${effective.colorPalettePrompt}` : '',
+    effective.texturePrompt ? `Texture: ${effective.texturePrompt}` : '',
+    effective.lineArtPrompt ? `Line art: ${effective.lineArtPrompt}` : '',
+    effective.renderingPrompt ? `Rendering: ${effective.renderingPrompt}` : '',
+    effective.customInstructions ?? '',
+    effective.referenceStylePrompt ?? '',
+  ].filter(Boolean));
+
+  const confirmedImport = project.chatgpt_import?.confirmation_status === 'confirmed' ? project.chatgpt_import : null;
+  if (confirmedImport) directions.push(
+    confirmedImport.parsed_data.character_visual_direction,
+    confirmedImport.parsed_data.environment_visual_direction,
+    confirmedImport.parsed_data.custom_style_instructions,
+    confirmedImport.edited_metadata.custom_style_instructions
+  );
+
+  const approvedBlueprint = resolveApprovedBlueprintVersion(project.story_blueprint);
+  const blueprintInfo = (approvedBlueprint ?? project.story_blueprint)?.main_story_info as
+    | (StoryBlueprintRecord['main_story_info'] & {
+        art_visual_style?: string; visual_style?: string; art_style?: string; animation_style?: string;
+      })
+    | undefined;
+  if (blueprintInfo) directions.push(
+    blueprintInfo.art_visual_style ?? '',
+    blueprintInfo.visual_style ?? '',
+    blueprintInfo.art_style ?? '',
+    blueprintInfo.animation_style ?? ''
+  );
+  return [...new Set(directions.map((value) => value.trim()).filter(Boolean))].join('\n');
+}
+
 function requireLiveGenerator<T>(liveGenerator: T | undefined, stageLabel?: string): T {
   if (liveGenerator) return liveGenerator;
   throw createMissingApiKeyError({
@@ -1892,7 +1931,7 @@ export async function runNovelCreationPipeline(
             cinematic_appeal:
               ed.custom_style_instructions ||
               parsed.environment_visual_direction ||
-              'Adapted directly from confirmed ChatGPT story export.',
+              '',
             setting_and_era: project.story_input.setting_and_era,
             planned_ending: project.story_input.planned_ending,
             is_favorite: true,
@@ -2124,7 +2163,8 @@ export async function runNovelCreationPipeline(
             const repairedProject = await generateBlueprintDraftWithCanonRepair(
               project,
               async (repairFeedback) => {
-                const generated = await generateBlueprint(project, '', repairFeedback);
+                const visualDirectionHandoff = resolveBlueprintVisualDirectionHandoff(project);
+                const generated = await generateBlueprint(project, visualDirectionHandoff, repairFeedback);
                 const afterGenerationCheck = await checkControlInterrupt(
                   'building_story_structure',
                   'Applying generated Full Story Blueprint'
@@ -2161,7 +2201,7 @@ export async function runNovelCreationPipeline(
           }
         } else if (options.aiGenerators?.buildStoryArchitecture) {
           const buildArch = requireLiveGenerator(options.aiGenerators?.buildStoryArchitecture, 'building full story blueprint');
-          const arch = await buildArch(project, '');
+          const arch = await buildArch(project, resolveBlueprintVisualDirectionHandoff(project));
           const afterArchCheck = await checkControlInterrupt(
             'building_story_structure',
             'Applying generated Full Story Blueprint'

@@ -616,24 +616,56 @@ export function syncBlueprintToProjectCore(
 
 /**
  * Normalize each Blueprint scene's explicit time-of-day canon before approval.
- * Localized descriptions remain intact; a single canonical token is appended.
- * Ambiguous or missing cues are rejected instead of being guessed.
+ * Localized descriptions remain intact; conflicting cues normalize to their final
+ * chronological state, while missing essential time evidence remains blocked.
  */
 /**
  * Resolve explicit localized and clock-time cues to canonical DAY/NIGHT intervals.
  * DAY spans 05:00 through 18:29; all other clock times are NIGHT.
  */
-export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'> {
-  const states: Array<'DAY' | 'NIGHT'> = [];
-  const orderedCues: Array<{ index: number; state: 'DAY' | 'NIGHT' }> = [];
-  for (const match of value.matchAll(/\[(?:CANONICAL TIME:\s*)?(DAY|NIGHT)\]/gi)) {
-    const state = match[1].toUpperCase() as 'DAY' | 'NIGHT';
-    states.push(state);
-    orderedCues.push({ index: match.index ?? 0, state });
-  }
+/**
+ * Canonicalize only visual-direction fields. Prose writing_style is deliberately
+ * excluded so narrative prose can never satisfy the visual-art-direction gate.
+ */
+function normalizeBlueprintVisualDirection<T extends {
+  main_story_info: BlueprintMainStoryInfo & {
+    art_visual_style?: string; visual_style?: string; art_style?: string; animation_style?: string;
+  };
+}>(blueprint: T): T {
+  const next = structuredClone(blueprint);
+  const info = next.main_story_info;
+  const rawSource = [info.art_visual_style, info.visual_style, info.art_style, info.animation_style]
+    .find((value) => typeof value === 'string' && value.trim().length > 0)?.trim();
+  if (!rawSource) return next;
+  const source = rawSource.split(/;\s*(?:Lighting direction|Camera\/film aesthetic|Color palette):/i)[0].trim();
+  const lighting = /(?:light(?:ing)?|illumination|illuminance|sunlit|sunlight|moonlight|golden[- ]hour|backlit|backlight|rim[- ]light|soft[- ]light|diffuse|tungsten|lantern|candle|neon|glow|အလင်း|မီးအိမ်|နေရောင်|လရောင်)/i;
+  const camera = /(?:camera|lens|35mm|50mm|85mm|anamorphic|cinema(?:tic)?|film(?:ic)?|depth of field|dof|framing|wide[- ]angle|close[- ]up|overhead|handheld|tracking shot|ကင်မရာ|မှန်ဘီလူး|ရိုက်ကွင်း)/i;
+  const palette = /(?:\bcolou?r\b|chromatic|hue|tonal|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted|pastel|earthy|warm tones|cool tones|အရောင်|ရောင်စဉ်)/i;
+  const clause = (pattern: RegExp, label: string) => {
+    if (!pattern.test(source)) return null;
+    const matched = source.match(new RegExp(`[^,;.!?\\n]*(?:${pattern.source})[^,;.!?\\n]*`, 'i'))?.[0]?.trim();
+    return `${label}: ${matched || source}`;
+  };
+  info.art_visual_style = [source, clause(lighting, 'Lighting direction'), clause(camera, 'Camera/film aesthetic'), clause(palette, 'Color palette')]
+    .filter((value): value is string => Boolean(value)).join('; ');
+  delete info.visual_style;
+  delete info.art_style;
+  delete info.animation_style;
+  return next;
+}
 
+export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'> {
+  const narrativeCues: Array<{ index: number; state: 'DAY' | 'NIGHT' }> = [];
+  const canonicalTags: Array<{ index: number; state: 'DAY' | 'NIGHT' }> = [];
+  for (const match of value.matchAll(/\[(?:CANONICAL TIME:\s*)?(DAY|NIGHT)\]/gi)) {
+    canonicalTags.push({ index: match.index ?? 0, state: match[1].toUpperCase() as 'DAY' | 'NIGHT' });
+  }
   const clockPattern = /\b(?:([01]?\d|2[0-3]):([0-5]\d)\s*(AM|PM)?|([01]?\d|2[0-3])\s*(AM|PM))\b/gi;
-  for (const match of value.matchAll(clockPattern)) {
+  const narrativeText = value.replace(
+    /\[(?:CANONICAL TIME:\s*)?(?:DAY|NIGHT)\]/gi,
+    (tag) => ' '.repeat(tag.length)
+  );
+  for (const match of narrativeText.matchAll(clockPattern)) {
     let hour = Number(match[1] ?? match[4]);
     const minute = Number(match[2] ?? 0);
     const meridiem = (match[3] ?? match[5] ?? '').toUpperCase();
@@ -642,32 +674,21 @@ export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'>
       hour = hour % 12 + (meridiem === 'PM' ? 12 : 0);
     }
     const totalMinutes = hour * 60 + minute;
-    const state = totalMinutes >= 300 && totalMinutes < 1110 ? 'DAY' : 'NIGHT';
-    states.push(state);
-    orderedCues.push({ index: match.index ?? 0, state });
+    narrativeCues.push({ index: match.index ?? 0, state: totalMinutes >= 300 && totalMinutes < 1110 ? 'DAY' : 'NIGHT' });
   }
-
   const dayCuePattern = /\b(?:day|daytime|daylight|morning|noon|afternoon|late\s+afternoon|sunrise|dawn|sunlight|sunlit)\b|မနက်(?:ပိုင်း|စောစော)?|နံနက်(?:ပိုင်း|စောစော)?|နေ့ခင်း|နေ့လယ်|နေ့အချိန်|နေ့ပိုင်း|မွန်းတည့်|မွန်းလွဲ|အရုဏ်(?:တက်)?|ညနေ(?:ခင်း|စောင်း)?/gi;
   const nightCuePattern = /\b(?:night|nighttime|evening|midnight|dusk|twilight|late\s+night|sunset|moonlight)\b|နေဝင်ရီတရော|ဆည်းဆာ|မှောင်ရီပျိုး|ညဉ့်နက်|ညဉ့်နက်|ညဉ့်|ညဉ့်|ညဘက်|ညပိုင်း|ညအချိန်|ညနက်|ညဦး|သန်းခေါင်ယံ|သန်းခေါင်|လရောင်|ည(?=$|[\s၊,.!?])/gi;
-  for (const match of value.matchAll(dayCuePattern)) {
-    states.push('DAY');
-    orderedCues.push({ index: match.index ?? 0, state: 'DAY' });
+  for (const match of narrativeText.matchAll(dayCuePattern)) narrativeCues.push({ index: match.index ?? 0, state: 'DAY' });
+  for (const match of narrativeText.matchAll(nightCuePattern)) narrativeCues.push({ index: match.index ?? 0, state: 'NIGHT' });
+  if (narrativeCues.length > 0) {
+    narrativeCues.sort((a, b) => a.index - b.index);
+    return [narrativeCues[narrativeCues.length - 1].state];
   }
-  for (const match of value.matchAll(nightCuePattern)) {
-    states.push('NIGHT');
-    orderedCues.push({ index: match.index ?? 0, state: 'NIGHT' });
+  if (canonicalTags.length > 0) {
+    canonicalTags.sort((a, b) => a.index - b.index);
+    return [canonicalTags[canonicalTags.length - 1].state];
   }
-
-  const uniqueStates = [...new Set(states)];
-  if (uniqueStates.length > 1 && /\b(?:time[- ]?lapse|eclipse|flashback|memory\s+of)\b|\bday\s*-\s*to\s*-\s*night\b|\bnight\s*-\s*to\s*-\s*day\b/i.test(value)) {
-    if (/\bday\s*-\s*to\s*-\s*night\b/i.test(value)) return ['NIGHT'];
-    if (/\bnight\s*-\s*to\s*-\s*day\b/i.test(value)) return ['DAY'];
-    orderedCues.sort((a, b) => a.index - b.index);
-    const resultingState = orderedCues.at(-1)?.state;
-    if (resultingState) return [resultingState];
-  }
-
-  return uniqueStates;
+  return [];
 }
 
 export function normalizeBlueprintSceneTimeCanon<T extends {
@@ -712,13 +733,9 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
       if (enforceSceneWeatherCanon) {
         const weatherTags = [...text.matchAll(/\[WEATHER:\s*([A-Z][A-Z_-]*)\]/gi)]
           .map((match) => match[1].toUpperCase());
-        const validWeatherStates = new Set(['CLEAR', 'OVERCAST', 'RAIN', 'STORM', 'FOG', 'SNOW', 'WINDY']);
-        const invalidWeatherTags = weatherTags.filter((state) => !validWeatherStates.has(state));
-        if (invalidWeatherTags.length) {
-          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} contains unsupported canonical weather tag(s): ${invalidWeatherTags.join(', ')}; repair before approval.`);
-        }
-        const explicitWeather = weatherTags;
-        text = text.replace(/\s*\[WEATHER:\s*(?:CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/gi, '').trim();
+        const validWeatherStates = new Set(['CLEAR', 'OVERCAST', 'RAIN', 'STORM', 'FOG', 'SNOW', 'WINDY', 'UNKNOWN']);
+        const explicitWeather = weatherTags.filter((state) => validWeatherStates.has(state));
+        text = text.replace(/\s*\[WEATHER:\s*[A-Z][A-Z_-]*\]/gi, '').trim();
         const cues: Array<[string, RegExp]> = [
           ['STORM', /မိုးသက်လေပြင်း|မိုးခြိမ်း|မိုးကြိုး|လျှပ်စီး|မုန်တိုင်း|\b(?:thunderstorm|thunder|lightning|storm|squall)\b/i],
           ['RAIN', /မိုးမှုန်|မိုးရွာ|မိုးဖွဲ|မိုးစို|မိုးသည်း|စိုစွတ်|\b(?:rain|rainy|raining|drizzle|drizzly|shower|showers|wet weather)\b/i],
@@ -728,20 +745,15 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
           ['WINDY', /လေပြင်း|လေတိုက်|လေအေး|\b(?:wind|windy|strong wind|cold wind|breezy)\b/i],
           ['CLEAR', /တိမ်ကင်းစင်|နေသာ|နေပူ|ပူပြင်း|ခြောက်သွေ့|\b(?:clear sky|clear weather|sunny|sunshine|hot|dry weather)\b/i],
         ];
-        const detected = cues.filter(([, pattern]) => pattern.test(text)).map(([state]) => state);
-        const allWeatherStates = [...new Set([...explicitWeather, ...detected])];
-        const stormPresent = allWeatherStates.includes('STORM');
-        const stormCompatible = allWeatherStates.every((state) => state === 'STORM' || state === 'RAIN' || state === 'WINDY');
-        const detectedStates = stormPresent && stormCompatible
-          ? ['STORM']
-          : allWeatherStates;
-        if (detectedStates.length !== 1) {
-          const reason = detectedStates.length > 1
-            ? `conflicting weather cues (${detectedStates.join(', ')})`
-            : 'missing an explicit weather cue';
-          throw new Error(`Blueprint Chapter ${chapter.chapter_id} Scene ${index + 1} has ${reason}; add one canonical weather state before approval.`);
-        }
-        weatherState = detectedStates[0];
+        const detected = cues.flatMap(([state, pattern]) =>
+          [...text.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))]
+            .map((match) => ({ state, index: match.index ?? 0 }))
+        ).sort((a, b) => a.index - b.index);
+        weatherState = detected.length > 0
+          ? detected[detected.length - 1].state
+          : explicitWeather.length > 0
+            ? explicitWeather[explicitWeather.length - 1]
+            : 'UNKNOWN';
         weatherStates.push(weatherState);
       }
 
@@ -766,7 +778,7 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
   }
   if (enforceSceneWeatherCanon && weatherStates.length) {
     const perChapter = next.chapter_outlines.map((chapter) =>
-      `${chapter.chapter_id}: ${(chapter.important_scenes ?? []).map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
+      `${chapter.chapter_id}: ${(chapter.important_scenes ?? []).map((scene) => /\[WEATHER:\s*(CLEAR|OVERCAST|RAIN|STORM|FOG|SNOW|WINDY|UNKNOWN)\]/.exec(String(scene))?.[1] ?? '').join(', ')}`
     );
     normalizedAtmosphere += `\nApproved Blueprint scene weather canon: ${perChapter.join('; ')}`;
   }
@@ -835,7 +847,7 @@ export function applyGeneratedStoryBlueprint(
       ...(generatedVisualStyle ? { art_visual_style: generatedVisualStyle } : {}),
     },
   };
-  let constructed = buildBlueprintFromProjectFields(next, normalizedPayload);
+  let constructed = normalizeBlueprintVisualDirection(buildBlueprintFromProjectFields(next, normalizedPayload));
   constructed.current_version_number = newVersionNum;
   constructed.status = 'under_review';
   // Preserve existing verified canon pointer while new draft is under review!
@@ -1572,8 +1584,9 @@ export function validateBlueprintReadyForApproval(
   if (!bp) {
     return { valid: false, reason: 'Story Blueprint has not been generated yet.' };
   }
+  const normalizedBlueprint = normalizeBlueprintVisualDirection(bp);
   try {
-    assertBlueprintSchema(bp, 'Story Blueprint approval', { requireComplete: true });
+    assertBlueprintSchema(normalizedBlueprint, 'Story Blueprint approval', { requireComplete: true });
   } catch (error) {
     return { valid: false, reason: error instanceof Error ? error.message : 'Story Blueprint schema is invalid.' };
   }
@@ -1589,7 +1602,7 @@ export function validateBlueprintReadyForApproval(
   if (!bp.ending_architecture.planned_ending.trim()) {
     return { valid: false, reason: 'Blueprint Ending Architecture is required.' };
   }
-  const mainInfo = bp.main_story_info as BlueprintMainStoryInfo & {
+  const mainInfo = normalizedBlueprint.main_story_info as BlueprintMainStoryInfo & {
     art_visual_style?: string;
     visual_style?: string;
     animation_style?: string;
@@ -1602,16 +1615,16 @@ export function validateBlueprintReadyForApproval(
       reason: 'Blueprint requires an explicit art_visual_style (or visual_style/animation_style) separate from prose writing_style.',
     };
   }
-  if (!/(anime|manga|cartoon|toon|watercolou?r|photoreal(?:istic)?|hyperreal(?:istic)?|film\s*noir|\b2d\b|two[- ]dimensional|\b3d\b|three[- ]dimensional|cgi|stop[- ]motion)/i.test(visualStyle)) {
+  if (!/(anime|manga|cartoon|toon|watercolou?r|photoreal(?:istic)?|hyperreal(?:istic)?|film\s*noir|\b2d\b|two[- ]dimensional|\b3d\b|three[- ]dimensional|cgi|stop[- ]motion|hand[- ]drawn|hand[- ]painted|cel(?:[- ]shaded)?|live[- ]action|animation|illustration|graphic novel)/i.test(visualStyle)) {
     return {
       valid: false,
       reason: 'Blueprint art/visual style must identify a concrete medium or recognizable visual treatment (for example live-action photorealistic, film noir, 2D, 3D CGI, anime, watercolor, or stop-motion).',
     };
   }
   const visualStyleCompleteness = [
-    { label: 'lighting direction', pattern: /light(?:ing)?|illumination|lantern|tungsten|candle|neon|sunlight|moonlight/i },
-    { label: 'camera/film aesthetic', pattern: /camera|lens|35mm|anamorphic|film|cinematic|depth of field|dof/i },
-    { label: 'color palette', pattern: /colou?r|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted/i },
+    { label: 'lighting direction', pattern: /light(?:ing)?|illumination|illuminance|sunlit|sunlight|moonlight|golden[- ]hour|backlit|backlight|rim[- ]light|soft[- ]light|diffuse|tungsten|lantern|candle|neon|glow|အလင်း|မီးအိမ်|နေရောင်|လရောင်/i },
+    { label: 'camera/film aesthetic', pattern: /camera|lens|35mm|50mm|85mm|anamorphic|film|cinema|depth of field|dof|framing|wide[- ]angle|close[- ]up|overhead|handheld|tracking shot|ကင်မရာ|မှန်ဘီလူး|ရိုက်ကွင်း/i },
+    { label: 'color palette', pattern: /\bcolou?r\b|chromatic|hue|tonal|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted|pastel|earthy|warm tones|cool tones|အရောင်|ရောင်စဉ်/i },
   ];
   const missingVisualElements = visualStyleCompleteness
     .filter(({ pattern }) => !pattern.test(visualStyle))
@@ -1629,7 +1642,7 @@ export function validateBlueprintReadyForApproval(
     return { valid: false, reason: 'Blueprint requires at least one chapter outline.' };
   }
   try {
-    normalizeBlueprintSceneTimeCanon(bp);
+    normalizeBlueprintSceneTimeCanon(normalizedBlueprint);
   } catch (error) {
     return { valid: false, reason: error instanceof Error ? error.message : 'Blueprint scene time canon is invalid.' };
   }
@@ -1671,12 +1684,56 @@ export async function generateBlueprintDraftWithCanonRepair(
     }
 
     const candidate = applyGeneratedStoryBlueprint(project, payload, reason);
-    const timeCanonRequired = /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
-      candidate.story_blueprint?.world_building.atmosphere_and_culture ?? ''
-    );
-    // Legacy/custom generators without the strict scene-time marker retain their existing
-    // manual-review path; newly generated Direct API payloads always carry this marker.
-    if (!timeCanonRequired) return candidate;
+    const sourceAtmosphere = [
+      payload.world_building?.atmosphere_and_culture ?? '',
+      project.story_blueprint?.world_building.atmosphere_and_culture ?? '',
+      candidate.story_blueprint?.world_building.atmosphere_and_culture ?? '',
+    ].join('\n');
+    const requiresSceneTimeCanon =
+      /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(sourceAtmosphere);
+    const requiresSceneWeatherCanon =
+      /Approved Blueprint scene weather canon:|Blueprint scene weather canon required: true/.test(sourceAtmosphere);
+    const sceneCanonRequired = requiresSceneTimeCanon || requiresSceneWeatherCanon;
+    // Carry the source requirements onto this new under-review draft only. The prior
+    // approved version/hash remains immutable even when payload reconstruction omits flags.
+    if (sceneCanonRequired && candidate.story_blueprint) {
+      const draftAtmosphere = candidate.story_blueprint.world_building.atmosphere_and_culture;
+      candidate.story_blueprint.world_building.atmosphere_and_culture = [
+        draftAtmosphere,
+        ...(requiresSceneTimeCanon && !/Blueprint scene time canon required: true/.test(draftAtmosphere)
+          ? ['Blueprint scene time canon required: true'] : []),
+        ...(requiresSceneWeatherCanon && !/Blueprint scene weather canon required: true/.test(draftAtmosphere)
+          ? ['Blueprint scene weather canon required: true'] : []),
+      ].filter(Boolean).join('\n');
+      try {
+        let normalized = normalizeBlueprintSceneTimeCanon(
+          normalizeBlueprintVisualDirection(candidate.story_blueprint)
+        );
+        const draftVersion = normalized.versions.find(
+          (version) => version.version_number === normalized.current_version_number
+        );
+        if (draftVersion) {
+          normalized.versions = normalized.versions.map((version) =>
+            version.version_id === draftVersion.version_id
+              ? stampVersionHash({
+                  ...draftVersion,
+                  main_story_info: structuredClone(normalized.main_story_info),
+                  story_structure: structuredClone(normalized.story_structure),
+                  character_architecture: structuredClone(normalized.character_architecture),
+                  world_building: structuredClone(normalized.world_building),
+                  plot_architecture: structuredClone(normalized.plot_architecture),
+                  ending_architecture: structuredClone(normalized.ending_architecture),
+                  chapter_outlines: structuredClone(normalized.chapter_outlines),
+                })
+              : version
+          );
+        }
+        candidate.story_blueprint = normalized;
+      } catch {
+        // Validation below reports the exact actionable failure and controls the retry.
+      }
+    }
+    if (!sceneCanonRequired) return candidate;
 
     const validation = validateBlueprintReadyForApproval(candidate);
     if (validation.valid) return candidate;
@@ -1698,7 +1755,7 @@ export function approveStoryBlueprintTransaction(
   const ts = isoNow();
   let baseBp =
     next.story_blueprint ?? buildBlueprintFromProjectFields(next);
-  baseBp = normalizeBlueprintSceneTimeCanon(baseBp);
+  baseBp = normalizeBlueprintSceneTimeCanon(normalizeBlueprintVisualDirection(baseBp));
 
   next.story_blueprint = baseBp;
   const check = validateBlueprintReadyForApproval(next);

@@ -821,11 +821,13 @@ test('Blueprint scene-time normalization maps English and Burmese cues and rejec
 
   const conflicting = structuredClone(blueprint);
   conflicting.chapter_outlines[0].important_scenes = ['Sunrise meeting that continues until midnight'];
-  assert.throws(() => normalizeBlueprintSceneTimeCanon(conflicting), /conflicting DAY\/NIGHT cues/);
+  const normalizedConflict = normalizeBlueprintSceneTimeCanon(conflicting);
+  assert.match(String(normalizedConflict.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\]$/);
 
   const lightingConflict = structuredClone(blueprint);
   lightingConflict.chapter_outlines[0].important_scenes = ['Sunlight in the room while moonlight fills the window'];
-  assert.throws(() => normalizeBlueprintSceneTimeCanon(lightingConflict), /conflicting DAY\/NIGHT cues/);
+  const normalizedLightingConflict = normalizeBlueprintSceneTimeCanon(lightingConflict);
+  assert.match(String(normalizedLightingConflict.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\]$/);
 
   const missing = structuredClone(blueprint);
   missing.chapter_outlines[0].important_scenes = ['A quiet room with an old desk'];
@@ -868,15 +870,18 @@ test('Blueprint weather and expanded time canon normalize Burmese and clock-time
 
   const missingWeather = structuredClone(blueprint);
   missingWeather.chapter_outlines[0]!.important_scenes![0] = 'အရုဏ်တက် 06:00 AM တွင် ဆိုင်ဖွင့်ခြင်း';
-  assert.throws(() => normalizeBlueprintSceneTimeCanon(missingWeather), /missing an explicit weather cue/);
+  const normalizedMissingWeather = normalizeBlueprintSceneTimeCanon(missingWeather);
+  assert.match(String(normalizedMissingWeather.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[WEATHER: UNKNOWN\]$/);
 
   const conflictingWeather = structuredClone(blueprint);
   conflictingWeather.chapter_outlines[0]!.important_scenes![0] = 'မနက်ပိုင်းတွင် မိုးမှုန်ကျနေပြီး နေပူနေသည်';
-  assert.throws(() => normalizeBlueprintSceneTimeCanon(conflictingWeather), /conflicting weather cues/);
+  const normalizedConflictingWeather = normalizeBlueprintSceneTimeCanon(conflictingWeather);
+  assert.match(String(normalizedConflictingWeather.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[WEATHER: CLEAR\]$/);
 
   const invalidWeatherTag = structuredClone(blueprint);
   invalidWeatherTag.chapter_outlines[0]!.important_scenes![0] = '06:00 AM at the station [WEATHER: HAIL]';
-  assert.throws(() => normalizeBlueprintSceneTimeCanon(invalidWeatherTag), /unsupported canonical weather tag/);
+  const normalizedUnsupportedWeather = normalizeBlueprintSceneTimeCanon(invalidWeatherTag);
+  assert.match(String(normalizedUnsupportedWeather.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[WEATHER: UNKNOWN\]$/);
 
   assert.match(BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, /\[WEATHER: CLEAR\]/);
   assert.match(BLUEPRINT_SCENE_WEATHER_CANON_PROMPT_RULES, /မိုးမှုန်/);
@@ -898,7 +903,7 @@ test('generated Blueprint with unresolved scene time remains an unapproved repai
   assert.equal(draft.story_blueprint!.approved_version_id, null);
 });
 
-test('Blueprint approval blocks missing or conflicting scene time canon before approval', () => {
+test('Blueprint approval blocks missing time and normalizes DAY/NIGHT conflicts', () => {
   const missing = seedReadyBlueprintProject();
   missing.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   missing.story_blueprint!.chapter_outlines[0].important_scenes = ['A quiet room'];
@@ -908,7 +913,9 @@ test('Blueprint approval blocks missing or conflicting scene time canon before a
   const conflicting = seedReadyBlueprintProject();
   conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise in the evening after midnight'];
-  assert.throws(() => approveStoryBlueprintTransaction(conflicting), /conflicting DAY\/NIGHT cues/);
+  conflicting.story_blueprint!.chapter_outlines[1].important_scenes = ['Night at the newspaper archive'];
+  const normalizedConflict = approveStoryBlueprintTransaction(conflicting);
+  assert.match(String(normalizedConflict.story_blueprint!.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\]$/);
   assert.equal(conflicting.story_blueprint!.approved_version_id, null);
 });
 
@@ -921,7 +928,7 @@ test('Smart scene-time resolver allows intentional transitions and selects the r
   assert.deepEqual(resolveCanonicalTimeOfDay('An eclipse begins in daylight and ends under moonlight'), ['NIGHT']);
 });
 
-test('Smart scene-time normalization accepts explicit transitions but still rejects unexplained static contradictions', () => {
+test('Smart scene-time normalization accepts transitions and normalizes static contradictions', () => {
   const intentional = buildBlueprintFromProjectFields(seedReadyBlueprintProject());
   intentional.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   for (const chapter of intentional.chapter_outlines) chapter.important_scenes = ['Morning at the old bookshop'];
@@ -933,16 +940,17 @@ test('Smart scene-time normalization accepts explicit transitions but still reje
   unexplained.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   for (const chapter of unexplained.chapter_outlines) chapter.important_scenes = ['Morning at the old bookshop'];
   unexplained.chapter_outlines[0].important_scenes = ['A static room at sunrise under midnight moonlight'];
-  assert.throws(() => normalizeBlueprintSceneTimeCanon(unexplained), /conflicting DAY\/NIGHT cues/);
+  const normalizedUnexplained = normalizeBlueprintSceneTimeCanon(unexplained);
+  assert.match(String(normalizedUnexplained.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\]$/);
 });
 
-test('Blueprint approval rejects genuine DAY/NIGHT conflicts but ignores non-time substrings', () => {
+test('Blueprint approval normalizes DAY/NIGHT cue mismatches and ignores non-time substrings', () => {
   const conflicting = seedReadyBlueprintProject();
   conflicting.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   conflicting.story_blueprint!.chapter_outlines[0].important_scenes = ['Sunrise meeting that continues until midnight'];
+  conflicting.story_blueprint!.chapter_outlines[1].important_scenes = ['Night at the newspaper archive'];
   const rejected = validateBlueprintReadyForApproval(conflicting);
-  assert.equal(rejected.valid, false);
-  assert.match(rejected.reason ?? '', /conflicting DAY\/NIGHT cues/);
+  assert.equal(rejected.valid, true, rejected.reason);
 
   const nonTimeWords = seedReadyBlueprintProject();
   nonTimeWords.story_blueprint!.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
@@ -953,14 +961,14 @@ test('Blueprint approval rejects genuine DAY/NIGHT conflicts but ignores non-tim
   assert.equal(accepted.valid, true, accepted.reason);
 });
 
-test('Blueprint canon repair retries exactly once with the exact validation error and fails closed if unresolved', async () => {
+test('Blueprint canon repair retries once for missing scene time and remains fail-closed', async () => {
   const project = seedReadyBlueprintProject();
   const conflictingPayload = buildBlueprintFromProjectFields(project);
   conflictingPayload.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true';
   conflictingPayload.chapter_outlines = conflictingPayload.chapter_outlines.map((chapter, index) => ({
     ...chapter,
     important_scenes: [index === 0
-      ? 'Sunrise meeting that continues until midnight'
+      ? 'A quiet room without a time cue'
       : 'Morning at the old bookshop'],
   }));
   const repairedPayload = structuredClone(conflictingPayload);
@@ -979,7 +987,7 @@ test('Blueprint canon repair retries exactly once with the exact validation erro
   assert.equal(successfulAttempts, 2);
   assert.equal(
     repairFeedback,
-    'Blueprint Chapter CH_001 Scene 1 has conflicting DAY/NIGHT cues; add one unambiguous time state before approval.'
+    'Blueprint Chapter CH_001 Scene 1 has missing an explicit time-of-day cue; add one unambiguous time state before approval.'
   );
   assert.equal(validateBlueprintReadyForApproval(repairedProject!).valid, true);
 
@@ -989,7 +997,7 @@ test('Blueprint canon repair retries exactly once with the exact validation erro
       failedAttempts += 1;
       return conflictingPayload;
     }),
-    /Blueprint Chapter CH_001 Scene 1 has conflicting DAY\/NIGHT cues; add one unambiguous time state before approval/
+    /Blueprint Chapter CH_001 Scene 1 has missing an explicit time-of-day cue; add one unambiguous time state before approval/
   );
   assert.equal(failedAttempts, 2);
 });
@@ -1056,10 +1064,10 @@ test('generated Blueprint style updates never mutate an existing approved versio
   assert.deepEqual(draft.story_blueprint!.versions[0], approvedVersion);
   assert.equal(draft.story_blueprint!.approved_content_hash, approvedHash);
   assert.equal(draft.story_blueprint!.approved_version_id, approvedBlueprint.approved_version_id);
-  assert.equal(
-    (draft.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style,
-    '2D watercolor animation, hand-painted paper texture, soft diffuse window light, and a muted indigo-ochre palette.'
-  );
+  const normalizedDraftStyle = (draft.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style as string;
+  assert.match(normalizedDraftStyle, /^2D watercolor animation, hand-painted paper texture/);
+  assert.match(normalizedDraftStyle, /Lighting direction: soft diffuse window light/);
+  assert.match(normalizedDraftStyle, /Color palette:/);
 });
 
 test('Process 02 accepts normalized Approved Blueprint DAY/NIGHT canon without weakening Environment Identity Lock', () => {
@@ -1183,4 +1191,71 @@ test('character identity generation schemas keep Burmese display names optional 
   assert.match(blueprintSchema, /art_visual_style/);
   assert.match(blueprintSchema, /"name"/);
   assert.match(blueprintSchema, /localized_name_my/);
+});
+
+test('Blueprint visual aliases and lighting/camera/palette synonyms normalize without using writing_style', () => {
+  const project = seedReadyBlueprintProject();
+  const payload = buildBlueprintFromProjectFields(project);
+  const mainInfo = payload.main_story_info as unknown as Record<string, unknown>;
+  delete mainInfo.art_visual_style;
+  mainInfo.visual_style = 'Anime-inspired hand-painted cel art with golden-hour illumination, wide-angle framing, and earthy ochre-indigo hues';
+
+  const generated = applyGeneratedStoryBlueprint(project, payload);
+  const style = (generated.story_blueprint!.main_story_info as unknown as Record<string, unknown>).art_visual_style as string;
+  assert.match(style, /Anime-inspired/);
+  assert.match(style, /Lighting direction:/);
+  assert.match(style, /Camera\/film aesthetic:/);
+  assert.match(style, /Color palette:/);
+  assert.equal(validateBlueprintReadyForApproval(generated).valid, true);
+});
+
+test('Blueprint scene canon normalizes stale DAY/NIGHT and English/Burmese weather tags chronologically', () => {
+  const blueprint = structuredClone(seedReadyBlueprintProject().story_blueprint!);
+  blueprint.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true\nBlueprint scene weather canon required: true';
+  blueprint.chapter_outlines[0].important_scenes = [
+    'Sunrise at the station, then midnight at the archive [DAY] [WEATHER: CLEAR], followed by rain',
+    'ညဉ့်နက်တွင် စာဖတ်ပြီး မနက်ပိုင်းတွင် ဆိုင်ဖွင့်သည် [NIGHT] [WEATHER: FOG]၊ နောက်ဆုံး မိုးမှုန်ကျသည်',
+  ];
+  blueprint.chapter_outlines[1].important_scenes = [
+    '06:00 AM at the bridge, drizzle begins [NIGHT] [WEATHER: CLEAR]',
+  ];
+  const normalized = normalizeBlueprintSceneTimeCanon(blueprint);
+  assert.deepEqual(normalized.chapter_outlines[0].important_scenes, [
+    'Sunrise at the station, then midnight at the archive, followed by rain [NIGHT] [WEATHER: RAIN]',
+    'ညဉ့်နက်တွင် စာဖတ်ပြီး မနက်ပိုင်းတွင် ဆိုင်ဖွင့်သည်၊ နောက်ဆုံး မိုးမှုန်ကျသည် [DAY] [WEATHER: RAIN]',
+  ]);
+  assert.deepEqual(normalized.chapter_outlines[1].important_scenes, [
+    '06:00 AM at the bridge, drizzle begins [DAY] [WEATHER: RAIN]',
+  ]);
+  assert.deepEqual(normalized.chapter_outlines.map((chapter) => chapter.chapter_id), blueprint.chapter_outlines.map((chapter) => chapter.chapter_id));
+});
+
+test('Blueprint draft auto-normalization preserves approved hash, Character IDs, and Chapter ordering', async () => {
+  const source = seedReadyBlueprintProject();
+  const approved = approveStoryBlueprintTransaction(source);
+  const approvedVersion = resolveApprovedBlueprintVersion(approved.story_blueprint);
+  assert.ok(approvedVersion);
+  const approvedHash = approvedVersion.content_hash;
+  const approvedVersionSnapshot = structuredClone(approvedVersion);
+  const characterIds = approved.story_blueprint!.character_architecture.map((character) => character.character_id);
+  const chapterIds = approved.story_blueprint!.chapter_outlines.map((chapter) => chapter.chapter_id);
+  const payload = buildBlueprintFromProjectFields(approved);
+  payload.world_building.atmosphere_and_culture += '\nBlueprint scene time canon required: true\nBlueprint scene weather canon required: true';
+  payload.chapter_outlines = payload.chapter_outlines.map((chapter, index) => ({
+    ...chapter,
+    important_scenes: [index === 0
+      ? 'Sunrise then midnight at the station [DAY] [WEATHER: CLEAR]'
+      : 'မနက်ပိုင်းတွင် မှတ်တမ်းရှာပြီး မိုးမှုန်ကျသည် [NIGHT] [WEATHER: FOG]'],
+  }));
+  const draft = await generateBlueprintDraftWithCanonRepair(approved, async () => payload);
+  assert.ok(draft?.story_blueprint);
+  assert.equal(draft.story_blueprint.status, 'under_review');
+  assert.equal(draft.story_blueprint.approved_content_hash, approvedHash);
+  assert.equal(resolveApprovedBlueprintVersion(draft.story_blueprint)?.content_hash, approvedHash);
+  assert.deepEqual(draft.story_blueprint.versions.find((version) => version.version_id === approvedVersion.version_id), approvedVersionSnapshot);
+  assert.deepEqual(draft.story_blueprint.character_architecture.map((character) => character.character_id), characterIds);
+  assert.deepEqual(draft.story_blueprint.chapter_outlines.map((chapter) => chapter.chapter_id), chapterIds);
+  assert.deepEqual(draft.story_blueprint.chapter_outlines.map((chapter) => chapter.chapter_number), [1, 2]);
+  assert.match(String(draft.story_blueprint.chapter_outlines[0]?.important_scenes?.[0] ?? ''), /\[NIGHT\] \[WEATHER: CLEAR\]$/);
+  assert.match(String(draft.story_blueprint.chapter_outlines[1]?.important_scenes?.[0] ?? ''), /\[DAY\] \[WEATHER: RAIN\]$/);
 });
