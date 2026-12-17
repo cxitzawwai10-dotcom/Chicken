@@ -1991,7 +1991,7 @@ test('Process 02 soft-passes short and varied prompts while retaining structural
 
   const languageProject = createEmptyProject('PROJECT_STAGE13_LANGUAGE_SOFT_PASS', 'Language heuristic');
   languageProject.story_input.language = 'myanmar';
-  languageProject.scenes = [scene];
+  languageProject.scenes = [{ ...scene, dialogue: [] }];
   const languageSoftPass = validateShotForAutomation({
     ...shot,
     first_frame_prompt: 'မိုးရွာသော လမ်း',
