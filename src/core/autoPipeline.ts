@@ -481,7 +481,7 @@ export function carryForwardCinematicContinuityFindings<T extends {
   severity: 'CRITICAL' | 'MAJOR' | 'MINOR' | 'AMBIGUITY';
 }>(findings: T[]): T[] {
   return findings.map((finding) => finding.severity === 'CRITICAL'
-    ? { ...finding, severity: 'MAJOR' as const }
+    ? { ...finding, severity: 'MAJOR' as const } as T
     : finding);
 }
 
