@@ -747,7 +747,6 @@ export function normalizeBlueprintSceneTimeCanon<T extends {
             ? explicitWeather[explicitWeather.length - 1]
             : 'UNKNOWN';
         weatherStates.push(weatherState);
-        weatherStates.push(weatherState);
       }
 
       const suffixes = [
@@ -1577,8 +1576,9 @@ export function validateBlueprintReadyForApproval(
   if (!bp) {
     return { valid: false, reason: 'Story Blueprint has not been generated yet.' };
   }
+  const normalizedBlueprint = normalizeBlueprintVisualDirection(bp);
   try {
-    assertBlueprintSchema(bp, 'Story Blueprint approval', { requireComplete: true });
+    assertBlueprintSchema(normalizedBlueprint, 'Story Blueprint approval', { requireComplete: true });
   } catch (error) {
     return { valid: false, reason: error instanceof Error ? error.message : 'Story Blueprint schema is invalid.' };
   }
@@ -1594,7 +1594,7 @@ export function validateBlueprintReadyForApproval(
   if (!bp.ending_architecture.planned_ending.trim()) {
     return { valid: false, reason: 'Blueprint Ending Architecture is required.' };
   }
-  const normalizedBlueprint = normalizeBlueprintVisualDirection(bp);\n  const mainInfo = normalizedBlueprint.main_story_info as BlueprintMainStoryInfo & {
+  const mainInfo = normalizedBlueprint.main_story_info as BlueprintMainStoryInfo & {
     art_visual_style?: string;
     visual_style?: string;
     animation_style?: string;
