@@ -59,6 +59,115 @@ export type ChapterContinuityFinding = {
   resolved: boolean;
 };
 
+export type FreeModelRequestDiagnostic = {
+  timestamp: string; runId: string; commitSha: string; model: string; mode: string;
+  stageName: string; attemptIndex: number; promptChars: number;
+  maxTokens: number | null; maxTokensStatus: 'sent' | 'omitted';
+  httpStatus: number | null; latencyMs: number; finishReason: string | null;
+  inputTokens: number | null; outputTokens: number | null; totalTokens: number | null;
+  responsePreview: string; error: string | null; abortOrTimeout: string | null;
+  retryTrigger: string;
+};
+export type FreeModelRunSummary = {
+  runNumber: number | null; runId: string; timestamp: string; commitSha: string;
+  model: string; mode: string; status: 'success' | 'failed'; failedStage: string | null;
+  totalRequests: number; totalInputTokens: number; totalOutputTokens: number;
+  durationMs: number; exactError: string | null;
+};
+export function sanitizeFreeModelDiagnosticText(value: string, secret = activeFreeModelSecret): string {
+  return (secret ? value.replaceAll(secret, '[REDACTED]') : value)
+    .replace(/\\bBearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
+    .replace(/\\b(?:fm_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,})\\b/g, '[REDACTED]')
+    .replace(/((?:api[_-]?key|access[_-]?token|secret|authorization)\\s*[:=]\\s*)["']?[^\\s,"'}]+/gi, '$1[REDACTED]')
+    .replace(/(https?:\\/\\/)[^/@\\s]+:[^/@\\s]+@/gi, '$1[REDACTED]@');
+}
+function textContent(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map((part) => {
+    const item = asRecord(part);
+    return typeof item?.text === 'string' ? item.text : '';
+  }).join('');
+  return '';
+}
+function extractDiagnosticResponsePreview(value: string): string {
+  const snippets: string[] = [];
+  for (const line of value.split(/\\r?\\n/)) {
+    const raw = line.startsWith('data:') ? line.slice(5).trim() : line.trim();
+    if (!raw || raw === '[DONE]') continue;
+    try {
+      const event = JSON.parse(raw) as Record<string, unknown>;
+      const choices = Array.isArray(event.choices) ? event.choices.map(asRecord).filter(Boolean) : [];
+      for (const choice of choices) {
+        const message = asRecord(choice?.message), delta = asRecord(choice?.delta);
+        const content = textContent(message?.content ?? delta?.content);
+        if (content) snippets.push(content);
+      }
+      if (typeof event.error === 'string') snippets.push(event.error);
+      else if (event.error && typeof event.error === 'object') {
+        const message = asRecord(event.error)?.message;
+        if (typeof message === 'string') snippets.push(message);
+      }
+    } catch { if (!line.startsWith('data:')) snippets.push(raw); }
+  }
+  return snippets.join('').slice(0, 500);
+}
+export function buildFreeModelRequestDiagnostic(input: {
+  timestamp?: string; runId?: string; commitSha?: string; model: string; mode: string;
+  stageName: string; attemptIndex: number; requestBody?: string; httpStatus?: number | null;
+  latencyMs: number; responseText?: string; error?: string | null; retryTrigger?: string;
+}): FreeModelRequestDiagnostic {
+  let body: Record<string, unknown> = {};
+  try { body = asRecord(JSON.parse(input.requestBody ?? '{}')) ?? {}; } catch { /* Non-JSON request body. */ }
+  const messages = Array.isArray(body.messages) ? body.messages.map(asRecord).filter(Boolean) : [];
+  const systemText = [body.systemInstruction, ...messages.filter((m) => m?.role === 'system').map((m) => m?.content)].map(textContent).join('');
+  const userText = [body.prompt, ...messages.filter((m) => m?.role === 'user').map((m) => m?.content)].map(textContent).join('');
+  const usage = usageFromText(input.responseText ?? '');
+  const maxTokensValue = body.max_tokens ?? body.max_completion_tokens;
+  const rawError = input.error ?? '';
+  const abortOrTimeout = /abort|cancel|timed?\\s*out|timeout/i.test(rawError) ? rawError : null;
+  return {
+    timestamp: input.timestamp ?? new Date().toISOString(),
+    runId: input.runId ?? process.env.GITHUB_RUN_ID ?? 'local',
+    commitSha: input.commitSha ?? process.env.GITHUB_SHA ?? 'unknown',
+    model: input.model, mode: input.mode, stageName: input.stageName,
+    attemptIndex: input.attemptIndex, promptChars: systemText.length + userText.length,
+    maxTokens: typeof maxTokensValue === 'number' ? maxTokensValue : null,
+    maxTokensStatus: typeof maxTokensValue === 'number' ? 'sent' : 'omitted',
+    httpStatus: input.httpStatus ?? null, latencyMs: input.latencyMs,
+    finishReason: finishReasonFromText(input.responseText ?? ''),
+    inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, totalTokens: usage.totalTokens,
+    responsePreview: sanitizeFreeModelDiagnosticText(extractDiagnosticResponsePreview(input.responseText ?? '').slice(0, 500)),
+    error: rawError ? sanitizeFreeModelDiagnosticText(rawError) : null,
+    abortOrTimeout: abortOrTimeout ? sanitizeFreeModelDiagnosticText(abortOrTimeout) : null,
+    retryTrigger: input.retryTrigger ?? (input.attemptIndex > 1
+      ? 'Subsequent provider dispatch observed; caller-level retry reason is not exposed by fetch instrumentation.'
+      : 'Initial provider dispatch'),
+  };
+}
+export function buildFreeModelRunSummary(input: {
+  runNumber?: number | null; runId?: string; timestamp?: string; commitSha?: string;
+  model: string; mode: string; status: 'success' | 'failed'; stages: StageRecord[];
+  requestDiagnostics: FreeModelRequestDiagnostic[]; durationMs: number; exactError?: string | null;
+}): FreeModelRunSummary {
+  const sum = (key: 'inputTokens' | 'outputTokens') => input.requestDiagnostics.reduce((total, item) => total + (item[key] ?? 0), 0);
+  return {
+    runNumber: input.runNumber ?? (process.env.GITHUB_RUN_NUMBER ? Number(process.env.GITHUB_RUN_NUMBER) : null),
+    runId: input.runId ?? process.env.GITHUB_RUN_ID ?? 'local',
+    timestamp: input.timestamp ?? new Date().toISOString(),
+    commitSha: input.commitSha ?? process.env.GITHUB_SHA ?? 'unknown',
+    model: input.model, mode: input.mode, status: input.status,
+    failedStage: input.stages.find((stage) => stage.status === 'failed')?.name ?? null,
+    totalRequests: input.requestDiagnostics.length,
+    totalInputTokens: sum('inputTokens'), totalOutputTokens: sum('outputTokens'),
+    durationMs: input.durationMs,
+    exactError: input.exactError ? sanitizeFreeModelDiagnosticText(input.exactError) : null,
+  };
+}
+export function formatFreeModelHistoryMarkdownRow(summary: FreeModelRunSummary): string {
+  const cell = (value: unknown) => String(value ?? '—').replace(/\\|/g, '\\\\|').replace(/[\\r\\n]+/g, ' ');
+  return `| ${cell(summary.runNumber)} | ${cell(summary.runId)} | ${cell(summary.timestamp)} | ${cell(summary.commitSha)} | ${cell(summary.model)} | ${cell(summary.mode)} | ${cell(summary.status)} | ${cell(summary.failedStage)} | ${summary.totalRequests} | ${summary.totalInputTokens} | ${summary.totalOutputTokens} | ${summary.durationMs} | ${cell(summary.exactError)} |`;
+}
+
 function sanitizeDiagnosticText(value: string): string {
   return redactFreeModelSecret(value)
     .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [REDACTED]')
@@ -235,6 +344,12 @@ type StageRecord = {
   error?: string;
 };
 type RequestCapture = { status: number; stageName: string; usagePromise: Promise<Usage>; finishReasonPromise: Promise<string | null> };
+const requestDiagnostics: FreeModelRequestDiagnostic[] = [];
+const pendingRequestLogs: Promise<void>[] = [];
+const stageAttemptCounters = new Map<string, number>();
+let activeE2EModel = 'unknown';
+let activeE2EMode = 'unknown';
+let e2eRunStartedAt = 0;
 const ZERO_USAGE: Usage = { inputTokens: null, outputTokens: null, totalTokens: null };
 const stages: StageRecord[] = [];
 const captures: RequestCapture[] = [];
@@ -445,12 +560,47 @@ function finishReasonFromText(text: string): string | null {
 function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
   const budgetedFetch = createBudgetedFetch(baseFetch, activeE2ERequestBudget, () => activeE2EStageName);
   return async (input, init) => {
-    const response = await budgetedFetch(input, init);
+    const stageName = activeE2EStageName || 'Unassigned';
+    const attemptIndex = (stageAttemptCounters.get(stageName) ?? 0) + 1;
+    stageAttemptCounters.set(stageName, attemptIndex);
+    const startedAt = Date.now();
+    const requestBody = typeof init?.body === 'string' ? init.body : '';
+    let response: Response;
+    try {
+      response = await budgetedFetch(input, init);
+    } catch (error) {
+      const diagnostic = buildFreeModelRequestDiagnostic({
+        model: activeE2EModel, mode: activeE2EMode, stageName, attemptIndex,
+        requestBody, latencyMs: Date.now() - startedAt,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      requestDiagnostics.push(diagnostic);
+      pendingRequestLogs.push(appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\\n`, 'utf8'));
+      throw error;
+    }
     const bodyCopy = response.clone();
     const responseTextPromise = bodyCopy.text();
     const usagePromise = responseTextPromise.then(usageFromText).catch(() => ZERO_USAGE);
     const finishReasonPromise = responseTextPromise.then(finishReasonFromText).catch(() => null);
-    captures.push({ status: response.status, stageName: activeE2EStageName || 'Unassigned', usagePromise, finishReasonPromise });
+    captures.push({ status: response.status, stageName, usagePromise, finishReasonPromise });
+    const diagnosticPromise = responseTextPromise.then(async (responseText) => {
+      const diagnostic = buildFreeModelRequestDiagnostic({
+        model: activeE2EModel, mode: activeE2EMode, stageName, attemptIndex, requestBody,
+        httpStatus: response.status, latencyMs: Date.now() - startedAt, responseText,
+        error: response.ok ? null : extractDiagnosticResponsePreview(responseText) || `HTTP ${response.status}`,
+      });
+      requestDiagnostics.push(diagnostic);
+      await appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\\n`, 'utf8');
+    }).catch(async (error) => {
+      const diagnostic = buildFreeModelRequestDiagnostic({
+        model: activeE2EModel, mode: activeE2EMode, stageName, attemptIndex, requestBody,
+        httpStatus: response.status, latencyMs: Date.now() - startedAt,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      requestDiagnostics.push(diagnostic);
+      await appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\\n`, 'utf8');
+    });
+    pendingRequestLogs.push(diagnosticPromise);
     const contentType = response.headers.get('content-type') ?? '';
     if (!response.body || !contentType.includes('text/event-stream')) return response;
     const reader = response.body.getReader();
@@ -468,9 +618,9 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
           return;
         }
         buffer += decoder.decode(next.value, { stream: true });
-        const lines = buffer.split(/\r?\n/);
+        const lines = buffer.split(/\\r?\\n/);
         buffer = lines.pop() ?? '';
-        for (const line of lines) controller.enqueue(encoder.encode(`${stripThinkFromEvent(line, state)}\n`));
+        for (const line of lines) controller.enqueue(encoder.encode(`${stripThinkFromEvent(line, state)}\\n`));
       },
       cancel(reason) { return reader.cancel(reason); },
     });
@@ -814,12 +964,24 @@ export function buildMarkdownReport(input: {
   ].join('\n');
 }
 
-async function writeReport(report: string, output: unknown): Promise<void> {
-  const safeReport = redactFreeModelSecret(report);
+async function writeReport(report: string, output: unknown, summary: FreeModelRunSummary): Promise<void> {
+  await Promise.all(pendingRequestLogs);
+  const safeReport = sanitizeFreeModelDiagnosticText(report);
   const safeOutput = redactOutputSecrets(output);
+  const safeSummary = { ...summary, exactError: summary.exactError ? sanitizeFreeModelDiagnosticText(summary.exactError) : null };
+  const summaryJson = JSON.stringify(safeSummary);
+  const historyRow = formatFreeModelHistoryMarkdownRow(safeSummary);
+  const historyHeader = '| Run | Run ID | Timestamp | Commit SHA | Model | Mode | Status | Failed Stage | Requests | Input Tokens | Output Tokens | Duration ms | Exact Error |\\n|---:|---|---|---|---|---|---|---|---:|---:|---:|---:|---|';
+  const historyMarkdown = `# FreeModel E2E Run History\\n\\n${historyHeader}\\n${historyRow}\\n`;
   await writeFile('freemodel-e2e-output.md', safeReport, 'utf8');
   await writeFile('freemodel-e2e-output.json', JSON.stringify(safeOutput, null, 2), 'utf8');
-  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${safeReport}\n`, 'utf8');
+  await writeFile('run-summary.json', summaryJson + '\\n', 'utf8');
+  await writeFile('e2e-summary.json', summaryJson + '\\n', 'utf8');
+  await writeFile('e2e-history.jsonl', summaryJson + '\\n', 'utf8');
+  await writeFile('e2e-history.md', historyMarkdown, 'utf8');
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${safeReport}\\n\\n## Run Summary\\n\\n${historyHeader}\\n${historyRow}\\n`, 'utf8');
+  }
 }
 
 async function sendTelegram(message: string): Promise<void> {
@@ -840,6 +1002,12 @@ export async function runSmokeTest(): Promise<void> {
   const baseUrl = (process.env.FREEMODEL_BASE_URL?.trim() || 'https://freemodel.in/v1').replace(/\/+$/, '');
   const model = process.env.INPUT_MODEL?.trim() || 'gpt-6.2-astra';
   const selectedMode = resolveFreeModelE2EMode(process.env.INPUT_MODE?.trim());
+  activeE2EModel = model;
+  activeE2EMode = selectedMode.mode;
+  e2eRunStartedAt = Date.now();
+  requestDiagnostics.length = 0;
+  pendingRequestLogs.length = 0;
+  stageAttemptCounters.clear();
   const genre = process.env.INPUT_GENRE?.trim() || 'Romance / Drama';
   const ideaPrompt = process.env.INPUT_IDEA_PROMPT?.trim() || '';
   const rawStoryInput = process.env.INPUT_STORY_INPUT?.trim() || '';
@@ -1031,7 +1199,11 @@ export async function runSmokeTest(): Promise<void> {
       scenes: project?.scenes, shots: project?.shots, finalPrompts,
     };
     const report = buildMarkdownReport({ model, mode: selectedMode.mode, genre, ideaPrompt, generatedIdea, projectTitle, finalPrompts, approvedChapterCount, continuityFindings });
-    await writeReport(report, output);
+    const runSummary = buildFreeModelRunSummary({
+      model, mode: selectedMode.mode, status: 'failed', stages,
+      requestDiagnostics, durationMs: Date.now() - e2eRunStartedAt, exactError: message,
+    });
+    await writeReport(report, output, runSummary);
     const ideaStage = stages.find((stage) => stage.name === 'Generate Idea');
     const ideaUsage = ideaStage?.tokenUsage;
     const ideaText = generatedIdea ? `${generatedIdea.title}: ${preview(generatedIdea.core_premise, 500)}` : 'Unavailable';
