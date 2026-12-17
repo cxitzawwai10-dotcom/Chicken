@@ -1880,6 +1880,7 @@ test('Run #39: Story Input conflict and unresolved required facts carry forward 
           question_my: 'ပိုင်ဆိုင်မှုအထောက်အထားကို ဇာတ်လမ်းအတွင်း မည်သို့စစ်ဆေးမည်နည်း။',
           importance: 'required',
           status: 'unknown',
+          user_answer: null,
         }],
       }),
     },
@@ -1904,6 +1905,7 @@ test('Story Input report gate accepts unresolved facts and mystery hooks but rej
       question_my: 'ပိုင်ဆိုင်သူကို မည်သို့အတည်ပြုမည်နည်း။',
       importance: 'required' as const,
       status: 'missing' as const,
+      user_answer: null,
     }],
   };
 
