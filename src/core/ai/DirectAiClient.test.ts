@@ -1017,11 +1017,10 @@ test('Studio workflows propagate providerId, modelId, and keyId across Novel, Sc
   assert.deepEqual(interpreted.open_plot_hooks, ['The disputed deed and duplicate debt entry require registry investigation.']);
   assert.deepEqual(interpreted.narrative_questions, ['Who holds legal title, and which debt is valid?']);
   assert.doesNotThrow(() => assertStoryInputQualityGate(interpreted), 'a disputed deed/debt hook resolved by planned_ending must not block Concept/Outline');
-  assert.match(String(seenContexts[2]?.prompt), /planned_ending[\s\S]*climax\/ending resolution/i);
-  assert.match(String(seenContexts[2]?.prompt), /NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2/i);
-  assert.match(String(seenContexts[2]?.prompt), /must remain reported.*must not be silently inferred/i);
-  assert.match(String(seenContexts[2]?.prompt), /Act 1 disputed-document or dramatic-mystery hook[\s\S]*NOT a contradiction/i);
-  assert.match(String(seenContexts[2]?.prompt), /causal link.*investigate it and resolve it by the planned_ending/i);
+  assert.match(String(seenContexts[2]?.prompt), /unresolved-to-resolved timeline as a normal dramatic arc/i);
+  assert.match(String(seenContexts[2]?.prompt), /informational and must not block Concept\/Outline/i);
+  assert.match(String(seenContexts[2]?.prompt), /Do not invent explanations, owners, motives, causal links, or resolutions/i);
+  assert.match(String(seenContexts[2]?.prompt), /retain competing statements in contradictions_detected without classifying them as errors/i);
 
   // Architecture
   await buildStoryArchitectureDirect(project, '', byok, client, {
@@ -1991,7 +1990,7 @@ test('buildStoryArchitectureDirect accepts only explicit chapter counts from 2 t
 });
 
 
-test('Story Input quality gate accepts resolved Act 1 deed/debt mystery hooks but blocks genuine defects', () => {
+test('Story Input quality gate carries unresolved ownership and disputed deed/debt claims without narrative blocking', () => {
   const resolvedDisputedDeedHook = {
     missing_information_report: [],
     contradictions_detected: [],
@@ -2008,19 +2007,13 @@ test('Story Input quality gate accepts resolved Act 1 deed/debt mystery hooks bu
     }],
     contradictions_detected: [],
   };
-  assert.throws(
-    () => assertStoryInputQualityGate(missingRequiredOwnership),
-    /quality gate blocked.*asset_legal_ownership/
-  );
+  assert.doesNotThrow(() => assertStoryInputQualityGate(missingRequiredOwnership));
 
-  const impossibleDebtOwnership = {
+  const disputedDebtOwnership = {
     missing_information_report: [],
-    contradictions_detected: ['The same exclusive deed is simultaneously owned by two unrelated parties with no shared title or transfer.'],
+    contradictions_detected: ['The same exclusive deed is claimed by two unrelated parties; ownership remains disputed.'],
   };
-  assert.throws(
-    () => assertStoryInputQualityGate(impossibleDebtOwnership),
-    /quality gate blocked.*contradictions detected/
-  );
+  assert.doesNotThrow(() => assertStoryInputQualityGate(disputedDebtOwnership));
 });
 
 

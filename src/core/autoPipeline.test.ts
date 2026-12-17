@@ -1,4 +1,6 @@
 import { DirectAiClient } from './ai/DirectAiClient';
+import { assertStoryInputQualityGate } from './ai/studioAiClient';
+import { INTERPRET_STORY_INPUT_SCHEMA } from './ai/schemas';
 import test, { mock } from 'node:test';
 
 const TEST_GEMINI_API_KEY = 'test-gemini-key';
@@ -34,6 +36,7 @@ import {
   formatShotThreeBoxes,
   pauseProcessRunInProject,
   runCinematicProductionPipeline as runCinematicProductionPipelineWithGenerators,
+  resolveStoryConceptFallback,
   runNovelCreationPipeline as runNovelCreationPipelineWithGenerators,
   runSingleChapterPipeline as runSingleChapterPipelineWithGenerators,
   validateShotForAutomation,
@@ -1854,3 +1857,100 @@ test('Final Three-Box quality gate preserves screenplay dialogue and enforces En
   assert.ok(translatedResult.reasons.some((reason) => reason.includes('Scene dialogue preservation')));
 });
 
+
+
+test('Run #39: Story Input conflict and unresolved required facts carry forward without blocking Process 01', async () => {
+  const baseGenerators = createTestAiGenerators();
+  const result = await runNovelCreationPipeline(createEmptyProject(
+    'PROJECT_RUN_39_CONFLICT_CARRY',
+    'Disputed Archive Records'
+  ), {
+    inputMode: 'ai_novel_creation',
+    topicHint: 'A disputed archive record remains a mystery until the ending.',
+    stepDelayMs: 0,
+    aiGenerators: {
+      ...baseGenerators,
+      interpretStoryInput: (input) => ({
+        ...baseGenerators.interpretStoryInput(input),
+        contradictions_detected: ['Two archive records name different legal owners.'],
+        open_plot_hooks: ['The conflicting archive records remain disputed.'],
+        narrative_questions: ['Which record is authentic?'],
+        missing_information_report: [{
+          field: 'asset_legal_ownership',
+          question_my: 'ပိုင်ဆိုင်မှုအထောက်အထားကို ဇာတ်လမ်းအတွင်း မည်သို့စစ်ဆေးမည်နည်း။',
+          importance: 'required',
+          status: 'unknown',
+          user_answer: null,
+        }],
+      }),
+    },
+  });
+
+  assert.equal(result.blockedReason, undefined);
+  assert.equal(result.awaitingBlueprintApproval, true);
+  assert.deepEqual(result.project.input_profile?.contradictions_detected, [
+    'Two archive records name different legal owners.',
+  ]);
+  assert.deepEqual(result.project.input_profile?.open_plot_hooks, [
+    'The conflicting archive records remain disputed.',
+  ]);
+  assert.equal(result.project.input_profile?.missing_information_report[0]?.status, 'unknown');
+});
+
+test('Story Input report gate accepts unresolved facts and mystery hooks but rejects malformed report schema', () => {
+  const carried = {
+    contradictions_detected: ['Competing ownership claims remain unresolved.'],
+    missing_information_report: [{
+      field: 'asset_legal_ownership',
+      question_my: 'ပိုင်ဆိုင်သူကို မည်သို့အတည်ပြုမည်နည်း။',
+      importance: 'required' as const,
+      status: 'missing' as const,
+      user_answer: null,
+    }],
+  };
+
+  assert.doesNotThrow(() => assertStoryInputQualityGate(carried));
+  assert.throws(() => assertStoryInputQualityGate({
+    ...carried,
+    missing_information_report: [{
+      ...carried.missing_information_report[0],
+      status: 'pending',
+    }],
+  }), /malformed/i);
+  assert.throws(() => assertStoryInputQualityGate({
+    ...carried,
+    contradictions_detected: [null],
+  } as unknown as typeof carried), /malformed/i);
+});
+
+test('INTERPRET_STORY_INPUT_SCHEMA constrains importance and status to supported enums', () => {
+  const properties = (INTERPRET_STORY_INPUT_SCHEMA as {
+    properties: {
+      missing_information_report: {
+        items: { properties: Record<string, { enum?: string[] }> };
+      };
+    };
+  }).properties.missing_information_report.items.properties;
+
+  assert.deepEqual(properties.importance.enum, ['required', 'recommended']);
+  assert.deepEqual(properties.status.enum, ['missing', 'resolved', 'unknown']);
+});
+
+test('Story concept fallback uses only raw idea, initial concept, or selected Story Idea premise', () => {
+  const project = createEmptyProject('PROJECT_CONCEPT_FALLBACK', 'Concept Fallback');
+  project.story_input.raw_idea = '  Author supplied premise  ';
+  assert.equal(resolveStoryConceptFallback(project), 'Author supplied premise');
+
+  project.story_input.raw_idea = '';
+  project.input_profile = {
+    initial_story_concept: '  Interpreter supplied concept  ',
+  } as NonNullable<NovelProject['input_profile']>;
+  assert.equal(resolveStoryConceptFallback(project), 'Interpreter supplied concept');
+
+  project.input_profile = null;
+  assert.equal(resolveStoryConceptFallback(project, {
+    core_premise: '  Selected idea premise  ',
+  } as StoryIdeaItem), 'Selected idea premise');
+
+  assert.equal(resolveStoryConceptFallback(project), '');
+});

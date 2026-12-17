@@ -649,29 +649,29 @@ export function normalizeStoryIdeaDecisionTiming(premise: string, ending: string
   return { premise: normalizedPremise, ending: normalizedEnding, conflict: normalizedConflict };
 }
 
-export function assertStoryInputQualityGate(
-  profile: Pick<StoryInputProfile, 'missing_information_report' | 'contradictions_detected'>
-): void {
-  const report = Array.isArray(profile?.missing_information_report) ? profile.missing_information_report : null;
-  const contradictions = Array.isArray(profile?.contradictions_detected) ? profile.contradictions_detected : null;
-  const validReport = report?.every((item) =>
-    Boolean(item) && typeof item.field === 'string' && item.field.trim().length > 0 &&
-    typeof item.question_my === 'string' &&
-    (item.importance === 'required' || item.importance === 'recommended') &&
-    (item.status === 'missing' || item.status === 'resolved' || item.status === 'unknown')
-  );
+export function assertStoryInputQualityGate(profile: unknown): void {
+  const candidate = profile && typeof profile === 'object'
+    ? profile as Record<string, unknown>
+    : null;
+  const report = Array.isArray(candidate?.missing_information_report)
+    ? candidate.missing_information_report
+    : null;
+  const contradictions = Array.isArray(candidate?.contradictions_detected)
+    ? candidate.contradictions_detected
+    : null;
+  const validReport = report?.every((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const entry = item as Record<string, unknown>;
+    return typeof entry.field === 'string' && entry.field.trim().length > 0 &&
+      typeof entry.question_my === 'string' &&
+      (entry.importance === 'required' || entry.importance === 'recommended') &&
+      (entry.status === 'missing' || entry.status === 'resolved' || entry.status === 'unknown');
+  });
   if (!report || !contradictions || !validReport || !contradictions.every((item) => typeof item === 'string')) {
-    throw new Error('Story Input quality gate blocked: missing-information or contradiction report is unavailable or malformed.');
+    throw new Error('Story Input report blocked: missing-information or contradiction report is unavailable or malformed.');
   }
-  const unresolvedRequired = report.filter((item) => item.importance === 'required' && item.status !== 'resolved');
-  const unresolvedContradictions = contradictions.map((item) => item.trim()).filter(Boolean);
-  if (unresolvedRequired.length || unresolvedContradictions.length) {
-    const details = [
-      unresolvedRequired.length ? `required information unresolved: ${unresolvedRequired.map((item) => item.field).join(', ')}` : '',
-      unresolvedContradictions.length ? `contradictions detected: ${unresolvedContradictions.join('; ')}` : '',
-    ].filter(Boolean).join('; ');
-    throw new Error(`Story Input quality gate blocked before Concept/Outline: ${details}.`);
-  }
+  // Narrative contradictions and unresolved required facts are carried as story context.
+  // Only malformed report structure is a technical integrity failure at this boundary.
 }
 
 export function buildStoryInputProfilePromptContext(profile: StoryInputProfile | null | undefined): string {
@@ -861,10 +861,10 @@ export async function interpretStoryInputDirect(
 Perform MODULE 01 (INPUT INTERPRETER) tasks:
 1. Extract title, genre, setting, theme, characters, conflict, and ending. Put "unknown" if not specified by the user.
 2. Separate strict user_defined_facts from optional ai_suggestions (in Burmese).
-3. Detect genuine logical impossibilities and genuinely unresolvable gaps, not intentional dramatic mystery. Extract each intentional Act 1 mystery/discrepancy into open_plot_hooks as a concise string, and express the question each hook raises in narrative_questions. Return both arrays even when empty; use [] only when no supported hook/question exists. Never move a genuine contradiction or unresolved essential fact into these arrays to bypass the gate. PLOT-HOOK RULE: an Act 1 disputed-document or dramatic-mystery hook (for example, conflicting deed records, an apparent ownership mismatch, or an unclear debt entry) is an intentional investigation hook, NOT a contradiction, when the premise or planned_ending states the causal link that makes the discrepancy meaningful and explains how the characters investigate it and resolve it by the planned_ending. Keep the competing claim visibly disputed during Act 1; do not treat the mystery itself as proof that two incompatible facts are simultaneously true. If the causal link or planned resolution is absent, record the essential unknown as missing required information; use contradictions_detected only for facts that cannot both be true or a gap that cannot be resolved by the stated story events. IMPORTANT TIMELINE RULE: planned_ending describes the climax/ending resolution of the premise's unresolved dilemma. It is NOT a contradiction when the premise says the protagonist has not decided during Acts 1–2 and planned_ending states the choice they finally make at the climax. Treat that as a coherent unresolved-to-resolved timeline. Report a decision-timing contradiction only when the premise already makes the supposedly unresolved choice before the climax, the ending places the choice before its stated climax, or the ending does not resolve the dilemma consistently. These plot-hook and timeline rules do NOT excuse genuine contradictions or missing required facts.
-4. When the plot depends on money, funding, tools, transport, property, or other resources, verify the exact source and owner of each resource. When an asset is disputed, require legal owner, ownership shares, transfer/consent authority, and debt/lien status. When an antagonist or buyer drives the conflict, require concrete motive, intended action, constraints, and causal ending outcome. Add unresolved required Missing Information Report entries with stable field names such as funding_source, asset_legal_ownership, asset_transfer_authority, debt_or_lien_status, and antagonist_motive_and_outcome whenever relevant facts are absent or ambiguous. Do not require irrelevant fields when the plot does not depend on them.
-5. Produce a Missing Information Report with helpful Burmese questions before Story Architecture. Keep the Story Input Quality Gate fail-closed: unresolved genuine contradictions and missing required facts must remain reported and must not be silently inferred, defaulted, or waived.
-6. Summarize an Initial Story Concept in Burmese (DO NOT write novel chapters or prose yet).\n7. Every open_plot_hook and narrative_question must retain its source discrepancy and its planned causal investigation/payoff; if essential causal facts are absent, keep them in missing_information_report as required and do not classify them as resolved hooks.
+3. Preserve mysteries, disputes, competing claims, apparent contradictions, and unresolved facts as supplied narrative context. Extract supported mysteries into open_plot_hooks and narrative_questions; retain competing statements in contradictions_detected without classifying them as errors. Do not invent explanations, owners, motives, causal links, or resolutions. Treat an unresolved-to-resolved timeline as a normal dramatic arc. Never convert uncertainty into an asserted fact.
+4. When the plot depends on money, funding, tools, transport, property, or other resources, preserve stated sources and ownership claims exactly. Record absent or ambiguous details in missing_information_report with stable field names such as funding_source, asset_legal_ownership, asset_transfer_authority, debt_or_lien_status, and antagonist_motive_and_outcome. Do not infer missing values or require irrelevant fields.
+5. Produce a Missing Information Report with helpful Burmese questions before Story Architecture. Keep unresolved required facts explicitly marked missing or unknown and carry them forward unchanged; this report is informational and must not block Concept/Outline.
+6. Summarize an Initial Story Concept in Burmese (DO NOT write novel chapters or prose yet).\n7. Every open_plot_hook and narrative_question must retain its source discrepancy. Do not fabricate an investigation path or payoff; preserve absent causal details as unresolved report entries and carry them forward.
 
 USER STORY INPUT:
 ${JSON.stringify(input, null, 2)}`;
@@ -876,8 +876,8 @@ ${JSON.stringify(input, null, 2)}`;
       missing_information_report: Array<{
         field: string;
         question_my: string;
-        importance: string;
-        status: string;
+        importance: 'required' | 'recommended';
+        status: 'missing' | 'resolved' | 'unknown';
       }>;
     }
   >(
@@ -894,6 +894,8 @@ ${JSON.stringify(input, null, 2)}`;
     runtimeOverrides
   );
 
+  assertStoryInputQualityGate(result);
+
   return {
     ...result,
     open_plot_hooks: Array.isArray(result.open_plot_hooks) ? result.open_plot_hooks.filter((hook) => typeof hook === 'string' && hook.trim().length > 0) : [],
@@ -904,8 +906,8 @@ ${JSON.stringify(input, null, 2)}`;
     missing_information_report: (result.missing_information_report ?? []).map((m) => ({
       field: m.field,
       question_my: m.question_my,
-      importance: m.importance === 'required' ? 'required' : 'recommended',
-      status: m.status === 'resolved' ? 'resolved' : m.status === 'unknown' ? 'unknown' : 'missing',
+      importance: m.importance,
+      status: m.status,
       user_answer: null,
     })),
     validated_at: nowIso(),
