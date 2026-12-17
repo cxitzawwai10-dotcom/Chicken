@@ -565,6 +565,18 @@ function ensureBox3Fields(project: NovelProject, shot: ShotRecord, scene?: Scene
   return applyVisualStyleToShotRecord(prepared, project, scene);
 }
 
+export function resolveStoryConceptFallback(
+  project: NovelProject,
+  selectedIdea?: StoryIdeaItem | null
+): string {
+  return (
+    project.story_input.raw_idea.trim() ||
+    project.input_profile?.initial_story_concept?.trim() ||
+    selectedIdea?.core_premise?.trim() ||
+    ''
+  );
+}
+
 // ============================================================================
 // AUTOMATED END-TO-END WORKFLOW ORCHESTRATOR (PAUSE / RESUME / CANCEL SAFE)
 // ============================================================================
@@ -2051,14 +2063,11 @@ export async function runNovelCreationPipeline(
       );
       if (afterConceptCheck) return afterConceptCheck;
       if (!concept.concept_summary.trim() || !concept.logline.trim()) {
-        recordIssue('developing_story_concept', 'MAJOR', 'Concept summary incomplete — auto-repairing.', true);
+        const conceptFallback = resolveStoryConceptFallback(project, selectedIdea);
         concept = {
           ...concept,
-          logline: project.story_input.raw_idea.slice(0, 140) || 'A Burmese literary mystery.',
-          concept_summary:
-            project.story_input.raw_idea ||
-            project.input_profile?.initial_story_concept ||
-            'A dramatic Burmese story concept.',
+          logline: concept.logline.trim() || (conceptFallback ? conceptFallback.slice(0, 140) : ''),
+          concept_summary: concept.concept_summary.trim() || conceptFallback,
         };
       }
       project.story_concept = {
