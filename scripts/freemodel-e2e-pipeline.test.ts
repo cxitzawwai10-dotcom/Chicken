@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertCanonicalProcess02Completed, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, sanitizeFreeModelDiagnosticText, buildFreeModelRequestDiagnostic, buildFreeModelRunSummary, formatFreeModelHistoryMarkdownRow, resolveFreeModelE2EMode, runCanonicalProcess02ForE2E, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
+import { FREEMODEL_E2E_SMOKE_TARGET_CHAPTERS, applyFreeModelE2ESmokeBounds, assertCanonicalProcess02Completed, buildChapterContinuityFailureSummary, buildGenerateIdeaHint, buildMarkdownReport, buildRawStoryInput, buildStoryInputFromIdea, extractChapterContinuityFindings, FREEMODEL_E2E_MODES, FREEMODEL_E2E_STAGE_TIMEOUT_MS, E2ERequestBudgetGuard, MAX_CONSECUTIVE_IDENTICAL_FAILURES, DEFAULT_MAX_E2E_LLM_CALLS, DEFAULT_MAX_E2E_STAGE_CALLS, createBudgetedFetch, resolveE2ERequestBudgetLimits, parseSmokeJson, redactFreeModelSecret, sanitizeFreeModelDiagnosticText, buildFreeModelRequestDiagnostic, buildFreeModelRunSummary, formatFreeModelRequestLogLine, formatFreeModelHistoryMarkdownRow, resolveFreeModelE2EMode, runCanonicalProcess02ForE2E, runGenerateIdeaStageForMode, runNovelChapterApprovalForMode, seedFreeModelCustomProvider, stripThinkTags } from './freemodel-e2e-pipeline';
 import type { StoryIdeaItem, StoryInputForm } from '../src/core/types';
 import { getCachedVaultKeysForUser } from '../src/core/ai/activeSelectionStore';
 import { assertStoryInputQualityGate, buildStoryInputProfilePromptContext, normalizeStoryIdeaDecisionTiming, resolveApprovedTargetChapterCount } from '../src/core/ai/studioAiClient';
@@ -957,6 +957,10 @@ test('FreeModel request diagnostics redact secrets and record only prompt length
   assert.match(diagnostic.responsePreview, /Bearer \[REDACTED\]/);
   assert.doesNotMatch(JSON.stringify(diagnostic), /user prompt must not be copied|abc\.def\.secret/);
   assert.equal(diagnostic.retryTrigger.startsWith('Subsequent provider dispatch'), true);
+  const jsonlLine = formatFreeModelRequestLogLine(diagnostic);
+  assert.equal(JSON.parse(jsonlLine).stageName, 'Blueprint');
+  assert.equal(jsonlLine.includes('\\n'), false);
+  assert.doesNotMatch(jsonlLine, /user prompt must not be copied/);
 });
 
 test('FreeModel request diagnostics mark omitted max_tokens and redact authorization/key patterns', () => {
