@@ -112,6 +112,20 @@ function extractDiagnosticResponsePreview(value: string): string {
   }
   return snippets.join('').slice(0, 500);
 }
+export function buildFreeModelRequestAttemptKey(requestBody: string, stageName: string, model: string): string {
+  let body: Record<string, unknown> = {};
+  try { body = asRecord(JSON.parse(requestBody)) ?? {}; } catch { return stageName + ':' + model + ':unparsed'; }
+  const messages = Array.isArray(body.messages) ? body.messages.map(asRecord).filter(Boolean) : [];
+  const system = [body.systemInstruction, ...messages.filter((m) => m?.role === 'system').map((m) => m?.content)].map(textContent).join('\n');
+  const user = [body.prompt, ...messages.filter((m) => m?.role === 'user').map((m) => m?.content)].map(textContent).join('\n');
+  const normalized = system.replace(/\[STRICT JSON REPAIR:[\s\S]*?\]/g, '[JSON_REPAIR]') + '\n' + user
+    .replace(/\[STRICT JSON REPAIR:[\s\S]*?\]/g, '')
+    .replace(/CANON REPAIR FEEDBACK \(when supplied,[\s\S]*?\):[\s\S]*?(?=\n\nVISUAL STYLE DIRECTION)/g, 'CANON REPAIR FEEDBACK [REPAIR_INPUT]');
+  let hash = 2166136261;
+  for (let i = 0; i < normalized.length; i += 1) hash = Math.imul(hash ^ normalized.charCodeAt(i), 16777619);
+  return stageName + ':' + model + ':' + (hash >>> 0).toString(16);
+}
+
 function detectFreeModelRetryTrigger(requestBody: string, attemptIndex: number): string {
   if (attemptIndex <= 1) return 'Initial provider dispatch';
   let body: Record<string, unknown> = {};
@@ -363,7 +377,7 @@ type StageRecord = {
 type RequestCapture = { status: number; stageName: string; usagePromise: Promise<Usage>; finishReasonPromise: Promise<string | null> };
 const requestDiagnostics: FreeModelRequestDiagnostic[] = [];
 const pendingRequestLogs: Promise<void>[] = [];
-const stageAttemptCounters = new Map<string, number>();
+const requestAttemptCounters = new Map<string, number>();
 let activeE2EModel = 'unknown';
 let activeE2EMode = 'unknown';
 let e2eRunStartedAt = 0;
@@ -578,8 +592,9 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
   const budgetedFetch = createBudgetedFetch(baseFetch, activeE2ERequestBudget, () => activeE2EStageName);
   return async (input, init) => {
     const stageName = activeE2EStageName || 'Unassigned';
-    const attemptIndex = (stageAttemptCounters.get(stageName) ?? 0) + 1;
-    stageAttemptCounters.set(stageName, attemptIndex);
+    const attemptKey = buildFreeModelRequestAttemptKey(requestBody, stageName, activeE2EModel);
+    const attemptIndex = (requestAttemptCounters.get(attemptKey) ?? 0) + 1;
+    requestAttemptCounters.set(attemptKey, attemptIndex);
     const startedAt = Date.now();
     const requestBody = typeof init?.body === 'string' ? init.body : '';
     let response: Response;
@@ -1027,7 +1042,7 @@ export async function runSmokeTest(): Promise<void> {
   e2eRunStartedAt = Date.now();
   requestDiagnostics.length = 0;
   pendingRequestLogs.length = 0;
-  stageAttemptCounters.clear();
+  requestAttemptCounters.clear();
   await writeFile('request-log.jsonl', '', 'utf8');
   const genre = process.env.INPUT_GENRE?.trim() || 'Romance / Drama';
   const ideaPrompt = process.env.INPUT_IDEA_PROMPT?.trim() || '';
