@@ -147,6 +147,7 @@ export function validateNovelPartForAutomation(part: PartRecord): ValidationOutc
 
 export function validateSceneForAutomation(scene: SceneRecord): ValidationOutcome {
   const reasons: string[] = [];
+  if (!scene.scene_id?.trim()) reasons.push('Scene is missing its structural scene ID.');
   if (!scene.scene_title.trim()) reasons.push(`Scene ${scene.scene_id} is missing title.`);
   if (!scene.location.trim()) reasons.push(`Scene ${scene.scene_id} is missing location.`);
   if (!scene.action.trim() && !scene.scene_description.trim()) {
@@ -378,36 +379,42 @@ function validateBurmeseSpokenDialogue(project: NovelProject, shot: ShotRecord):
 }
 
 export function validateShotForAutomation(shot: ShotRecord, project?: NovelProject): ValidationOutcome {
-  const reasons: string[] = [];
+  const blockingReasons: string[] = [];
+  const softPassReasons: string[] = [];
+  if (!shot.shot_id?.trim()) blockingReasons.push('Shot is missing its structural shot ID.');
+  if (!shot.scene_id?.trim()) blockingReasons.push(`Shot ${shot.shot_id || '(unknown)'} is missing its structural scene ID.`);
   if (project) {
-    reasons.push(...validateShotCharacterStateContinuity(project, shot));
-    reasons.push(...validateSceneDialoguePreservation(project, shot));
-    reasons.push(...validateBurmeseSpokenDialogue(project, shot));
+    blockingReasons.push(...validateShotCharacterStateContinuity(project, shot));
+    blockingReasons.push(...validateSceneDialoguePreservation(project, shot));
+    softPassReasons.push(...validateBurmeseSpokenDialogue(project, shot));
   }
-  reasons.push(...validateFlowAiEnglishVisualPrompts(shot, project));
-  if (!shot.first_frame_prompt || shot.first_frame_prompt.trim().length < 20) {
-    reasons.push(`Shot ${shot.shot_id} Box 1 (First Frame Prompt) is incomplete.`);
-  }
-  if (!shot.last_frame_prompt || shot.last_frame_prompt.trim().length < 20) {
-    reasons.push(`Shot ${shot.shot_id} Box 2 (Last Frame Prompt) is incomplete.`);
-  }
-  if (!shot.motion_prompt || shot.motion_prompt.trim().length < 20) {
-    reasons.push(`Shot ${shot.shot_id} Box 3 Motion Prompt is incomplete.`);
+  softPassReasons.push(...validateFlowAiEnglishVisualPrompts(shot, project));
+  const promptFields: Array<[string, string]> = [
+    ['Box 1 (First Frame Prompt)', shot.first_frame_prompt],
+    ['Box 2 (Last Frame Prompt)', shot.last_frame_prompt],
+    ['Box 3 Motion Prompt', shot.motion_prompt],
+  ];
+  for (const [label, prompt] of promptFields) {
+    if (!prompt?.trim()) {
+      blockingReasons.push(`Shot ${shot.shot_id} ${label} is missing.`);
+    } else if (prompt.trim().length < 20) {
+      softPassReasons.push(`Shot ${shot.shot_id} ${label} is shorter than the recommended prompt length; retained for review.`);
+    }
   }
   if (!shot.voice_direction.trim()) {
-    reasons.push(`Shot ${shot.shot_id} Voice Direction is missing.`);
+    blockingReasons.push(`Shot ${shot.shot_id} Voice Direction is missing.`);
   }
   if (!shot.shot_type.trim() || !shot.camera_angle.trim() || !shot.camera_movement.trim() || !shot.lens.trim()) {
-    reasons.push(`Shot ${shot.shot_id} Camera & Cinematography details are incomplete.`);
+    blockingReasons.push(`Shot ${shot.shot_id} Camera & Cinematography details are incomplete.`);
   }
   if (!shot.lighting.trim() || !shot.environment.trim()) {
-    reasons.push(`Shot ${shot.shot_id} Lighting & Environment details are incomplete.`);
+    blockingReasons.push(`Shot ${shot.shot_id} Lighting & Environment details are incomplete.`);
   }
   if (!shot.sound_effects.trim() || !shot.ambient_sound.trim()) {
-    reasons.push(`Shot ${shot.shot_id} Sound Effects & Ambient Sound are incomplete.`);
+    blockingReasons.push(`Shot ${shot.shot_id} Sound Effects & Ambient Sound are incomplete.`);
   }
   if (!shot.background_music.trim()) {
-    reasons.push(`Shot ${shot.shot_id} Background Music is missing.`);
+    blockingReasons.push(`Shot ${shot.shot_id} Background Music is missing.`);
   }
   if (
     !shot.transition_continuity ||
@@ -418,12 +425,51 @@ export function validateShotForAutomation(shot: ShotRecord, project?: NovelProje
     !shot.transition_continuity.visual_continuity.trim() ||
     !shot.transition_continuity.audio_continuity.trim()
   ) {
-    reasons.push(`Shot ${shot.shot_id} Section 7 (Shot Transition & Continuity) is incomplete.`);
+    blockingReasons.push(`Shot ${shot.shot_id} Section 7 (Shot Transition & Continuity) is incomplete.`);
   }
   if (!shot.negative_prompt.trim()) {
-    reasons.push(`Shot ${shot.shot_id} Negative Prompt is missing.`);
+    blockingReasons.push(`Shot ${shot.shot_id} Negative Prompt is missing.`);
   }
-  return { valid: reasons.length === 0, reasons };
+  return {
+    valid: blockingReasons.length === 0,
+    reasons: [...blockingReasons, ...softPassReasons],
+  };
+}
+
+/** Keep bounded sequence-audit findings attached to their Shots without blocking Process 02. */
+export function carryForwardSequenceContinuityIssues<T extends ShotRecord>(
+  shots: T[],
+  issues: Array<{ shot_id: string; message: string }>
+): T[] {
+  const warningsByShot = new Map<string, string[]>();
+  for (const issue of issues) {
+    const warnings = warningsByShot.get(issue.shot_id) ?? [];
+    warnings.push(issue.message);
+    warningsByShot.set(issue.shot_id, warnings);
+  }
+  return shots.map((shot) => {
+    const warnings = warningsByShot.get(shot.shot_id);
+    if (!warnings?.length || !shot.transition_continuity) return shot;
+    return {
+      ...shot,
+      transition_continuity: {
+        ...shot.transition_continuity,
+        continuity_warnings: [...new Set([
+          ...(shot.transition_continuity.continuity_warnings ?? []),
+          ...warnings,
+        ])],
+      },
+    };
+  });
+}
+
+/** Semantic/cinematic findings remain reviewable but are not technical pipeline blockers. */
+export function carryForwardCinematicContinuityFindings<T extends {
+  severity: 'CRITICAL' | 'MAJOR' | 'MINOR' | 'AMBIGUITY';
+}>(findings: T[]): T[] {
+  return findings.map((finding) => finding.severity === 'CRITICAL'
+    ? { ...finding, severity: 'MAJOR' as const }
+    : finding);
 }
 
 export function buildVisualContinuityDescriptor(project: NovelProject, scene?: SceneRecord): string {
