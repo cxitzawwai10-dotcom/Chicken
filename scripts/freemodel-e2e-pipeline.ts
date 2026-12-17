@@ -144,6 +144,9 @@ export function buildFreeModelRequestDiagnostic(input: {
       : 'Initial provider dispatch'),
   };
 }
+export function formatFreeModelRequestLogLine(diagnostic: FreeModelRequestDiagnostic): string {
+  return JSON.stringify(diagnostic);
+}
 export function buildFreeModelRunSummary(input: {
   runNumber?: number | null; runId?: string; timestamp?: string; commitSha?: string;
   model: string; mode: string; status: 'success' | 'failed'; stages: StageRecord[];
@@ -575,7 +578,7 @@ function instrumentedFetch(baseFetch: typeof fetch): typeof fetch {
         error: error instanceof Error ? error.message : String(error),
       });
       requestDiagnostics.push(diagnostic);
-      pendingRequestLogs.push(appendFile('request-log.jsonl', `${JSON.stringify(diagnostic)}\n`, 'utf8'));
+      pendingRequestLogs.push(appendFile('request-log.jsonl', `${formatFreeModelRequestLogLine(diagnostic)}\n`, 'utf8'));
       throw error;
     }
     const bodyCopy = response.clone();
