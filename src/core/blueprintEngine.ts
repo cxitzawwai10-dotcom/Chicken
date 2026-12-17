@@ -648,6 +648,9 @@ function normalizeBlueprintVisualDirection<T extends {
   };
   info.art_visual_style = [source, clause(lighting, 'Lighting direction'), clause(camera, 'Camera/film aesthetic'), clause(palette, 'Color palette')]
     .filter((value): value is string => Boolean(value)).join('; ');
+  delete info.visual_style;
+  delete info.art_style;
+  delete info.animation_style;
   return next;
 }
 
