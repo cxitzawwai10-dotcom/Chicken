@@ -13,7 +13,7 @@ import {
   setCachedDiscoveredModelsForKey,
   subscribeActiveAiSelection,
 } from './activeSelectionStore';
-import { DirectAiClient, parseStructuredJsonText } from './DirectAiClient';
+import { DirectAiClient, buildStructuredJsonResponseMetadata, parseStructuredJsonText } from './DirectAiClient';
 import { activateLocalSession, clearNativeLocalSession, setActiveBrowserLocalSessionOwnerUid } from '../localSession';
 import type { NativeDeviceIdentityPlugin } from '../NativeDeviceIdentityPlugin';
 import { AiClientError, scrubSecretsFromText } from './errors';
@@ -114,6 +114,75 @@ test('structured JSON rejects length-truncated responses and preserves finish_re
   assert.throws(
     () => parseStructuredJsonText('{"chapter_outlines":[{"key_events":["cut off', 'Custom', [], 'stop'),
     (error: unknown) => error instanceof AiClientError && /malformed JSON.*finish_reason=stop/.test(error.message)
+  );
+});
+
+
+test('structured JSON root type guard follows ARRAY and OBJECT schemas', () => {
+  const arrayGuard = buildStructuredJsonResponseMetadata('[{"scene_title":"Opening"}]', 'ARRAY', 'parsed');
+  const objectGuard = buildStructuredJsonResponseMetadata('{"scenes":[]}', 'OBJECT', 'parsed');
+  assert.equal(arrayGuard.responseType, 'ARRAY');
+  assert.equal(arrayGuard.expectedType, 'ARRAY');
+  assert.equal(arrayGuard.arrayLength, 1);
+  assert.equal(objectGuard.responseType, 'OBJECT');
+  assert.deepEqual(objectGuard.responseKeys, ['scenes']);
+  assert.throws(
+    () => parseStructuredJsonText('{"scenes":[]}', 'Custom', [], 'stop', 'ARRAY'),
+    (error: unknown) => error instanceof AiClientError && /root type mismatch: expected ARRAY, received OBJECT/.test(error.message) && /responseKeys/.test(error.message)
+  );
+  assert.throws(
+    () => parseStructuredJsonText('[{"scene_title":"Opening"}]', 'Custom', [], 'stop', 'OBJECT'),
+    (error: unknown) => error instanceof AiClientError && /root type mismatch: expected OBJECT, received ARRAY/.test(error.message)
+  );
+});
+
+test('Stage 7 scene diagnostics classify wrappers, empty arrays, missing fields, and Burmese dialogue safely', () => {
+  const validScene = {
+    scene_title: 'Opening', source_part_id: 'PART_001', location: 'Yangon',
+    interior_or_exterior: 'INT', day_or_night: 'DAY', characters: [],
+    action: 'A character enters.', dialogue: [{ character: 'CHAR_001', line: 'မင်္ဂလာပါ။' }],
+    emotional_tone: 'Calm', scene_description: 'A quiet room.',
+  };
+  const valid = buildStructuredJsonResponseMetadata(JSON.stringify([validScene]), 'ARRAY', 'parsed');
+  assert.equal(valid.responseType, 'ARRAY');
+  assert.equal(valid.arrayLength, 1);
+  assert.match(valid.sanitizedSnippet, /မင်္ဂလာပါ/u);
+
+  for (const [payload, expected] of [
+    ['{"scenes":[{}]}', 'OBJECT'],
+    ['{"screenplay_scenes":[{}]}', 'OBJECT'],
+    ['[]', 'ARRAY'],
+    ['[{"scene_title":"Opening"}]', 'ARRAY'],
+  ] as const) {
+    const metadata = buildStructuredJsonResponseMetadata(payload, 'ARRAY', 'rejected', 'root shape or required scene field invalid');
+    assert.equal(metadata.responseType, expected);
+    assert.equal(metadata.parserStatus, 'rejected');
+    assert.ok(metadata.parserRejectionReason);
+  }
+
+  const missingDay = { ...validScene } as Record<string, unknown>;
+  delete missingDay.day_or_night;
+  const missingDayMetadata = buildStructuredJsonResponseMetadata(JSON.stringify([missingDay]), 'ARRAY', 'rejected', 'scene[0] missing required field: day_or_night');
+  assert.equal(missingDayMetadata.responseType, 'ARRAY');
+  assert.match(missingDayMetadata.parserRejectionReason ?? '', /day_or_night/);
+});
+
+test('structured JSON diagnostic snippets redact API keys and cap the snippet at 500 characters', () => {
+  const secret = 'fm_stage7_secret_987654321';
+  const raw = JSON.stringify([{ dialogue: [{ line: 'မြန်မာစကား ' + secret }] }]).padEnd(900, 'x');
+  const metadata = buildStructuredJsonResponseMetadata(raw, 'ARRAY', 'rejected', 'test rejection', [secret]);
+  assert.ok(metadata.sanitizedSnippet.length <= 500);
+  assert.equal(metadata.sanitizedSnippet.includes(secret), false);
+  assert.match(metadata.sanitizedSnippet, /REDACTED/);
+});
+
+test('structured JSON finish_reason length remains a hard-block with safe diagnostic metadata', () => {
+  assert.throws(
+    () => parseStructuredJsonText('[{"scene_title":"unfinished"', 'Custom', ['fm_truncation_secret_123456'], 'length', 'ARRAY'),
+    (error: unknown) => error instanceof AiClientError &&
+      /truncated JSON.*finish_reason=length/.test(error.message) &&
+      /parserStatus/.test(error.message) &&
+      !error.message.includes('fm_truncation_secret_123456')
   );
 });
 
