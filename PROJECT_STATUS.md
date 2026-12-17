@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-17T14:06:07.603Z
-- **Current main commit:** [19b5775dbefc](https://github.com/cxitzawwai10-dotcom/Chicken/commit/19b5775dbefc8dc05784553fb8f2b4d3389da20f)
+- **Last updated (UTC):** 2026-12-17T14:07:32.577Z
+- **Current main commit:** [6c6604acc31e](https://github.com/cxitzawwai10-dotcom/Chicken/commit/6c6604acc31e8864575167bd041d5a5f8f52a961)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#254](https://github.com/cxitzawwai10-dotcom/Chicken/pull/254) | chore(freemodel-e2e): add sanitized request and run observability | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50071275182) |
+| [#254](https://github.com/cxitzawwai10-dotcom/Chicken/pull/254) | chore(freemodel-e2e): add sanitized request and run observability | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50071570500) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
