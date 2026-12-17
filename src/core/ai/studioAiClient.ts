@@ -71,7 +71,7 @@ import {
   getWorkflowOverallTimeoutMs,
   getWorkflowResponseStartTimeoutMs,
 } from './apiKeyPoolManager';
-import { DirectAiClient, type DirectAiGenerateRequest, type DirectAiClientRuntimeOptions } from './DirectAiClient';
+import { DirectAiClient, buildStructuredJsonResponseMetadata, type DirectAiGenerateRequest, type DirectAiClientRuntimeOptions } from './DirectAiClient';
 import { AiClientError, createAbortedRequestError, createMissingApiKeyError } from './errors';
 import { resolveProviderModel } from './models';
 import { listVaultKeys } from './keyVaultClient';
@@ -1640,44 +1640,79 @@ ${ctx.visual_style_direction}`;
     scene_description: string;
   }
 
-  const rawScenes = await executeStudioStructuredJson<RawScene[]>(
-    {
-      systemInstruction: CORE_SYSTEM_IDENTITY,
-      userPrompt: prompt,
-      responseSchema: PROCESS02_SCENE_TIME_CANON_SCHEMA,
-      thinkingLevel: 'MEDIUM',
-      signal: byok.signal,
-      processScope: 'process_02',
-      operationLabel: `Process 02 · Screenplay Breakdown (${chapterId})`,
-    },
-    byok,
-    client,
-    runtimeOverrides
-  );
-
-  if (!Array.isArray(rawScenes) || rawScenes.length === 0) {
+  let rawScenes: RawScene[];
+  try {
+    rawScenes = await executeStudioStructuredJson<RawScene[]>(
+      {
+        systemInstruction: CORE_SYSTEM_IDENTITY,
+        userPrompt: prompt,
+        responseSchema: PROCESS02_SCENE_TIME_CANON_SCHEMA,
+        thinkingLevel: 'MEDIUM',
+        signal: byok.signal,
+        processScope: 'process_02',
+        operationLabel: `Process 02 · Screenplay Breakdown (${chapterId})`,
+      },
+      byok,
+      client,
+      runtimeOverrides
+    );
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
     throw new AiClientError({
       code: 'INVALID_PROVIDER_RESPONSE',
       statusCode: 502,
       provider: byok.providerId,
-      message: `${byok.providerId} returned no screenplay scenes. Please retry.`,
+      message: `Stage 7 screenplay response rejected: ${reason}`,
     });
   }
+
+  const rejectScenePayload = (reason: string): never => {
+    const metadata = buildStructuredJsonResponseMetadata(
+      JSON.stringify(rawScenes),
+      'ARRAY',
+      'rejected',
+      reason
+    );
+    throw new AiClientError({
+      code: 'INVALID_PROVIDER_RESPONSE',
+      statusCode: 502,
+      provider: byok.providerId,
+      message: `Stage 7 screenplay response rejected. Diagnostic: ${JSON.stringify(metadata)}`,
+    });
+  };
+
+  if (!Array.isArray(rawScenes) || rawScenes.length === 0) {
+    rejectScenePayload(!Array.isArray(rawScenes) ? 'expected root ARRAY' : 'empty scene array');
+  }
+
+  const requiredSceneFields = [
+    'scene_title', 'source_part_id', 'location', 'interior_or_exterior',
+    'day_or_night', 'characters', 'action', 'dialogue', 'emotional_tone', 'scene_description',
+  ] as const;
+  rawScenes.forEach((scene, index) => {
+    if (!scene || typeof scene !== 'object' || Array.isArray(scene)) {
+      rejectScenePayload(`scene[${index}] is not an object`);
+    }
+    const missingFields = requiredSceneFields.filter((field) =>
+      !Object.prototype.hasOwnProperty.call(scene, field) || scene[field] === null || scene[field] === undefined
+    );
+    if (missingFields.length > 0) {
+      rejectScenePayload(`scene[${index}] missing required fields: ${missingFields.join(', ')}`);
+    }
+    if (typeof scene.interior_or_exterior !== 'string' || !scene.interior_or_exterior.trim()) {
+      rejectScenePayload(`scene[${index}] interior_or_exterior must be a non-empty string`);
+    }
+    if (typeof scene.day_or_night !== 'string' || !['DAY', 'NIGHT'].includes(scene.day_or_night.trim().toUpperCase())) {
+      rejectScenePayload(`scene[${index}] day_or_night must be explicit DAY or NIGHT`);
+    }
+  });
 
   const ts = nowIso();
   const baseNumber = project.scenes.length;
 
   return rawScenes.map((rs, idx) => {
-    const intExt = rs.interior_or_exterior.toUpperCase();
-    const tod = String(rs.day_or_night ?? '').trim().toUpperCase();
-    if (tod !== 'DAY' && tod !== 'NIGHT') {
-      throw new AiClientError({
-        code: 'INVALID_PROVIDER_RESPONSE',
-        statusCode: 502,
-        provider: byok.providerId,
-        message: `Scene ${idx + 1} returned invalid day_or_night "${rs.day_or_night}"; expected explicit DAY or NIGHT. Repair the screenplay output and retry.`,
-      });
-    }
+    const intExt = rs.interior_or_exterior.trim().toUpperCase();
+    const tod = rs.day_or_night.trim().toUpperCase();
     return stampSceneCanonProvenance(
       stampSceneCanonicalCharacterIds(project, {
         scene_id: allocateId(project, 'SCENE'),
