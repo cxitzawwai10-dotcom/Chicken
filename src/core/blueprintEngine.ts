@@ -1677,11 +1677,11 @@ export async function generateBlueprintDraftWithCanonRepair(
     }
 
     const candidate = applyGeneratedStoryBlueprint(project, payload, reason);
-    const timeCanonRequired = /Approved Blueprint scene time canon:|Blueprint scene time canon required: true/.test(
+    const sceneCanonRequired = /Approved Blueprint scene time canon:|Blueprint scene time canon required: true|Approved Blueprint scene weather canon:|Blueprint scene weather canon required: true/.test(
       candidate.story_blueprint?.world_building.atmosphere_and_culture ?? ''
     );
     // Normalize only this new under-review draft. The prior approved version/hash stays immutable.
-    if (timeCanonRequired && candidate.story_blueprint) {
+    if (sceneCanonRequired && candidate.story_blueprint) {
       try {
         let normalized = normalizeBlueprintSceneTimeCanon(
           normalizeBlueprintVisualDirection(candidate.story_blueprint)
@@ -1710,7 +1710,7 @@ export async function generateBlueprintDraftWithCanonRepair(
         // Validation below reports the exact actionable failure and controls the retry.
       }
     }
-    if (!timeCanonRequired) return candidate;
+    if (!sceneCanonRequired) return candidate;
 
     const validation = validateBlueprintReadyForApproval(candidate);
     if (validation.valid) return candidate;
