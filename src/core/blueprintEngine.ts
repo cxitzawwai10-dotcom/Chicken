@@ -1608,7 +1608,7 @@ export function validateBlueprintReadyForApproval(
       reason: 'Blueprint requires an explicit art_visual_style (or visual_style/animation_style) separate from prose writing_style.',
     };
   }
-  if (!/(anime|manga|cartoon|toon|watercolou?r|photoreal(?:istic)?|hyperreal(?:istic)?|film\s*noir|\b2d\b|two[- ]dimensional|\b3d\b|three[- ]dimensional|cgi|stop[- ]motion|hand[- ]drawn|hand[- ]painted|cel(?:[- ]shaded)?|live[- ]action|animation|illustration|graphic novel)/i.test(visualStyle)) {.test(visualStyle)) {
+  if (!/(anime|manga|cartoon|toon|watercolou?r|photoreal(?:istic)?|hyperreal(?:istic)?|film\s*noir|\b2d\b|two[- ]dimensional|\b3d\b|three[- ]dimensional|cgi|stop[- ]motion|hand[- ]drawn|hand[- ]painted|cel(?:[- ]shaded)?|live[- ]action|animation|illustration|graphic novel)/i.test(visualStyle)) {
     return {
       valid: false,
       reason: 'Blueprint art/visual style must identify a concrete medium or recognizable visual treatment (for example live-action photorealistic, film noir, 2D, 3D CGI, anime, watercolor, or stop-motion).',
