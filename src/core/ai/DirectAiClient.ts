@@ -195,19 +195,9 @@ export function parseStructuredJsonText<T>(
       message: provider + ' returned an empty JSON response' + finishReasonLabel + '. Diagnostic: ' + metadata('rejected', 'empty response text') + '. Sanitized raw response: ' + diagnostic,
     });
   }
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(cleaned) as unknown;
-    const actualType = Array.isArray(parsed) ? 'ARRAY' : parsed !== null && typeof parsed === 'object' ? 'OBJECT' : typeof parsed.toUpperCase === 'function' ? typeof parsed : 'NULL';
-    if (expectedRootType && ['ARRAY', 'OBJECT'].includes(expectedRootType) && actualType !== expectedRootType) {
-      const reason = `root type mismatch: expected ${expectedRootType}, received ${actualType}`;
-      throw new AiClientError({
-        code: 'INVALID_PROVIDER_RESPONSE',
-        statusCode: 502,
-        provider,
-        message: provider + ' returned structured JSON with the wrong root type. Diagnostic: ' + metadata('rejected', reason),
-      });
-    }
-    return parsed as T;
+    parsed = JSON.parse(cleaned) as unknown;
   } catch (err) {
     throw new AiClientError({
       code: 'INVALID_PROVIDER_RESPONSE',
@@ -216,6 +206,17 @@ export function parseStructuredJsonText<T>(
       message: provider + ' returned malformed JSON' + finishReasonLabel + ': ' + (err instanceof Error ? err.message : String(err)) + '. Diagnostic: ' + metadata('rejected', 'malformed JSON') + '. Sanitized raw response: ' + diagnostic,
     });
   }
+  const actualType = Array.isArray(parsed) ? 'ARRAY' : parsed === null ? 'NULL' : typeof parsed === 'object' ? 'OBJECT' : typeof parsed === 'string' ? 'STRING' : typeof parsed === 'number' ? 'NUMBER' : 'BOOLEAN';
+  if (expectedRootType && ['ARRAY', 'OBJECT'].includes(expectedRootType) && actualType !== expectedRootType) {
+    const reason = `root type mismatch: expected ${expectedRootType}, received ${actualType}`;
+    throw new AiClientError({
+      code: 'INVALID_PROVIDER_RESPONSE',
+      statusCode: 502,
+      provider,
+      message: provider + ' returned structured JSON with the wrong root type. Diagnostic: ' + metadata('rejected', reason),
+    });
+  }
+  return parsed as T;
 }
 
 export class DirectAiClient {
