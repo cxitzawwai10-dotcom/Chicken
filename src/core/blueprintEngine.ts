@@ -662,7 +662,7 @@ export function resolveCanonicalTimeOfDay(value: string): Array<'DAY' | 'NIGHT'>
   }
   const clockPattern = /\b(?:([01]?\d|2[0-3]):([0-5]\d)\s*(AM|PM)?|([01]?\d|2[0-3])\s*(AM|PM))\b/gi;
   const narrativeText = value.replace(
-    /\\[(?:CANONICAL TIME:\\s*)?(?:DAY|NIGHT)\\]/gi,
+    /\[(?:CANONICAL TIME:\s*)?(?:DAY|NIGHT)\]/gi,
     (tag) => ' '.repeat(tag.length)
   );
   for (const match of narrativeText.matchAll(clockPattern)) {
