@@ -640,7 +640,7 @@ function normalizeBlueprintVisualDirection<T extends {
   const source = rawSource.split(/;\s*(?:Lighting direction|Camera\/film aesthetic|Color palette):/i)[0].trim();
   const lighting = /(?:light(?:ing)?|illumination|illuminance|sunlit|sunlight|moonlight|golden[- ]hour|backlit|backlight|rim[- ]light|soft[- ]light|diffuse|tungsten|lantern|candle|neon|glow|အလင်း|မီးအိမ်|နေရောင်|လရောင်)/i;
   const camera = /(?:camera|lens|35mm|50mm|85mm|anamorphic|cinema(?:tic)?|film(?:ic)?|depth of field|dof|framing|wide[- ]angle|close[- ]up|overhead|handheld|tracking shot|ကင်မရာ|မှန်ဘီလူး|ရိုက်ကွင်း)/i;
-  const palette = /(?:colou?r|chromatic|hue|tonal|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted|pastel|earthy|warm tones|cool tones|အရောင်|ရောင်စဉ်)/i;
+  const palette = /(?:\\bcolou?r\\b|chromatic|hue|tonal|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted|pastel|earthy|warm tones|cool tones|အရောင်|ရောင်စဉ်)/i;
   const clause = (pattern: RegExp, label: string) => {
     if (!pattern.test(source)) return null;
     const matched = source.match(new RegExp(`[^,;.!?\\n]*(?:${pattern.source})[^,;.!?\\n]*`, 'i'))?.[0]?.trim();
@@ -1624,7 +1624,7 @@ export function validateBlueprintReadyForApproval(
   const visualStyleCompleteness = [
     { label: 'lighting direction', pattern: /light(?:ing)?|illumination|illuminance|sunlit|sunlight|moonlight|golden[- ]hour|backlit|backlight|rim[- ]light|soft[- ]light|diffuse|tungsten|lantern|candle|neon|glow|အလင်း|မီးအိမ်|နေရောင်|လရောင်/i },
     { label: 'camera/film aesthetic', pattern: /camera|lens|35mm|50mm|85mm|anamorphic|film|cinema|depth of field|dof|framing|wide[- ]angle|close[- ]up|overhead|handheld|tracking shot|ကင်မရာ|မှန်ဘီလူး|ရိုက်ကွင်း/i },
-    { label: 'color palette', pattern: /colou?r|chromatic|hue|tonal|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted|pastel|earthy|warm tones|cool tones|အရောင်|ရောင်စဉ်/i },
+    { label: 'color palette', pattern: /\\bcolou?r\\b|chromatic|hue|tonal|palette|amber|charcoal|indigo|ochre|monochrome|saturated|muted|pastel|earthy|warm tones|cool tones|အရောင်|ရောင်စဉ်/i },
   ];
   const missingVisualElements = visualStyleCompleteness
     .filter(({ pattern }) => !pattern.test(visualStyle))
