@@ -156,7 +156,7 @@ export function validateSceneForAutomation(scene: SceneRecord, project?: NovelPr
   if (!Array.isArray(scene.characters) || scene.characters.length === 0) {
     reasons.push(`Scene ${scene.scene_id} has no characters assigned.`);
   }
-  if (project && scene.character_ids?.length) {
+  if (project && project.characters.length > 0 && scene.character_ids?.length) {
     const knownCharacterIds = new Set(project.characters.map((character) => character.character_id));
     const unresolvedIds = scene.character_ids.filter((id) => !knownCharacterIds.has(id));
     if (unresolvedIds.length) reasons.push(`Scene ${scene.scene_id} references unknown Character ID(s): ${unresolvedIds.join(', ')}.`);
