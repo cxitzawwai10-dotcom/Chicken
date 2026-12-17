@@ -4078,7 +4078,7 @@ export async function runCinematicProductionPipeline(
         return await failStage(
           'automatically_approving_valid_outputs',
           'blocked',
-          `Refused to finalize ${Math.max(blockedApprovalCount, seqInvalidIds.size)} shot(s) with unresolved validation or continuity issues.`
+          `Refused to finalize ${blockedApprovalCount} shot(s) with unresolved structural or canon validation issues.`
         );
       }
 
