@@ -1561,6 +1561,27 @@ ${JSON.stringify(
   return scenes.map((s) => ({ ...s, chapter_id: chapterId }));
 }
 
+
+export function assertStage7ScenePayload(rawScenes: unknown, provider: AiProviderId): void {
+  const reject = (reason: string): never => {
+    const metadata = buildStructuredJsonResponseMetadata(JSON.stringify(rawScenes), 'ARRAY', 'rejected', reason);
+    throw new AiClientError({
+      code: 'INVALID_PROVIDER_RESPONSE', statusCode: 502, provider,
+      message: `Stage 7 screenplay response rejected. Diagnostic: ${JSON.stringify(metadata)}`,
+    });
+  };
+  if (!Array.isArray(rawScenes) || rawScenes.length === 0) reject(!Array.isArray(rawScenes) ? 'expected root ARRAY' : 'empty scene array');
+  const requiredFields = ['scene_title', 'source_part_id', 'location', 'interior_or_exterior', 'day_or_night', 'characters', 'action', 'dialogue', 'emotional_tone', 'scene_description'];
+  rawScenes.forEach((scene: unknown, index: number) => {
+    if (!scene || typeof scene !== 'object' || Array.isArray(scene)) reject(`scene[${index}] is not an object`);
+    const record = scene as Record<string, unknown>;
+    const missingFields = requiredFields.filter(field => !Object.prototype.hasOwnProperty.call(record, field) || record[field] === null || record[field] === undefined);
+    if (missingFields.length) reject(`scene[${index}] missing required fields: ${missingFields.join(', ')}`);
+    if (typeof record.interior_or_exterior !== 'string' || !record.interior_or_exterior.trim()) reject(`scene[${index}] interior_or_exterior must be a non-empty string`);
+    if (typeof record.day_or_night !== 'string' || !['DAY', 'NIGHT'].includes(record.day_or_night.trim().toUpperCase())) reject(`scene[${index}] day_or_night must be explicit DAY or NIGHT`);
+  });
+}
+
 export async function convertChapterToScenesDirect(
   project: NovelProject,
   chapterId: string,
@@ -1666,46 +1687,7 @@ ${ctx.visual_style_direction}`;
     });
   }
 
-  const rejectScenePayload = (reason: string): never => {
-    const metadata = buildStructuredJsonResponseMetadata(
-      JSON.stringify(rawScenes),
-      'ARRAY',
-      'rejected',
-      reason
-    );
-    throw new AiClientError({
-      code: 'INVALID_PROVIDER_RESPONSE',
-      statusCode: 502,
-      provider: byok.providerId,
-      message: `Stage 7 screenplay response rejected. Diagnostic: ${JSON.stringify(metadata)}`,
-    });
-  };
-
-  if (!Array.isArray(rawScenes) || rawScenes.length === 0) {
-    rejectScenePayload(!Array.isArray(rawScenes) ? 'expected root ARRAY' : 'empty scene array');
-  }
-
-  const requiredSceneFields = [
-    'scene_title', 'source_part_id', 'location', 'interior_or_exterior',
-    'day_or_night', 'characters', 'action', 'dialogue', 'emotional_tone', 'scene_description',
-  ] as const;
-  rawScenes.forEach((scene, index) => {
-    if (!scene || typeof scene !== 'object' || Array.isArray(scene)) {
-      rejectScenePayload(`scene[${index}] is not an object`);
-    }
-    const missingFields = requiredSceneFields.filter((field) =>
-      !Object.prototype.hasOwnProperty.call(scene, field) || scene[field] === null || scene[field] === undefined
-    );
-    if (missingFields.length > 0) {
-      rejectScenePayload(`scene[${index}] missing required fields: ${missingFields.join(', ')}`);
-    }
-    if (typeof scene.interior_or_exterior !== 'string' || !scene.interior_or_exterior.trim()) {
-      rejectScenePayload(`scene[${index}] interior_or_exterior must be a non-empty string`);
-    }
-    if (typeof scene.day_or_night !== 'string' || !['DAY', 'NIGHT'].includes(scene.day_or_night.trim().toUpperCase())) {
-      rejectScenePayload(`scene[${index}] day_or_night must be explicit DAY or NIGHT`);
-    }
-  });
+  assertStage7ScenePayload(rawScenes, byok.providerId);
 
   const ts = nowIso();
   const baseNumber = project.scenes.length;
