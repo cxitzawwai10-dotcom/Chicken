@@ -30,8 +30,8 @@ jobs:
           node-version: 22
       - name: Update AUTO-STATUS only
         env:
-          GITHUB_TOKEN: \${{ github.token }}
-          GITHUB_EVENT_PATH: \${{ github.event_path }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
           UPDATE_MODE: status
         run: node scripts/update-progress.mjs
 
@@ -51,11 +51,11 @@ jobs:
         with:
           name: freemodel-e2e-output
           path: .e2e-artifact
-          run-id: \${{ github.event.workflow_run.id }}
-          github-token: \${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
       - name: Update AUTO-E2E only
         env:
-          GITHUB_TOKEN: \${{ github.token }}
-          GITHUB_EVENT_PATH: \${{ github.event_path }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
           UPDATE_MODE: e2e
         run: node scripts/update-progress.mjs
