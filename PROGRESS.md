@@ -275,3 +275,25 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 - **Phase tracker unchanged:** P5.3 — First Frame & Last Frame Quality remains **Next**.
 - **Status:** PR #254 remains open and unmerged. No live E2E was dispatched.
 - **Next:** Complete CI for latest PR head, including Android Debug/Release APK and JVM checks; CPQE next phase remains P5.3.
+
+<!-- AUTO-STATUS:START -->
+**Automatically maintained status — do not edit this block.**
+- Main HEAD: `8743594d6f2985037795f9beb448e9fa2b09da11`
+- Updated (UTC): 2026-12-18T07:08:00Z
+- Latest commit: chore(status): refresh project status [skip ci]
+
+Last 5 commits on main:
+- `8743594` — chore(status): refresh project status [skip ci]
+- `5d0472f` — chore(status): refresh project status [skip ci]
+- `88ccefe` — chore(status): refresh project status [skip ci]
+- `7db2d96` — chore(e2e): make default story a single continuous scene (#256)
+- `bbfd94e` — chore(status): refresh project status [skip ci]
+<!-- AUTO-STATUS:END -->
+
+<!-- AUTO-E2E:START -->
+**Automatically maintained E2E history — missing artifact fields are recorded as unknown.**
+
+| Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
+|---|---|---|---|---|---:|---|---|
+| [#75](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50084604773) | 2026-12-17 | unknown | FAIL | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50084604773) |
+<!-- AUTO-E2E:END -->
