@@ -1,0 +1,61 @@
+name: Update PROGRESS Automation
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - PROGRESS.md
+  workflow_run:
+    workflows: ["FreeModel E2E Pipeline Smoke Test"]
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: update-progress-main
+  cancel-in-progress: false
+
+jobs:
+  update-status:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update AUTO-STATUS only
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          UPDATE_MODE: status
+        run: node scripts/update-progress.mjs
+
+  update-e2e:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.workflow_id == 453735158
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download E2E summary artifact when available
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: freemodel-e2e-output
+          path: .e2e-artifact
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Update AUTO-E2E only
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          UPDATE_MODE: e2e
+        run: node scripts/update-progress.mjs
