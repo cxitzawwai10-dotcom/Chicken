@@ -278,16 +278,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: `8743594d6f2985037795f9beb448e9fa2b09da11`
-- Updated (UTC): 2026-12-18T07:08:00Z
-- Latest commit: chore(status): refresh project status [skip ci]
+- Main HEAD: d0f7467971351e361209ad984202eda2bacbec19
+- Updated (UTC): 2026-12-18T07:13:12.287Z
+- Latest commit: ci(progress): automate AUTO-STATUS and AUTO-E2E markers (#257)
 
 Last 5 commits on main:
-- `8743594` — chore(status): refresh project status [skip ci]
-- `5d0472f` — chore(status): refresh project status [skip ci]
-- `88ccefe` — chore(status): refresh project status [skip ci]
-- `7db2d96` — chore(e2e): make default story a single continuous scene (#256)
-- `bbfd94e` — chore(status): refresh project status [skip ci]
+- d0f7467 — ci(progress): automate AUTO-STATUS and AUTO-E2E markers (#257)
+- b40d91b — chore(status): refresh project status [skip ci]
+- 8743594 — chore(status): refresh project status [skip ci]
+- 5d0472f — chore(status): refresh project status [skip ci]
+- 88ccefe — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
