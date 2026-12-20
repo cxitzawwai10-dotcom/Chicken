@@ -2,11 +2,6 @@ name: Stage 1 Idea Pipeline Smoke
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feat/stage1-idea-pipeline
-    paths:
-      - .github/workflows/stage1-smoke.yml
 
 permissions:
   contents: read
