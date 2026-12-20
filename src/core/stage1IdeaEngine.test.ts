@@ -59,8 +59,8 @@ test('Stage 1 avoid_recent keeps the newest five accepted and rejected premises,
 test('Stage 1 zero-token seed pools provide exactly 60,000 combinations with five title styles', () => {
   assert.equal(STAGE1_SEED_POOLS.genres.length, 12);
   assert.equal(STAGE1_SEED_POOLS.tones.length, 10);
-  assert.equal(STAGE1_SEED_POOLS.settings.length, 10);
-  assert.equal(STAGE1_SEED_POOLS.conflicts.length, 10);
+  assert.equal(STAGE1_SEED_POOLS.settings.length, 23);
+  assert.equal(STAGE1_SEED_POOLS.conflicts.length, 15);
   assert.deepEqual(TITLE_STYLES, [
     'single noun',
     'verb phrase',
@@ -74,11 +74,11 @@ test('Stage 1 zero-token seed pools provide exactly 60,000 combinations with fiv
       STAGE1_SEED_POOLS.settings.length *
       STAGE1_SEED_POOLS.conflicts.length *
       TITLE_STYLES.length,
-    60000
+    207000
   );
 });
 test('Stage 1 empty/whitespace hints inject exactly one valid random title style with the seed and guardrail', () => {
-  const guardrail = "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.";
+  const guardrail = "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots. Adapt the seed setting with subtle, varied Myanmar-inspired geography, atmosphere, or everyday details.";
   for (const user_hint of ['', '   ']) {
     const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint });
     assert.equal(prompt.split('Creative seed (inspiration only):').length - 1, 1);
@@ -96,6 +96,7 @@ test('Stage 1 skips both seed and guardrail when a non-empty user_hint is provid
   assert.ok(prompt.includes(hint));
   assert.ok(!prompt.includes('Creative seed (inspiration only):'));
   assert.ok(!prompt.includes('Guardrail:'));
+  assert.ok(!prompt.includes('Adapt the seed setting with subtle, varied Myanmar-inspired geography, atmosphere, or everyday details.'));
   assert.ok(!prompt.includes('Title style:'));
   assert.ok(!prompt.includes('natural, varied Myanmar character names'));
 });

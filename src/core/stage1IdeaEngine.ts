@@ -56,15 +56,42 @@ export const STAGE1_SEED_POOLS = {
     'Gritty', 'Uplifting', 'Contemplative', 'Darkly comic', 'Quietly defiant',
   ],
   settings: [
-    'A rain-soaked coastal town', 'A remote mountain settlement',
-    'A crowded near-future megacity', 'A rural village beside an ancient forest',
-    'A desert trade route', 'An isolated island community',
-    'A historic river city', 'An underground transit network',
-    'A frontier research station', 'A small town during a prolonged blackout',
+    // Modern urban
+    'Crowded city apartment district',
+    'Congested downtown commercial quarter',
+    'Late-night market district',
+    'Industrial factory zone',
+    'Cargo port and docklands',
+    'Busy transit and taxi hub neighborhood',
+    'Downtown hotel and nightlife strip',
+    // Nature and regional
+    'Misty highland mountain-pass region',
+    'Jade and mining border town',
+    'Snow-fed valley foothills',
+    'Deep forest river basin',
+    'Coastal archipelago',
+    'Ancient walled old town',
+    // Action, thriller, and science fiction
+    'Militarized border checkpoint zone',
+    'Remote mountain valley outpost',
+    'Blacked-out major city',
+    'Abandoned industrial ruins',
+    'Cut-off coastal island',
+    'Surveillance-heavy future city',
+    // Fictional historical-era inspired
+    'Ancient river-kingdom capital',
+    'Early-1900s colonial-era port city',
+    'Wartime railway corridor and frontier town',
+    'Mid-century post-war old quarter',
   ],
   conflicts: [
     'Heist', 'Rivalry', 'Sabotage', 'Survival race', 'Betrayal',
     'Rescue', 'Rebellion', 'Negotiation', 'Fraud exposure', 'Turf dispute',
+    'Neighborhood gossip and reputation pressure',
+    'Family honor and saving face',
+    'Elder versus youth clash',
+    'Social obligation and reluctance to refuse (ar-nar)',
+    'Karmic debt and superstition',
   ],
 } as const;
 
@@ -123,7 +150,7 @@ export function buildStage1IdeaPrompt(input: Stage1IdeaInput): string {
       `Title style: ${TITLE_STYLES[Math.floor(Math.random() * TITLE_STYLES.length)]}.`,
     ] : []),
     ...(!hasUserHint ? [
-      "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.",
+      "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots. Adapt the seed setting with subtle, varied Myanmar-inspired geography, atmosphere, or everyday details.",
     ] : []),
     'Avoid repeating these accepted premises: ' + (history.accepted.join(' | ') || 'none'),
     'Do not repeat these rejected premises: ' + (history.rejected.join(' | ') || 'none'),
