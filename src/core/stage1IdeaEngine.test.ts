@@ -9,6 +9,7 @@ import {
   Stage1IdeaJsonParseError,
   Stage1IdeaValidationError,
   STAGE1_SEED_POOLS,
+  TITLE_STYLES,
   validateStage1IdeaJson,
 } from './stage1IdeaEngine';
 
@@ -55,37 +56,47 @@ test('Stage 1 avoid_recent keeps the newest five accepted and rejected premises,
   assert.equal(appended.accepted[4].length, 120);
 });
 
-test('Stage 1 zero-token seed pools provide exactly 12,000 combinations', () => {
+test('Stage 1 zero-token seed pools provide exactly 60,000 combinations with five title styles', () => {
   assert.equal(STAGE1_SEED_POOLS.genres.length, 12);
   assert.equal(STAGE1_SEED_POOLS.tones.length, 10);
   assert.equal(STAGE1_SEED_POOLS.settings.length, 10);
   assert.equal(STAGE1_SEED_POOLS.conflicts.length, 10);
+  assert.deepEqual(TITLE_STYLES, [
+    'single noun',
+    'verb phrase',
+    'place or time',
+    'possessive name',
+    'number + noun',
+  ]);
   assert.equal(
     STAGE1_SEED_POOLS.genres.length *
       STAGE1_SEED_POOLS.tones.length *
       STAGE1_SEED_POOLS.settings.length *
-      STAGE1_SEED_POOLS.conflicts.length,
-    12000
+      STAGE1_SEED_POOLS.conflicts.length *
+      TITLE_STYLES.length,
+    60000
   );
 });
-
-test('Stage 1 adds one four-axis seed and guardrail only when user_hint is empty or whitespace', () => {
+test('Stage 1 empty/whitespace hints inject exactly one valid random title style with the seed and guardrail', () => {
   const guardrail = "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.";
   for (const user_hint of ['', '   ']) {
     const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint });
     assert.equal(prompt.split('Creative seed (inspiration only):').length - 1, 1);
     assert.match(prompt, /Genre: .+; Tone: .+; Setting: .+; Conflict: .+\./);
     assert.equal(prompt.split(guardrail).length - 1, 1);
+    const titleStyleLines = prompt.split('\n').filter((line) => line.startsWith('Title style: '));
+    assert.equal(titleStyleLines.length, 1);
+    assert.ok(TITLE_STYLES.some((style) => titleStyleLines[0] === `Title style: ${style}.`));
     assert.ok(!prompt.includes('User hint (preserve its meaning'));
   }
 });
-
 test('Stage 1 skips both seed and guardrail when a non-empty user_hint is provided', () => {
   const hint = 'Keep the story in a Burmese monsoon coastal town.';
   const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint: hint });
   assert.ok(prompt.includes(hint));
   assert.ok(!prompt.includes('Creative seed (inspiration only):'));
   assert.ok(!prompt.includes('Guardrail:'));
+  assert.ok(!prompt.includes('Title style:'));
   assert.ok(!prompt.includes('natural, varied Myanmar character names'));
 });
 

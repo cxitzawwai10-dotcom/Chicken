@@ -68,6 +68,14 @@ export const STAGE1_SEED_POOLS = {
   ],
 } as const;
 
+export const TITLE_STYLES = [
+  "single noun",
+  "verb phrase",
+  "place or time",
+  "possessive name",
+  "number + noun",
+] as const;
+
 function buildStage1SeedLine(): string {
   const choose = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
   return `Creative seed (inspiration only): Genre: ${choose(STAGE1_SEED_POOLS.genres)}; Tone: ${choose(STAGE1_SEED_POOLS.tones)}; Setting: ${choose(STAGE1_SEED_POOLS.settings)}; Conflict: ${choose(STAGE1_SEED_POOLS.conflicts)}.`;
@@ -111,6 +119,9 @@ export function buildStage1IdeaPrompt(input: Stage1IdeaInput): string {
     hasUserHint
       ? `User hint (preserve its meaning; it may be Burmese): ${input.user_hint!.trim()}`
       : buildStage1SeedLine(),
+    ...(!hasUserHint ? [
+      `Title style: ${TITLE_STYLES[Math.floor(Math.random() * TITLE_STYLES.length)]}.`,
+    ] : []),
     ...(!hasUserHint ? [
       "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.",
     ] : []),
