@@ -53,6 +53,8 @@ jobs:
               output_tokens: null,
               latency_ms: 0,
               error_bucket: 'network_error',
+              error_name: 'ConfigurationError',
+              error_message: 'FREEMODEL_API_KEY is not configured.',
             }));
             process.exit(1);
           }
