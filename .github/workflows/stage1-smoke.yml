@@ -164,6 +164,7 @@ jobs:
               }));
               return idea;
             } catch (error) {
+              const cause = error?.cause ?? error;
               const bucket = error?.bucket ?? (
                 error?.status === 401 || error?.status === 429
                   ? classifyStage1IdeaError(error)
@@ -173,12 +174,12 @@ jobs:
               );
               console.log(JSON.stringify({
                 model: MODEL,
-                key_slot: error?.keySlot ?? last.keySlot,
+                key_slot: cause?.keySlot ?? last.keySlot,
                 raw_json: last.rawJson,
                 validation: 'FAIL',
                 input_tokens: last.inputTokens,
                 output_tokens: last.outputTokens,
-                latency_ms: error?.latencyMs ?? last.latencyMs,
+                latency_ms: cause?.latencyMs ?? last.latencyMs,
                 ...(bucket ? { error_bucket: bucket } : {}),
               }));
               return null;
