@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-20T04:41:16.087Z
-- **Current main commit:** [53c469c9a90c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/53c469c9a90c045f8c8b50fce98ca29469908866)
+- **Last updated (UTC):** 2026-12-20T04:43:35.081Z
+- **Current main commit:** [1419da015372](https://github.com/cxitzawwai10-dotcom/Chicken/commit/1419da0153726cff9dfdf72150e23a2049336347)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,6 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#259](https://github.com/cxitzawwai10-dotcom/Chicken/pull/259) | test(ci): verify Telegram PR-ready notification | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50581773478) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
