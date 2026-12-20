@@ -82,11 +82,11 @@ jobs:
             }
             message = message
               .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
-              .replace(/\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]')
-              .replace(/(authorization|x-api-key|api[_-]?key)\\s*[:=]\\s*[^\s,;]+/gi, '$1=[REDACTED]')
+              .replace(/\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\b/gi, '[REDACTED]')
+              .replace(/(authorization|x-api-key|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
               .slice(0, 500);
-            if (status && !/\\bHTTP\\s+\\d{3}\\b/i.test(message)) {
-              message = `HTTP ${status}: ${message}`;
+            if (status && !/\bHTTP\s+\d{3}\b/i.test(message)) {
+              message = 'HTTP ' + status + ': ' + message;
             }
             return { error_name: errorName.slice(0, 80), error_message: message || 'Unknown error' };
           }
