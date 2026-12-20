@@ -295,9 +295,9 @@ Last 5 commits on main:
 
 | Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
 |---|---|---|---|---|---:|---|---|
+| [#90](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50644903387) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50644903387) |
 | [#89](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50642744627) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50642744627) |
 | [#88](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50640292758) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50640292758) |
 | [#87](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50640269915) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50640269915) |
 | [#85](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50640241349) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50640241349) |
-| [#84](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50611990064) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50611990064) |
 <!-- AUTO-E2E:END -->
