@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-20T15:41:23.169Z
-- **Current main commit:** [eab7f78e39c0](https://github.com/cxitzawwai10-dotcom/Chicken/commit/eab7f78e39c0b98cae83de997e182c065c37a41d)
+- **Last updated (UTC):** 2026-12-20T15:49:23.781Z
+- **Current main commit:** [b0117b2c0093](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b0117b2c00930b6d5ef42649388644a7fa819663)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#260](https://github.com/cxitzawwai10-dotcom/Chicken/pull/260) | feat(stage1): add isolated six-field Idea pipeline contract | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50644954096) |
+| [#260](https://github.com/cxitzawwai10-dotcom/Chicken/pull/260) | feat(stage1): add isolated six-field Idea pipeline contract | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50646138582) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
