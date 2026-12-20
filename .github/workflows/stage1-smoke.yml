@@ -81,9 +81,9 @@ jobs:
               if (secret) message = message.split(secret).join('[REDACTED]');
             }
             message = message
-              .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
-              .replace(/\\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]')
-              .replace(/(authorization|x-api-key|api[_-]?key)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[REDACTED]')
+              .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
+              .replace(/\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]')
+              .replace(/(authorization|x-api-key|api[_-]?key)\\s*[:=]\\s*[^\s,;]+/gi, '$1=[REDACTED]')
               .slice(0, 500);
             if (status && !/\\bHTTP\\s+\\d{3}\\b/i.test(message)) {
               message = `HTTP ${status}: ${message}`;
