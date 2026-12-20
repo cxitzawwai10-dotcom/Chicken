@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-20T04:38:40.098Z
-- **Current main commit:** [849480e1aeb2](https://github.com/cxitzawwai10-dotcom/Chicken/commit/849480e1aeb2b8e89511f04401cbe52fd30fe9df)
+- **Last updated (UTC):** 2026-12-20T04:40:16.952Z
+- **Current main commit:** [651791373300](https://github.com/cxitzawwai10-dotcom/Chicken/commit/651791373300194e86639a24959d03c75ee1cd74)
 
 ## Last 5 merged PRs
 
@@ -17,13 +17,13 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#259](https://github.com/cxitzawwai10-dotcom/Chicken/pull/259) | test(ci): verify Telegram PR-ready notification | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50581773478) |
+| [#259](https://github.com/cxitzawwai10-dotcom/Chicken/pull/259) | test(ci): verify Telegram PR-ready notification | success | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50581773478) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
 
 ## Latest successful main Android build
 
-- **Run:** [#1990](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50246262783)
-- **APK artifact:** [Download chicken-debug-apk](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/17204630878/zip) (expires 2026-12-25T07:15:59Z)
+- **Run:** [#1992](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50581598679)
+- **APK artifact:** [Download chicken-debug-apk](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/17348156327/zip) (expires 2026-12-27T04:39:09Z)
 
 > Generated automatically via GitHub API. No Gemini API or external AI quota is used.
