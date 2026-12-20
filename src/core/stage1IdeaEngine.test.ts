@@ -56,7 +56,7 @@ test('Stage 1 avoid_recent keeps the newest five accepted and rejected premises,
   assert.equal(appended.accepted[4].length, 120);
 });
 
-test('Stage 1 zero-token seed pools provide exactly 60,000 combinations with five title styles', () => {
+test('Stage 1 zero-token seed pools provide exactly 207,000 combinations with five title styles', () => {
   assert.equal(STAGE1_SEED_POOLS.genres.length, 12);
   assert.equal(STAGE1_SEED_POOLS.tones.length, 10);
   assert.equal(STAGE1_SEED_POOLS.settings.length, 23);
