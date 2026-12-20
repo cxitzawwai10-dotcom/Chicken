@@ -70,7 +70,7 @@ test('Stage 1 zero-token seed pools provide exactly 12,000 combinations', () => 
 });
 
 test('Stage 1 adds one four-axis seed and guardrail only when user_hint is empty or whitespace', () => {
-  const guardrail = "Guardrail: Use ordinary, setting-grounded names (avoid Mara, Elara, Nura, Lyra, Kael). Avoid titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.";
+  const guardrail = "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.";
   for (const user_hint of ['', '   ']) {
     const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint });
     assert.equal(prompt.split('Creative seed (inspiration only):').length - 1, 1);
@@ -86,6 +86,7 @@ test('Stage 1 skips both seed and guardrail when a non-empty user_hint is provid
   assert.ok(prompt.includes(hint));
   assert.ok(!prompt.includes('Creative seed (inspiration only):'));
   assert.ok(!prompt.includes('Guardrail:'));
+  assert.ok(!prompt.includes('natural, varied Myanmar character names'));
 });
 
 test('Stage 1 prompt preserves Burmese user hint and includes chapter count and bounded avoid_recent', () => {

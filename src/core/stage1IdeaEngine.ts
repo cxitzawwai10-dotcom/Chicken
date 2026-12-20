@@ -112,7 +112,7 @@ export function buildStage1IdeaPrompt(input: Stage1IdeaInput): string {
       ? `User hint (preserve its meaning; it may be Burmese): ${input.user_hint!.trim()}`
       : buildStage1SeedLine(),
     ...(!hasUserHint ? [
-      "Guardrail: Use ordinary, setting-grounded names (avoid Mara, Elara, Nura, Lyra, Kael). Avoid titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.",
+      "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.",
     ] : []),
     'Avoid repeating these accepted premises: ' + (history.accepted.join(' | ') || 'none'),
     'Do not repeat these rejected premises: ' + (history.rejected.join(' | ') || 'none'),
