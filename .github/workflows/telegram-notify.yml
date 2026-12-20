@@ -194,6 +194,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
@@ -211,6 +212,7 @@ jobs:
             const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({
               ...context.repo,
               run_id: run.id,
+              filter: "latest",
               per_page: 100
             });
 
@@ -256,11 +258,13 @@ jobs:
               pr.mergeable = refreshed.data.mergeable;
             }
 
-            const status = pr.mergeable === true
+            const mergeability = pr.mergeable === true
               ? "MERGEABLE"
               : pr.mergeable === false
                 ? "NOT MERGEABLE"
                 : "UNKNOWN";
+            const mergeableState = (pr.mergeable_state || "unknown").toUpperCase();
+            const status = `${mergeability} / ${mergeableState}`;
             const message = [
               "CI PASSED - Merge Check",
               `PR #${pr.number}`,
@@ -281,7 +285,12 @@ jobs:
               const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
                 method: "POST",
                 headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body: new URLSearchParams({ chat_id: chatId, text: message })
+                signal: AbortSignal.timeout(15000),
+              body: new URLSearchParams({
+                chat_id: chatId,
+                text: message,
+                disable_web_page_preview: "true"
+              })
               });
               if (!response.ok) {
                 throw new Error(`Telegram API returned HTTP ${response.status}`);
