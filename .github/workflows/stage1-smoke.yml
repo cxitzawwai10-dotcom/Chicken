@@ -37,7 +37,7 @@ jobs:
             classifyStage1IdeaError,
           } from './src/core/stage1IdeaEngine.ts';
 
-          const MODEL = 'deepseek-v4.1-flash-1017';
+          const MODEL = 'gpt-6-luna';
           const MAX_LIVE_CALLS = 3;
           const primaryKey = process.env.FREEMODEL_API_KEY ?? '';
           const backupKey = process.env.FREEMODEL_API_KEY_2 ?? '';
@@ -69,6 +69,27 @@ jobs:
           })();
 
           let liveCalls = 0;
+          let passedCalls = 0;
+
+          function safeErrorDetails(error) {
+            const status = error?.status ?? error?.statusCode;
+            const errorName = typeof error?.name === 'string' && error.name
+              ? error.name
+              : status ? 'HTTPError' : 'Error';
+            let message = String(error?.message ?? error ?? 'Unknown error');
+            for (const secret of [primaryKey, backupKey]) {
+              if (secret) message = message.split(secret).join('[REDACTED]');
+            }
+            message = message
+              .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
+              .replace(/\\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]')
+              .replace(/(authorization|x-api-key|api[_-]?key)\\s*[:=]\\s*[^\\s,;]+/gi, '$1=[REDACTED]')
+              .slice(0, 500);
+            if (status && !/\\bHTTP\\s+\\d{3}\\b/i.test(message)) {
+              message = `HTTP ${status}: ${message}`;
+            }
+            return { error_name: errorName.slice(0, 80), error_message: message || 'Unknown error' };
+          }
 
           async function request(prompt) {
             const started = Date.now();
@@ -161,12 +182,13 @@ jobs:
               console.log(JSON.stringify({
                 model: MODEL,
                 key_slot: last.keySlot,
-                raw_json: last.rawJson,
+                raw_json: idea ? last.rawJson : null,
                 validation: idea ? 'PASS' : 'FAIL',
                 input_tokens: last.inputTokens,
                 output_tokens: last.outputTokens,
                 latency_ms: last.latencyMs,
               }));
+              if (idea) passedCalls += 1;
               return idea;
             } catch (error) {
               const cause = error?.cause ?? error;
@@ -186,6 +208,7 @@ jobs:
                 output_tokens: last.outputTokens,
                 latency_ms: cause?.latencyMs ?? last.latencyMs,
                 ...(bucket ? { error_bucket: bucket } : {}),
+                ...safeErrorDetails(cause),
               }));
               return null;
             }
@@ -209,5 +232,15 @@ jobs:
               rejected: [],
             },
           });
+
+          console.log(JSON.stringify({
+            model: MODEL,
+            validated_calls: `${passedCalls}/${MAX_LIVE_CALLS}`,
+            live_calls: liveCalls,
+          }));
+          if (passedCalls !== MAX_LIVE_CALLS) {
+            console.error(`Stage 1 smoke failed: ${passedCalls}/${MAX_LIVE_CALLS} calls passed validation.`);
+            process.exitCode = 1;
+          }
           BUN
           )"
