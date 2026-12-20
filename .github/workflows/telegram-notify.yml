@@ -186,3 +186,110 @@ jobs:
             --data-urlencode "parse_mode=HTML" \
             --data-urlencode 'link_preview_options={"is_disabled":true}' \
             --data-urlencode "reply_markup=${REPLY_MARKUP}"
+
+  notify-pr-ready:
+    name: CI passed - merge check reminder
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check PR readiness and send Telegram reminder
+        uses: actions/github-script@v7
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const run = context.payload.workflow_run;
+            const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({
+              ...context.repo,
+              run_id: run.id,
+              per_page: 100
+            });
+
+            const required = ["verify", "android-build"];
+            const results = Object.fromEntries(required.map(name => {
+              const job = jobs.jobs.find(item => item.name === name);
+              return [name, job?.conclusion ?? "missing"];
+            }));
+            if (required.some(name => results[name] !== "success")) {
+              core.notice(`PR-ready reminder skipped; required CI jobs: ${JSON.stringify(results)}`);
+              return;
+            }
+
+            const { data: openPullRequests } = await github.rest.pulls.list({
+              ...context.repo,
+              state: "open",
+              base: "main",
+              per_page: 100
+            });
+            const matches = openPullRequests.filter(pr =>
+              pr.base.ref === "main" && pr.head.sha === run.head_sha
+            );
+            if (matches.length !== 1) {
+              core.notice(`PR-ready reminder skipped; expected one matching open PR, found ${matches.length}.`);
+              return;
+            }
+
+            const { data: pr } = await github.rest.pulls.get({
+              ...context.repo,
+              pull_number: matches[0].number
+            });
+            if (pr.draft) {
+              core.notice(`PR-ready reminder skipped; PR #${pr.number} is draft.`);
+              return;
+            }
+
+            if (pr.mergeable === null) {
+              await new Promise(resolve => setTimeout(resolve, 3000));
+              const refreshed = await github.rest.pulls.get({
+                ...context.repo,
+                pull_number: pr.number
+              });
+              pr.mergeable = refreshed.data.mergeable;
+            }
+
+            const status = pr.mergeable === true
+              ? "MERGEABLE"
+              : pr.mergeable === false
+                ? "NOT MERGEABLE"
+                : "UNKNOWN";
+            const message = [
+              "CI PASSED - Merge Check",
+              `PR #${pr.number}`,
+              `Title: ${pr.title}`,
+              `Status: ${status}`,
+              `SHA: ${(run.head_sha || "").slice(0, 7)}`,
+              `Changed files: ${pr.changed_files ?? "unknown"}`,
+              pr.html_url
+            ].join("\n");
+
+            const token = process.env.TELEGRAM_BOT_TOKEN;
+            const chatId = process.env.TELEGRAM_CHAT_ID;
+            if (!token || !chatId) {
+              core.warning("Telegram reminder skipped; Telegram credentials are not configured.");
+              return;
+            }
+            try {
+              const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams({ chat_id: chatId, text: message })
+              });
+              if (!response.ok) {
+                throw new Error(`Telegram API returned HTTP ${response.status}`);
+              }
+              const result = await response.json();
+              if (!result.ok) {
+                throw new Error("Telegram API rejected the message.");
+              }
+            } catch (error) {
+              core.warning(`Telegram reminder delivery failed: ${error.message}`);
+            }
