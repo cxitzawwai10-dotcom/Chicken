@@ -8,6 +8,7 @@ import {
   normalizeStage1AvoidRecent,
   Stage1IdeaJsonParseError,
   Stage1IdeaValidationError,
+  STAGE1_SEED_POOLS,
   validateStage1IdeaJson,
 } from './stage1IdeaEngine';
 
@@ -52,6 +53,31 @@ test('Stage 1 avoid_recent keeps the newest five accepted and rejected premises,
   const appended = appendStage1AvoidRecent(history, 'accepted', longPremise);
   assert.deepEqual(appended.accepted, ['C', 'D', 'E', 'F', 'x'.repeat(120)]);
   assert.equal(appended.accepted[4].length, 120);
+});
+
+test('Stage 1 zero-token seed pools provide at least 1,200 combinations', () => {
+  assert.equal(STAGE1_SEED_POOLS.genres.length, 12);
+  assert.equal(STAGE1_SEED_POOLS.tones.length, 10);
+  assert.equal(STAGE1_SEED_POOLS.settings.length, 10);
+  assert.equal(
+    STAGE1_SEED_POOLS.genres.length * STAGE1_SEED_POOLS.tones.length * STAGE1_SEED_POOLS.settings.length,
+    1200
+  );
+});
+
+test('Stage 1 adds exactly one seed line when user_hint is empty or whitespace', () => {
+  for (const user_hint of ['', '   ']) {
+    const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint });
+    assert.equal(prompt.split('Creative seed (inspiration only):').length - 1, 1);
+    assert.ok(!prompt.includes('User hint (preserve its meaning'));
+  }
+});
+
+test('Stage 1 skips the seed completely when a non-empty user_hint is provided', () => {
+  const hint = 'Keep the story in a Burmese monsoon coastal town.';
+  const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint: hint });
+  assert.ok(prompt.includes(hint));
+  assert.ok(!prompt.includes('Creative seed (inspiration only):'));
 });
 
 test('Stage 1 prompt preserves Burmese user hint and includes chapter count and bounded avoid_recent', () => {

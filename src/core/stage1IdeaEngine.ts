@@ -46,6 +46,29 @@ export class Stage1IdeaValidationError extends Error {
 const PREMISE_SLICE_LENGTH = 120;
 const AVOID_RECENT_LIMIT = 5;
 
+export const STAGE1_SEED_POOLS = {
+  genres: [
+    'Mystery', 'Fantasy', 'Science Fiction', 'Thriller', 'Drama', 'Romance',
+    'Adventure', 'Horror', 'Historical Fiction', 'Comedy', 'Crime', 'Magical Realism',
+  ],
+  tones: [
+    'Atmospheric', 'Hopeful', 'Tense', 'Melancholic', 'Whimsical',
+    'Gritty', 'Uplifting', 'Contemplative', 'Darkly comic', 'Quietly defiant',
+  ],
+  settings: [
+    'A rain-soaked coastal town', 'A remote mountain settlement',
+    'A crowded near-future megacity', 'A rural village beside an ancient forest',
+    'A desert trade route', 'An isolated island community',
+    'A historic river city', 'An underground transit network',
+    'A frontier research station', 'A small town during a prolonged blackout',
+  ],
+} as const;
+
+function buildStage1SeedLine(): string {
+  const choose = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
+  return `Creative seed (inspiration only): ${choose(STAGE1_SEED_POOLS.genres)}; ${choose(STAGE1_SEED_POOLS.tones)} tone; ${choose(STAGE1_SEED_POOLS.settings)}.`;
+}
+
 function premiseSlice(value: string): string {
   return value.trim().slice(0, PREMISE_SLICE_LENGTH);
 }
@@ -80,7 +103,7 @@ export function buildStage1IdeaPrompt(input: Stage1IdeaInput): string {
   return [
     'Generate exactly ONE original story idea. Keep the story core in English.',
     `Target chapter count: ${input.target_chapters}.`,
-    input.user_hint?.trim() ? `User hint (preserve its meaning; it may be Burmese): ${input.user_hint.trim()}` : '',
+    input.user_hint?.trim() ? `User hint (preserve its meaning; it may be Burmese): ${input.user_hint.trim()}` : buildStage1SeedLine(),
     'Avoid repeating these accepted premises: ' + (history.accepted.join(' | ') || 'none'),
     'Do not repeat these rejected premises: ' + (history.rejected.join(' | ') || 'none'),
     'Return one JSON object only, with exactly these six non-empty string fields:',
