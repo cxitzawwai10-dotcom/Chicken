@@ -2,6 +2,9 @@ name: Stage 1 Idea Pipeline Smoke
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/stage1-idea-pipeline
 
 permissions:
   contents: read
