@@ -111,7 +111,8 @@ jobs:
               } catch (error) {
                 const bucket = classifyStage1IdeaError(error);
                 const status = error?.status ?? error?.statusCode;
-                const eligible = status === 401 || status === 429 || bucket === '429_rate_limit' || bucket === 'daily_quota';
+                const authError = /unauthorized|authentication|invalid api.?key|api.?key.*(invalid|expired)|auth(?:entication)? failed/i.test(String(error?.message ?? ''));
+                const eligible = status === 401 || status === 429 || authError || bucket === '429_rate_limit' || bucket === 'daily_quota';
                 if (!eligible || !backupKey || liveCalls >= MAX_LIVE_CALLS) throw error;
                 ({ response, text: responseText } = await send(backupKey, 2));
               }
