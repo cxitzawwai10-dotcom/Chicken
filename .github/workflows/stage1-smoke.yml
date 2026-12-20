@@ -2,12 +2,16 @@ name: Stage 1 Idea Pipeline Smoke
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/stage1-idea-pipeline
 
 permissions:
   contents: read
 
 jobs:
   stage1-smoke:
+    if: contains(github.event.head_commit.message, '[run-stage1-smoke]') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
