@@ -55,29 +55,37 @@ test('Stage 1 avoid_recent keeps the newest five accepted and rejected premises,
   assert.equal(appended.accepted[4].length, 120);
 });
 
-test('Stage 1 zero-token seed pools provide at least 1,200 combinations', () => {
+test('Stage 1 zero-token seed pools provide exactly 12,000 combinations', () => {
   assert.equal(STAGE1_SEED_POOLS.genres.length, 12);
   assert.equal(STAGE1_SEED_POOLS.tones.length, 10);
   assert.equal(STAGE1_SEED_POOLS.settings.length, 10);
+  assert.equal(STAGE1_SEED_POOLS.conflicts.length, 10);
   assert.equal(
-    STAGE1_SEED_POOLS.genres.length * STAGE1_SEED_POOLS.tones.length * STAGE1_SEED_POOLS.settings.length,
-    1200
+    STAGE1_SEED_POOLS.genres.length *
+      STAGE1_SEED_POOLS.tones.length *
+      STAGE1_SEED_POOLS.settings.length *
+      STAGE1_SEED_POOLS.conflicts.length,
+    12000
   );
 });
 
-test('Stage 1 adds exactly one seed line when user_hint is empty or whitespace', () => {
+test('Stage 1 adds one four-axis seed and guardrail only when user_hint is empty or whitespace', () => {
+  const guardrail = "Guardrail: Use ordinary, setting-grounded names (avoid Mara, Elara, Nura, Lyra, Kael). Avoid titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.";
   for (const user_hint of ['', '   ']) {
     const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint });
     assert.equal(prompt.split('Creative seed (inspiration only):').length - 1, 1);
+    assert.match(prompt, /Genre: .+; Tone: .+; Setting: .+; Conflict: .+\./);
+    assert.equal(prompt.split(guardrail).length - 1, 1);
     assert.ok(!prompt.includes('User hint (preserve its meaning'));
   }
 });
 
-test('Stage 1 skips the seed completely when a non-empty user_hint is provided', () => {
+test('Stage 1 skips both seed and guardrail when a non-empty user_hint is provided', () => {
   const hint = 'Keep the story in a Burmese monsoon coastal town.';
   const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint: hint });
   assert.ok(prompt.includes(hint));
   assert.ok(!prompt.includes('Creative seed (inspiration only):'));
+  assert.ok(!prompt.includes('Guardrail:'));
 });
 
 test('Stage 1 prompt preserves Burmese user hint and includes chapter count and bounded avoid_recent', () => {

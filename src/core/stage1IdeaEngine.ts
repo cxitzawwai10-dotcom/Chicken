@@ -62,11 +62,15 @@ export const STAGE1_SEED_POOLS = {
     'A historic river city', 'An underground transit network',
     'A frontier research station', 'A small town during a prolonged blackout',
   ],
+  conflicts: [
+    'Heist', 'Rivalry', 'Sabotage', 'Survival race', 'Betrayal',
+    'Rescue', 'Rebellion', 'Negotiation', 'Fraud exposure', 'Turf dispute',
+  ],
 } as const;
 
 function buildStage1SeedLine(): string {
   const choose = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
-  return `Creative seed (inspiration only): ${choose(STAGE1_SEED_POOLS.genres)}; ${choose(STAGE1_SEED_POOLS.tones)} tone; ${choose(STAGE1_SEED_POOLS.settings)}.`;
+  return `Creative seed (inspiration only): Genre: ${choose(STAGE1_SEED_POOLS.genres)}; Tone: ${choose(STAGE1_SEED_POOLS.tones)}; Setting: ${choose(STAGE1_SEED_POOLS.settings)}; Conflict: ${choose(STAGE1_SEED_POOLS.conflicts)}.`;
 }
 
 function premiseSlice(value: string): string {
@@ -100,10 +104,16 @@ export function buildStage1IdeaPrompt(input: Stage1IdeaInput): string {
     throw new Stage1IdeaValidationError('target_chapters must be a positive integer.');
   }
   const history = normalizeStage1AvoidRecent(input.avoid_recent);
+  const hasUserHint = Boolean(input.user_hint?.trim());
   return [
     'Generate exactly ONE original story idea. Keep the story core in English.',
     `Target chapter count: ${input.target_chapters}.`,
-    input.user_hint?.trim() ? `User hint (preserve its meaning; it may be Burmese): ${input.user_hint.trim()}` : buildStage1SeedLine(),
+    hasUserHint
+      ? `User hint (preserve its meaning; it may be Burmese): ${input.user_hint!.trim()}`
+      : buildStage1SeedLine(),
+    ...(!hasUserHint ? [
+      "Guardrail: Use ordinary, setting-grounded names (avoid Mara, Elara, Nura, Lyra, Kael). Avoid titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots.",
+    ] : []),
     'Avoid repeating these accepted premises: ' + (history.accepted.join(' | ') || 'none'),
     'Do not repeat these rejected premises: ' + (history.rejected.join(' | ') || 'none'),
     'Return one JSON object only, with exactly these six non-empty string fields:',
