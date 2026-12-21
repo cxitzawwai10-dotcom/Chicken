@@ -187,14 +187,12 @@ const hookFixtures = [
   { id: 'H5', title: 'Seven Clay Birds', genre: 'Fantasy', location: 'Ancient hill fortress', protagonist_name: 'Phyo', hook: 'Phyo must return a stolen guardian relic before the fortress loses its protective wards.' },
 ];
 
-test('Stage 1 Call A parser accepts exactly five distinct hooks', () => {
-  assert.deepEqual(validateStage1HooksJson(JSON.stringify(hookFixtures)), hookFixtures);
-  assert.throws(
-    () => validateStage1HooksJson(JSON.stringify(hookFixtures.map((hook, i) =>
-      i === 4 ? { ...hook, genre: hookFixtures[0].genre } : hook
-    ))),
-    Stage1IdeaValidationError
-  );
+test('Stage 1 Call A parser accepts five hooks and reports genre overlap as a warning', () => {
+  const parsed = validateStage1HooksJson(JSON.stringify(hookFixtures));
+  assert.deepEqual([...parsed], hookFixtures);
+  assert.deepEqual(parsed.warnings, []);
+  const overlap = validateStage1HooksJson(JSON.stringify(hookFixtures.map((hook, i) => i === 4 ? { ...hook, genre: hookFixtures[0].genre } : hook)));
+  assert.ok(overlap.warnings?.some((warning) => warning.includes('genre overlap')));
   assert.throws(() => validateStage1HooksJson(JSON.stringify(hookFixtures.slice(0, 4))), Stage1IdeaValidationError);
 });
 

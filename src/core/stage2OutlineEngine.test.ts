@@ -159,22 +159,15 @@ test('Stage 2 retries once when world_rule is empty', async () => {
   assert.equal(outline.world_rule.length, 1);
 });
 
-test('Stage 2 unknown character and location references warn only and do not retry', async () => {
+test('Stage 2 unknown character references warn, while unknown locations hard-fail without retry', async () => {
   let calls = 0;
-  const draft = makeDraft({
-    chapters: makeDraft().chapters.map((chapter) => ({
-      ...chapter,
-      chars: ['Aye', 'Unknown Person'],
-      loc: 'Unknown Place',
-    })),
-  });
-  const outline = await generateStage2Outline(input, async () => {
-    calls += 1;
-    return raw(draft);
-  });
+  const draft = makeDraft({ chapters: makeDraft().chapters.map(chapter => ({ ...chapter, chars: ['Aye', 'Unknown Person'] })) });
+  const outline = await generateStage2Outline(input, async () => { calls += 1; return raw(draft); });
   assert.equal(calls, 1);
-  assert.equal(outline.warnings.filter((warning) => warning.code === 'UNKNOWN_CHARACTER').length, 2);
-  assert.equal(outline.warnings.filter((warning) => warning.code === 'UNKNOWN_LOCATION').length, 2);
+  assert.equal(outline.warnings.filter(warning => warning.code === 'UNKNOWN_CHARACTER').length, 2);
+  assert.equal(outline.warnings.filter(warning => warning.code === 'UNKNOWN_LOCATION').length, 0);
+  const unknownLocation = makeDraft({ chapters: makeDraft().chapters.map(chapter => ({ ...chapter, loc: 'Unknown Place' })) });
+  assert.throws(() => validateStage2OutlineJson(raw(unknownLocation), 2, 'Aye'), /absent from outline.locations/);
 });
 
 test('Stage 2 retries malformed JSON once and succeeds on the second response', async () => {
