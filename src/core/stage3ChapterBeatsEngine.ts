@@ -1,0 +1,274 @@
+export interface Stage3StoryContext {
+  title: string;
+  genre_tone: string;
+  visualStyleId: string;
+}
+
+export interface Stage3Chapter {
+  chapterNumber: number;
+  title: string;
+  summary: string;
+  goal: string;
+  conflict: string;
+  ending: string;
+}
+
+export interface Stage3ChapterBeatsInput {
+  storyContext: Stage3StoryContext;
+  chapter: Stage3Chapter;
+  allowedCharacters: string[];
+  allowedLocations: string[];
+  previousChapterEnding: string | null;
+}
+
+export interface Stage3ChapterBeat {
+  beatId: string;
+  locationId: string;
+  characterIds: string[];
+  visualAction: string;
+  soundCue: string;
+  dialogueOrConflict: string;
+}
+
+export interface Stage3ChapterBeatsResult {
+  chapterNumber: number;
+  beats: Stage3ChapterBeat[];
+}
+
+export interface Stage3Diagnostic {
+  code:
+    | 'INVALID_INPUT'
+    | 'MALFORMED_JSON'
+    | 'INVALID_SHAPE'
+    | 'BEAT_COUNT_OUT_OF_RANGE'
+    | 'INVALID_BEAT_ID'
+    | 'UNKNOWN_LOCATION'
+    | 'UNKNOWN_CHARACTER'
+    | 'EMPTY_FIELD'
+    | 'CONTINUITY_REQUIRED';
+  message: string;
+  beatIndex?: number;
+  field?: string;
+}
+
+export type Stage3ValidationResult =
+  | { success: true; data: Stage3ChapterBeatsResult; diagnostics: [] }
+  | { success: false; diagnostics: Stage3Diagnostic[] };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function nonEmpty(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function stripCodeFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`$/i);
+  return (match?.[1] ?? trimmed).trim();
+}
+
+/** Builds the one-request-per-chapter instruction; it never calls a provider. */
+export function buildStage3ChapterBeatsPrompt(input: Stage3ChapterBeatsInput): string {
+  const diagnostics = validateStage3ChapterBeatsInput(input);
+  if (diagnostics.length) {
+    throw new Error(diagnostics.map((item) => item.message).join(' '));
+  }
+
+  return [
+    'Generate chapter beats for exactly one chapter. This is one model request for one chapter only.',
+    'Treat the supplied story context, chapter fields, allowed IDs, and previous chapter ending as locked input. Do not add story facts.',
+    `Story context: ${JSON.stringify(input.storyContext)}`,
+    `Chapter: ${JSON.stringify(input.chapter)}`,
+    `Allowed character IDs (use only these): ${JSON.stringify(input.allowedCharacters)}`,
+    `Allowed location IDs (use only these): ${JSON.stringify(input.allowedLocations)}`,
+    `Previous chapter ending: ${JSON.stringify(input.previousChapterEnding)}`,
+    'Return one strict JSON object with exactly one key, beats. beats must contain 8 to 12 chronological beat objects.',
+    'Each beat object must contain exactly: beatId, locationId, characterIds, visualAction, soundCue, dialogueOrConflict.',
+    `Use sequential beat IDs CH${input.chapter.chapterNumber}_B01 through CH${input.chapter.chapterNumber}_B12 as needed; IDs must start at B01 with no gaps.`,
+    'Every locationId must exactly match an allowed location ID. Every characterIds entry must exactly match an allowed character ID.',
+    'Every beat must have non-empty visualAction, soundCue, and dialogueOrConflict. Use an empty characterIds array only when no allowed character is visibly present.',
+    'Preserve chronology, physical continuity, prop ownership, and cause-and-effect. Do not teleport characters or move between locations without a described transition.',
+    'Return JSON only. No Markdown fences, comments, or explanatory text.',
+  ].join('\n');
+}
+
+export function validateStage3ChapterBeatsInput(
+  input: Stage3ChapterBeatsInput,
+): Stage3Diagnostic[] {
+  const diagnostics: Stage3Diagnostic[] = [];
+  if (!input || !isRecord(input)) {
+    return [{ code: 'INVALID_INPUT', message: 'Stage 3 input must be an object.' }];
+  }
+  for (const field of ['title', 'genre_tone', 'visualStyleId'] as const) {
+    if (!nonEmpty(input.storyContext?.[field])) {
+      diagnostics.push({ code: 'INVALID_INPUT', field, message: `storyContext.${field} must be non-empty.` });
+    }
+  }
+  const chapter = input.chapter;
+  if (!chapter || !Number.isInteger(chapter.chapterNumber) || chapter.chapterNumber < 1) {
+    diagnostics.push({ code: 'INVALID_INPUT', field: 'chapterNumber', message: 'chapter.chapterNumber must be a positive integer.' });
+  }
+  for (const field of ['title', 'summary', 'goal', 'conflict', 'ending'] as const) {
+    if (!nonEmpty(chapter?.[field])) {
+      diagnostics.push({ code: 'INVALID_INPUT', field, message: `chapter.${field} must be non-empty.` });
+    }
+  }
+  if (!Array.isArray(input.allowedCharacters) || input.allowedCharacters.some((id) => !/^CHR_\d{2,}$/.test(id))) {
+    diagnostics.push({ code: 'INVALID_INPUT', field: 'allowedCharacters', message: 'allowedCharacters must contain only stable CHR_xx IDs.' });
+  }
+  if (!Array.isArray(input.allowedLocations) || input.allowedLocations.some((id) => !/^LOC_\d{2,}$/.test(id))) {
+    diagnostics.push({ code: 'INVALID_INPUT', field: 'allowedLocations', message: 'allowedLocations must contain only stable LOC_xx IDs.' });
+  }
+  if (Array.isArray(input.allowedCharacters) && new Set(input.allowedCharacters).size !== input.allowedCharacters.length) {
+    diagnostics.push({ code: 'INVALID_INPUT', field: 'allowedCharacters', message: 'allowedCharacters must not contain duplicate IDs.' });
+  }
+  if (Array.isArray(input.allowedLocations) && new Set(input.allowedLocations).size !== input.allowedLocations.length) {
+    diagnostics.push({ code: 'INVALID_INPUT', field: 'allowedLocations', message: 'allowedLocations must not contain duplicate IDs.' });
+  }
+  if (chapter && Number.isInteger(chapter.chapterNumber)) {
+    if (chapter.chapterNumber === 1 && input.previousChapterEnding !== null) {
+      diagnostics.push({ code: 'CONTINUITY_REQUIRED', field: 'previousChapterEnding', message: 'Chapter 1 must use previousChapterEnding: null.' });
+    }
+    if (chapter.chapterNumber > 1 && !nonEmpty(input.previousChapterEnding)) {
+      diagnostics.push({ code: 'CONTINUITY_REQUIRED', field: 'previousChapterEnding', message: 'Chapter 2+ requires a non-empty previousChapterEnding.' });
+    }
+  }
+  return diagnostics;
+}
+
+/** Validates the model JSON locally and returns typed data plus actionable diagnostics. */
+export function validateStage3ChapterBeatsJson(
+  raw: string,
+  input: Stage3ChapterBeatsInput,
+): Stage3ValidationResult {
+  const inputDiagnostics = validateStage3ChapterBeatsInput(input);
+  if (inputDiagnostics.length) return { success: false, diagnostics: inputDiagnostics };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripCodeFence(raw));
+  } catch {
+    return { success: false, diagnostics: [{ code: 'MALFORMED_JSON', message: 'Stage 3 returned malformed JSON.' }] };
+  }
+  if (!isRecord(parsed) || Object.keys(parsed).length !== 1 || !Array.isArray(parsed.beats)) {
+    return { success: false, diagnostics: [{ code: 'INVALID_SHAPE', message: 'Stage 3 JSON must contain only a beats array.' }] };
+  }
+
+  const beats = parsed.beats;
+  const diagnostics: Stage3Diagnostic[] = [];
+  if (beats.length < 8 || beats.length > 12) {
+    diagnostics.push({
+      code: 'BEAT_COUNT_OUT_OF_RANGE',
+      message: `Chapter ${input.chapter.chapterNumber} requires 8–12 beats; received ${beats.length}.`,
+    });
+  }
+
+  const allowedCharacters = new Set(input.allowedCharacters);
+  const allowedLocations = new Set(input.allowedLocations);
+  const requiredKeys = ['beatId', 'characterIds', 'dialogueOrConflict', 'locationId', 'soundCue', 'visualAction'];
+  const validBeats: Stage3ChapterBeat[] = [];
+
+  beats.forEach((value, index) => {
+    if (!isRecord(value) || Object.keys(value).sort().join('|') !== requiredKeys.join('|')) {
+      diagnostics.push({ code: 'INVALID_SHAPE', beatIndex: index, message: `Beat ${index + 1} must contain exactly the six required fields.` });
+      return;
+    }
+    const expectedId = `CH${input.chapter.chapterNumber}_B${String(index + 1).padStart(2, '0')}`;
+    if (value.beatId !== expectedId) {
+      diagnostics.push({ code: 'INVALID_BEAT_ID', beatIndex: index, field: 'beatId', message: `Expected beatId ${expectedId}.` });
+    }
+    if (!nonEmpty(value.locationId) || !allowedLocations.has(value.locationId)) {
+      diagnostics.push({ code: 'UNKNOWN_LOCATION', beatIndex: index, field: 'locationId', message: `Beat ${index + 1} uses an unknown or invalid locationId.` });
+    }
+    if (!Array.isArray(value.characterIds)) {
+      diagnostics.push({ code: 'INVALID_SHAPE', beatIndex: index, field: 'characterIds', message: `Beat ${index + 1} characterIds must be an array.` });
+    } else {
+      value.characterIds.forEach((id) => {
+        if (!nonEmpty(id) || !allowedCharacters.has(id)) {
+          diagnostics.push({ code: 'UNKNOWN_CHARACTER', beatIndex: index, field: 'characterIds', message: `Beat ${index + 1} references an unknown character ID.` });
+        }
+      });
+    }
+    for (const field of ['visualAction', 'soundCue', 'dialogueOrConflict'] as const) {
+      if (!nonEmpty(value[field])) {
+        diagnostics.push({ code: 'EMPTY_FIELD', beatIndex: index, field, message: `Beat ${index + 1} ${field} must be non-empty.` });
+      }
+    }
+    if (
+      nonEmpty(value.beatId) &&
+      nonEmpty(value.locationId) &&
+      Array.isArray(value.characterIds) &&
+      value.characterIds.every(nonEmpty) &&
+      nonEmpty(value.visualAction) &&
+      nonEmpty(value.soundCue) &&
+      nonEmpty(value.dialogueOrConflict)
+    ) {
+      validBeats.push({
+        beatId: value.beatId,
+        locationId: value.locationId,
+        characterIds: [...value.characterIds] as string[],
+        visualAction: value.visualAction.trim(),
+        soundCue: value.soundCue.trim(),
+        dialogueOrConflict: value.dialogueOrConflict.trim(),
+      });
+    }
+  });
+
+  if (diagnostics.length) return { success: false, diagnostics };
+  return {
+    success: true,
+    data: { chapterNumber: input.chapter.chapterNumber, beats: validBeats },
+    diagnostics: [],
+  };
+}
+
+export interface Stage2ChapterForStage3 {
+  ch: number;
+  title: string;
+  summary: string;
+  goal: string;
+  conflict: string;
+  ending: string;
+  chars: string[];
+  loc: string;
+}
+
+export interface Stage2OutlineForStage3 {
+  characters: Array<{ id: string; name: string }>;
+  locations: Array<{ id: string; name: string }>;
+}
+
+/**
+ * Maps a Stage 2 chapter plus its stable outline IDs into a Stage 3 request.
+ * Chapter goal/conflict/ending must be explicitly supplied by Stage 2; they are never inferred.
+ */
+export function mapStage2ChapterToStage3Input(
+  storyContext: Stage3StoryContext,
+  chapter: Stage2ChapterForStage3,
+  outline: Stage2OutlineForStage3,
+  previousChapterEnding: string | null,
+): Stage3ChapterBeatsInput {
+  const characterByName = new Map(outline.characters.map((item) => [item.name, item.id]));
+  const locationByName = new Map(outline.locations.map((item) => [item.name, item.id]));
+  const allowedCharacters = chapter.chars.map((name) => characterByName.get(name));
+  const locationId = locationByName.get(chapter.loc);
+  if (allowedCharacters.some((id) => !id) || !locationId) {
+    throw new Error('Stage 2 chapter contains a character or location without a stable Stage 2 ID.');
+  }
+  return {
+    storyContext: { ...storyContext },
+    chapter: {
+      chapterNumber: chapter.ch,
+      title: chapter.title,
+      summary: chapter.summary,
+      goal: chapter.goal,
+      conflict: chapter.conflict,
+      ending: chapter.ending,
+    },
+    allowedCharacters: allowedCharacters as string[],
+    allowedLocations: [locationId],
+    previousChapterEnding,
+  };
+}
