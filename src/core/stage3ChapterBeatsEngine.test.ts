@@ -101,11 +101,13 @@ test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing re
       ch: 2,
       title: 'A Shared Watch',
       summary: 'The residents organize a night watch.',
+      chars: ['Aye', 'Bo'],
+      loc: 'Old Harbor',
+    },
+    {
       goal: 'Coordinate a safe watch.',
       conflict: 'Residents distrust each other.',
       ending: 'They agree to share the signal.',
-      chars: ['Aye', 'Bo'],
-      loc: 'Old Harbor',
     },
     {
       characters: [{ id: 'CHR_01', name: 'Aye' }, { id: 'CHR_02', name: 'Bo' }],
@@ -116,6 +118,9 @@ test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing re
   assert.deepEqual(input.allowedCharacters, ['CHR_01', 'CHR_02']);
   assert.deepEqual(input.allowedLocations, ['LOC_01']);
   assert.equal(input.chapter.chapterNumber, 2);
+  assert.equal(input.chapter.goal, 'Coordinate a safe watch.');
+  assert.equal(input.chapter.conflict, 'Residents distrust each other.');
+  assert.equal(input.chapter.ending, 'They agree to share the signal.');
   assert.equal(input.previousChapterEnding, 'The keeper secured the lantern before dawn.');
 });
 
