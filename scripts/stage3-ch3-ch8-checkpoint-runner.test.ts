@@ -61,7 +61,7 @@ function response(chapter: number, finishReason = 'stop', locationId?: string): 
   };
 }
 
-test('seed checkpoint preserves the original 11 and 12 beats and initializes chapters 3-8', () => {
+test('seed checkpoint preserves the original 11 and 12 beats and initializes chapters 3-8', async () => {
   const seed = makeSeed();
   const checkpoint = createSeedCheckpoint(seed, 50856443036, 'seed.json');
   assert.equal(checkpoint.chapters['1'].beats.length, 11);
