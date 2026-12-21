@@ -3,6 +3,12 @@ name: Story Pipeline Integration E2E
 
 on:
   workflow_dispatch:
+    inputs:
+      run_live_e2e:
+        description: 'Run the provider-backed Stage 1 to Stage 2 chain'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,6 +69,7 @@ jobs:
           '
 
   live-e2e:
+    if: inputs.run_live_e2e
     name: One Stage 1 to Stage 2 Live Chain
     needs: preflight
     runs-on: ubuntu-latest
