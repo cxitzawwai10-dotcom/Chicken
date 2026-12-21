@@ -289,6 +289,9 @@ export function validateStage1HooksJson(raw: string): Stage1Hook[] {
     }
     const record = item as Record<string, unknown>;
     const fields = ['id', 'title', 'genre', 'location', 'protagonist_name', 'hook'] as const;
+    if (Object.keys(record).sort().join('|') !== [...fields].sort().join('|')) {
+      throw new Stage1IdeaValidationError(`Stage 1 hook H${index + 1} must contain exactly the six required fields.`);
+    }
     for (const field of fields) {
       if (typeof record[field] !== 'string' || !(record[field] as string).trim()) {
         throw new Stage1IdeaValidationError(`Stage 1 hook H${index + 1} has an empty or invalid ${field}.`);
@@ -341,7 +344,7 @@ export function buildStage1HookExpansionPrompt(
     `Selected hook: ${JSON.stringify(selectedHook)}`,
     'Return exactly one JSON object with exactly six non-empty string fields:',
     '{"title":"...","genre_tone":"...","setting":"...","hook":"...","premise":"...","stakes":"..."}',
-    'The title must preserve the selected title; genre_tone must preserve its genre; setting must include its location; hook must preserve the selected conflict and protagonist.',
+    'The title must preserve the selected title; genre_tone must preserve its genre; setting must include its location; hook must include the protagonist name and reproduce the selected hook sentence verbatim before expanding it.',
     'Premise must expand the hook into a causal story arc for the target chapter count. Stakes must state concrete consequences.',
     'Do not invent details that contradict the selected hook. No Markdown fences or explanatory text.',
   ].join('\\n');
