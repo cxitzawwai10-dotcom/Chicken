@@ -2,11 +2,6 @@ name: Stage 2 FreeModel Live Smoke
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feat/stage2-outline-pipeline
-    paths:
-      - .github/workflows/stage2-live.yml
 
 permissions:
   contents: read
@@ -33,7 +28,7 @@ jobs:
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
         run: |
           base="${FREEMODEL_BASE_URL:-https://freemodel.in/v1}"
-          origin="$(printf '%s' "$base" | sed -E 's#^(https?://[^/]+).*#\\1#')"
+          origin="$(printf '%s\\n' "$base" | awk -F/ '{print $1"//"$3}')"
           started="$(date +%s)"
           http_code="$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 8 --max-time 12 "$origin")"
           curl_exit=$?
