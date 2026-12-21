@@ -72,7 +72,7 @@ jobs:
           '
 
   live-e2e:
-    if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/story-pipeline-integration' && github.event.head_commit.message == 'test(e2e): run one unhinted live integration chain'
     name: One Stage 1 to Stage 2 Live Chain
     needs: preflight
     runs-on: ubuntu-latest
