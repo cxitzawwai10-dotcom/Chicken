@@ -19,6 +19,9 @@ export interface Stage3ChapterBeatsInput {
   chapter: Stage3Chapter;
   allowedCharacters: string[];
   allowedLocations: string[];
+  /** Optional stable-ID-to-display-name mappings; output references remain ID-only. */
+  characterNames?: Record<string, string>;
+  locationNames?: Record<string, string>;
   previousChapterEnding: string | null;
 }
 
@@ -82,8 +85,8 @@ export function buildStage3ChapterBeatsPrompt(input: Stage3ChapterBeatsInput): s
     'Treat the supplied story context, chapter fields, allowed IDs, and previous chapter ending as locked input. Do not add story facts.',
     `Story context: ${JSON.stringify(input.storyContext)}`,
     `Chapter: ${JSON.stringify(input.chapter)}`,
-    `Allowed character IDs (use only these): ${JSON.stringify(input.allowedCharacters)}`,
-    `Allowed location IDs (use only these): ${JSON.stringify(input.allowedLocations)}`,
+    `Allowed Characters:\n${input.allowedCharacters.map((id) => `${id}: ${input.characterNames?.[id] ?? id}`).join('\n')}`,
+    `Allowed Locations:\n${input.allowedLocations.map((id) => `${id}: ${input.locationNames?.[id] ?? id}`).join('\n')}`,
     `Previous chapter ending: ${JSON.stringify(input.previousChapterEnding)}`,
     'Return one strict JSON object with exactly one key, beats. beats must contain 8 to 12 chronological beat objects.',
     'Each beat object must contain exactly: beatId, locationId, characterIds, visualAction, soundCue, dialogueOrConflict.',
