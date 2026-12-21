@@ -94,6 +94,20 @@ test('Stage 3 prompt includes the one-chapter call contract and strict JSON requ
   assert.match(prompt, /Return JSON only/);
 });
 
+test('Stage 3 prompt renders optional ID-to-name mappings while keeping output references ID-only', () => {
+  const mappedInput: Stage3ChapterBeatsInput = {
+    ...baseInput,
+    characterNames: { CHR_01: 'Thandar', CHR_02: 'Hnin Wai' },
+    locationNames: { LOC_01: 'Pazundaung Creek Ferry Landing' },
+  };
+  const prompt = buildStage3ChapterBeatsPrompt(mappedInput);
+  assert.ok(prompt.includes('Allowed Characters:\nCHR_01: Thandar\nCHR_02: Hnin Wai'));
+  assert.ok(prompt.includes('Allowed Locations:\nLOC_01: Pazundaung Creek Ferry Landing'));
+  assert.match(prompt, /characterIds/);
+  assert.match(prompt, /locationId/);
+  assert.doesNotMatch(prompt, /characterName|locationName/);
+});
+
 test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing references', () => {
   const input = mapStage2ChapterToStage3Input(
     { title: 'The Quiet Signal', genre_tone: 'Mystery drama', visualStyleId: 'dark_2d_anime' },
