@@ -336,6 +336,70 @@ test('Stage 1 Call A and Call B each make exactly one provider call and preserve
   }
 });
 
+test('Stage 1 Call B validation failure retains raw response and diagnostic metadata', async () => {
+  const selected = hookFixtures[0];
+  const invalid = {
+    title: selected.title,
+    genre_tone: selected.genre,
+    setting: selected.location,
+    hook: 'Thiri finds a different mystery and investigates it.',
+    premise: 'A causal story arc.',
+    stakes: 'The community faces consequences.',
+  };
+  const raw = JSON.stringify(invalid);
+  await assert.rejects(
+    () => expandStage1Hook(selected, async () => raw),
+    (error: unknown) => {
+      assert.ok(error instanceof Stage1IdeaValidationError);
+      assert.equal(error.message, 'Stage 1 Call B hook must preserve the selected protagonist and conflict.');
+      assert.deepEqual(error.diagnostics, {
+        stage: 'call_b',
+        field: 'hook',
+        selectedProtagonist: selected.protagonist_name,
+        selectedHookText: selected.hook,
+        rawResponse: raw,
+        originalMessage: error.message,
+      });
+      return true;
+    }
+  );
+});
+
+test('Stage 1 Call B title, genre, setting, protagonist, and conflict preservation rules remain fail-closed', async () => {
+  const selected = hookFixtures[0];
+  const valid = {
+    title: selected.title,
+    genre_tone: selected.genre + ' drama',
+    setting: selected.location + ' at dawn',
+    hook: selected.protagonist_name + ': ' + selected.hook,
+    premise: 'A causal story arc.',
+    stakes: 'The community faces consequences.',
+  };
+  const failures = [
+    { field: 'title', idea: { ...valid, title: 'Different Title' } },
+    { field: 'genre_tone', idea: { ...valid, genre_tone: 'Comedy' } },
+    { field: 'setting', idea: { ...valid, setting: 'A distant city' } },
+    { field: 'hook', idea: { ...valid, hook: selected.protagonist_name + ' faces another conflict.' } },
+  ];
+  for (const item of failures) {
+    await assert.rejects(
+      () => expandStage1Hook(selected, async () => JSON.stringify(item.idea)),
+      (error: unknown) => {
+        assert.ok(error instanceof Stage1IdeaValidationError);
+        assert.equal(error.diagnostics?.stage, 'call_b');
+        assert.equal(error.diagnostics?.field, item.field);
+        assert.equal(error.diagnostics?.originalMessage, error.message);
+        assert.ok(error.diagnostics?.rawResponse);
+        return true;
+      }
+    );
+  }
+  assert.deepEqual(
+    await expandStage1Hook(selected, async () => JSON.stringify(valid)),
+    valid
+  );
+});
+
 test('Stage 1 Call A and Call B provider failures are surfaced without retries', async () => {
   let aCalls = 0;
   await assert.rejects(() => generateStage1Hooks({ target_chapters: 8 }, async () => {

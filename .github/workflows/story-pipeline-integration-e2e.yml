@@ -2,11 +2,7 @@
 name: Story Pipeline Integration E2E
 
 on:
-  push:
-    branches:
-      - feat/story-pipeline-integration
-    paths:
-      - .github/workflows/story-pipeline-integration-e2e.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -221,6 +217,7 @@ jobs:
           let stage1CallAMetrics: Record<string, unknown> | null = null;
           let stage1CallBMetrics: Record<string, unknown> | null = null;
           let stage2Metrics: Record<string, unknown> | null = null;
+          const callBResponse: { value: Awaited<ReturnType<typeof oneProviderCall>> | null } = { value: null };
 
           const avoidRecent = {
             titles: [],
@@ -273,7 +270,6 @@ jobs:
             const selectedHook = selection.selectedHook;
             console.log('[STAGE1_HOOK_SELECTION]', JSON.stringify(selection, null, 2));
 
-            const callBResponse: { value: Awaited<ReturnType<typeof oneProviderCall>> | null } = { value: null };
             const idea = await expandStage1Hook(selectedHook, async (prompt) => {
               const response = await oneProviderCall(prompt);
               callBResponse.value = response;
@@ -334,6 +330,39 @@ jobs:
               stage2Tokens,
             }, null, 2));
           } catch (error) {
+            const callBFailure = error as {
+              diagnostics?: {
+                stage?: string;
+                field?: string;
+                selectedProtagonist?: string;
+                selectedHookText?: string;
+                rawResponse?: string;
+                originalMessage?: string;
+              };
+            };
+            if (callBResponse.value && stage1CallBMetrics === null) {
+              stage1CallBMetrics = {
+                model: MODEL,
+                status: 'FAIL',
+                finishReason: callBResponse.value.finishReason,
+                latencyMs: callBResponse.value.latencyMs,
+                inputTokens: callBResponse.value.inputTokens,
+                outputTokens: callBResponse.value.outputTokens,
+                totalTokens: callBResponse.value.totalTokens,
+                attempts: 1,
+                physicalApiCalls: 1,
+              };
+            }
+            if (callBFailure.diagnostics?.stage === 'call_b') {
+              console.error('[STAGE1_CALL_B_DIAGNOSTIC]', JSON.stringify({
+                stage: callBFailure.diagnostics.stage,
+                field: callBFailure.diagnostics.field,
+                selectedProtagonist: callBFailure.diagnostics.selectedProtagonist,
+                selectedHookText: callBFailure.diagnostics.selectedHookText,
+                rawHookText: maskedError(callBFailure.diagnostics.rawResponse ?? ''),
+                reason: maskedError(callBFailure.diagnostics.originalMessage ?? error),
+              }, null, 2));
+            }
             console.error('[E2E_FAILURE]', JSON.stringify({
               status: 'FAIL',
               stage1CallAMetrics,
@@ -341,7 +370,7 @@ jobs:
               stage2Metrics,
               combinedLatencyMs: Date.now() - combinedStarted,
               error: maskedError(error),
-              stage2Skipped: stage1CallBMetrics === null,
+              stage2Skipped: stage2Metrics === null,
             }, null, 2));
             process.exitCode = 1;
           }

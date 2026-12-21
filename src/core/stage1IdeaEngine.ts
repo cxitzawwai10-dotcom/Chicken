@@ -55,7 +55,18 @@ export interface Stage1HooksInput {
   avoid_recent?: Stage1HookAvoidRecent;
 }
 
+export interface Stage1IdeaValidationDiagnostics {
+  stage: 'call_b';
+  field: string;
+  selectedProtagonist: string;
+  selectedHookText: string;
+  rawResponse: string;
+  originalMessage: string;
+}
+
 export class Stage1IdeaJsonParseError extends Error {
+  diagnostics?: Stage1IdeaValidationDiagnostics;
+
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = 'Stage1IdeaJsonParseError';
@@ -63,9 +74,12 @@ export class Stage1IdeaJsonParseError extends Error {
 }
 
 export class Stage1IdeaValidationError extends Error {
-  constructor(message: string) {
+  diagnostics?: Stage1IdeaValidationDiagnostics;
+
+  constructor(message: string, diagnostics?: Stage1IdeaValidationDiagnostics) {
     super(message);
     this.name = 'Stage1IdeaValidationError';
+    this.diagnostics = diagnostics;
   }
 }
 
@@ -393,21 +407,45 @@ export async function expandStage1Hook(
       cause: error,
     });
   }
-  const idea = validateStage1IdeaJson(raw);
-  if (normalizeMatchText(idea.title) !== normalizeMatchText(selectedHook.title)) {
-    throw new Stage1IdeaValidationError('Stage 1 Call B title must preserve the selected hook title.');
+  try {
+    const idea = validateStage1IdeaJson(raw);
+    if (normalizeMatchText(idea.title) !== normalizeMatchText(selectedHook.title)) {
+      throw new Stage1IdeaValidationError('Stage 1 Call B title must preserve the selected hook title.');
+    }
+    if (!normalizeMatchText(idea.genre_tone).includes(normalizeMatchText(selectedHook.genre))) {
+      throw new Stage1IdeaValidationError('Stage 1 Call B genre_tone must preserve the selected hook genre.');
+    }
+    if (!normalizeMatchText(idea.setting).includes(normalizeMatchText(selectedHook.location))) {
+      throw new Stage1IdeaValidationError('Stage 1 Call B setting must preserve the selected hook location.');
+    }
+    if (!normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.protagonist_name)) ||
+        !normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.hook))) {
+      throw new Stage1IdeaValidationError('Stage 1 Call B hook must preserve the selected protagonist and conflict.');
+    }
+    return idea;
+  } catch (error) {
+    const originalMessage = String((error as Error)?.message ?? error);
+    const fieldMatch = originalMessage.match(/(?:fields?:\\s*)([a-z_]+)/i) ??
+      originalMessage.match(/Call B ([a-z_]+)/i);
+    const field = fieldMatch?.[1] ?? 'response';
+    const rawResponse = raw
+      .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
+      .replace(/(["']?(?:api[_-]?key|authorization|access[_-]?token)["']?\\s*[:=]\\s*["']?)[^"'\\s,}]+/gi, '$1[REDACTED]')
+      .replace(/\\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]');
+    const diagnostics: Stage1IdeaValidationDiagnostics = {
+      stage: 'call_b',
+      field,
+      selectedProtagonist: selectedHook.protagonist_name,
+      selectedHookText: selectedHook.hook,
+      rawResponse,
+      originalMessage,
+    };
+    if (error instanceof Stage1IdeaValidationError || error instanceof Stage1IdeaJsonParseError) {
+      error.diagnostics = diagnostics;
+      throw error;
+    }
+    throw new Stage1IdeaValidationError(originalMessage, diagnostics);
   }
-  if (!normalizeMatchText(idea.genre_tone).includes(normalizeMatchText(selectedHook.genre))) {
-    throw new Stage1IdeaValidationError('Stage 1 Call B genre_tone must preserve the selected hook genre.');
-  }
-  if (!normalizeMatchText(idea.setting).includes(normalizeMatchText(selectedHook.location))) {
-    throw new Stage1IdeaValidationError('Stage 1 Call B setting must preserve the selected hook location.');
-  }
-  if (!normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.protagonist_name)) ||
-      !normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.hook))) {
-    throw new Stage1IdeaValidationError('Stage 1 Call B hook must preserve the selected protagonist and conflict.');
-  }
-  return idea;
 }
 
 export function classifyStage1IdeaError(error: unknown): Stage1IdeaErrorBucket {
