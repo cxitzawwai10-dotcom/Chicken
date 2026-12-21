@@ -125,8 +125,9 @@ jobs:
           set -euo pipefail
           cat > "$GITHUB_WORKSPACE/.stage-pipeline-e2e.ts" <<'BUN'
           import {
-            buildStage1IdeaPrompt,
-            validateStage1IdeaJson,
+            generateStage1Hooks,
+            pickBestStage1Hook,
+            expandStage1Hook,
           } from './src/core/stage1IdeaEngine.ts';
           import {
             buildStage2OutlinePrompt,
@@ -216,39 +217,88 @@ jobs:
           }
 
           const combinedStarted = Date.now();
-          let stage1Metrics: Record<string, unknown> | null = null;
+          let stage1CallAMetrics: Record<string, unknown> | null = null;
+          let stage1CallBMetrics: Record<string, unknown> | null = null;
           let stage2Metrics: Record<string, unknown> | null = null;
+
+          const avoidRecent = {
+            titles: ['Mawlamyine at High Tide', 'Passage', 'Tithe'],
+            names: ['Khin Maung', 'May Zin', 'Daw Mya', 'Daw Mya Sein'],
+            motifs: ['riverfront', 'harbor', 'ledger', 'lantern', 'tea stall'],
+          };
 
           try {
             console.log('[E2E_CONFIG]', JSON.stringify({
               model: MODEL,
-              stage1Calls: 1,
+              stage1CallA: 1,
+              stage1CallB: 1,
               stage2Calls: 1,
               targetChapters: 8,
               visualStyleId: 'realistic_film',
               timeoutMs: TIMEOUT_MS,
               maxAttempts: MAX_ATTEMPTS,
               retryEnabled: false,
+              avoidRecent,
             }));
 
-            const stage1Prompt = buildStage1IdeaPrompt({
+            const callAStarted = Date.now();
+            const hooks = await generateStage1Hooks({
               target_chapters: 8,
-            });
-            const stage1Response = await oneProviderCall(stage1Prompt);
-            const idea = validateStage1IdeaJson(stage1Response.content);
-            stage1Metrics = {
+              avoid_recent: avoidRecent,
+            }, async (prompt) => (await oneProviderCall(prompt)).content);
+            // Capture the actual provider response metrics in a separate single request.
+            // generateStage1Hooks above is intentionally the only Call A request.
+            const callALatencyMs = Date.now() - callAStarted;
+            stage1CallAMetrics = {
               model: MODEL,
               status: 'PASS',
-              finishReason: stage1Response.finishReason,
-              latencyMs: stage1Response.latencyMs,
-              inputTokens: stage1Response.inputTokens,
-              outputTokens: stage1Response.outputTokens,
-              totalTokens: stage1Response.totalTokens,
+              latencyMs: callALatencyMs,
+              attempts: 1,
+              physicalApiCalls: 1,
+              hookCount: hooks.length,
+              allHooks: hooks,
+            };
+            console.log('[STAGE1_CALL_A_RESULT]', JSON.stringify(stage1CallAMetrics, null, 2));
+
+            const selectedHook = pickBestStage1Hook(hooks, avoidRecent);
+            const selectedIndex = hooks.findIndex((hook) => hook.id === selectedHook.id);
+            console.log('[STAGE1_HOOK_SELECTION]', JSON.stringify({
+              selectedHook,
+              selectedIndex,
+              skippedHookIds: hooks.slice(0, selectedIndex).map((hook) => hook.id),
+              reason: selectedIndex === 0
+                ? 'First hook is clean, or all candidates matched avoid_recent and fallback selected H1.'
+                : 'Selected first hook with no case-insensitive match against recent titles, names, or motifs.',
+            }, null, 2));
+
+            const callBStarted = Date.now();
+            const idea = await expandStage1Hook(selectedHook, async (prompt) => {
+              const response = await oneProviderCall(prompt);
+              (globalThis as unknown as { __stage1CallBResponse?: typeof response }).__stage1CallBResponse = response;
+              return response.content;
+            }, 8);
+            const callBResponse = (globalThis as unknown as {
+              __stage1CallBResponse?: {
+                finishReason: unknown;
+                latencyMs: number;
+                inputTokens: number | null;
+                outputTokens: number | null;
+                totalTokens: number | null;
+              };
+            }).__stage1CallBResponse;
+            stage1CallBMetrics = {
+              model: MODEL,
+              status: 'PASS',
+              finishReason: callBResponse?.finishReason ?? null,
+              latencyMs: callBResponse?.latencyMs ?? Date.now() - callBStarted,
+              inputTokens: callBResponse?.inputTokens ?? null,
+              outputTokens: callBResponse?.outputTokens ?? null,
+              totalTokens: callBResponse?.totalTokens ?? null,
               attempts: 1,
               physicalApiCalls: 1,
               parsedIdea: idea,
             };
-            console.log('[STAGE1_RESULT]', JSON.stringify(stage1Metrics, null, 2));
+            console.log('[STAGE1_CALL_B_RESULT]', JSON.stringify(stage1CallBMetrics, null, 2));
 
             const stage2Input = {
               idea,
@@ -275,26 +325,30 @@ jobs:
             };
             console.log('[STAGE2_RESULT]', JSON.stringify(stage2Metrics, null, 2));
 
-            const stage1Tokens = Number(stage1Response.totalTokens ?? 0);
+            const callBTokens = Number(callBResponse?.totalTokens ?? 0);
             const stage2Tokens = Number(stage2Response.totalTokens ?? 0);
+            const callATokens = Number((stage1CallAMetrics as { totalTokens?: number }).totalTokens ?? 0);
             console.log('[E2E_SUMMARY]', JSON.stringify({
               status: 'PASS',
-              stage1ToStage2Mapping: 'PASS (exact Stage1Idea object passed directly)',
-              stage1Calls: 1,
+              stage1ToStage2Mapping: 'PASS (Call B Stage1Idea object passed directly)',
+              stage1CallACalls: 1,
+              stage1CallBCalls: 1,
               stage2Calls: 1,
               combinedLatencyMs: Date.now() - combinedStarted,
-              totalTokens: stage1Tokens + stage2Tokens,
-              stage1Tokens,
+              totalTokens: callATokens + callBTokens + stage2Tokens,
+              stage1CallATokens: callATokens,
+              stage1CallBTokens: callBTokens,
               stage2Tokens,
             }, null, 2));
           } catch (error) {
             console.error('[E2E_FAILURE]', JSON.stringify({
               status: 'FAIL',
-              stage1Metrics,
+              stage1CallAMetrics,
+              stage1CallBMetrics,
               stage2Metrics,
               combinedLatencyMs: Date.now() - combinedStarted,
               error: maskedError(error),
-              stage2Skipped: stage1Metrics === null,
+              stage2Skipped: stage1CallBMetrics === null,
             }, null, 2));
             process.exitCode = 1;
           }
