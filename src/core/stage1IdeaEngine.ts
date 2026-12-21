@@ -229,7 +229,7 @@ export function normalizeStage1HookAvoidRecent(
 }
 
 function normalizeMatchText(value: string): string {
-  return value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 function hookMatchesRecent(hook: Stage1Hook, avoidRecent?: Stage1HookAvoidRecent): boolean {
