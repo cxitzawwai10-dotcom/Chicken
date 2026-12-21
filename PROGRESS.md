@@ -276,6 +276,12 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 - **Status:** PR #254 remains open and unmerged. No live E2E was dispatched.
 - **Next:** Complete CI for latest PR head, including Android Debug/Release APK and JVM checks; CPQE next phase remains P5.3.
 
+## Stage 1–3 validator/E2E batch verification
+
+- Branch `feat/stage3-chapter-beats`; validator and runner changes are committed in `5c732b0395cb71c99a476df9fc3856323f2708b1`, compatibility adjustment in `cc5bd45eb3ea9557a096036482a5191a27fc431e`, and regression-test corrections in `f52e62d51fa1ef320735c15e64a1e51f9522277f`.
+- First preflight confirmed TypeScript PASS and runner mock PASS; unit tests exposed two stale expectations (array warning metadata and newly strict unknown-location rejection). Those expectations were corrected without weakening validation.
+- **Next:** Verify final preflight on the latest branch head. Live API calls remain 0.
+
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
 - Main HEAD: 19799c74aba65b53254f714a244c131b09e2aa9f
