@@ -2,6 +2,9 @@
 name: Story Pipeline Integration E2E
 
 on:
+  push:
+    branches:
+      - feat/story-pipeline-integration
   workflow_dispatch:
     inputs:
       run_live_e2e:
@@ -69,7 +72,7 @@ jobs:
           '
 
   live-e2e:
-    if: inputs.run_live_e2e
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
     name: One Stage 1 to Stage 2 Live Chain
     needs: preflight
     runs-on: ubuntu-latest
