@@ -50,7 +50,8 @@ const baseUrl = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').tr
 
 function endpointFrom(value: string): string {
   const url = new URL(value);
-  let path = url.pathname.replace(/\\/+$/, '');
+  let path = url.pathname;
+  while (path.endsWith('/')) path = path.slice(0, -1);
   if (!path.endsWith('/chat/completions')) {
     if (!path) path = '/v1';
     path += '/chat/completions';
@@ -62,10 +63,7 @@ function endpointFrom(value: string): string {
 function safeMessage(error: unknown): string {
   let message = String((error as Error)?.message ?? error ?? 'Unknown error');
   if (apiKey) message = message.split(apiKey).join('[REDACTED]');
-  return message
-    .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
-    .replace(/\\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]')
-    .slice(0, 800);
+  return message.slice(0, 800);
 }
 
 function extractContent(payload: any): string {
