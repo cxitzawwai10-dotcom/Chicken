@@ -308,6 +308,8 @@ test('Stage 2 prompt passes all six Stage 1 fields through and keeps visual styl
   assert.match(prompt, /Do not regenerate/);
   assert.match(prompt, /Do not include IDs, visual_style/);
   assert.match(prompt, /Optional ending hint/);
+  assert.match(prompt, /approximate age, hair style and color, primary outfit color\(s\), and 1-2 signature items/);
+  assert.match(prompt, /static, visible physical details.*Exclude audio or sounds, temporary motion or actions, and abstract or poetic phrases/);
   assert.ok(!prompt.includes(STAGE2_VISUAL_STYLE_PRESETS.realistic_film));
 });
 
