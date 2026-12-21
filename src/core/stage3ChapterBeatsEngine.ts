@@ -8,6 +8,7 @@ export interface Stage3Chapter {
   chapterNumber: number;
   title: string;
   summary: string;
+  turn?: string;
   goal?: string;
   conflict?: string;
   ending?: string;
@@ -115,7 +116,7 @@ export function validateStage3ChapterBeatsInput(
       diagnostics.push({ code: 'INVALID_INPUT', field, message: `chapter.${field} must be non-empty.` });
     }
   }
-  for (const field of ['goal', 'conflict', 'ending'] as const) {
+  for (const field of ['turn', 'goal', 'conflict', 'ending'] as const) {
     if (chapter?.[field] !== undefined && !nonEmpty(chapter[field])) {
       diagnostics.push({ code: 'INVALID_INPUT', field, message: `chapter.${field} must be non-empty when supplied.` });
     }
@@ -267,7 +268,7 @@ export function mapStage2ChapterToStage3Input(
       chapterNumber: chapter.ch,
       title: chapter.title,
       summary: chapter.summary,
-      ...(chapter.turn ? { } : {}),
+      turn: chapter.turn,
     },
     allowedCharacters: allowedCharacters as string[],
     allowedLocations: [locationId],
