@@ -197,6 +197,66 @@ test('Stage 1 Call A parser accepts exactly five distinct hooks', () => {
   assert.throws(() => validateStage1HooksJson(JSON.stringify(hookFixtures.slice(0, 4))), Stage1IdeaValidationError);
 });
 
+test('Stage 1 avoid_recent does not false-positive on unrelated hooks from Run 50761542425', () => {
+  const hooks = [
+    {
+      id: 'H1',
+      title: 'The Eclipse Map',
+      genre: 'Historical mystery',
+      location: "Mandalay's old astronomical quarter",
+      protagonist_name: 'Thiri',
+      hook: "An apprentice calendar-maker, Thiri, must decode a vanished astronomer's eclipse map to prevent a royal succession from being manipulated. A colonial surveyor confiscates each surviving page, and failure will plunge the city into a fabricated civil war.",
+    },
+    {
+      id: 'H2',
+      title: 'Seeds Above the Clouds',
+      genre: 'Eco-science fiction',
+      location: "Kalaw's pine-covered highlands",
+      protagonist_name: 'Ko Aung',
+      hook: "Ko Aung, a young agronomist, races to revive an ancestral seed vault before a blight destroys the plateau's crops. A biotech company claims the vault as patented property, forcing him to choose between illegal resistance and his community's food supply.",
+    },
+    {
+      id: 'H3',
+      title: 'Bouquets for a Borrowed Bride',
+      genre: 'Romantic comedy',
+      location: "Pyin Oo Lwin's colonial botanical gardens",
+      protagonist_name: 'Nandar',
+      hook: "Nandar, a florist facing eviction, pretends to be engaged to a fussy travel writer so her family nursery can win a prestigious garden competition. Their staged romance becomes genuine just as his expose could bankrupt the nursery.",
+    },
+    {
+      id: 'H4',
+      title: 'The Drum Beneath the Mountain',
+      genre: 'Supernatural horror',
+      location: 'A remote Chin State mountain village',
+      protagonist_name: 'Zaw Htet',
+      hook: "Zaw Htet descends into a forbidden limestone cavern to recover the village's ceremonial drum before a coming festival. The drum awakens an ancestral guardian that demands one living descendant, and refusing it will unleash landslides across the settlement.",
+    },
+    {
+      id: 'H5',
+      title: 'The White Elephant Dossier',
+      genre: 'Political thriller',
+      location: "Naypyidaw's government district",
+      protagonist_name: 'Ei Mon',
+      hook: 'Ei Mon, a junior records officer, discovers that forged development permits are being used to erase entire farming communities from official maps. With an internal security chief tracking her, she must leak the evidence before the demolitions begin or become the state\'s scapegoat.',
+    },
+  ];
+  const selected = pickBestStage1Hook(hooks, {
+    titles: ['Mawlamyine at High Tide', 'Passage', 'Tithe'],
+    names: ['Khin Maung', 'May Zin', 'Daw Mya', 'Daw Mya Sein'],
+    motifs: ['riverfront', 'harbor', 'ledger', 'lantern', 'tea stall'],
+  });
+
+  assert.equal(selected.id, 'H1');
+  assert.equal(
+    hooks.every((hook) => pickBestStage1Hook([hook], {
+      titles: ['Mawlamyine at High Tide', 'Passage', 'Tithe'],
+      names: ['Khin Maung', 'May Zin', 'Daw Mya', 'Daw Mya Sein'],
+      motifs: ['riverfront', 'harbor', 'ledger', 'lantern', 'tea stall'],
+    }).id === hook.id),
+    true
+  );
+});
+
 test('Stage 1 avoid_recent filters names and motifs, then selects the first clean hook', () => {
   const selected = pickBestStage1Hook(hookFixtures, {
     titles: [],
