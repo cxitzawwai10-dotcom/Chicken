@@ -95,7 +95,7 @@ async function main(): Promise<void> {
   let providerModel: string | null = null;
   let rawBeatsCount: number | null = null;
   let parsedBeats: unknown[] = [];
-  let diagnostics: string[] = [];
+  let diagnostics: unknown[] = [];
 
   console.log('[STAGE3_CH1_CONFIG]', JSON.stringify({
     model: MODEL,
