@@ -271,13 +271,21 @@ async function main(): Promise<void> {
       if (!response.ok) {
         let message = responseText;
         try { const parsed = JSON.parse(responseText); message = String(parsed?.error?.message ?? parsed?.message ?? responseText); } catch {}
+        if (apiKey) message = message.split(apiKey).join('[REDACTED]');
+        message = message.replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]');
         throw new Error('Provider HTTP ' + response.status + ': ' + message.slice(0, 1000));
       }
       const payload = JSON.parse(responseText);
       const choice = payload?.choices?.[0];
       const usage = payload?.usage && typeof payload.usage === 'object' ? payload.usage : null;
+      const messageContent = choice?.message?.content;
+      const content = typeof messageContent === 'string'
+        ? messageContent
+        : Array.isArray(messageContent)
+          ? messageContent.map((part: { text?: string }) => part?.text ?? '').join('')
+          : '';
       return {
-        content: typeof choice?.message?.content === 'string' ? choice.message.content : '',
+        content,
         finishReason: typeof choice?.finish_reason === 'string' ? choice.finish_reason : null,
         usage,
         latencyMs: Date.now() - started,
