@@ -48,6 +48,11 @@ test('Stage 3 accepts valid 8, 10, and 12 beat chapters', () => {
   }
 });
 
+test('Stage 3 accepts harmless extra beat keys',()=>{
+ const result=validateStage3ChapterBeatsJson(json(makeBeats().map(beat=>({...beat,provider_note:'ignored'}))),baseInput);
+ assert.equal(result.success,true);
+});
+
 test('Stage 3 accepts multi-location beats when every location is allowed', () => {
   const result = validateStage3ChapterBeatsJson(json(makeBeats(8, 1, ['LOC_01', 'LOC_02'])), baseInput);
   assert.equal(result.success, true);
@@ -124,6 +129,16 @@ test('Stage 3 prompt renders optional ID-to-name mappings while keeping output r
   assert.match(prompt, /characterIds/);
   assert.match(prompt, /locationId/);
   assert.doesNotMatch(prompt, /characterName|locationName/);
+});
+
+test('Stage 2 to Stage 3 normalizes names and rejects missing or duplicate normalized names',()=>{
+ const story={title:'The Quiet Signal',genre_tone:'Mystery drama',visualStyleId:'dark_2d_anime'};
+ const chapter={ch:2,title:'A Shared Watch',summary:'Residents organize a night watch.',turn:'They agree to share the signal.',chars:[' aye   MYINT '],loc:' OLD  HARBOR '};
+ const outline={characters:[{id:'CHR_01',name:'Aye Myint'}],locations:[{id:'LOC_01',name:'Old Harbor'}]};
+ const mapped=mapStage2ChapterToStage3Input(story,chapter,outline,'Prior ending.');
+ assert.deepEqual(mapped.allowedCharacters,['CHR_01']);assert.deepEqual(mapped.allowedLocations,['LOC_01']);
+ assert.throws(()=>mapStage2ChapterToStage3Input(story,{...chapter,chars:['Unknown']},outline,'Prior ending.'),/missing stable Stage 2 IDs/);
+ assert.throws(()=>mapStage2ChapterToStage3Input(story,chapter,{...outline,characters:[...outline.characters,{id:'CHR_02',name:' AYE MYINT '}]},'Prior ending.'),/duplicate normalized character names/);
 });
 
 test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing references', () => {

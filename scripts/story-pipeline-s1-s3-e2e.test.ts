@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCappedProviderAdapter, MAX_API_CALLS, retries } from './story-pipeline-s1-s3-e2e.ts';
+import { createCappedProviderAdapter, MAX_API_CALLS, parseProviderResponseText, retries } from './story-pipeline-s1-s3-e2e.ts';
+
+test('truncation fails explicitly and retains raw provider envelope',()=>{
+ const raw:Record<string,string|null>={},body=JSON.stringify({choices:[{finish_reason:'length',message:{content:'{partial'}}]});
+ assert.throws(()=>parseProviderResponseText(body,200,'stage2','secret',raw,10),/stage2 provider output truncated/);assert.equal(raw.stage2,body);
+});
+test('HTTP error body is retained before status parsing',()=>{
+ const raw:Record<string,string|null>={},body='{"error":{"message":"provider unavailable"}}';
+ assert.throws(()=>parseProviderResponseText(body,503,'stage1_call_a','secret',raw,5),/provider unavailable/);assert.equal(raw.stage1_call_a,body);
+});
 
 test('global API-call cap blocks provider call #6 before send', async () => {
   let sends = 0;

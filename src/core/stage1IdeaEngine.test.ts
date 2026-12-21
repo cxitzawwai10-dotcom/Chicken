@@ -327,6 +327,7 @@ test('Stage 1 Call A and Call B each make exactly one provider call and preserve
 
   const stage2Prompt = buildStage2OutlinePrompt({
     idea,
+    protagonist_name: selected.protagonist_name,
     target_chapters: 8,
     visual_style_id: 'realistic_film',
   });
@@ -334,6 +335,19 @@ test('Stage 1 Call A and Call B each make exactly one provider call and preserve
   for (const field of mappedFields) {
     assert.ok(stage2Prompt.includes(idea[field]));
   }
+});
+
+test('Stage 1 Call B accepts Run 50836696616 Bagan wording and rejects unrelated location', async () => {
+  const selected={...hookFixtures[0],location:'Bagan temple plains, dry zone'};
+  const common={title:selected.title,genre_tone:selected.genre,hook:selected.protagonist_name+': '+selected.hook,premise:'A causal story arc.',stakes:'The community faces consequences.'};
+  const accepted={...common,setting:'The Bagan temple plains in the dry zone of central Burma during the 1930s: brick pagodas and stone inscriptions under a hot wind.'};
+  assert.equal((await expandStage1Hook(selected,async()=>JSON.stringify(accepted))).setting,accepted.setting);
+  await assert.rejects(()=>expandStage1Hook(selected,async()=>JSON.stringify({...accepted,setting:'Mandalay hill market'})),/setting must preserve the selected hook location/);
+});
+
+test('Stage 1 Call A accepts extra metadata and reordered unique H1-H5 IDs',()=>{
+ const parsed=validateStage1HooksJson(JSON.stringify([...hookFixtures].reverse().map(h=>({...h,extra:'ignored'}))));
+ assert.deepEqual(parsed.map(h=>h.id),['H1','H2','H3','H4','H5']);
 });
 
 test('Stage 1 Call B validation failure retains raw response and diagnostic metadata', async () => {

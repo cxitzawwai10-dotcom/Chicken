@@ -31,6 +31,7 @@ export interface Stage1Hook {
   protagonist_name: string;
   hook: string;
 }
+export type Stage1HookList = Stage1Hook[] & { warnings?: string[] };
 
 export interface Stage1CompactAvoidRecent {
   titles?: string[];
@@ -252,6 +253,17 @@ export function normalizeStage1HookAvoidRecent(
 function normalizeMatchText(value: string): string {
   return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
+const MATCH_FILLER_WORDS = new Set(['in','the','of','at','on','and','a','an']);
+function significantTokens(value: string): string[] {
+  return normalizeMatchText(value).split(/\s+/).filter((token) => token && !MATCH_FILLER_WORDS.has(token));
+}
+function hasSignificantTokenCoverage(candidate: string, selected: string): boolean {
+  const actual = new Set(significantTokens(candidate)); const expected = significantTokens(selected);
+  return expected.length > 0 && expected.every((token) => actual.has(token));
+}
+function normalizedTitle(value: string): string {
+  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+}
 
 function hookMatchesRecent(hook: Stage1Hook, avoidRecent?: Stage1HookAvoidRecent): boolean {
   const history = normalizeStage1HookAvoidRecent(avoidRecent);
@@ -306,49 +318,40 @@ export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
     `Avoid recent titles: ${history.titles.join(' | ') || 'none'}.`,
     `Avoid recent protagonist names: ${history.names.join(' | ') || 'none'}.`,
     `Avoid recent motifs: ${history.motifs.join(' | ') || 'none'}.`,
-    'Return a JSON array of exactly five objects, in this order, with IDs H1, H2, H3, H4, H5.',
+    'Return exactly five objects with unique IDs H1, H2, H3, H4, H5 in any order.',
     '[{"id":"H1","title":"...","genre":"...","location":"...","protagonist_name":"...","hook":"..."}, ...]',
-    'Do not add other fields, Markdown fences, or explanatory text.',
+    'Include all six required fields; harmless additional metadata fields may be present.',
   ].join('\n');
 }
 
-/** Parse and locally enforce the five-candidate shape and distinct dimensions. */
-export function validateStage1HooksJson(raw: string): Stage1Hook[] {
+/** Parse and locally enforce five candidates, stable IDs, and distinct protagonists. */
+export function validateStage1HooksJson(raw: string): Stage1HookList {
   let parsed: unknown;
-  try {
-    parsed = JSON.parse(stripCodeFence(raw));
-  } catch (error) {
-    throw new Stage1IdeaJsonParseError('Stage 1 Call A returned broken JSON.', { cause: error });
-  }
-  if (!Array.isArray(parsed) || parsed.length !== 5) {
-    throw new Stage1IdeaValidationError('Stage 1 Call A must return exactly five hook objects.');
-  }
-  const hooks = parsed.map((item, index) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      throw new Stage1IdeaValidationError(`Stage 1 hook H${index + 1} must be an object.`);
-    }
-    const record = item as Record<string, unknown>;
-    const fields = ['id', 'title', 'genre', 'location', 'protagonist_name', 'hook'] as const;
-    if (Object.keys(record).sort().join('|') !== [...fields].sort().join('|')) {
-      throw new Stage1IdeaValidationError(`Stage 1 hook H${index + 1} must contain exactly the six required fields.`);
-    }
-    for (const field of fields) {
-      if (typeof record[field] !== 'string' || !(record[field] as string).trim()) {
-        throw new Stage1IdeaValidationError(`Stage 1 hook H${index + 1} has an empty or invalid ${field}.`);
-      }
-    }
-    if (record.id !== `H${index + 1}`) {
-      throw new Stage1IdeaValidationError('Stage 1 hook IDs must be ordered H1 through H5.');
-    }
-    return Object.fromEntries(fields.map((field) => [field, (record[field] as string).trim()])) as unknown as Stage1Hook;
+  try { parsed = JSON.parse(stripCodeFence(raw)); }
+  catch (error) { throw new Stage1IdeaJsonParseError('Stage 1 Call A returned broken JSON.', { cause: error }); }
+  if (!Array.isArray(parsed) || parsed.length !== 5) throw new Stage1IdeaValidationError('Stage 1 Call A must return exactly five hook objects.');
+  const fields = ['id','title','genre','location','protagonist_name','hook'] as const;
+  const hooks = parsed.map((item,index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Stage1IdeaValidationError(`Stage 1 hook at index ${index} must be an object.`);
+    const record=item as Record<string,unknown>;
+    for(const field of fields) if(typeof record[field]!=='string'||!(record[field] as string).trim()) throw new Stage1IdeaValidationError(`Stage 1 hook at index ${index} has an empty or invalid ${field}.`);
+    return Object.fromEntries(fields.map(field=>[field,(record[field] as string).trim()])) as unknown as Stage1Hook;
   });
-  for (const field of ['genre', 'location', 'protagonist_name', 'hook'] as const) {
-    const normalized = hooks.map((item) => normalizeMatchText(item[field]));
-    if (new Set(normalized).size !== 5) {
-      throw new Stage1IdeaValidationError(`Stage 1 hooks must have five distinct ${field} values.`);
+  const ids=hooks.map(h=>h.id);
+  if(new Set(ids).size!==5||ids.some(id=>!/^H[1-5]$/.test(id))||['H1','H2','H3','H4','H5'].some(id=>!ids.includes(id))) throw new Stage1IdeaValidationError('Stage 1 hook IDs must be unique H1 through H5.');
+  const names=hooks.map(h=>normalizeMatchText(h.protagonist_name));
+  if(new Set(names).size!==5) throw new Stage1IdeaValidationError('Stage 1 hooks must have five distinct protagonist_name values.');
+  const warnings:string[]=[];
+  for(const field of ['genre','location'] as const){
+    const values=hooks.map(h=>normalizeMatchText(h[field]));
+    for(let i=0;i<values.length;i++)for(let j=i+1;j<values.length;j++){
+      const left=new Set(values[i].split(' ').filter(Boolean)),right=new Set(values[j].split(' ').filter(Boolean));
+      const overlap=[...left].filter(token=>right.has(token)).length;
+      if(overlap>0&&overlap/Math.min(left.size,right.size)>=0.6)warnings.push(`Hooks ${hooks[i].id} and ${hooks[j].id} have broad ${field} overlap.`);
     }
   }
-  return hooks;
+  const sorted=hooks.sort((x,y)=>Number(x.id.slice(1))-Number(y.id.slice(1))) as Stage1HookList;
+  sorted.warnings=[...new Set(warnings)]; return sorted;
 }
 
 /** Call A: exactly one provider request; provider/parser errors are surfaced without retries. */
@@ -409,15 +412,9 @@ export async function expandStage1Hook(
   }
   try {
     const idea = validateStage1IdeaJson(raw);
-    if (normalizeMatchText(idea.title) !== normalizeMatchText(selectedHook.title)) {
-      throw new Stage1IdeaValidationError('Stage 1 Call B title must preserve the selected hook title.');
-    }
-    if (!normalizeMatchText(idea.genre_tone).includes(normalizeMatchText(selectedHook.genre))) {
-      throw new Stage1IdeaValidationError('Stage 1 Call B genre_tone must preserve the selected hook genre.');
-    }
-    if (!normalizeMatchText(idea.setting).includes(normalizeMatchText(selectedHook.location))) {
-      throw new Stage1IdeaValidationError('Stage 1 Call B setting must preserve the selected hook location.');
-    }
+    if (normalizedTitle(idea.title) !== normalizedTitle(selectedHook.title)) throw new Stage1IdeaValidationError('Stage 1 Call B title must preserve the selected hook title.');
+    if (!hasSignificantTokenCoverage(idea.genre_tone, selectedHook.genre)) throw new Stage1IdeaValidationError('Stage 1 Call B genre_tone must preserve the selected hook genre.');
+    if (!hasSignificantTokenCoverage(idea.setting, selectedHook.location)) throw new Stage1IdeaValidationError('Stage 1 Call B setting must preserve the selected hook location.');
     if (!normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.protagonist_name))) {
       throw new Stage1IdeaValidationError('Stage 1 Call B hook must preserve the selected protagonist and conflict.');
     }

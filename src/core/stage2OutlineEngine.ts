@@ -16,6 +16,7 @@ export const STAGE2_VISUAL_STYLE_PRESETS: Record<Stage2VisualStyleId, string> = 
 
 export interface Stage2OutlineInput {
   idea: Stage1Idea;
+  protagonist_name: string;
   target_chapters: number;
   visual_style_id: Stage2VisualStyleId;
   ending_hint?: string;
@@ -157,6 +158,7 @@ function requiredObjectArray(
 export function validateStage2OutlineJson(
   raw: string,
   targetChapters: number,
+  protagonistName?: string,
 ): Stage2OutlineDraft {
   if (!Number.isInteger(targetChapters) || targetChapters < 1) {
     throw new Stage2OutlineInputError('target_chapters must be a positive integer.');
@@ -202,14 +204,14 @@ export function validateStage2OutlineJson(
     voice_tone: requiredString(record, 'voice_tone', `outline.characters[${index}]`),
   }));
 
-  let locations: Stage2LocationDraft[] | undefined;
-  if (Object.prototype.hasOwnProperty.call(parsed, 'locations')) {
-    const locationRecords = requiredObjectArray(parsed.locations, 'outline.locations');
-    locations = locationRecords.map((record, index) => ({
-      name: requiredString(record, 'name', `outline.locations[${index}]`),
-      visual_lock: requiredString(record, 'visual_lock', `outline.locations[${index}]`).replace(/\s+/g, ' ').trim(),
-    }));
-  }
+  const locationRecords = requiredObjectArray(parsed.locations, 'outline.locations');
+  if (locationRecords.length < 1) throw new Stage2OutlineValidationError('outline.locations must contain at least one location.', false);
+  const locations: Stage2LocationDraft[] = locationRecords.map((record, index) => ({
+    name: requiredString(record, 'name', `outline.locations[${index}]`),
+    visual_lock: requiredString(record, 'visual_lock', `outline.locations[${index}]`).replace(/\s+/g, ' ').trim(),
+  }));
+
+  if (protagonistName?.trim() && !characters.some(character => character.name.trim().toLocaleLowerCase() === protagonistName.trim().toLocaleLowerCase())) throw new Stage2OutlineValidationError(`outline.characters must preserve Stage 1 protagonist "${protagonistName}".`, false);
 
   const chapterRecords = requiredObjectArray(parsed.chapters, 'outline.chapters');
   if (chapterRecords.length !== targetChapters) {
@@ -260,13 +262,9 @@ export function validateStage2OutlineJson(
     };
   });
 
-  return {
-    ending_direction,
-    world_rule,
-    characters,
-    ...(locations === undefined ? {} : { locations }),
-    chapters,
-  };
+  const knownLocations=new Set(locations.map(location=>location.name.trim().toLocaleLowerCase().replace(/\s+/g,' ')));
+  for(const chapter of chapters){const key=chapter.loc.trim().toLocaleLowerCase().replace(/\s+/g,' ');if(!knownLocations.has(key))throw new Stage2OutlineValidationError(`Chapter ${chapter.ch} references location "${chapter.loc}" absent from outline.locations.`,false);}
+  return { ending_direction, world_rule, characters, locations, chapters };
 }
 
 /** Assigns stable, deterministic IDs after parsing; model output never supplies IDs. */
@@ -305,12 +303,13 @@ export function buildStage2OutlinePrompt(input: Stage2OutlineInput): string {
   return [
     'Create a concise whole-story outline in English using the supplied Stage 1 idea as immutable story input.',
     'Do not regenerate, rename, reinterpret, or output the Stage 1 title, genre_tone, setting, hook, premise, or stakes.',
+    `The Stage 1 hook protagonist is "${input.protagonist_name}". Preserve this exact person as a named entry in characters; do not rename or omit them.`,
     `Stage 1 idea (locked): ${JSON.stringify(idea)}`,
     `Target chapter count: exactly ${input.target_chapters}.`,
     ...(input.ending_hint?.trim()
       ? [`Optional ending hint (soft guidance, not a hard canon fact): ${input.ending_hint.trim()}`]
       : []),
-    'Return one JSON object only. Required keys: ending_direction (string), world_rule (1-2 short strings), characters (at least one object with name, role, visual_lock, voice_tone), chapters (exactly the target count). Optional locations is an array of recurring location objects with name and visual_lock.',
+    'Return one JSON object only. Required keys: ending_direction (string), world_rule (1-2 short strings), characters (including the Stage 1 protagonist), locations (non-empty array with name and visual_lock), chapters (exactly the target count).',
     'Each chapter must contain ch (sequential integer starting at 1), title, summary (2-3 lines), turn (one-line change), chars (character names), and loc (location name).',
     'For each chapter, chars must list only characters who actively appear or act in that chapter summary or turn; exclude ghosts and off-screen characters.',
     'For each characters[].visual_lock, include approximate age, skin tone, build/height, hair style and color, primary outfit color(s), and 1-2 signature items; do not use visual-style preset words.',
@@ -409,7 +408,7 @@ export async function generateStage2Outline(
     }
 
     try {
-      const draft = validateStage2OutlineJson(raw, input.target_chapters);
+      const draft = validateStage2OutlineJson(raw, input.target_chapters, input.protagonist_name);
       return enrichStage2Outline(draft, input.visual_style_id);
     } catch (error) {
       const retryEligible =

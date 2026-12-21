@@ -180,8 +180,8 @@ export function validateStage3ChapterBeatsJson(
   const validBeats: Stage3ChapterBeat[] = [];
 
   beats.forEach((value, index) => {
-    if (!isRecord(value) || Object.keys(value).sort().join('|') !== requiredKeys.join('|')) {
-      diagnostics.push({ code: 'INVALID_SHAPE', beatIndex: index, message: `Beat ${index + 1} must contain exactly the six required fields.` });
+    if (!isRecord(value) || requiredKeys.some(key => !Object.prototype.hasOwnProperty.call(value,key))) {
+      diagnostics.push({ code: 'INVALID_SHAPE', beatIndex: index, message: `Beat ${index + 1} must contain the six required fields.` });
       return;
     }
     const expectedId = `CH${input.chapter.chapterNumber}_B${String(index + 1).padStart(2, '0')}`;
@@ -254,13 +254,11 @@ export function mapStage2ChapterToStage3Input(
   outline: Stage2OutlineForStage3,
   previousChapterEnding: string | null,
 ): Stage3ChapterBeatsInput {
-  const characterByName = new Map(outline.characters.map((item) => [item.name, item.id]));
-  const locationByName = new Map(outline.locations.map((item) => [item.name, item.id]));
-  const allowedCharacters = chapter.chars.map((name) => characterByName.get(name));
-  const locationId = locationByName.get(chapter.loc);
-  if (allowedCharacters.some((id) => !id) || !locationId) {
-    throw new Error('Stage 2 chapter contains a character or location without a stable Stage 2 ID.');
-  }
+  const key=(name:string)=>name.trim().replace(/\s+/g,' ').toLocaleLowerCase();
+  const makeMap=(items:Array<{id:string;name:string}>,kind:string)=>{const map=new Map<string,string>();for(const item of items){const normalized=key(item.name);if(!normalized||map.has(normalized))throw new Error(`Stage 2 outline contains duplicate normalized ${kind} names: "${item.name}".`);map.set(normalized,item.id);}return map;};
+  const characterByName=makeMap(outline.characters,'character'),locationByName=makeMap(outline.locations,'location');
+  const allowedCharacters=chapter.chars.map(name=>characterByName.get(key(name))),locationId=locationByName.get(key(chapter.loc));
+  if(allowedCharacters.some(id=>!id)||!locationId){const missing=chapter.chars.filter(name=>!characterByName.has(key(name)));throw new Error(`Stage 2 chapter references missing stable Stage 2 IDs: ${[...missing,...(!locationId?[chapter.loc]:[])].join(', ')}.`);}
   return {
     storyContext: { ...storyContext },
     chapter: {

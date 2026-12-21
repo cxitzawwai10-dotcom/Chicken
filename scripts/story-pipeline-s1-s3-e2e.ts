@@ -77,6 +77,19 @@ function sanitize(value: string, apiKey: string): string {
 function safeError(error: unknown, apiKey: string): string {
   return sanitize(String((error as Error)?.message ?? error ?? 'Unknown error'), apiKey).slice(0, 1200);
 }
+export function parseProviderResponseText(responseText:string,status:number,stage:string,apiKey:string,rawProviderResponses:Record<string,string|null>,latencyMs:number):ProviderResponse {
+ rawProviderResponses[stage]=sanitize(responseText,apiKey);
+ if(status<200||status>=300){let detail='Provider request failed with HTTP '+status+'.';try{const errorPayload=JSON.parse(responseText);detail=String(errorPayload?.error?.message??errorPayload?.message??detail);}catch{}throw new Error(sanitize(detail,apiKey));}
+ const payload=JSON.parse(responseText),choice=payload?.choices?.[0],usage=payload?.usage??{};
+ const inputTokens=nullableNumber(usage.prompt_tokens,usage.input_tokens),outputTokens=nullableNumber(usage.completion_tokens,usage.output_tokens);
+ const totalTokens=nullableNumber(usage.total_tokens,inputTokens!==null&&outputTokens!==null?inputTokens+outputTokens:null);
+ const reasoningTokens=nullableNumber(usage.completion_tokens_details?.reasoning_tokens,usage.output_tokens_details?.reasoning_tokens,usage.reasoning_tokens);
+ const cachedTokens=nullableNumber(usage.prompt_tokens_details?.cached_tokens,usage.input_tokens_details?.cached_tokens,usage.cached_tokens);
+ const result:ProviderResponse={content:extractContent(choice?.message?.content),finishReason:typeof choice?.finish_reason==='string'?choice.finish_reason:null,providerId:typeof payload?.id==='string'?payload.id:null,providerModel:typeof payload?.model==='string'?payload.model:null,usage:{inputTokens,outputTokens,totalTokens,reasoningTokens,cachedTokens},latencyMs};
+ if(result.finishReason==='length')throw new Error(stage+' provider output truncated (finish_reason=length).');
+ if(!result.content.trim())throw new Error(stage+' provider returned empty message content.');return result;
+}
+
 async function saveArtifact(artifact: Record<string, unknown>): Promise<void> {
   await mkdir('artifacts', { recursive: true });
   await writeFile(ARTIFACT_PATH, JSON.stringify(artifact, null, 2) + '\n', 'utf8');
@@ -88,6 +101,7 @@ async function main(): Promise<void> {
   let endpoint = '';
   const startedAt = Date.now();
   let physicalApiCalls = 0;
+  const rawProviderResponses: Record<string,string|null> = {};
   const rawOutputs: Record<string, string | null> = {
     stage1CallA: null, stage1CallB: null, stage2: null, stage3Chapter1: null, stage3Chapter2: null,
   };
@@ -108,41 +122,14 @@ async function main(): Promise<void> {
       body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: request.prompt }] }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const responseText = await response.text();
-    const latencyMs = Date.now() - callStartedAt;
-    if (!response.ok) {
-      let detail = 'Provider request failed with HTTP ' + response.status + '.';
-      try {
-        const payload = JSON.parse(responseText);
-        detail = String(payload?.error?.message ?? payload?.message ?? detail);
-      } catch {}
-      throw new Error(sanitize(detail, apiKey));
-    }
-    const payload = JSON.parse(responseText);
-    const choice = payload?.choices?.[0];
-    const usage = payload?.usage ?? {};
-    const inputTokens = nullableNumber(usage.prompt_tokens, usage.input_tokens);
-    const outputTokens = nullableNumber(usage.completion_tokens, usage.output_tokens);
-    const totalTokens = nullableNumber(usage.total_tokens,
-      inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null);
-    const reasoningTokens = nullableNumber(usage.completion_tokens_details?.reasoning_tokens,
-      usage.output_tokens_details?.reasoning_tokens, usage.reasoning_tokens);
-    const cachedTokens = nullableNumber(usage.prompt_tokens_details?.cached_tokens,
-      usage.input_tokens_details?.cached_tokens, usage.cached_tokens);
-    const result: ProviderResponse = {
-      content: extractContent(choice?.message?.content),
-      finishReason: typeof choice?.finish_reason === 'string' ? choice.finish_reason : null,
-      providerId: typeof payload?.id === 'string' ? payload.id : null,
-      providerModel: typeof payload?.model === 'string' ? payload.model : null,
-      usage: { inputTokens, outputTokens, totalTokens, reasoningTokens, cachedTokens },
-      latencyMs,
-    };
+    const responseText=await response.text();
+    const latencyMs=Date.now()-callStartedAt;
+    const result=parseProviderResponseText(responseText,response.status,request.stage,apiKey,rawProviderResponses,latencyMs);
     calls.push({
       stage: request.stage, callNumber: physicalApiCalls, latencyMs,
       finishReason: result.finishReason, providerId: result.providerId,
       providerModel: result.providerModel, usage: result.usage,
     });
-    if (!result.content.trim()) throw new Error(request.stage + ' provider returned empty message content.');
     return result;
   };
 
@@ -158,7 +145,7 @@ async function main(): Promise<void> {
   const artifact: Record<string, unknown> = {
     status: 'RUNNING', model: MODEL, targetChapters: TARGET_CHAPTERS,
     visualStyleId: VISUAL_STYLE_ID, maxApiCalls: MAX_API_CALLS, retries,
-    physicalApiCalls: 0, rawOutputs, validated, stageMetrics, calls, diagnostics,
+    physicalApiCalls: 0, rawOutputs, rawProviderResponses, validated, stageMetrics, calls, diagnostics,
     startedAt: new Date(startedAt).toISOString(),
   };
 
@@ -186,14 +173,15 @@ async function main(): Promise<void> {
     validated.stage1Idea = idea;
 
     const stage2Input: Stage2OutlineInput = {
-      idea, target_chapters: TARGET_CHAPTERS, visual_style_id: VISUAL_STYLE_ID,
+      idea, protagonist_name: selection.selectedHook.protagonist_name,
+      target_chapters: TARGET_CHAPTERS, visual_style_id: VISUAL_STYLE_ID,
     };
     const stage2Prompt = buildStage2OutlinePrompt(stage2Input) +
       '\n\nThe locations array is required. Include a stable location entry for every distinct chapter loc value so Stage 3 can map each chapter to its generated LOC_ID.';
     const stage2Response = await provider('stage2')(stage2Prompt);
     rawOutputs.stage2 = sanitize(stage2Response.content, apiKey);
     stageMetrics.stage2 = { ...stage2Response.usage, latencyMs: stage2Response.latencyMs, finishReason: stage2Response.finishReason };
-    const stage2Draft = validateStage2OutlineJson(stage2Response.content, TARGET_CHAPTERS);
+    const stage2Draft = validateStage2OutlineJson(stage2Response.content, TARGET_CHAPTERS, selection.selectedHook.protagonist_name);
     const outline = enrichStage2Outline(stage2Draft, stage2Input.visual_style_id);
     validated.stage2Outline = outline;
 
@@ -254,6 +242,7 @@ async function main(): Promise<void> {
     artifact.totalLatencyMs = Date.now() - startedAt;
     artifact.completedAt = new Date().toISOString();
     artifact.rawOutputs = rawOutputs;
+    artifact.rawProviderResponses = rawProviderResponses;
     artifact.validated = validated;
     artifact.stageMetrics = stageMetrics;
     artifact.calls = calls;

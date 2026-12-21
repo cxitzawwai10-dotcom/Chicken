@@ -27,6 +27,7 @@ const idea: Stage1Idea = {
 
 const input: Stage2OutlineInput = {
   idea,
+  protagonist_name: 'Aye',
   target_chapters: 2,
   visual_style_id: 'realistic_film',
   ending_hint: 'Aim for a cautiously hopeful resolution.',
@@ -329,6 +330,8 @@ test('Stage 2 prompt passes all six Stage 1 fields through and keeps visual styl
   const prompt = buildStage2OutlinePrompt(input);
   for (const value of Object.values(idea)) assert.ok(prompt.includes(value));
   assert.match(prompt, /Do not regenerate/);
+  assert.match(prompt,/Stage 1 hook protagonist is "Aye"/);
+  assert.match(prompt,/locations \(non-empty array/);
   assert.match(prompt, /Do not include IDs, visual_style/);
   assert.match(prompt, /Optional ending hint/);
   assert.match(prompt, /chars must list only characters who actively appear or act in that chapter summary or turn; exclude ghosts and off-screen characters/);
@@ -337,11 +340,11 @@ test('Stage 2 prompt passes all six Stage 1 fields through and keeps visual styl
   assert.ok(!prompt.includes(STAGE2_VISUAL_STYLE_PRESETS.realistic_film));
 });
 
-test('Stage 2 permits omitted or empty optional locations', () => {
-  const omitted = makeDraft();
-  delete omitted.locations;
-  assert.deepEqual(validateStage2OutlineJson(raw(omitted), 2).locations, undefined);
-  assert.deepEqual(validateStage2OutlineJson(raw(makeDraft({ locations: [] })), 2).locations, []);
+test('Stage 2 rejects missing or empty locations and missing Stage 1 protagonist',()=>{
+ const omitted=makeDraft() as unknown as Record<string,unknown>;delete omitted.locations;
+ assert.throws(()=>validateStage2OutlineJson(JSON.stringify(omitted),2,'Aye'),/outline.locations must be an array/);
+ assert.throws(()=>validateStage2OutlineJson(raw(makeDraft({locations:[]})),2,'Aye'),/at least one location/);
+ assert.throws(()=>validateStage2OutlineJson(raw(makeDraft({characters:[{...makeDraft().characters[0],name:'Bo'}]})),2,'Aye'),/must preserve Stage 1 protagonist/);
 });
 
 test('Stage 2 rejects non-object JSON and invalid location shapes as retry-eligible validation errors', () => {
