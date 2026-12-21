@@ -230,7 +230,7 @@ jobs:
           try {
             console.log('[E2E_CONFIG]', JSON.stringify({
               model: MODEL,
-              stage1CallA: 1,
+              stage1CallA: 1,\n              stage1HookCandidates: 5,
               stage1CallB: 1,
               stage2Calls: 1,
               targetChapters: 8,
