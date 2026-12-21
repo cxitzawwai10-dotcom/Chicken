@@ -223,7 +223,7 @@ async function main(): Promise<void> {
         maxApiCalls: MAX_API_CALLS,
         retries: 0,
         rawContentLength: raw.length,
-        rawWordCount: raw.trim() ? raw.trim().split(/\\s+/).length : 0,
+        rawWordCount: raw.trim() ? raw.trim().split(/\s+/).length : 0,
         rawBeatsCount,
         parsedBeatsCount: null,
         distinctLocationIds: [],
