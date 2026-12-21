@@ -20,6 +20,11 @@ on:
         required: false
         type: string
         default: ''
+      run_live_e2e:
+        description: 'Enable provider calls after preflight (default: disabled)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,6 +50,7 @@ jobs:
         run: bun test scripts/stage3-ch3-ch8-checkpoint-runner.test.ts
 
   stage3-chapters:
+    if: ${{ inputs.run_live_e2e == true }}
     needs: preflight
     name: One Stage 3 API call per chapter (3-8)
     runs-on: ubuntu-latest
