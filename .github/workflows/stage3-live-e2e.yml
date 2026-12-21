@@ -1,9 +1,6 @@
 name: Stage 3 Chapter 1 Live E2E
 
 on:
-  push:
-    branches:
-      - feat/stage3-chapter-beats
   workflow_dispatch:
     inputs:
       run_live_e2e:
@@ -17,7 +14,7 @@ permissions:
 
 jobs:
   stage3-ch1-live-e2e:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/feat/stage3-chapter-beats') || (github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
     name: Stage 3 Chapter 1 One-Call Live E2E
     runs-on: ubuntu-latest
     timeout-minutes: 5
