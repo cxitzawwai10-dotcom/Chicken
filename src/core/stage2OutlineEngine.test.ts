@@ -332,7 +332,7 @@ test('Stage 2 prompt passes all six Stage 1 fields through and keeps visual styl
   assert.match(prompt, /Do not include IDs, visual_style/);
   assert.match(prompt, /Optional ending hint/);
   assert.match(prompt, /chars must list only characters who actively appear or act in that chapter summary or turn; exclude ghosts and off-screen characters/);
-  assert.match(prompt, /approximate age, skin tone, build\\/height, hair style and color, primary outfit color\\(s\\), and 1-2 signature items/);
+  assert.ok(prompt.includes('approximate age, skin tone, build/height, hair style and color, primary outfit color(s), and 1-2 signature items'));
   assert.match(prompt, /static, visible physical details.*Exclude audio or sounds, temporary motion or actions, and abstract or poetic phrases/);
   assert.ok(!prompt.includes(STAGE2_VISUAL_STYLE_PRESETS.realistic_film));
 });
