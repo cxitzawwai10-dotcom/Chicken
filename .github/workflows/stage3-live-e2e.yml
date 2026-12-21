@@ -1,16 +1,25 @@
 name: Stage 3 Chapter 1 Live E2E
 
 on:
-  push:
-    branches:
-      - feat/stage3-chapter-beats
+  workflow_dispatch:
+    inputs:
+      run_live_e2e:
+        description: 'Run the single-call Stage 3 Chapter 1 live E2E'
+        type: boolean
+        default: false
+        required: false
+      model:
+        description: "Model override"
+        required: false
+        type: string
+        default: "glm-5.3-flash"
 
 permissions:
   contents: read
 
 jobs:
   stage3-ch1-live-e2e:
-    if: github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
     name: Stage 3 Chapter 1 One-Call Live E2E
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -30,7 +39,7 @@ jobs:
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STAGE3_MODEL: glm-5.3-flash
+          STAGE3_MODEL: ${{ inputs.model }}
         run: bun scripts/stage3-ch1-live-e2e.ts
 
       - name: Upload Stage 3 Chapter 1 output
