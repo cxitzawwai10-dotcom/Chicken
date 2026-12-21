@@ -122,7 +122,7 @@ async function main(): Promise<void> {
   const diagnostics: Array<{ stage: string; message: string }> = [];
   const calls: Array<Record<string, unknown>> = [];
 
-  const send = async (request: { prompt: string; stage: string }): Promise<ProviderResponse> => {
+  const send = async (request: { prompt: string; stage: PipelineStage }): Promise<ProviderResponse> => {
     if (!apiKey) throw new Error('FREEMODEL_API_KEY is not configured.');
     const callStartedAt = Date.now();
     const response = await fetch(endpoint, {
