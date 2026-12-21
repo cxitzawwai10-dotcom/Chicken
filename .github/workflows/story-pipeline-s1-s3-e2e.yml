@@ -1,91 +1,62 @@
-name: One-Time FreeModel Connectivity Check
+name: Story Pipeline Stage 1 to Stage 3 E2E
 
 on:
-  push:
-    branches:
-      - feat/stage3-chapter-beats
+  workflow_dispatch:
+    inputs:
+      run_live_e2e:
+        description: 'Run the provider-backed Stage 1 to Stage 3 chain (5-call hard cap)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  connectivity:
-    name: FreeModel /models connectivity only (no LLM calls)
+  preflight:
+    name: TypeScript and Mock Guard Test
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     steps:
-      - name: Check configured endpoint connectivity
-        shell: bash
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript check
+        run: bunx tsc --noEmit
+      - name: Global API-call cap mock test
+        run: bun test scripts/story-pipeline-s1-s3-e2e.test.ts
+
+  live-e2e:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true }}
+    needs: preflight
+    name: One no-hint Stage 1 to Stage 3 chain (maximum 5 API calls)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run no-hint Stage 1 to Stage 3 E2E
         env:
-          FREEMODEL_BASE_URL_SECRET: ${{ secrets.FREEMODEL_BASE_URL }}
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-        run: |
-          set +e
-          if [ -n "${FREEMODEL_BASE_URL_SECRET:-}" ]; then
-            echo "FREEMODEL_BASE_URL_SECRET_SET=true"
-          else
-            echo "FREEMODEL_BASE_URL_SECRET_SET=false"
-          fi
-
-          mapfile -t parsed < <(python3 - <<'PY'
-          import sys
-          from urllib.parse import urlsplit, urlunsplit
-          raw = sys.environ.get("FREEMODEL_BASE_URL", "") if hasattr(sys, "environ") else ""
-          PY
-          )
-          parsed_output="$(python3 - <<'PY'
-          import os
-          from urllib.parse import urlsplit, urlunsplit
-          raw = os.environ.get("FREEMODEL_BASE_URL", "")
-          try:
-              u = urlsplit(raw)
-              host = (u.hostname or "").lower().rstrip(".")
-              if u.scheme not in ("http", "https") or not host:
-                  raise ValueError("invalid URL")
-              port = u.port
-              effective_port = port if port is not None else (443 if u.scheme == "https" else 80)
-              if host == "freemodel.in" or host.endswith(".freemodel.in"):
-                  print(f"MATCH scheme={u.scheme} host={host} port={effective_port}")
-              else:
-                  print("DIFFERENT_HOST")
-              host_for_url = f"[{host}]" if ":" in host else host
-              netloc = host_for_url + (f":{port}" if port is not None else "")
-              path = u.path.rstrip("/")
-              if not path.endswith("/models"):
-                  path += "/models"
-              print(urlunsplit((u.scheme, netloc, path or "/models", "", "")))
-          except Exception:
-              print("DIFFERENT_HOST")
-              print("")
-          PY
-          )"
-          endpoint_status="$(printf '%s\n' "$parsed_output" | sed -n '1p')"
-          configured_models_url="$(printf '%s\n' "$parsed_output" | sed -n '2p')"
-          echo "CONFIGURED_ENDPOINT=$endpoint_status"
-
-          run_check() {
-            label="$1"
-            url="$2"
-            error_file="$(mktemp)"
-            echo "CHECK=$label"
-            metrics="$(curl -sS -m 20 -o /dev/null -w 'http=%{http_code} connect=%{time_connect}s total=%{time_total}s\n' "$url" 2>"$error_file")"
-            curl_status=$?
-            printf '%s\n' "$metrics"
-            echo "curl_exit_code=$curl_status"
-            if [ -s "$error_file" ]; then
-              printf 'curl_error='
-              cat "$error_file"
-            else
-              echo "curl_error=NONE"
-            fi
-            rm -f "$error_file"
-          }
-
-          run_check "fixed_https://freemodel.in/v1/models" "https://freemodel.in/v1/models"
-          if [ -n "$configured_models_url" ]; then
-            run_check "configured_base_url_models" "$configured_models_url"
-          else
-            echo "CHECK=configured_base_url_models"
-            echo "curl_exit_code=SKIPPED_INVALID_URL"
-            echo "curl_error=Configured URL could not be parsed"
-          fi
+          STORY_PIPELINE_MODEL: gpt-6-luna
+        run: bun scripts/story-pipeline-s1-s3-e2e.ts
+      - name: Upload complete pipeline artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-s1-s3-output
+          path: artifacts/story-s1-s3-output.json
+          if-no-files-found: warn
+          retention-days: 7
