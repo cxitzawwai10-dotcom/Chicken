@@ -384,7 +384,7 @@ export function buildStage1HookExpansionPrompt(
     `Selected hook: ${JSON.stringify(selectedHook)}`,
     'Return exactly one JSON object with exactly six non-empty string fields:',
     '{"title":"...","genre_tone":"...","setting":"...","hook":"...","premise":"...","stakes":"..."}',
-    'The title must preserve the selected title; genre_tone must preserve its genre; setting must include its location; hook must include the protagonist name and reproduce the selected hook sentence verbatim before expanding it.',
+    'The title must preserve the selected title; genre_tone must preserve its genre; setting must include its location; hook must include the protagonist name and preserve the central conflict accurately, using natural wording if needed.',
     'Premise must expand the hook into a causal story arc for the target chapter count. Stakes must state concrete consequences.',
     'Do not invent details that contradict the selected hook. No Markdown fences or explanatory text.',
   ].join('\n');
@@ -418,8 +418,7 @@ export async function expandStage1Hook(
     if (!normalizeMatchText(idea.setting).includes(normalizeMatchText(selectedHook.location))) {
       throw new Stage1IdeaValidationError('Stage 1 Call B setting must preserve the selected hook location.');
     }
-    if (!normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.protagonist_name)) ||
-        !normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.hook))) {
+    if (!normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.protagonist_name))) {
       throw new Stage1IdeaValidationError('Stage 1 Call B hook must preserve the selected protagonist and conflict.');
     }
     return idea;
