@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildStage3ChapterBeatsPrompt,
+  mapStage2ChapterToStage3Input,
+  validateStage3ChapterBeatsInput,
+  validateStage3ChapterBeatsJson,
+  type Stage3ChapterBeatsInput,
+} from './stage3ChapterBeatsEngine';
+
+const baseInput: Stage3ChapterBeatsInput = {
+  storyContext: {
+    title: 'The Quiet Signal',
+    genre_tone: 'Mystery drama',
+    visualStyleId: 'dark_2d_anime',
+  },
+  chapter: {
+    chapterNumber: 1,
+    title: 'The First Signal',
+    summary: 'A harbor keeper notices a warning signal before a storm.',
+    goal: 'Identify the source of the warning.',
+    conflict: 'Residents disagree about whether the signal is trustworthy.',
+    ending: 'The keeper finds evidence that the signal was deliberately placed.',
+  },
+  allowedCharacters: ['CHR_01', 'CHR_02'],
+  allowedLocations: ['LOC_01', 'LOC_02'],
+  previousChapterEnding: null,
+};
+
+function makeBeats(count = 8, chapterNumber = 1, locations = ['LOC_01']) {
+  return Array.from({ length: count }, (_, index) => ({
+    beatId: `CH${chapterNumber}_B${String(index + 1).padStart(2, '0')}`,
+    locationId: locations[index % locations.length],
+    characterIds: index % 2 ? ['CHR_02'] : ['CHR_01'],
+    visualAction: `The character performs a distinct action in beat ${index + 1}.`,
+    soundCue: `A clear environmental sound marks beat ${index + 1}.`,
+    dialogueOrConflict: `The disagreement develops during beat ${index + 1}.`,
+  }));
+}
+
+const json = (beats = makeBeats()) => JSON.stringify({ beats });
+
+test('Stage 3 accepts valid 8, 10, and 12 beat chapters', () => {
+  for (const count of [8, 10, 12]) {
+    const result = validateStage3ChapterBeatsJson(json(makeBeats(count)), baseInput);
+    assert.equal(result.success, true);
+    if (result.success) assert.equal(result.data.beats.length, count);
+  }
+});
+
+test('Stage 3 accepts multi-location beats when every location is allowed', () => {
+  const result = validateStage3ChapterBeatsJson(json(makeBeats(8, 1, ['LOC_01', 'LOC_02'])), baseInput);
+  assert.equal(result.success, true);
+  if (result.success) assert.deepEqual([...new Set(result.data.beats.map((beat) => beat.locationId))], ['LOC_01', 'LOC_02']);
+});
+
+test('Stage 3 rejects unknown location and character IDs', () => {
+  const beats = makeBeats();
+  beats[0].locationId = 'LOC_99';
+  beats[1].characterIds = ['CHR_99'];
+  const result = validateStage3ChapterBeatsJson(json(beats), baseInput);
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_LOCATION'));
+    assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_CHARACTER'));
+  }
+});
+
+test('Stage 3 rejects beat counts below 8 and above 12', () => {
+  for (const count of [7, 13]) {
+    const result = validateStage3ChapterBeatsJson(json(makeBeats(count)), baseInput);
+    assert.equal(result.success, false);
+    if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'BEAT_COUNT_OUT_OF_RANGE'));
+  }
+});
+
+test('Stage 3 requires null continuity for Chapter 1 and a string for Chapter 2+', () => {
+  assert.deepEqual(validateStage3ChapterBeatsInput(baseInput), []);
+  const invalidChapterOne = { ...baseInput, previousChapterEnding: 'Unexpected prior ending.' };
+  assert.ok(validateStage3ChapterBeatsInput(invalidChapterOne).some((item) => item.code === 'CONTINUITY_REQUIRED'));
+  const chapterTwo = {
+    ...baseInput,
+    chapter: { ...baseInput.chapter, chapterNumber: 2 },
+    previousChapterEnding: 'The keeper secured the lantern before dawn.',
+  };
+  assert.deepEqual(validateStage3ChapterBeatsInput(chapterTwo), []);
+  assert.ok(validateStage3ChapterBeatsInput({ ...chapterTwo, previousChapterEnding: null }).some((item) => item.code === 'CONTINUITY_REQUIRED'));
+});
+
+test('Stage 3 prompt includes the one-chapter call contract and strict JSON requirements', () => {
+  const prompt = buildStage3ChapterBeatsPrompt(baseInput);
+  assert.match(prompt, /one model request for one chapter/);
+  assert.match(prompt, /8 to 12 chronological beat objects/);
+  assert.match(prompt, /Return JSON only/);
+});
+
+test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing references', () => {
+  const input = mapStage2ChapterToStage3Input(
+    { title: 'The Quiet Signal', genre_tone: 'Mystery drama', visualStyleId: 'dark_2d_anime' },
+    {
+      ch: 2,
+      title: 'A Shared Watch',
+      summary: 'The residents organize a night watch.',
+      goal: 'Coordinate a safe watch.',
+      conflict: 'Residents distrust each other.',
+      ending: 'They agree to share the signal.',
+      chars: ['Aye', 'Bo'],
+      loc: 'Old Harbor',
+    },
+    {
+      characters: [{ id: 'CHR_01', name: 'Aye' }, { id: 'CHR_02', name: 'Bo' }],
+      locations: [{ id: 'LOC_01', name: 'Old Harbor' }],
+    },
+    'The keeper secured the lantern before dawn.',
+  );
+  assert.deepEqual(input.allowedCharacters, ['CHR_01', 'CHR_02']);
+  assert.deepEqual(input.allowedLocations, ['LOC_01']);
+  assert.equal(input.chapter.chapterNumber, 2);
+  assert.equal(input.previousChapterEnding, 'The keeper secured the lantern before dawn.');
+});
+
+test('Stage 3 rejects empty required beat fields and malformed JSON', () => {
+  const beats = makeBeats();
+  beats[0].soundCue = ' ';
+  const empty = validateStage3ChapterBeatsJson(json(beats), baseInput);
+  assert.equal(empty.success, false);
+  if (!empty.success) assert.ok(empty.diagnostics.some((item) => item.code === 'EMPTY_FIELD'));
+  const malformed = validateStage3ChapterBeatsJson('{broken', baseInput);
+  assert.equal(malformed.success, false);
+  if (!malformed.success) assert.equal(malformed.diagnostics[0].code, 'MALFORMED_JSON');
+});
