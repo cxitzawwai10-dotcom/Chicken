@@ -85,7 +85,6 @@ async function saveArtifact(artifact: Record<string, unknown>): Promise<void> {
 async function main(): Promise<void> {
   const apiKey = process.env.FREEMODEL_API_KEY ?? '';
   const baseUrl = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim();
-  const endpoint = endpointFrom(baseUrl);
   const startedAt = Date.now();
   let physicalApiCalls = 0;
   const rawOutputs: Record<string, string | null> = {
@@ -102,7 +101,7 @@ async function main(): Promise<void> {
   const send = async (request: { prompt: string; stage: string }): Promise<ProviderResponse> => {
     if (!apiKey) throw new Error('FREEMODEL_API_KEY is not configured.');
     const callStartedAt = Date.now();
-    const response = await fetch(endpoint, {
+    const response = await fetch(endpointFrom(baseUrl), {
       method: 'POST',
       headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
       body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: request.prompt }] }),
