@@ -7,6 +7,7 @@ import {
   generateStage1Hooks,
   normalizeStage1HookAvoidRecent,
   pickBestStage1Hook,
+  selectStage1Hook,
   validateStage1HooksJson,
   buildStage1IdeaPrompt,
   classifyStage1IdeaError,
@@ -237,24 +238,23 @@ test('Stage 1 avoid_recent does not false-positive on unrelated hooks from Run 5
       genre: 'Political thriller',
       location: "Naypyidaw's government district",
       protagonist_name: 'Ei Mon',
-      hook: 'Ei Mon, a junior records officer, discovers that forged development permits are being used to erase entire farming communities from official maps. With an internal security chief tracking her, she must leak the evidence before the demolitions begin or become the state\'s scapegoat.',
+      hook: "Ei Mon, a junior records officer, discovers that forged development permits are being used to erase entire farming communities from official maps. With an internal security chief tracking her, she must leak the evidence before the demolitions begin or become the state's scapegoat.",
     },
   ];
-  const selected = pickBestStage1Hook(hooks, {
+  const selection = selectStage1Hook(hooks, {
     titles: ['Mawlamyine at High Tide', 'Passage', 'Tithe'],
     names: ['Khin Maung', 'May Zin', 'Daw Mya', 'Daw Mya Sein'],
     motifs: ['riverfront', 'harbor', 'ledger', 'lantern', 'tea stall'],
   });
 
-  assert.equal(selected.id, 'H1');
-  assert.equal(
-    hooks.every((hook) => pickBestStage1Hook([hook], {
-      titles: ['Mawlamyine at High Tide', 'Passage', 'Tithe'],
-      names: ['Khin Maung', 'May Zin', 'Daw Mya', 'Daw Mya Sein'],
-      motifs: ['riverfront', 'harbor', 'ledger', 'lantern', 'tea stall'],
-    }).id === hook.id),
-    true
-  );
+  assert.equal(selection.fallbackUsed, false);
+  assert.equal(selection.skippedHookIds.length, 0);
+  assert.equal(selection.selectedHook.id, 'H1');
+  assert.equal(pickBestStage1Hook(hooks, {
+    titles: ['Mawlamyine at High Tide', 'Passage', 'Tithe'],
+    names: ['Khin Maung', 'May Zin', 'Daw Mya', 'Daw Mya Sein'],
+    motifs: ['riverfront', 'harbor', 'ledger', 'lantern', 'tea stall'],
+  }).id, 'H1');
 });
 
 test('Stage 1 avoid_recent filters names and motifs, then selects the first clean hook', () => {
