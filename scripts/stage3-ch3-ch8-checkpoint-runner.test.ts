@@ -174,3 +174,52 @@ test('resume requires the previous chapter ending and skips completed chapters',
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('unknown character IDs stop the run and preserve the seed chapters', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'stage3-checkpoint-'));
+  const checkpointPath = join(directory, 'checkpoint.json');
+  try {
+    const checkpoint = await runStage3Checkpoint({
+      seed: makeSeed(), seedRunId: 50856443036, sourceArtifact: 'seed.json', checkpointPath,
+      resumeFromChapter: 3, maxChaptersThisRun: 1,
+      callChapter: async (_prompt, chapter) => {
+        const result = response(chapter);
+        const parsed = JSON.parse(result.content);
+        parsed.beats[0].characterIds = ['CHR_99'];
+        return { ...result, content: JSON.stringify(parsed) };
+      },
+    });
+    assert.equal(checkpoint.chapters['3'].status, 'failed');
+    assert.match(checkpoint.chapters['3'].diagnostics.join(' '), /UNKNOWN_CHARACTER/);
+    assert.equal(checkpoint.chapters['1'].beats.length, 11);
+    assert.equal(checkpoint.chapters['2'].beats.length, 12);
+    assert.equal(checkpoint.chapters['3'].beats.length, 0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('Chapter 7 prompt distinguishes the half-demolished rain state at LOC_03', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'stage3-checkpoint-'));
+  const checkpointPath = join(directory, 'checkpoint.json');
+  try {
+    const seed = makeSeed();
+    const prompts: string[] = [];
+    await runStage3Checkpoint({
+      seed, seedRunId: 50856443036, sourceArtifact: 'seed.json', checkpointPath,
+      resumeFromChapter: 3, maxChaptersThisRun: 4,
+      callChapter: async (prompt, chapter) => { prompts.push(prompt); return response(chapter); },
+    });
+    await runStage3Checkpoint({
+      seed, seedRunId: 50856443036, sourceArtifact: 'seed.json', checkpointPath,
+      resumeFromChapter: 7, maxChaptersThisRun: 1,
+      callChapter: async (prompt, chapter) => { prompts.push(prompt); return response(chapter); },
+    });
+    assert.equal(prompts.length, 5);
+    assert.match(prompts[4], /already half-demolished/);
+    assert.match(prompts[4], /Rain falls through bare iron frames/);
+    assert.doesNotMatch(prompts[4], /active dismantling is happening now/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
