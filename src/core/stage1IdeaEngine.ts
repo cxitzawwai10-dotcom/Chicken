@@ -23,10 +23,30 @@ export interface Stage1AvoidRecent {
   rejected: string[];
 }
 
+export interface Stage1Hook {
+  id: string;
+  title: string;
+  genre: string;
+  location: string;
+  protagonist_name: string;
+  hook: string;
+}
+
+export interface Stage1CompactAvoidRecent {
+  titles?: string[];
+  names?: string[];
+  motifs?: string[];
+}
+
+export type Stage1HookAvoidRecent =
+  | string[]
+  | Stage1CompactAvoidRecent
+  | Stage1AvoidRecent;
+
 export interface Stage1IdeaInput {
   target_chapters: number;
   user_hint?: string;
-  avoid_recent?: Stage1AvoidRecent;
+  avoid_recent?: Stage1HookAvoidRecent;
 }
 
 export class Stage1IdeaJsonParseError extends Error {
@@ -44,7 +64,7 @@ export class Stage1IdeaValidationError extends Error {
 }
 
 const PREMISE_SLICE_LENGTH = 120;
-const AVOID_RECENT_LIMIT = 5;
+const AVOID_RECENT_LIMIT = 5;\nconst HOOK_AVOID_RECENT_LIMIT = 10;
 
 export const STAGE1_SEED_POOLS = {
   genres: [
@@ -187,7 +207,180 @@ export function validateStage1IdeaJson(raw: string): Stage1Idea {
   return Object.fromEntries(STAGE1_IDEA_FIELDS.map((field) => [field, (record[field] as string).trim()])) as Stage1Idea;
 }
 
-export function classifyStage1IdeaError(error: unknown): Stage1IdeaErrorBucket {
+
+/** Normalize compact hook history while preserving FIFO order and legacy string[] input. */
+export function normalizeStage1HookAvoidRecent(
+  history?: Stage1HookAvoidRecent
+): Required<Stage1CompactAvoidRecent> {
+  const clean = (values: string[] = []) => values
+    .filter((value) => typeof value === 'string')
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .slice(-HOOK_AVOID_RECENT_LIMIT);
+  if (Array.isArray(history)) {
+    return { titles: clean(history), names: [], motifs: [] };
+  }
+  const record = history as Stage1CompactAvoidRecent & Partial<Stage1AvoidRecent> | undefined;
+  return {
+    titles: clean(record?.titles ?? record?.accepted ?? []),
+    names: clean(record?.names ?? []),
+    motifs: clean(record?.motifs ?? record?.rejected ?? []),
+  };
+}
+
+function normalizeMatchText(value: string): string {
+  return value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+}
+
+function hookMatchesRecent(hook: Stage1Hook, avoidRecent?: Stage1HookAvoidRecent): boolean {
+  const history = normalizeStage1HookAvoidRecent(avoidRecent);
+  const haystacks = [hook.title, hook.location, hook.protagonist_name, hook.hook]
+    .map(normalizeMatchText);
+  const terms = [...history.titles, ...history.names, ...history.motifs]
+    .map(normalizeMatchText)
+    .filter(Boolean);
+  return terms.some((term) => haystacks.some((value) => value.includes(term)));
+}
+
+/** Selects the first clean hook without consuming tokens; falls back to the first candidate. */
+export function pickBestStage1Hook(
+  hooks: Stage1Hook[],
+  avoidRecent?: Stage1HookAvoidRecent
+): Stage1Hook {
+  if (!hooks.length) throw new Stage1IdeaValidationError('Stage 1 hook list is empty.');
+  return hooks.find((hook) => !hookMatchesRecent(hook, avoidRecent)) ?? hooks[0];
+}
+
+export function buildStage1HooksPrompt(input: Stage1IdeaInput): string {
+  if (!Number.isInteger(input.target_chapters) || input.target_chapters < 1) {
+    throw new Stage1IdeaValidationError('target_chapters must be a positive integer.');
+  }
+  const history = normalizeStage1HookAvoidRecent(input.avoid_recent);
+  return [
+    'Generate exactly FIVE distinct short story hooks for a Myanmar-inspired story development pipeline.',
+    `Target story length: ${input.target_chapters} chapters.`,
+    ...(input.user_hint?.trim() ? [`User hint (preserve meaning, may be Burmese): ${input.user_hint.trim()}`] : []),
+    'All five candidates MUST use mutually different genres, settings/locations, protagonist names, and core conflicts.',
+    'Prefer varied geography and non-waterfront locations; do not default to ports, rivers, harbors, lanterns, or tea stalls.',
+    'Each hook must be 1-2 concise sentences and describe a specific protagonist, goal, obstacle, and consequence.',
+    `Avoid recent titles: ${history.titles.join(' | ') || 'none'}.`,
+    `Avoid recent protagonist names: ${history.names.join(' | ') || 'none'}.`,
+    `Avoid recent motifs: ${history.motifs.join(' | ') || 'none'}.`,
+    'Return a JSON array of exactly five objects, in this order, with IDs H1, H2, H3, H4, H5.',
+    '[{"id":"H1","title":"...","genre":"...","location":"...","protagonist_name":"...","hook":"..."}, ...]',
+    'Do not add other fields, Markdown fences, or explanatory text.',
+  ].join('\\n');
+}
+
+/** Parse and locally enforce the five-candidate shape and distinct dimensions. */
+export function validateStage1HooksJson(raw: string): Stage1Hook[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripCodeFence(raw));
+  } catch (error) {
+    throw new Stage1IdeaJsonParseError('Stage 1 Call A returned broken JSON.', { cause: error });
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 5) {
+    throw new Stage1IdeaValidationError('Stage 1 Call A must return exactly five hook objects.');
+  }
+  const hooks = parsed.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Stage1IdeaValidationError(`Stage 1 hook H${index + 1} must be an object.`);
+    }
+    const record = item as Record<string, unknown>;
+    const fields = ['id', 'title', 'genre', 'location', 'protagonist_name', 'hook'] as const;
+    for (const field of fields) {
+      if (typeof record[field] !== 'string' || !(record[field] as string).trim()) {
+        throw new Stage1IdeaValidationError(`Stage 1 hook H${index + 1} has an empty or invalid ${field}.`);
+      }
+    }
+    if (record.id !== `H${index + 1}`) {
+      throw new Stage1IdeaValidationError('Stage 1 hook IDs must be ordered H1 through H5.');
+    }
+    return Object.fromEntries(fields.map((field) => [field, (record[field] as string).trim()])) as unknown as Stage1Hook;
+  });
+  for (const field of ['genre', 'location', 'protagonist_name', 'hook'] as const) {
+    const normalized = hooks.map((item) => normalizeMatchText(item[field]));
+    if (new Set(normalized).size !== 5) {
+      throw new Stage1IdeaValidationError(`Stage 1 hooks must have five distinct ${field} values.`);
+    }
+  }
+  return hooks;
+}
+
+/** Call A: exactly one provider request; provider/parser errors are surfaced without retries. */
+export async function generateStage1Hooks(
+  input: Stage1IdeaInput,
+  generateRaw: (prompt: string) => Promise<string>
+): Promise<Stage1Hook[]> {
+  const prompt = buildStage1HooksPrompt(input);
+  let raw: string;
+  try {
+    raw = await generateRaw(prompt);
+  } catch (error) {
+    throw Object.assign(new Error(String((error as Error)?.message ?? error)), {
+      bucket: classifyStage1IdeaError(error),
+      stage: 'call_a',
+      cause: error,
+    });
+  }
+  return validateStage1HooksJson(raw);
+}
+
+export function buildStage1HookExpansionPrompt(
+  selectedHook: Stage1Hook,
+  targetChapters = 8
+): string {
+  if (!Number.isInteger(targetChapters) || targetChapters < 1) {
+    throw new Stage1IdeaValidationError('target_chapters must be a positive integer.');
+  }
+  return [
+    'Expand the selected story hook into one complete, coherent story idea.',
+    'Treat the selected hook as locked canon: preserve its title, genre, location, protagonist name, and central conflict.',
+    `Target chapter count: ${targetChapters}.`,
+    `Selected hook: ${JSON.stringify(selectedHook)}`,
+    'Return exactly one JSON object with exactly six non-empty string fields:',
+    '{"title":"...","genre_tone":"...","setting":"...","hook":"...","premise":"...","stakes":"..."}',
+    'The title must preserve the selected title; genre_tone must preserve its genre; setting must include its location; hook must preserve the selected conflict and protagonist.',
+    'Premise must expand the hook into a causal story arc for the target chapter count. Stakes must state concrete consequences.',
+    'Do not invent details that contradict the selected hook. No Markdown fences or explanatory text.',
+  ].join('\\n');
+}
+
+/** Call B: exactly one provider request followed by the existing six-field validator. */
+export async function expandStage1Hook(
+  selectedHook: Stage1Hook,
+  generateRaw: (prompt: string) => Promise<string>,
+  targetChapters = 8
+): Promise<Stage1Idea> {
+  const prompt = buildStage1HookExpansionPrompt(selectedHook, targetChapters);
+  let raw: string;
+  try {
+    raw = await generateRaw(prompt);
+  } catch (error) {
+    throw Object.assign(new Error(String((error as Error)?.message ?? error)), {
+      bucket: classifyStage1IdeaError(error),
+      stage: 'call_b',
+      cause: error,
+    });
+  }
+  const idea = validateStage1IdeaJson(raw);
+  if (normalizeMatchText(idea.title) !== normalizeMatchText(selectedHook.title)) {
+    throw new Stage1IdeaValidationError('Stage 1 Call B title must preserve the selected hook title.');
+  }
+  if (!normalizeMatchText(idea.genre_tone).includes(normalizeMatchText(selectedHook.genre))) {
+    throw new Stage1IdeaValidationError('Stage 1 Call B genre_tone must preserve the selected hook genre.');
+  }
+  if (!normalizeMatchText(idea.setting).includes(normalizeMatchText(selectedHook.location))) {
+    throw new Stage1IdeaValidationError('Stage 1 Call B setting must preserve the selected hook location.');
+  }
+  if (!normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.protagonist_name)) ||
+      !normalizeMatchText(idea.hook).includes(normalizeMatchText(selectedHook.hook))) {
+    throw new Stage1IdeaValidationError('Stage 1 Call B hook must preserve the selected protagonist and conflict.');
+  }
+  return idea;
+}
+\nexport function classifyStage1IdeaError(error: unknown): Stage1IdeaErrorBucket {
   const candidate = error as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown } | null;
   const message = String(candidate?.message ?? error ?? '').toLowerCase();
   if (/safety|blocked prompt|content policy|harmful content/.test(message)) return 'safety_block';
