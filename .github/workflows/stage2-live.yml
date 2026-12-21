@@ -2,19 +2,13 @@ name: Stage 2 FreeModel Live Smoke
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feat/stage2-outline-pipeline
-    paths:
-      - .github/workflows/stage2-live.yml
 
 permissions:
   contents: read
 
 jobs:
   stage2-live-smoke:
-    name: Stage 2 One-Idea Live Smoke (override)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/stage2-outline-pipeline'
+    name: Stage 2 One-Idea Live Smoke
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -41,7 +35,7 @@ jobs:
               process.exit(1);
             }
           ')"; then
-            printf 'reachable: NO (invalid_url)\\n'
+            printf 'reachable: NO (invalid_url)\n'
             exit 1
           fi
 
@@ -59,7 +53,7 @@ jobs:
             reachable=NO
           fi
 
-          printf 'reachable: %s\\nhttp_code: %s\\ncurl_exit: %s\\nelapsed_s: %s\\n' "$reachable" "$http_code" "$rc" "$elapsed_s"
+          printf 'reachable: %s\nhttp_code: %s\ncurl_exit: %s\nelapsed_s: %s\n' "$reachable" "$http_code" "$rc" "$elapsed_s"
           if [ "$reachable" = "NO" ]; then
             exit 1
           fi
@@ -67,141 +61,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Run one Stage 2 live smoke with temporary input override
+      - name: Run Stage 2 FreeModel live smoke
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_API_KEY_2: ${{ secrets.FREEMODEL_API_KEY_2 }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STAGE2_TITLE: "Sundown at Pan Hla"
-          STAGE2_GENRE_TONE: "Gritty daytime drama with dry humor"
-          STAGE2_SETTING: "A crowded Yangon street market and bus depot before rain"
-          STAGE2_HOOK: "A retired bus conductor finds a locked tin lunchbox left on the last route."
-          STAGE2_PREMISE: "When two strangers claim the lunchbox belongs to them, he must verify the real owner before the depot closes at sunset."
-          STAGE2_STAKES: "If he hands it to the wrong person, an old family debt turns into a public feud."
-          STAGE2_TARGET_CHAPTERS: "10"
-          STAGE2_VISUAL_STYLE_ID: "realistic_film"
-          STAGE2_TIMEOUT_MS: "300000"
-          STAGE2_MAX_ATTEMPTS: "2"
-        shell: bash
-        run: |
-          set -euo pipefail
-          temp_script="$GITHUB_WORKSPACE/.stage2-live-override.ts"
-          trap 'rm -f "$temp_script"' EXIT
-          cat > "$temp_script" <<'TS'
-          import { generateStage2Outline } from './src/core/stage2OutlineEngine.ts';
-
-          const model = 'gpt-6-luna';
-          const timeoutMs = Number(process.env.STAGE2_TIMEOUT_MS);
-          const maxAttempts = Number(process.env.STAGE2_MAX_ATTEMPTS);
-          const idea = {
-            title: process.env.STAGE2_TITLE!,
-            genre_tone: process.env.STAGE2_GENRE_TONE!,
-            setting: process.env.STAGE2_SETTING!,
-            hook: process.env.STAGE2_HOOK!,
-            premise: process.env.STAGE2_PREMISE!,
-            stakes: process.env.STAGE2_STAKES!,
-          };
-          const input = {
-            idea,
-            target_chapters: Number(process.env.STAGE2_TARGET_CHAPTERS),
-            visual_style_id: process.env.STAGE2_VISUAL_STYLE_ID as 'realistic_film',
-          };
-          const primaryKey = process.env.FREEMODEL_API_KEY ?? '';
-          const backupKey = process.env.FREEMODEL_API_KEY_2 ?? '';
-          const base = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim();
-          const endpointUrl = new URL(base);
-          let path = endpointUrl.pathname.replace(/\\/+$/, '');
-          if (!path.endsWith('/chat/completions')) {
-            if (!path) path = '/v1';
-            path += '/chat/completions';
-          }
-          endpointUrl.pathname = path;
-          const endpoint = endpointUrl.toString();
-          let attempts = 0;
-          let physicalApiCalls = 0;
-          let finishReason: string | null = null;
-          let inputTokens: number | null = null;
-          let outputTokens: number | null = null;
-          let totalTokens: number | null = null;
-          let latencyMs = 0;
-          let rawJson: string | null = null;
-          const safe = (value: unknown) => {
-            let message = String((value as Error)?.message ?? value ?? 'Unknown error');
-            for (const secret of [primaryKey, backupKey]) if (secret) message = message.split(secret).join('[REDACTED]');
-            return message.replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
-              .replace(/\\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]')
-              .slice(0, 800);
-          };
-          async function request(prompt: string): Promise<string> {
-            if (!primaryKey) throw new Error('FREEMODEL_API_KEY is not configured.');
-            const started = Date.now();
-            async function send(key: string) {
-              physicalApiCalls += 1;
-              const response = await fetch(endpoint, {
-                method: 'POST',
-                headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-                body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
-                signal: AbortSignal.timeout(timeoutMs),
-              });
-              const text = await response.text();
-              if (!response.ok) {
-                let message = text;
-                try { const parsed = JSON.parse(text); message = String(parsed?.error?.message ?? parsed?.message ?? text); } catch {}
-                throw Object.assign(new Error(message), { status: response.status });
-              }
-              return JSON.parse(text);
-            }
-            let payload: any;
-            try {
-              try { payload = await send(primaryKey); }
-              catch (error) {
-                const status = (error as { status?: number }).status;
-                const message = String((error as Error)?.message ?? '');
-                const auth = /unauthorized|authentication|invalid api.?key|api.?key.*(invalid|expired)|auth(?:entication)? failed/i.test(message);
-                if (!backupKey || !(status === 401 || status === 429 || auth || /rate limit|too many requests|daily quota|quota exceeded|resource_exhausted|per-day limit/i.test(message))) throw error;
-                payload = await send(backupKey);
-              }
-            } catch (error) {
-              latencyMs = Date.now() - started;
-              throw new Error(safe(error));
-            }
-            const choice = payload?.choices?.[0];
-            const raw = choice?.message?.content;
-            rawJson = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.map((part: { text?: string }) => part?.text ?? '').join('') : '';
-            finishReason = choice?.finish_reason ?? null;
-            const usage = payload?.usage ?? {};
-            inputTokens = usage.prompt_tokens ?? usage.input_tokens ?? null;
-            outputTokens = usage.completion_tokens ?? usage.output_tokens ?? null;
-            totalTokens = usage.total_tokens ?? (inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null);
-            latencyMs = Date.now() - started;
-            return rawJson;
-          }
-          console.log('[STAGE2_LIVE_CONFIG]', JSON.stringify({
-            model, ideaTitle: idea.title, targetChapters: input.target_chapters,
-            visualStyleId: input.visual_style_id, requestTimeoutMs: timeoutMs,
-            maxStage2Attempts: maxAttempts, multipleIdeas: false,
-          }));
-          try {
-            const outline = await generateStage2Outline(input, async (prompt) => {
-              attempts += 1;
-              if (attempts > maxAttempts) throw new Error('Stage 2 retry limit exceeded; refusing another API attempt.');
-              return request(prompt);
-            });
-            const possibleTruncation = finishReason === 'length';
-            console.log('[STAGE2_LIVE_RESULT]', JSON.stringify({
-              model, finishReason, latencyMs, inputTokens, outputTokens, totalTokens,
-              attempts, physicalApiCalls, validationStatus: 'PASS',
-              warnings: outline.warnings, possibleTruncation, rawJson, parsedOutline: outline,
-            }, null, 2));
-            if (possibleTruncation) process.exitCode = 1;
-          } catch (error) {
-            console.error('[STAGE2_LIVE_RESULT]', JSON.stringify({
-              model, finishReason, latencyMs, inputTokens, outputTokens, totalTokens,
-              attempts, physicalApiCalls, validationStatus: 'FAIL',
-              warnings: [], possibleTruncation: finishReason === 'length',
-              rawJson, error: safe(error),
-            }, null, 2));
-            process.exitCode = 1;
-          }
-          TS
-          bun "$temp_script"
+        run: bun scripts/stage2-live-smoke.ts
