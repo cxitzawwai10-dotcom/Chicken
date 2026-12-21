@@ -54,6 +54,24 @@ test('Stage 3 accepts multi-location beats when every location is allowed', () =
   if (result.success) assert.deepEqual([...new Set(result.data.beats.map((beat) => beat.locationId))], ['LOC_01', 'LOC_02']);
 });
 
+
+test('Stage 3 normalizes mismatched beat IDs to deterministic chapter/index IDs', () => {
+  const beats = makeBeats(10, 2);
+  beats[0].beatId = 'B10';
+  beats[9].beatId = 'CH2_B010';
+  const chapterTwoInput = {
+    ...baseInput,
+    chapter: { ...baseInput.chapter, chapterNumber: 2 },
+    previousChapterEnding: 'The keeper secured the lantern before dawn.',
+  };
+  const result = validateStage3ChapterBeatsJson(json(beats), chapterTwoInput);
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.beats[0].beatId, 'CH2_B01');
+    assert.equal(result.data.beats[9].beatId, 'CH2_B10');
+  }
+});
+
 test('Stage 3 rejects unknown location and character IDs', () => {
   const beats = makeBeats();
   beats[0].locationId = 'LOC_99';

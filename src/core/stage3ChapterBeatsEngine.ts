@@ -185,9 +185,6 @@ export function validateStage3ChapterBeatsJson(
       return;
     }
     const expectedId = `CH${input.chapter.chapterNumber}_B${String(index + 1).padStart(2, '0')}`;
-    if (value.beatId !== expectedId) {
-      diagnostics.push({ code: 'INVALID_BEAT_ID', beatIndex: index, field: 'beatId', message: `Expected beatId ${expectedId}.` });
-    }
     if (!nonEmpty(value.locationId) || !allowedLocations.has(value.locationId)) {
       diagnostics.push({ code: 'UNKNOWN_LOCATION', beatIndex: index, field: 'locationId', message: `Beat ${index + 1} uses an unknown or invalid locationId.` });
     }
@@ -206,7 +203,6 @@ export function validateStage3ChapterBeatsJson(
       }
     }
     if (
-      nonEmpty(value.beatId) &&
       nonEmpty(value.locationId) &&
       Array.isArray(value.characterIds) &&
       value.characterIds.every(nonEmpty) &&
@@ -215,7 +211,7 @@ export function validateStage3ChapterBeatsJson(
       nonEmpty(value.dialogueOrConflict)
     ) {
       validBeats.push({
-        beatId: value.beatId,
+        beatId: expectedId,
         locationId: value.locationId,
         characterIds: [...value.characterIds] as string[],
         visualAction: value.visualAction.trim(),

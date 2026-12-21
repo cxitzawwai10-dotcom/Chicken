@@ -159,11 +159,12 @@ async function main(): Promise<void> {
     try {
       const cleanedRaw = raw.trim().replaceAll('```json', '').replaceAll('```', '').trim();
       const parsedRaw = JSON.parse(cleanedRaw);
+      parsedBeats = Array.isArray(parsedRaw?.beats) ? parsedRaw.beats : [];
       rawBeatsCount = Array.isArray(parsedRaw?.beats) ? parsedRaw.beats.length : null;
     } catch {}
 
     const validation = validateStage3ChapterBeatsJson(raw, INPUT);
-    parsedBeats = validation.success ? validation.data.beats : [];
+    const validatedBeats = validation.success ? validation.data.beats : [];
     const distinctLocationIds = validation.success
       ? [...new Set(validation.data.beats.map((beat) => beat.locationId))]
       : [];
@@ -210,7 +211,9 @@ async function main(): Promise<void> {
         elapsedMs: Date.now() - started,
         finishReason,
       },
-      beats: parsedBeats,
+      rawContent: raw,
+      rawParsedBeats: parsedBeats,
+      beats: validatedBeats,
       diagnostics,
     };
 
@@ -255,7 +258,9 @@ async function main(): Promise<void> {
         elapsedMs: Date.now() - started,
         finishReason,
       },
-      beats: parsedBeats,
+      rawContent: raw,
+      rawParsedBeats: parsedBeats,
+      beats: [],
       diagnostics,
     };
     console.error('[STAGE3_CH2_RESULT]', JSON.stringify(result, null, 2));
