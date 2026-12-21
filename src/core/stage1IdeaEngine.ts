@@ -251,7 +251,7 @@ export function pickBestStage1Hook(
   return hooks.find((hook) => !hookMatchesRecent(hook, avoidRecent)) ?? hooks[0];
 }
 
-export function buildStage1HooksPrompt(input: Stage1IdeaInput): string {
+export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
   if (!Number.isInteger(input.target_chapters) || input.target_chapters < 1) {
     throw new Stage1IdeaValidationError('target_chapters must be a positive integer.');
   }
