@@ -133,7 +133,8 @@ async function main(): Promise<void> {
 
     let rawBeatsCount: number | null = null;
     try {
-      const parsedRaw = JSON.parse(raw.trim().replace(/^\`\`\`(?:json)?\\s*/i, '').replace(/\\s*\`\`\`$/, ''));
+      const cleanedRaw = raw.trim().replaceAll('```json', '').replaceAll('```', '').trim();
+      const parsedRaw = JSON.parse(cleanedRaw);
       rawBeatsCount = Array.isArray(parsedRaw?.beats) ? parsedRaw.beats.length : null;
     } catch {}
 
