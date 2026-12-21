@@ -93,7 +93,7 @@ jobs:
             const raw = (process.env.FREEMODEL_BASE_URL || "https://freemodel.in/v1").trim();
             const url = new URL(raw);
             if (url.protocol !== "https:" && url.protocol !== "http:") process.exit(2);
-            let path = url.pathname.replace(/\\/+$/, "");
+            let path = url.pathname.replace(/\/+$/, "");
             if (!path.endsWith("/models")) path += "/models";
             url.pathname = path || "/models";
             process.stdout.write(url.toString());
