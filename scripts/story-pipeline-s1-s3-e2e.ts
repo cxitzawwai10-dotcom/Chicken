@@ -14,6 +14,15 @@ export const retries = 0;
 const MODEL = process.env.STORY_PIPELINE_MODEL?.trim() || 'gpt-6-luna';
 const REQUEST_TIMEOUT_MS = 300_000;
 const TARGET_CHAPTERS = 8;
+
+export type PipelineStage = 'stage1_call_a' | 'stage1_call_b' | 'stage2' | 'stage3_chapter_1' | 'stage3_chapter_2';
+export const STAGE_MAX_TOKENS: Record<PipelineStage, number> = {
+  stage1_call_a: 8192,
+  stage1_call_b: 8192,
+  stage2: 16384,
+  stage3_chapter_1: 16384,
+  stage3_chapter_2: 16384,
+};
 const VISUAL_STYLE_ID = 'dark_2d_anime' as const;
 const ARTIFACT_PATH = 'artifacts/story-s1-s3-output.json';
 
@@ -119,7 +128,7 @@ async function main(): Promise<void> {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: request.prompt }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: STAGE_MAX_TOKENS[request.stage], messages: [{ role: 'user', content: request.prompt }] }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const responseText=await response.text();
@@ -135,11 +144,11 @@ async function main(): Promise<void> {
 
   // Every stage uses this one capped adapter; the limit is checked before send().
   const cappedSend = createCappedProviderAdapter(async (encoded: string) => {
-    const request = JSON.parse(encoded) as { prompt: string; stage: string };
+    const request = JSON.parse(encoded) as { prompt: string; stage: PipelineStage };
     physicalApiCalls += 1;
     return send(request);
   });
-  const provider = (stage: string) => (prompt: string) =>
+  const provider = (stage: PipelineStage) => (prompt: string) =>
     cappedSend(JSON.stringify({ prompt, stage }));
 
   const artifact: Record<string, unknown> = {
