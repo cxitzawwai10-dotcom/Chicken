@@ -101,13 +101,9 @@ test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing re
       ch: 2,
       title: 'A Shared Watch',
       summary: 'The residents organize a night watch.',
+      turn: 'They agree to share the signal.',
       chars: ['Aye', 'Bo'],
       loc: 'Old Harbor',
-    },
-    {
-      goal: 'Coordinate a safe watch.',
-      conflict: 'Residents distrust each other.',
-      ending: 'They agree to share the signal.',
     },
     {
       characters: [{ id: 'CHR_01', name: 'Aye' }, { id: 'CHR_02', name: 'Bo' }],
@@ -118,9 +114,10 @@ test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing re
   assert.deepEqual(input.allowedCharacters, ['CHR_01', 'CHR_02']);
   assert.deepEqual(input.allowedLocations, ['LOC_01']);
   assert.equal(input.chapter.chapterNumber, 2);
-  assert.equal(input.chapter.goal, 'Coordinate a safe watch.');
-  assert.equal(input.chapter.conflict, 'Residents distrust each other.');
-  assert.equal(input.chapter.ending, 'They agree to share the signal.');
+  assert.equal(input.chapter.turn, 'They agree to share the signal.');
+  assert.equal(input.chapter.goal, undefined);
+  assert.equal(input.chapter.conflict, undefined);
+  assert.equal(input.chapter.ending, undefined);
   assert.equal(input.previousChapterEnding, 'The keeper secured the lantern before dawn.');
 });
 
@@ -133,4 +130,20 @@ test('Stage 3 rejects empty required beat fields and malformed JSON', () => {
   const malformed = validateStage3ChapterBeatsJson('{broken', baseInput);
   assert.equal(malformed.success, false);
   if (!malformed.success) assert.equal(malformed.diagnostics[0].code, 'MALFORMED_JSON');
+});
+
+
+test('Stage 3 accepts omitted optional goal, conflict, and ending fields', () => {
+  const { goal, conflict, ending, ...chapter } = baseInput.chapter;
+  const input = { ...baseInput, chapter };
+  assert.deepEqual(validateStage3ChapterBeatsInput(input), []);
+  const result = validateStage3ChapterBeatsJson(json(makeBeats()), input);
+  assert.equal(result.success, true);
+});
+
+test('Stage 3 rejects blank optional goal, conflict, or ending when supplied', () => {
+  for (const field of ['goal', 'conflict', 'ending'] as const) {
+    const input = { ...baseInput, chapter: { ...baseInput.chapter, [field]: '  ' } };
+    assert.ok(validateStage3ChapterBeatsInput(input).some((item) => item.field === field));
+  }
 });
