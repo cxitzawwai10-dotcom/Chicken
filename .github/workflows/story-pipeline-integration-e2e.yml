@@ -231,7 +231,8 @@ jobs:
             console.log('[E2E_CONFIG]', JSON.stringify({
               model: MODEL,
               stage1CallA: 1,
-              stage1HookCandidates: 5,\n              selectionMode: 'first-clean-or-H1-fallback',
+              stage1HookCandidates: 5,
+              selectionMode: 'first-clean-or-H1-fallback',
               stage1CallB: 1,
               stage2Calls: 1,
               targetChapters: 8,
