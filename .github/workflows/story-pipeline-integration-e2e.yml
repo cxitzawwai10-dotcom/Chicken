@@ -223,9 +223,9 @@ jobs:
           let stage2Metrics: Record<string, unknown> | null = null;
 
           const avoidRecent = {
-            titles: ['Mawlamyine at High Tide', 'Passage', 'Tithe'],
-            names: ['Khin Maung', 'May Zin', 'Daw Mya', 'Daw Mya Sein'],
-            motifs: ['riverfront', 'harbor', 'ledger', 'lantern', 'tea stall'],
+            titles: [],
+            names: [],
+            motifs: [],
           };
 
           try {
