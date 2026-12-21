@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises';
 import {
   buildStage3ChapterBeatsPrompt,
   mapStage2ChapterToStage3Input,
@@ -10,6 +11,7 @@ import {
 const MODEL = process.env.STAGE3_MODEL?.trim() || 'gpt-6-luna';
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_API_CALLS = 1;
+const ARTIFACT_PATH = 'artifacts/stage3-ch1-output.json';
 
 // Fixed, offline Stage 2-shaped fixture. No Stage 1/2 provider calls are made.
 const STORY_CONTEXT: Stage3StoryContext = {
@@ -75,14 +77,25 @@ function extractContent(payload: any): string {
   return '';
 }
 
+async function saveArtifact(result: Record<string, unknown>): Promise<void> {
+  await mkdir('artifacts', { recursive: true });
+  await writeFile(ARTIFACT_PATH, `${JSON.stringify(result, null, 2)}\\n`, 'utf8');
+}
+
 async function main(): Promise<void> {
   const started = Date.now();
   let physicalApiCalls = 0;
   let raw = '';
+  let usage: Record<string, any> | null = null;
   let inputTokens: number | null = null;
   let outputTokens: number | null = null;
   let totalTokens: number | null = null;
   let finishReason: string | null = null;
+  let providerId: string | null = null;
+  let providerModel: string | null = null;
+  let rawBeatsCount: number | null = null;
+  let parsedBeats: unknown[] = [];
+  let diagnostics: string[] = [];
 
   console.log('[STAGE3_CH1_CONFIG]', JSON.stringify({
     model: MODEL,
@@ -124,14 +137,15 @@ async function main(): Promise<void> {
     const payload = JSON.parse(responseText);
     const choice = payload?.choices?.[0];
     finishReason = choice?.finish_reason ?? null;
+    providerId = payload?.id ?? null;
+    providerModel = payload?.model ?? null;
     raw = extractContent(payload);
-    const usage = payload?.usage ?? {};
-    inputTokens = usage.prompt_tokens ?? usage.input_tokens ?? null;
-    outputTokens = usage.completion_tokens ?? usage.output_tokens ?? null;
-    totalTokens = usage.total_tokens
+    usage = payload?.usage && typeof payload.usage === 'object' ? payload.usage : null;
+    inputTokens = usage?.prompt_tokens ?? usage?.input_tokens ?? null;
+    outputTokens = usage?.completion_tokens ?? usage?.output_tokens ?? null;
+    totalTokens = usage?.total_tokens
       ?? (inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null);
 
-    let rawBeatsCount: number | null = null;
     try {
       const cleanedRaw = raw.trim().replaceAll('```json', '').replaceAll('```', '').trim();
       const parsedRaw = JSON.parse(cleanedRaw);
@@ -139,51 +153,103 @@ async function main(): Promise<void> {
     } catch {}
 
     const validation = validateStage3ChapterBeatsJson(raw, INPUT);
-    const parsedBeatsCount = validation.success ? validation.data.beats.length : null;
+    parsedBeats = validation.success ? validation.data.beats : [];
     const distinctLocationIds = validation.success
       ? [...new Set(validation.data.beats.map((beat) => beat.locationId))]
       : [];
+    diagnostics = validation.success ? [] : validation.diagnostics;
 
+    if (validation.success) {
+      validation.data.beats.forEach((beat, index) => {
+        console.log(`[STAGE3_CH1_BEAT_${index + 1}]`, JSON.stringify(beat, null, 2));
+      });
+    }
+
+    const elapsedMs = Date.now() - started;
     const result = {
-      status: validation.success ? 'PASS' : 'FAIL',
-      chapterNumber: 1,
-      physicalApiCalls,
-      rawBeatsCount,
-      parsedBeatsCount,
-      distinctLocationIds,
-      sampleBeats: validation.success
-        ? validation.data.beats.slice(0, 3).map(({ visualAction, soundCue, dialogueOrConflict }) => ({
-            visualAction,
-            soundCue,
-            dialogueOrConflict,
-          }))
-        : [],
-      inputTokens,
-      outputTokens,
-      totalTokens,
-      elapsedMs: Date.now() - started,
-      finishReason,
-      diagnostics: validation.success ? [] : validation.diagnostics,
+      status: validation.success && physicalApiCalls <= MAX_API_CALLS ? 'PASS' : 'FAIL',
+      metadata: {
+        chapterNumber: 1,
+        model: MODEL,
+        providerModel,
+        providerId,
+        fixture: 'fixed Stage 2 chapter fixture',
+      },
+      usage,
+      telemetry: {
+        physicalApiCalls,
+        maxApiCalls: MAX_API_CALLS,
+        retries: 0,
+        rawContentLength: raw.length,
+        rawWordCount: raw.trim() ? raw.trim().split(/\\s+/).length : 0,
+        rawBeatsCount,
+        parsedBeatsCount: validation.success ? validation.data.beats.length : null,
+        distinctLocationIds,
+        inputTokens,
+        outputTokens,
+        totalTokens,
+        completionTokensDetails: usage?.completion_tokens_details ?? null,
+        reasoningTokens: usage?.reasoning_tokens
+          ?? usage?.completion_tokens_details?.reasoning_tokens
+          ?? null,
+        thinkingTokens: usage?.thinking_tokens
+          ?? usage?.completion_tokens_details?.thinking_tokens
+          ?? null,
+        elapsedMs,
+        finishReason,
+      },
+      beats: parsedBeats,
+      diagnostics,
     };
 
     console.log('[STAGE3_CH1_RESULT]', JSON.stringify(result, null, 2));
-    if (!validation.success || physicalApiCalls > MAX_API_CALLS) process.exitCode = 1;
+    await saveArtifact(result);
+    console.log('[STAGE3_CH1_ARTIFACT]', ARTIFACT_PATH);
+    if (result.status !== 'PASS') process.exitCode = 1;
   } catch (error) {
-    console.error('[STAGE3_CH1_RESULT]', JSON.stringify({
+    diagnostics = [safeMessage(error)];
+    const result = {
       status: 'FAIL',
-      chapterNumber: 1,
-      physicalApiCalls,
-      rawBeatsCount: null,
-      parsedBeatsCount: null,
-      distinctLocationIds: [],
-      sampleBeats: [],
-      inputTokens,
-      outputTokens,
-      totalTokens,
-      elapsedMs: Date.now() - started,
-      finishReason,
-      diagnostics: [safeMessage(error)],
-    }, null, 2));
+      metadata: {
+        chapterNumber: 1,
+        model: MODEL,
+        providerModel,
+        providerId,
+        fixture: 'fixed Stage 2 chapter fixture',
+      },
+      usage,
+      telemetry: {
+        physicalApiCalls,
+        maxApiCalls: MAX_API_CALLS,
+        retries: 0,
+        rawContentLength: raw.length,
+        rawWordCount: raw.trim() ? raw.trim().split(/\\s+/).length : 0,
+        rawBeatsCount,
+        parsedBeatsCount: null,
+        distinctLocationIds: [],
+        inputTokens,
+        outputTokens,
+        totalTokens,
+        completionTokensDetails: usage?.completion_tokens_details ?? null,
+        reasoningTokens: usage?.reasoning_tokens
+          ?? usage?.completion_tokens_details?.reasoning_tokens
+          ?? null,
+        thinkingTokens: usage?.thinking_tokens
+          ?? usage?.completion_tokens_details?.thinking_tokens
+          ?? null,
+        elapsedMs: Date.now() - started,
+        finishReason,
+      },
+      beats: parsedBeats,
+      diagnostics,
+    };
+    console.error('[STAGE3_CH1_RESULT]', JSON.stringify(result, null, 2));
+    try {
+      await saveArtifact(result);
+      console.log('[STAGE3_CH1_ARTIFACT]', ARTIFACT_PATH);
+    } catch (artifactError) {
+      console.error('[STAGE3_CH1_ARTIFACT_ERROR]', safeMessage(artifactError));
+    }
     process.exitCode = 1;
   }
 }
