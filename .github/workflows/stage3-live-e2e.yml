@@ -1,6 +1,9 @@
 name: Stage 3 Chapter 1 Live E2E
 
 on:
+  push:
+    branches:
+      - feat/stage3-chapter-beats
   workflow_dispatch:
     inputs:
       run_live_e2e:
@@ -14,7 +17,7 @@ permissions:
 
 jobs:
   stage3-ch1-live-e2e:
-    if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/feat/stage3-chapter-beats') || (github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true)
     name: Stage 3 Chapter 1 One-Call Live E2E
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -34,4 +37,5 @@ jobs:
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          STAGE3_MODEL: claude-haiku-5.5
         run: bun scripts/stage3-ch1-live-e2e.ts
