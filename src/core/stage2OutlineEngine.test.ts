@@ -333,6 +333,19 @@ test('Stage 2 prompt passes all six Stage 1 fields through and keeps visual styl
   assert.ok(!prompt.includes(STAGE2_VISUAL_STYLE_PRESETS.realistic_film));
 });
 
+test('Stage 2 prompt explicitly contracts every validator-required JSON field', () => {
+  const prompt = buildStage2OutlinePrompt(input);
+  for (const field of ['name', 'role', 'visual_lock', 'voice_tone']) {
+    assert.ok(prompt.includes(field), `prompt must explicitly list character field ${field}`);
+  }
+  assert.match(prompt, /all four non-empty string fields: name .* role .* visual_lock .* voice_tone/);
+  assert.match(prompt, /ending_direction \(non-empty string\)/);
+  assert.match(prompt, /world_rule \(array of 1-2 non-empty rule strings\)/);
+  assert.match(prompt, /locations \(non-empty array of location objects\)/);
+  assert.match(prompt, /chapters \(array containing exactly the target chapter count\)/);
+  assert.match(prompt, /Every locations\[\] object must include name .* and visual_lock/);
+  assert.match(prompt, /Each chapters\[\] object must include ch .* title .* summary .* turn .* chars .* and loc/);
+});
 test('Stage 2 rejects missing or empty locations and missing Stage 1 protagonist',()=>{
  const omitted=makeDraft() as unknown as Record<string,unknown>;delete omitted.locations;
  assert.throws(()=>validateStage2OutlineJson(JSON.stringify(omitted),2,'Aye'),/outline.locations must be an array/);

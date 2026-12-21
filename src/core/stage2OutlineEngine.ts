@@ -309,8 +309,10 @@ export function buildStage2OutlinePrompt(input: Stage2OutlineInput): string {
     ...(input.ending_hint?.trim()
       ? [`Optional ending hint (soft guidance, not a hard canon fact): ${input.ending_hint.trim()}`]
       : []),
-    'Return one JSON object only. Required keys: ending_direction (string), world_rule (1-2 short strings), characters (including the Stage 1 protagonist), locations (non-empty array with name and visual_lock), chapters (exactly the target count).',
-    'Each chapter must contain ch (sequential integer starting at 1), title, summary (2-3 lines), turn (one-line change), chars (character names), and loc (location name).',
+    'Return one JSON object only. Required top-level schema: ending_direction (non-empty string); world_rule (array of 1-2 non-empty rule strings); characters (non-empty array of character objects, including the Stage 1 protagonist); locations (non-empty array of location objects); chapters (array containing exactly the target chapter count).',
+    'Every characters[] object must include all four non-empty string fields: name (stable display name), role (story function, e.g. protagonist, mentor, antagonist, or supporting character), visual_lock (persistent physical appearance and wardrobe), and voice_tone (distinctive pitch, timbre, accent, pace, and typical emotional delivery). Example: {"name":"Aye","role":"protagonist","visual_lock":"...","voice_tone":"low-mid pitch, clear timbre, measured pace, Burmese accent, restrained delivery"}.',
+    'Every locations[] object must include name (stable location name) and visual_lock (static visible layout, surfaces, lighting, and key props).',
+    'Each chapters[] object must include ch (sequential integer starting at 1), title (non-empty string), summary (2-3 lines), turn (one-line change), chars (array of exact characters[].name values who actively appear or act in the chapter), and loc (exact locations[].name value).',
     'For each chapter, chars must list only characters who actively appear or act in that chapter summary or turn; exclude ghosts and off-screen characters.',
     'For each characters[].visual_lock, include approximate age, skin tone, build/height, hair style and color, primary outfit color(s), and 1-2 signature items; do not use visual-style preset words.',
     'For each locations[].visual_lock, describe only static, visible physical details such as surfaces, lighting, layout, and key props. Exclude audio or sounds, temporary motion or actions, and abstract or poetic phrases.',
