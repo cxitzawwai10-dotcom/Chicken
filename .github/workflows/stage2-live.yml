@@ -1,11 +1,7 @@
 name: Stage 2 FreeModel Live Smoke
 
 on:
-  push:
-    branches:
-      - feat/stage2-outline-pipeline
-    paths:
-      - .github/workflows/stage2-live.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,54 +20,7 @@ jobs:
         with:
           bun-version: 1.4.5
 
-      - name: Verify BASE_URL vs fallback
-        env:
-          BASE_URL_RAW: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-        run: |
-          bun -e '
-            const raw = process.env.BASE_URL_RAW ?? "";
-            const trimmed = raw.trim();
-            const fallback = "https://freemodel.in/v1";
-            const yesNo = (v) => v ? "YES" : "NO";
-            console.log("is_set: " + yesNo(raw.length > 0));
-            console.log("whitespace_only: " + yesNo(raw.length > 0 && trimmed.length === 0));
-            console.log("has_outer_space: " + yesNo(raw !== trimmed));
-            const wrapped = (trimmed.startsWith("\\\"") && trimmed.endsWith("\\\"")) || (trimmed.startsWith("\\x27") && trimmed.endsWith("\\x27"));
-            console.log("has_wrapping_quotes: " + yesNo(wrapped));
-            if (trimmed.length === 0 || wrapped) {
-              console.log("valid_url: N/A");
-              console.log("protocol_matches: N/A");
-              console.log("origin_matches: N/A");
-              console.log("path_matches_exact: N/A");
-              console.log("path_matches_trimmed_slash: N/A");
-              console.log("has_query_or_hash: N/A");
-              console.log("full_exact_match: N/A");
-            } else {
-              try {
-                const u = new URL(trimmed);
-                const expected = new URL(fallback);
-                console.log("valid_url: YES");
-                console.log("protocol_matches: " + yesNo(u.protocol === expected.protocol));
-                console.log("origin_matches: " + yesNo(u.origin === expected.origin));
-                console.log("path_matches_exact: " + yesNo(u.pathname === expected.pathname));
-                const stripSlash = (p) => p.replace(/\\\/$/, "");
-                console.log("path_matches_trimmed_slash: " + yesNo(stripSlash(u.pathname) === stripSlash(expected.pathname)));
-                console.log("has_query_or_hash: " + yesNo(u.search.length > 0 || u.hash.length > 0));
-                console.log("full_exact_match: " + yesNo(trimmed === fallback));
-              } catch {
-                console.log("valid_url: NO");
-                console.log("protocol_matches: N/A");
-                console.log("origin_matches: N/A");
-                console.log("path_matches_exact: N/A");
-                console.log("path_matches_trimmed_slash: N/A");
-                console.log("has_query_or_hash: N/A");
-                console.log("full_exact_match: N/A");
-              }
-            }
-          '
-
       - name: Fast API reachability check
-        if: false
         env:
           BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
         shell: bash
@@ -110,11 +59,9 @@ jobs:
           fi
 
       - name: Install dependencies
-        if: false
         run: bun install --frozen-lockfile
 
       - name: Run Stage 2 FreeModel live smoke
-        if: false
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_API_KEY_2: ${{ secrets.FREEMODEL_API_KEY_2 }}
