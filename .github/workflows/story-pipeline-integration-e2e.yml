@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bun <<'BUN'
+          cat > "$RUNNER_TEMP/story-pipeline-e2e.ts" <<'BUN'
           import {
             buildStage1IdeaPrompt,
             validateStage1IdeaJson,
@@ -263,3 +263,4 @@ jobs:
             process.exitCode = 1;
           }
           BUN
+          bun "$RUNNER_TEMP/story-pipeline-e2e.ts"
