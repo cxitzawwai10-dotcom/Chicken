@@ -54,8 +54,8 @@ jobs:
             if (JSON.stringify(STAGE1_IDEA_FIELDS) !== JSON.stringify(expected)) throw new Error("Stage 1 field contract mismatch");
             const prompt = buildStage2OutlinePrompt({
               idea,
-              target_chapters: 10,
-              visual_style_id: "dark_2d_anime"
+              target_chapters: 8,
+              visual_style_id: "realistic_film"
             });
             for (const key of expected) {
               if (typeof idea[key] !== "string" || !idea[key].trim() || !prompt.includes(idea[key])) {
@@ -82,7 +82,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Probe provider endpoint (15s fail-fast, no generation)
+      - name: Probe provider endpoint (30s fail-fast, no generation)
         env:
           BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
         shell: bash
@@ -224,21 +224,15 @@ jobs:
               model: MODEL,
               stage1Calls: 1,
               stage2Calls: 1,
-              targetChapters: 10,
-              visualStyleId: 'dark_2d_anime',
+              targetChapters: 8,
+              visualStyleId: 'realistic_film',
               timeoutMs: TIMEOUT_MS,
               maxAttempts: MAX_ATTEMPTS,
               retryEnabled: false,
             }));
 
             const stage1Prompt = buildStage1IdeaPrompt({
-              target_chapters: 10,
-              avoid_recent: {
-                accepted: [
-                  'Mawlamyine at High Tide — early-1900s Mawlamyine, Salween River, harbor lantern sabotage, river pilot, and port authority investigation.',
-                ],
-                rejected: [],
-              },
+              target_chapters: 8,
             });
             const stage1Response = await oneProviderCall(stage1Prompt);
             const idea = validateStage1IdeaJson(stage1Response.content);
@@ -258,12 +252,12 @@ jobs:
 
             const stage2Input = {
               idea,
-              target_chapters: 10,
-              visual_style_id: 'dark_2d_anime' as const,
+              target_chapters: 8,
+              visual_style_id: 'realistic_film' as const,
             };
             const stage2Prompt = buildStage2OutlinePrompt(stage2Input);
             const stage2Response = await oneProviderCall(stage2Prompt);
-            const stage2Draft = validateStage2OutlineJson(stage2Response.content, 10);
+            const stage2Draft = validateStage2OutlineJson(stage2Response.content, 8);
             const outline = enrichStage2Outline(stage2Draft, stage2Input.visual_style_id);
             stage2Metrics = {
               model: MODEL,
@@ -275,7 +269,7 @@ jobs:
               totalTokens: stage2Response.totalTokens,
               attempts: 1,
               physicalApiCalls: 1,
-              targetChapters: 10,
+              targetChapters: 8,
               visualStyleId: stage2Input.visual_style_id,
               parsedOutline: outline,
             };
