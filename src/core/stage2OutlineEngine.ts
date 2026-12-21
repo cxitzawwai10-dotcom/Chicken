@@ -16,7 +16,7 @@ export const STAGE2_VISUAL_STYLE_PRESETS: Record<Stage2VisualStyleId, string> = 
 
 export interface Stage2OutlineInput {
   idea: Stage1Idea;
-  protagonist_name: string;
+  protagonist_name?: string;
   target_chapters: number;
   visual_style_id: Stage2VisualStyleId;
   ending_hint?: string;
@@ -303,7 +303,7 @@ export function buildStage2OutlinePrompt(input: Stage2OutlineInput): string {
   return [
     'Create a concise whole-story outline in English using the supplied Stage 1 idea as immutable story input.',
     'Do not regenerate, rename, reinterpret, or output the Stage 1 title, genre_tone, setting, hook, premise, or stakes.',
-    `The Stage 1 hook protagonist is "${input.protagonist_name}". Preserve this exact person as a named entry in characters; do not rename or omit them.`,
+    ...(input.protagonist_name?.trim() ? [`The Stage 1 hook protagonist is "${input.protagonist_name}". Preserve this exact person as a named entry in characters; do not rename or omit them.`] : []),
     `Stage 1 idea (locked): ${JSON.stringify(idea)}`,
     `Target chapter count: exactly ${input.target_chapters}.`,
     ...(input.ending_hint?.trim()
