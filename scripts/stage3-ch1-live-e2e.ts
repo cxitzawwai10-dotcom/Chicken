@@ -79,7 +79,7 @@ function extractContent(payload: any): string {
 
 async function saveArtifact(result: Record<string, unknown>): Promise<void> {
   await mkdir('artifacts', { recursive: true });
-  await writeFile(ARTIFACT_PATH, `${JSON.stringify(result, null, 2)}\\n`, 'utf8');
+  await writeFile(ARTIFACT_PATH, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
 }
 
 async function main(): Promise<void> {
@@ -181,7 +181,7 @@ async function main(): Promise<void> {
         maxApiCalls: MAX_API_CALLS,
         retries: 0,
         rawContentLength: raw.length,
-        rawWordCount: raw.trim() ? raw.trim().split(/\\s+/).length : 0,
+        rawWordCount: raw.trim() ? raw.trim().split(/\s+/).length : 0,
         rawBeatsCount,
         parsedBeatsCount: validation.success ? validation.data.beats.length : null,
         distinctLocationIds,
