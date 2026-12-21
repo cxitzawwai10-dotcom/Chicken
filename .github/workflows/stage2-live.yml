@@ -2,6 +2,11 @@ name: Stage 2 FreeModel Live Smoke
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/stage2-outline-pipeline
+    paths:
+      - .github/workflows/stage2-live.yml
 
 permissions:
   contents: read
@@ -22,6 +27,25 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Fast API reachability check
+        env:
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+        run: |
+          base="${FREEMODEL_BASE_URL:-https://freemodel.in/v1}"
+          origin="$(printf '%s' "$base" | sed -E 's#^(https?://[^/]+).*#\\1#')"
+          started="$(date +%s)"
+          http_code="$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 8 --max-time 12 "$origin")"
+          curl_exit=$?
+          elapsed_s="$(( $(date +%s) - started ))"
+          reachable=YES
+          if [ "$curl_exit" -ne 0 ] || [ "$http_code" = "502" ] || [ "$http_code" = "503" ] || [ "$http_code" = "504" ]; then
+            reachable=NO
+          fi
+          printf 'reachable %s, HTTP code %s, curl exit %s, elapsed s %s\\n' "$reachable" "$http_code" "$curl_exit" "$elapsed_s"
+          if [ "$reachable" = "NO" ]; then
+            exit 1
+          fi
 
       - name: Run Stage 2 FreeModel live smoke
         env:
