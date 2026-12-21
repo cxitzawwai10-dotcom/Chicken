@@ -40,12 +40,20 @@ const STAGE2_OUTLINE: Stage2OutlineForStage3 = {
   ],
 };
 
-const INPUT = mapStage2ChapterToStage3Input(
-  STORY_CONTEXT,
-  STAGE2_CHAPTER,
-  STAGE2_OUTLINE,
-  null,
-);
+const INPUT = {
+  ...mapStage2ChapterToStage3Input(
+    STORY_CONTEXT,
+    STAGE2_CHAPTER,
+    STAGE2_OUTLINE,
+    null,
+  ),
+  characterNames: Object.fromEntries(
+    STAGE2_OUTLINE.characters.map(({ id, name }) => [id, name]),
+  ),
+  locationNames: Object.fromEntries(
+    STAGE2_OUTLINE.locations.map(({ id, name }) => [id, name]),
+  ),
+};
 
 const apiKey = process.env.FREEMODEL_API_KEY ?? '';
 const baseUrl = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim();
