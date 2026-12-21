@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  appendStage1AvoidRecent,\n  buildStage1HooksPrompt,\n  expandStage1Hook,\n  generateStage1Hooks,\n  normalizeStage1HookAvoidRecent,\n  pickBestStage1Hook,\n  validateStage1HooksJson,
+  appendStage1AvoidRecent,
+  buildStage1HooksPrompt,
+  expandStage1Hook,
+  generateStage1Hooks,
+  normalizeStage1HookAvoidRecent,
+  pickBestStage1Hook,
+  validateStage1HooksJson,
   buildStage1IdeaPrompt,
   classifyStage1IdeaError,
   generateStage1Idea,
@@ -11,7 +17,8 @@ import {
   STAGE1_SEED_POOLS,
   TITLE_STYLES,
   validateStage1IdeaJson,
-} from './stage1IdeaEngine';\nimport { buildStage2OutlinePrompt } from './stage2OutlineEngine';
+} from './stage1IdeaEngine';
+import { buildStage2OutlinePrompt } from './stage2OutlineEngine';
 
 const validIdea = {
   title: 'The Last Lantern',
