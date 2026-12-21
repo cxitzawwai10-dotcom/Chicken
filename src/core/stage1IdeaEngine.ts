@@ -425,13 +425,13 @@ export async function expandStage1Hook(
     return idea;
   } catch (error) {
     const originalMessage = String((error as Error)?.message ?? error);
-    const fieldMatch = originalMessage.match(/(?:fields?:\\s*)([a-z_]+)/i) ??
+    const fieldMatch = originalMessage.match(/(?:fields?:\s*)([a-z_]+)/i) ??
       originalMessage.match(/Call B ([a-z_]+)/i);
     const field = fieldMatch?.[1] ?? 'response';
     const rawResponse = raw
-      .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
-      .replace(/(["']?(?:api[_-]?key|authorization|access[_-]?token)["']?\\s*[:=]\\s*["']?)[^"'\\s,}]+/gi, '$1[REDACTED]')
-      .replace(/\\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]');
+      .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
+      .replace(/(["']?(?:api[_-]?key|authorization|access[_-]?token)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi, '$1[REDACTED]')
+      .replace(/\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\b/gi, '[REDACTED]');
     const diagnostics: Stage1IdeaValidationDiagnostics = {
       stage: 'call_b',
       field,
