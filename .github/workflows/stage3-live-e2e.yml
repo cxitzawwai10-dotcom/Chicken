@@ -1,10 +1,18 @@
-name: Stage 3 Chapter 1 Live E2E
+name: Stage 3 Chapter Live E2E
 
 on:
   workflow_dispatch:
     inputs:
+      chapter:
+        description: 'Chapter to run'
+        type: choice
+        options:
+          - '1'
+          - '2'
+        default: '1'
+        required: true
       run_live_e2e:
-        description: 'Run the single-call Stage 3 Chapter 1 live E2E'
+        description: 'Run exactly one Stage 3 live E2E API call'
         type: boolean
         default: false
         required: false
@@ -18,9 +26,9 @@ permissions:
   contents: read
 
 jobs:
-  stage3-ch1-live-e2e:
+  stage3-live-e2e:
     if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
-    name: Stage 3 Chapter 1 One-Call Live E2E
+    name: Stage 3 Chapter ${{ inputs.chapter }} One-Call Live E2E
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -36,16 +44,33 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Run Stage 3 Chapter 1 live E2E
+        if: inputs.chapter == '1'
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
           STAGE3_MODEL: ${{ inputs.model }}
         run: bun scripts/stage3-ch1-live-e2e.ts
 
+      - name: Run Stage 3 Chapter 2 live E2E
+        if: inputs.chapter == '2'
+        env:
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          STAGE3_MODEL: ${{ inputs.model }}
+        run: bun scripts/stage3-ch2-live-e2e.ts
+
       - name: Upload Stage 3 Chapter 1 output
-        if: always()
+        if: always() && inputs.chapter == '1'
         uses: actions/upload-artifact@v4
         with:
           name: stage3-ch1-output
           path: artifacts/stage3-ch1-output.json
+          retention-days: 7
+
+      - name: Upload Stage 3 Chapter 2 output
+        if: always() && inputs.chapter == '2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage3-ch2-output
+          path: artifacts/stage3-ch2-output.json
           retention-days: 7
