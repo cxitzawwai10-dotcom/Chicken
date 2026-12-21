@@ -249,13 +249,32 @@ function hookMatchesRecent(hook: Stage1Hook, avoidRecent?: Stage1HookAvoidRecent
   return terms.some((term) => haystacks.some((value) => ` ${value} `.includes(` ${term} `)));
 }
 
-/** Selects the first clean hook without consuming tokens; falls back to the first candidate. */
+/** Selects the first clean hook and exposes deterministic selection diagnostics. */
+export function selectStage1Hook(
+  hooks: Stage1Hook[],
+  avoidRecent?: Stage1HookAvoidRecent
+) {
+  if (!hooks.length) throw new Stage1IdeaValidationError('Stage 1 hook list is empty.');
+  const cleanIndex = hooks.findIndex((hook) => !hookMatchesRecent(hook, avoidRecent));
+  const fallbackUsed = cleanIndex === -1;
+  const selectedIndex = fallbackUsed ? 0 : cleanIndex;
+  return {
+    selectedHook: hooks[selectedIndex],
+    selectedIndex,
+    skippedHookIds: hooks.slice(0, selectedIndex).map((hook) => hook.id),
+    fallbackUsed,
+    reason: fallbackUsed
+      ? 'All hooks matched avoid_recent; required hooks[0] fallback selected.'
+      : 'Selected first hook with no token-boundary match against recent titles, names, or motifs.',
+  };
+}
+
+/** Backward-compatible hook-only selector. */
 export function pickBestStage1Hook(
   hooks: Stage1Hook[],
   avoidRecent?: Stage1HookAvoidRecent
 ): Stage1Hook {
-  if (!hooks.length) throw new Stage1IdeaValidationError('Stage 1 hook list is empty.');
-  return hooks.find((hook) => !hookMatchesRecent(hook, avoidRecent)) ?? hooks[0];
+  return selectStage1Hook(hooks, avoidRecent).selectedHook;
 }
 
 export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
