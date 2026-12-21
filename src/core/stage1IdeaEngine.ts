@@ -384,7 +384,8 @@ export async function expandStage1Hook(
   }
   return idea;
 }
-\nexport function classifyStage1IdeaError(error: unknown): Stage1IdeaErrorBucket {
+
+export function classifyStage1IdeaError(error: unknown): Stage1IdeaErrorBucket {
   const candidate = error as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown } | null;
   const message = String(candidate?.message ?? error ?? '').toLowerCase();
   if (/safety|blocked prompt|content policy|harmful content/.test(message)) return 'safety_block';
