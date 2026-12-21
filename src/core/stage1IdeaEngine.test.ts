@@ -342,7 +342,7 @@ test('Stage 1 Call B validation failure retains raw response and diagnostic meta
     title: selected.title,
     genre_tone: selected.genre,
     setting: selected.location,
-    hook: 'Thiri finds a different mystery and investigates it.',
+    hook: 'A different investigator uncovers an unrelated mystery.',
     premise: 'A causal story arc.',
     stakes: 'The community faces consequences.',
   };
@@ -379,7 +379,7 @@ test('Stage 1 Call B title, genre, setting, protagonist, and conflict preservati
     { field: 'title', idea: { ...valid, title: 'Different Title' } },
     { field: 'genre_tone', idea: { ...valid, genre_tone: 'Comedy' } },
     { field: 'setting', idea: { ...valid, setting: 'A distant city' } },
-    { field: 'hook', idea: { ...valid, hook: selected.protagonist_name + ' faces another conflict.' } },
+    { field: 'hook', idea: { ...valid, hook: 'An investigator faces another conflict.' } },
   ];
   for (const item of failures) {
     await assert.rejects(
@@ -397,6 +397,19 @@ test('Stage 1 Call B title, genre, setting, protagonist, and conflict preservati
   assert.deepEqual(
     await expandStage1Hook(selected, async () => JSON.stringify(valid)),
     valid
+  );
+
+  const paraphrased = {
+    ...valid,
+    hook: 'Thiri uncovers evidence that the orchard markings conceal an unlawful land transfer and must expose the scheme before the winter sale.',
+  };
+  assert.notEqual(
+    paraphrased.hook.toLocaleLowerCase().includes(selected.hook.toLocaleLowerCase()),
+    true
+  );
+  assert.deepEqual(
+    await expandStage1Hook(selected, async () => JSON.stringify(paraphrased)),
+    paraphrased
   );
 });
 
