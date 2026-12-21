@@ -103,7 +103,7 @@ jobs:
           fi
 
           set +e
-          probe="$(curl -s -o /dev/null -w "%{http_code} %{time_total}" --connect-timeout 8 --max-time 15 "$origin")"
+          probe="$(curl -s -o /dev/null -w "%{http_code} %{time_total}" --connect-timeout 15 --max-time 30 "$origin")"
           rc=$?
           set -e
 
@@ -275,7 +275,7 @@ jobs:
               totalTokens: stage2Response.totalTokens,
               attempts: 1,
               physicalApiCalls: 1,
-              targetChapters: 8,
+              targetChapters: 10,
               visualStyleId: stage2Input.visual_style_id,
               parsedOutline: outline,
             };
