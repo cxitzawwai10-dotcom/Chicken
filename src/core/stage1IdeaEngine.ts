@@ -269,7 +269,7 @@ export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
     'Return a JSON array of exactly five objects, in this order, with IDs H1, H2, H3, H4, H5.',
     '[{"id":"H1","title":"...","genre":"...","location":"...","protagonist_name":"...","hook":"..."}, ...]',
     'Do not add other fields, Markdown fences, or explanatory text.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** Parse and locally enforce the five-candidate shape and distinct dimensions. */
