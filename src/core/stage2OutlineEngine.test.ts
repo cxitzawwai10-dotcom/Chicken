@@ -1,0 +1,330 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  assignStage2StableIds,
+  buildStage2OutlinePrompt,
+  classifyStage2ProviderError,
+  enrichStage2Outline,
+  generateStage2Outline,
+  Stage2OutlineJsonParseError,
+  Stage2OutlineProviderError,
+  Stage2OutlineValidationError,
+  STAGE2_VISUAL_STYLE_PRESETS,
+  validateStage2OutlineJson,
+  type Stage2OutlineDraft,
+  type Stage2OutlineInput,
+} from './stage2OutlineEngine';
+import type { Stage1Idea } from './stage1IdeaEngine';
+
+const idea: Stage1Idea = {
+  title: 'Lantern at Low Tide',
+  genre_tone: 'Mystery drama',
+  setting: 'A coastal town during monsoon season',
+  hook: 'A lantern appears before each disappearance.',
+  premise: 'A harbor keeper investigates the pattern.',
+  stakes: 'The town may lose its only safe harbor.',
+};
+
+const input: Stage2OutlineInput = {
+  idea,
+  target_chapters: 2,
+  visual_style_id: 'realistic_film',
+  ending_hint: 'Aim for a cautiously hopeful resolution.',
+};
+
+function makeDraft(overrides: Partial<Stage2OutlineDraft> = {}): Stage2OutlineDraft {
+  return {
+    ending_direction: 'The harbor community chooses cautious cooperation.',
+    world_rule: ['The lantern only appears near the old harbor.'],
+    characters: [
+      {
+        name: 'Aye',
+        role: 'Harbor keeper',
+        visual_lock: 'Lean adult with short black hair and a weathered navy coat.',
+        voice_tone: 'Low, restrained, and observant.',
+      },
+    ],
+    locations: [
+      {
+        name: 'Old Harbor',
+        visual_lock: 'Stone quay, weathered timber posts, and a narrow lantern tower.',
+      },
+    ],
+    chapters: [
+      {
+        ch: 1,
+        title: 'The First Light',
+        summary: 'Aye notices the lantern before a local boat fails to return. The harbor residents disagree about what it means.',
+        turn: 'Aye decides to investigate instead of dismissing the warning.',
+        chars: ['Aye'],
+        loc: 'Old Harbor',
+      },
+      {
+        ch: 2,
+        title: 'A Shared Signal',
+        summary: 'Aye discovers a practical explanation for the signal. The residents begin coordinating a safer watch.',
+        turn: 'Suspicion gives way to a fragile agreement.',
+        chars: ['Aye'],
+        loc: 'Old Harbor',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+const raw = (draft: Stage2OutlineDraft = makeDraft()) => JSON.stringify(draft);
+
+test('Stage 2 accepts raw JSON and fenced JSON', () => {
+  const expected = makeDraft();
+  assert.deepEqual(validateStage2OutlineJson(raw(expected), 2), expected);
+  assert.deepEqual(
+    validateStage2OutlineJson(`\`\`\`json\n${raw(expected)}\n\`\`\``, 2),
+    expected,
+  );
+});
+
+test('Stage 2 attaches the selected fixed visual preset after parsing, not from model JSON', () => {
+  const draft = validateStage2OutlineJson(raw(), 2);
+  const outline = enrichStage2Outline(draft, 'dark_2d_anime');
+  assert.equal(outline.visual_style, STAGE2_VISUAL_STYLE_PRESETS.dark_2d_anime);
+  assert.ok(!Object.prototype.hasOwnProperty.call(draft, 'visual_style'));
+  assert.ok(!raw().includes('"visual_style"'));
+});
+
+test('Stage 2 stable ID helper assigns sequential CHR and LOC IDs in code', () => {
+  const draft = makeDraft({
+    characters: [
+      ...makeDraft().characters,
+      {
+        name: 'Bo',
+        role: 'Fisher',
+        visual_lock: 'Broad shoulders, close-cropped hair, faded green shirt.',
+        voice_tone: 'Warm, brisk, and direct.',
+      },
+    ],
+    locations: [
+      ...makeDraft().locations!,
+      { name: 'Cliff Path', visual_lock: 'Narrow wet stone path above the bay.' },
+    ],
+  });
+  const ids = assignStage2StableIds(draft);
+  assert.deepEqual(ids.characters.map((item) => item.id), ['CHR_01', 'CHR_02']);
+  assert.deepEqual(ids.locations.map((item) => item.id), ['LOC_01', 'LOC_02']);
+});
+
+test('Stage 2 preserves all world rules and warns, without retry, when there are more than two', async () => {
+  let calls = 0;
+  const draft = makeDraft({ world_rule: ['Rule one.', 'Rule two.', 'Rule three.'] });
+  const outline = await generateStage2Outline(input, async () => {
+    calls += 1;
+    return raw(draft);
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(outline.world_rule, draft.world_rule);
+  assert.equal(outline.warnings.filter((warning) => warning.code === 'TOO_MANY_WORLD_RULES').length, 1);
+});
+
+test('Stage 2 retries once when world_rule is empty', async () => {
+  let calls = 0;
+  const invalid = raw(makeDraft({ world_rule: [] }));
+  const outline = await generateStage2Outline(input, async () => {
+    calls += 1;
+    return calls === 1 ? invalid : raw();
+  });
+  assert.equal(calls, 2);
+  assert.equal(outline.world_rule.length, 1);
+});
+
+test('Stage 2 unknown character and location references warn only and do not retry', async () => {
+  let calls = 0;
+  const draft = makeDraft({
+    chapters: makeDraft().chapters.map((chapter) => ({
+      ...chapter,
+      chars: ['Aye', 'Unknown Person'],
+      loc: 'Unknown Place',
+    })),
+  });
+  const outline = await generateStage2Outline(input, async () => {
+    calls += 1;
+    return raw(draft);
+  });
+  assert.equal(calls, 1);
+  assert.equal(outline.warnings.filter((warning) => warning.code === 'UNKNOWN_CHARACTER').length, 2);
+  assert.equal(outline.warnings.filter((warning) => warning.code === 'UNKNOWN_LOCATION').length, 2);
+});
+
+test('Stage 2 retries malformed JSON once and succeeds on the second response', async () => {
+  let calls = 0;
+  const outline = await generateStage2Outline(input, async () => {
+    calls += 1;
+    return calls === 1 ? '{broken' : raw();
+  });
+  assert.equal(calls, 2);
+  assert.equal(outline.chapters.length, 2);
+});
+
+test('Stage 2 retries missing, wrong-type, and empty required fields once', async () => {
+  const invalidDrafts = [
+    (() => {
+      const value = makeDraft() as unknown as Record<string, unknown>;
+      delete value.ending_direction;
+      return JSON.stringify(value);
+    })(),
+    JSON.stringify({ ...makeDraft(), ending_direction: 7 }),
+    JSON.stringify({
+      ...makeDraft(),
+      characters: [{ ...makeDraft().characters[0], voice_tone: '   ' }],
+    }),
+    JSON.stringify({
+      ...makeDraft(),
+      chapters: makeDraft().chapters.map((chapter, index) =>
+        index === 0 ? { ...chapter, title: '' } : chapter
+      ),
+    }),
+    JSON.stringify({ ...makeDraft(), locations: [{ name: 'Old Harbor', visual_lock: '' }] }),
+  ];
+
+  for (const invalid of invalidDrafts) {
+    let calls = 0;
+    const outline = await generateStage2Outline(input, async () => {
+      calls += 1;
+      return calls === 1 ? invalid : raw();
+    });
+    assert.equal(calls, 2);
+    assert.equal(outline.chapters.length, 2);
+  }
+});
+
+test('Stage 2 fails after the second malformed/invalid response', async () => {
+  let malformedCalls = 0;
+  await assert.rejects(
+    () => generateStage2Outline(input, async () => {
+      malformedCalls += 1;
+      return '{still broken';
+    }),
+    Stage2OutlineJsonParseError,
+  );
+  assert.equal(malformedCalls, 2);
+
+  let emptyCalls = 0;
+  await assert.rejects(
+    () => generateStage2Outline(input, async () => {
+      emptyCalls += 1;
+      return raw(makeDraft({ world_rule: [] }));
+    }),
+    Stage2OutlineValidationError,
+  );
+  assert.equal(emptyCalls, 2);
+});
+
+test('Stage 2 wrong chapter count hard-fails immediately without retry', async () => {
+  let calls = 0;
+  await assert.rejects(
+    () => generateStage2Outline(input, async () => {
+      calls += 1;
+      return raw(makeDraft({ chapters: [makeDraft().chapters[0]] }));
+    }),
+    (error: unknown) => error instanceof Stage2OutlineValidationError && !error.retryEligible,
+  );
+  assert.equal(calls, 1);
+});
+
+test('Stage 2 duplicate or non-sequential chapter numbers hard-fail without retry', async () => {
+  for (const chapters of [
+    [
+      { ...makeDraft().chapters[0], ch: 1 },
+      { ...makeDraft().chapters[1], ch: 1 },
+    ],
+    [
+      { ...makeDraft().chapters[0], ch: 2 },
+      { ...makeDraft().chapters[1], ch: 3 },
+    ],
+  ]) {
+    let calls = 0;
+    await assert.rejects(
+      () => generateStage2Outline(input, async () => {
+        calls += 1;
+        return raw(makeDraft({ chapters }));
+      }),
+      (error: unknown) => error instanceof Stage2OutlineValidationError && !error.retryEligible,
+    );
+    assert.equal(calls, 1);
+  }
+});
+
+test('Stage 2 missing chapter number and zero characters hard-fail without retry', async () => {
+  const missingNumber = makeDraft() as unknown as Record<string, unknown>;
+  const missingNumberChapters = (missingNumber.chapters as Record<string, unknown>[]).map(
+    (chapter, index) => {
+      if (index !== 0) return chapter;
+      const copy = { ...chapter };
+      delete copy.ch;
+      return copy;
+    },
+  );
+
+  for (const draft of [
+    { ...makeDraft(), chapters: missingNumberChapters } as unknown as Stage2OutlineDraft,
+    { ...makeDraft(), characters: [] },
+  ]) {
+    let calls = 0;
+    await assert.rejects(
+      () => generateStage2Outline(input, async () => {
+        calls += 1;
+        return raw(draft);
+      }),
+      (error: unknown) => error instanceof Stage2OutlineValidationError && !error.retryEligible,
+    );
+    assert.equal(calls, 1);
+  }
+});
+
+test('Stage 2 does not retry provider 429, quota, safety, or network errors', async () => {
+  const cases = [
+    [{ status: 429, message: 'Too many requests' }, '429_rate_limit'],
+    [new Error('Daily quota exceeded'), 'daily_quota'],
+    [new Error('Safety block: content policy'), 'safety_block'],
+    [new Error('fetch failed'), 'network_error'],
+  ] as const;
+
+  for (const [failure, expected] of cases) {
+    let calls = 0;
+    await assert.rejects(
+      () => generateStage2Outline(input, async () => {
+        calls += 1;
+        throw failure;
+      }),
+      (error: unknown) =>
+        error instanceof Stage2OutlineProviderError && error.bucket === expected,
+    );
+    assert.equal(calls, 1);
+    assert.equal(classifyStage2ProviderError(failure), expected);
+  }
+});
+
+test('Stage 2 prompt passes all six Stage 1 fields through and keeps visual style out of AI JSON', () => {
+  const prompt = buildStage2OutlinePrompt(input);
+  for (const value of Object.values(idea)) assert.ok(prompt.includes(value));
+  assert.match(prompt, /Do not regenerate/);
+  assert.match(prompt, /Do not include IDs, visual_style/);
+  assert.match(prompt, /Optional ending hint/);
+  assert.ok(!prompt.includes(STAGE2_VISUAL_STYLE_PRESETS.realistic_film));
+});
+
+test('Stage 2 permits omitted or empty optional locations', () => {
+  const omitted = makeDraft();
+  delete omitted.locations;
+  assert.deepEqual(validateStage2OutlineJson(raw(omitted), 2).locations, undefined);
+  assert.deepEqual(validateStage2OutlineJson(raw(makeDraft({ locations: [] })), 2).locations, []);
+});
+
+test('Stage 2 rejects non-object JSON and invalid location shapes as retry-eligible validation errors', () => {
+  assert.throws(
+    () => validateStage2OutlineJson('[]', 2),
+    Stage2OutlineValidationError,
+  );
+  assert.throws(
+    () => validateStage2OutlineJson(raw(makeDraft({ locations: [{ name: 'Old Harbor', visual_lock: ' ' }] })), 2),
+    Stage2OutlineValidationError,
+  );
+});
