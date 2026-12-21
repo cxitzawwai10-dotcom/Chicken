@@ -228,11 +228,14 @@ export interface Stage2ChapterForStage3 {
   ch: number;
   title: string;
   summary: string;
+  chars: string[];
+  loc: string;
+}
+
+export interface Stage2ChapterBeatDetails {
   goal: string;
   conflict: string;
   ending: string;
-  chars: string[];
-  loc: string;
 }
 
 export interface Stage2OutlineForStage3 {
@@ -241,12 +244,14 @@ export interface Stage2OutlineForStage3 {
 }
 
 /**
- * Maps a Stage 2 chapter plus its stable outline IDs into a Stage 3 request.
- * Chapter goal/conflict/ending must be explicitly supplied by Stage 2; they are never inferred.
+ * Maps the actual Stage 2 chapter shape plus explicit beat details and stable outline IDs.
+ * Goal, conflict, and ending are required separately because Stage 2's current chapter
+ * schema does not contain those fields; the adapter never fabricates them from summary/turn.
  */
 export function mapStage2ChapterToStage3Input(
   storyContext: Stage3StoryContext,
   chapter: Stage2ChapterForStage3,
+  beatDetails: Stage2ChapterBeatDetails,
   outline: Stage2OutlineForStage3,
   previousChapterEnding: string | null,
 ): Stage3ChapterBeatsInput {
@@ -263,9 +268,9 @@ export function mapStage2ChapterToStage3Input(
       chapterNumber: chapter.ch,
       title: chapter.title,
       summary: chapter.summary,
-      goal: chapter.goal,
-      conflict: chapter.conflict,
-      ending: chapter.ending,
+      goal: beatDetails.goal,
+      conflict: beatDetails.conflict,
+      ending: beatDetails.ending,
     },
     allowedCharacters: allowedCharacters as string[],
     allowedLocations: [locationId],
