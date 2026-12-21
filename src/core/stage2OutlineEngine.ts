@@ -312,6 +312,8 @@ export function buildStage2OutlinePrompt(input: Stage2OutlineInput): string {
       : []),
     'Return one JSON object only. Required keys: ending_direction (string), world_rule (1-2 short strings), characters (at least one object with name, role, visual_lock, voice_tone), chapters (exactly the target count). Optional locations is an array of recurring location objects with name and visual_lock.',
     'Each chapter must contain ch (sequential integer starting at 1), title, summary (2-3 lines), turn (one-line change), chars (character names), and loc (location name).',
+    'For each characters[].visual_lock, include approximate age, hair style and color, primary outfit color(s), and 1-2 signature items; do not use visual-style preset words.',
+    'For each locations[].visual_lock, describe only static, visible physical details such as surfaces, lighting, layout, and key props. Exclude audio or sounds, temporary motion or actions, and abstract or poetic phrases.',
     'Do not include IDs, visual_style, Markdown fences, or explanatory text.',
   ].join('\n');
 }
