@@ -82,33 +82,39 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Probe provider endpoint (8s fail-fast, no generation)
+      - name: Probe provider endpoint (15s fail-fast, no generation)
         env:
-          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
-          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
         shell: bash
         run: |
           set -euo pipefail
-          PROBE_URL="$(bun -e '
-            const raw = (process.env.FREEMODEL_BASE_URL || "https://freemodel.in/v1").trim();
-            const url = new URL(raw);
-            if (url.protocol !== "https:" && url.protocol !== "http:") process.exit(2);
-            let path = url.pathname.replace(/\/+$/, "");
-            if (!path.endsWith("/models")) path += "/models";
-            url.pathname = path || "/models";
-            process.stdout.write(url.toString());
-          ')"
-          set +e
-          PROBE_RESULT="$(curl --silent --show-error --output /dev/null --write-out '%{http_code} %{time_total}' --connect-timeout 8 --max-time 8 --header "Authorization: Bearer ${FREEMODEL_API_KEY}" "$PROBE_URL" 2>/dev/null)"
-          CURL_STATUS=$?
-          set -e
-          HTTP_CODE="${PROBE_RESULT%% *}"
-          ELAPSED_S="${PROBE_RESULT#* }"
-          if [ "$CURL_STATUS" -ne 0 ] || [ "$HTTP_CODE" != "200" ]; then
-            echo "PROBE: NO http_code=${HTTP_CODE:-000} elapsed_s=${ELAPSED_S:-unknown}"
+          if ! origin="$(bun -e '
+            try {
+              const raw = (process.env.BASE_URL ?? "").trim() || "https://freemodel.in/v1";
+              const u = new URL(raw);
+              if (u.protocol !== "http:" && u.protocol !== "https:") process.exit(1);
+              process.stdout.write(u.origin);
+            } catch {
+              process.exit(1);
+            }
+          ')"; then
+            printf 'reachable: NO (invalid_url)\\nhttp_code: 000\\ncurl_exit: 2\\nelapsed_s: 0\\n'
             exit 1
           fi
-          echo "PROBE: YES http_code=200 elapsed_s=$ELAPSED_S"
+
+          set +e
+          probe="$(curl -s -o /dev/null -w "%{http_code} %{time_total}" --connect-timeout 8 --max-time 15 "$origin")"
+          rc=$?
+          set -e
+
+          http_code=""
+          elapsed_s=""
+          read -r http_code elapsed_s <<< "$probe"
+          if [ "$rc" -ne 0 ] || [ "$http_code" != "200" ]; then
+            printf 'reachable: NO\\nhttp_code: %s\\ncurl_exit: %s\\nelapsed_s: %s\\n' "${http_code:-000}" "$rc" "${elapsed_s:-unknown}"
+            exit 1
+          fi
+          printf 'reachable: YES\\nhttp_code: %s\\ncurl_exit: %s\\nelapsed_s: %s\\n' "$http_code" "$rc" "$elapsed_s"
 
       - name: Run exactly one Stage 1 to Stage 2 chain
         env:
