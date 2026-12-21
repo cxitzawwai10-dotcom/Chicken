@@ -1,7 +1,9 @@
 name: Stage 2 Unit Tests
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - feat/stage2-outline-pipeline
 
 permissions:
   contents: read
