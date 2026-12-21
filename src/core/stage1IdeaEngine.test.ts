@@ -270,7 +270,8 @@ test('Stage 1 Call A and Call B each make exactly one provider call and preserve
     target_chapters: 8,
     visual_style_id: 'realistic_film',
   });
-  for (const field of ['title', 'genre_tone', 'setting', 'hook', 'premise', 'stakes']) {
+  const mappedFields = ['title', 'genre_tone', 'setting', 'hook', 'premise', 'stakes'] as const;
+  for (const field of mappedFields) {
     assert.ok(stage2Prompt.includes(idea[field]));
   }
 });
