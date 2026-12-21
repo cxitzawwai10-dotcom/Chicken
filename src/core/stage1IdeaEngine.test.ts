@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  appendStage1AvoidRecent,
+  appendStage1AvoidRecent,\n  buildStage1HooksPrompt,\n  expandStage1Hook,\n  generateStage1Hooks,\n  normalizeStage1HookAvoidRecent,\n  pickBestStage1Hook,\n  validateStage1HooksJson,
   buildStage1IdeaPrompt,
   classifyStage1IdeaError,
   generateStage1Idea,
@@ -11,7 +11,7 @@ import {
   STAGE1_SEED_POOLS,
   TITLE_STYLES,
   validateStage1IdeaJson,
-} from './stage1IdeaEngine';
+} from './stage1IdeaEngine';\nimport { buildStage2OutlinePrompt } from './stage2OutlineEngine';
 
 const validIdea = {
   title: 'The Last Lantern',
@@ -168,4 +168,117 @@ test('Stage 1 retries malformed JSON at most once and then surfaces the parse er
     Stage1IdeaJsonParseError
   );
   assert.equal(calls, 2);
+});
+
+
+const hookFixtures = [
+  { id: 'H1', title: 'Ash Orchard', genre: 'Mystery', location: 'Mountain orchard', protagonist_name: 'Thiri', hook: 'Thiri discovers coded harvest marks and must expose a land theft before the winter auction.' },
+  { id: 'H2', title: 'Paper Wings', genre: 'Science fiction', location: 'Orbital research station', protagonist_name: 'Htet', hook: 'Htet must repair a failing seed vault while an automated system erases the crew records.' },
+  { id: 'H3', title: 'Borrowed Monsoon', genre: 'Romance', location: 'Highland tea estate', protagonist_name: 'Nandar', hook: 'Nandar must negotiate a family boundary dispute before a promised marriage becomes binding.' },
+  { id: 'H4', title: 'The Quiet Tribunal', genre: 'Legal thriller', location: 'Desert border courthouse', protagonist_name: 'Zaw', hook: 'Zaw uncovers forged testimony and risks his career to protect a wrongly accused courier.' },
+  { id: 'H5', title: 'Seven Clay Birds', genre: 'Fantasy', location: 'Ancient hill fortress', protagonist_name: 'Phyo', hook: 'Phyo must return a stolen guardian relic before the fortress loses its protective wards.' },
+];
+
+test('Stage 1 Call A parser accepts exactly five distinct hooks', () => {
+  assert.deepEqual(validateStage1HooksJson(JSON.stringify(hookFixtures)), hookFixtures);
+  assert.throws(
+    () => validateStage1HooksJson(JSON.stringify(hookFixtures.map((hook, i) =>
+      i === 4 ? { ...hook, genre: hookFixtures[0].genre } : hook
+    ))),
+    Stage1IdeaValidationError
+  );
+  assert.throws(() => validateStage1HooksJson(JSON.stringify(hookFixtures.slice(0, 4))), Stage1IdeaValidationError);
+});
+
+test('Stage 1 avoid_recent filters names and motifs, then selects the first clean hook', () => {
+  const selected = pickBestStage1Hook(hookFixtures, {
+    titles: [],
+    names: ['Thiri'],
+    motifs: ['automated system', 'forged testimony'],
+  });
+  assert.equal(selected.id, 'H3');
+});
+
+test('Stage 1 hook selection falls back to hooks[0] when all candidates match', () => {
+  assert.equal(
+    pickBestStage1Hook(hookFixtures, { titles: ['Ash Orchard', 'Paper Wings', 'Borrowed Monsoon', 'The Quiet Tribunal', 'Seven Clay Birds'] }).id,
+    'H1'
+  );
+});
+
+test('Stage 1 compact avoid_recent uses FIFO last-ten windows and supports legacy string[]', () => {
+  const normalized = normalizeStage1HookAvoidRecent({
+    titles: Array.from({ length: 12 }, (_, i) => `T${i + 1}`),
+    names: Array.from({ length: 11 }, (_, i) => `N${i + 1}`),
+    motifs: Array.from({ length: 13 }, (_, i) => `M${i + 1}`),
+  });
+  assert.deepEqual(normalized.titles, ['T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12']);
+  assert.deepEqual(normalized.names, ['N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9', 'N10', 'N11']);
+  assert.deepEqual(normalized.motifs, ['M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13']);
+  assert.deepEqual(normalizeStage1HookAvoidRecent(['Old', 'Newest']).titles, ['Old', 'Newest']);
+});
+
+test('Stage 1 Call A prompt enforces five distinct dimensions and includes compact avoid_recent', () => {
+  const prompt = buildStage1HooksPrompt({
+    target_chapters: 8,
+    avoid_recent: { titles: ['Old title'], names: ['Old name'], motifs: ['Old motif'] },
+  });
+  assert.match(prompt, /exactly FIVE distinct/);
+  assert.match(prompt, /mutually different genres, settings\/locations, protagonist names, and core conflicts/);
+  assert.match(prompt, /Old title/);
+  assert.match(prompt, /Old name/);
+  assert.match(prompt, /Old motif/);
+});
+
+test('Stage 1 Call A and Call B each make exactly one provider call and preserve Stage 2 mapping', async () => {
+  let callACount = 0;
+  const hooks = await generateStage1Hooks({ target_chapters: 8, avoid_recent: ['Ash Orchard'] }, async (prompt) => {
+    callACount += 1;
+    assert.match(prompt, /Ash Orchard/);
+    return JSON.stringify(hookFixtures);
+  });
+  assert.equal(callACount, 1);
+  const selected = pickBestStage1Hook(hooks, ['Ash Orchard']);
+  assert.equal(selected.id, 'H2');
+
+  let callBCount = 0;
+  const expanded = {
+    title: selected.title,
+    genre_tone: selected.genre + ' with tense, grounded suspense',
+    setting: selected.location + ', with specific local customs and physical details',
+    hook: selected.protagonist_name + ': ' + selected.hook,
+    premise: 'The protagonist follows the evidence through escalating obstacles, discovers who benefits from the scheme, and organizes a risky public resolution.',
+    stakes: 'Failure will destroy the community trust and leave innocent people exposed to the antagonist.',
+  };
+  const idea = await expandStage1Hook(selected, async (prompt) => {
+    callBCount += 1;
+    assert.match(prompt, /Selected hook/);
+    return JSON.stringify(expanded);
+  }, 8);
+  assert.equal(callBCount, 1);
+  assert.deepEqual(idea, expanded);
+
+  const stage2Prompt = buildStage2OutlinePrompt({
+    idea,
+    target_chapters: 8,
+    visual_style_id: 'realistic_film',
+  });
+  for (const field of ['title', 'genre_tone', 'setting', 'hook', 'premise', 'stakes']) {
+    assert.ok(stage2Prompt.includes(idea[field]));
+  }
+});
+
+test('Stage 1 Call A and Call B provider failures are surfaced without retries', async () => {
+  let aCalls = 0;
+  await assert.rejects(() => generateStage1Hooks({ target_chapters: 8 }, async () => {
+    aCalls += 1;
+    throw new Error('Call A unavailable');
+  }), /Call A unavailable/);
+  let bCalls = 0;
+  await assert.rejects(() => expandStage1Hook(hookFixtures[0], async () => {
+    bCalls += 1;
+    throw new Error('Call B unavailable');
+  }), /Call B unavailable/);
+  assert.equal(aCalls, 1);
+  assert.equal(bCalls, 1);
 });
