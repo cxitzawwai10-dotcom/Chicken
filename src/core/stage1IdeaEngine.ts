@@ -246,7 +246,7 @@ function hookMatchesRecent(hook: Stage1Hook, avoidRecent?: Stage1HookAvoidRecent
   const terms = [...history.titles, ...history.names, ...history.motifs]
     .map(normalizeMatchText)
     .filter(Boolean);
-  return terms.some((term) => haystacks.some((value) => value.includes(term)));
+  return terms.some((term) => haystacks.some((value) => ` ${value} `.includes(` ${term} `)));
 }
 
 /** Selects the first clean hook without consuming tokens; falls back to the first candidate. */
