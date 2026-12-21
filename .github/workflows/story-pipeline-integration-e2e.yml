@@ -241,23 +241,23 @@ jobs:
               avoidRecent,
             }));
 
-            let callAResponse: Awaited<ReturnType<typeof oneProviderCall>> | null = null;
+            const callAResponse: { value: Awaited<ReturnType<typeof oneProviderCall>> | null } = { value: null };
             const hooks = await generateStage1Hooks({
               target_chapters: 8,
               avoid_recent: avoidRecent,
             }, async (prompt) => {
               const response = await oneProviderCall(prompt);
-              callAResponse = response;
+              callAResponse.value = response;
               return response.content;
             });
             stage1CallAMetrics = {
               model: MODEL,
               status: 'PASS',
-              finishReason: callAResponse?.finishReason ?? null,
-              latencyMs: callAResponse?.latencyMs ?? null,
-              inputTokens: callAResponse?.inputTokens ?? null,
-              outputTokens: callAResponse?.outputTokens ?? null,
-              totalTokens: callAResponse?.totalTokens ?? null,
+              finishReason: callAResponse.value?.finishReason ?? null,
+              latencyMs: callAResponse.value?.latencyMs ?? null,
+              inputTokens: callAResponse.value?.inputTokens ?? null,
+              outputTokens: callAResponse.value?.outputTokens ?? null,
+              totalTokens: callAResponse.value?.totalTokens ?? null,
               attempts: 1,
               physicalApiCalls: 1,
               hookCount: hooks.length,
@@ -283,20 +283,20 @@ jobs:
                 : 'Selected first hook with no case-insensitive match against recent titles, names, or motifs.',
             }, null, 2));
 
-            let callBResponse: Awaited<ReturnType<typeof oneProviderCall>> | null = null;
+            const callBResponse: { value: Awaited<ReturnType<typeof oneProviderCall>> | null } = { value: null };
             const idea = await expandStage1Hook(selectedHook, async (prompt) => {
               const response = await oneProviderCall(prompt);
-              callBResponse = response;
+              callBResponse.value = response;
               return response.content;
             }, 8);
             stage1CallBMetrics = {
               model: MODEL,
               status: 'PASS',
-              finishReason: callBResponse?.finishReason ?? null,
-              latencyMs: callBResponse?.latencyMs ?? null,
-              inputTokens: callBResponse?.inputTokens ?? null,
-              outputTokens: callBResponse?.outputTokens ?? null,
-              totalTokens: callBResponse?.totalTokens ?? null,
+              finishReason: callBResponse.value?.finishReason ?? null,
+              latencyMs: callBResponse.value?.latencyMs ?? null,
+              inputTokens: callBResponse.value?.inputTokens ?? null,
+              outputTokens: callBResponse.value?.outputTokens ?? null,
+              totalTokens: callBResponse.value?.totalTokens ?? null,
               attempts: 1,
               physicalApiCalls: 1,
               parsedIdea: idea,
