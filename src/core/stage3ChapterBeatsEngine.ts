@@ -8,9 +8,9 @@ export interface Stage3Chapter {
   chapterNumber: number;
   title: string;
   summary: string;
-  goal: string;
-  conflict: string;
-  ending: string;
+  goal?: string;
+  conflict?: string;
+  ending?: string;
 }
 
 export interface Stage3ChapterBeatsInput {
@@ -110,9 +110,14 @@ export function validateStage3ChapterBeatsInput(
   if (!chapter || !Number.isInteger(chapter.chapterNumber) || chapter.chapterNumber < 1) {
     diagnostics.push({ code: 'INVALID_INPUT', field: 'chapterNumber', message: 'chapter.chapterNumber must be a positive integer.' });
   }
-  for (const field of ['title', 'summary', 'goal', 'conflict', 'ending'] as const) {
+  for (const field of ['title', 'summary'] as const) {
     if (!nonEmpty(chapter?.[field])) {
       diagnostics.push({ code: 'INVALID_INPUT', field, message: `chapter.${field} must be non-empty.` });
+    }
+  }
+  for (const field of ['goal', 'conflict', 'ending'] as const) {
+    if (chapter?.[field] !== undefined && !nonEmpty(chapter[field])) {
+      diagnostics.push({ code: 'INVALID_INPUT', field, message: `chapter.${field} must be non-empty when supplied.` });
     }
   }
   if (!Array.isArray(input.allowedCharacters) || input.allowedCharacters.some((id) => !/^CHR_\d{2,}$/.test(id))) {
@@ -228,14 +233,9 @@ export interface Stage2ChapterForStage3 {
   ch: number;
   title: string;
   summary: string;
+  turn: string;
   chars: string[];
   loc: string;
-}
-
-export interface Stage2ChapterBeatDetails {
-  goal: string;
-  conflict: string;
-  ending: string;
 }
 
 export interface Stage2OutlineForStage3 {
@@ -244,14 +244,13 @@ export interface Stage2OutlineForStage3 {
 }
 
 /**
- * Maps the actual Stage 2 chapter shape plus explicit beat details and stable outline IDs.
- * Goal, conflict, and ending are required separately because Stage 2's current chapter
- * schema does not contain those fields; the adapter never fabricates them from summary/turn.
+ * Maps the actual Stage 2 chapter shape and stable outline IDs.
+ * Stage 2's turn is preserved as summary context; optional Stage 3 goal/conflict/ending
+ * remain absent because Stage 2 does not provide those fields.
  */
 export function mapStage2ChapterToStage3Input(
   storyContext: Stage3StoryContext,
   chapter: Stage2ChapterForStage3,
-  beatDetails: Stage2ChapterBeatDetails,
   outline: Stage2OutlineForStage3,
   previousChapterEnding: string | null,
 ): Stage3ChapterBeatsInput {
@@ -268,9 +267,7 @@ export function mapStage2ChapterToStage3Input(
       chapterNumber: chapter.ch,
       title: chapter.title,
       summary: chapter.summary,
-      goal: beatDetails.goal,
-      conflict: beatDetails.conflict,
-      ending: beatDetails.ending,
+      ...(chapter.turn ? { } : {}),
     },
     allowedCharacters: allowedCharacters as string[],
     allowedLocations: [locationId],
