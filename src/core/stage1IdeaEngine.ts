@@ -64,7 +64,8 @@ export class Stage1IdeaValidationError extends Error {
 }
 
 const PREMISE_SLICE_LENGTH = 120;
-const AVOID_RECENT_LIMIT = 5;\nconst HOOK_AVOID_RECENT_LIMIT = 10;
+const AVOID_RECENT_LIMIT = 5;
+const HOOK_AVOID_RECENT_LIMIT = 10;
 
 export const STAGE1_SEED_POOLS = {
   genres: [
@@ -347,7 +348,7 @@ export function buildStage1HookExpansionPrompt(
     'The title must preserve the selected title; genre_tone must preserve its genre; setting must include its location; hook must include the protagonist name and reproduce the selected hook sentence verbatim before expanding it.',
     'Premise must expand the hook into a causal story arc for the target chapter count. Stakes must state concrete consequences.',
     'Do not invent details that contradict the selected hook. No Markdown fences or explanatory text.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** Call B: exactly one provider request followed by the existing six-field validator. */
