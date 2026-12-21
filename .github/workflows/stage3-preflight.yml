@@ -34,3 +34,6 @@ jobs:
 
       - name: Stage 1, Stage 2, and Stage 3 unit tests
         run: bun test src/core/stage1IdeaEngine.test.ts src/core/stage2OutlineEngine.test.ts src/core/stage3ChapterBeatsEngine.test.ts
+
+      - name: Stage 3 checkpoint runner unit tests (mock provider; zero API calls)
+        run: bun test scripts/stage3-ch3-ch8-checkpoint-runner.test.ts
