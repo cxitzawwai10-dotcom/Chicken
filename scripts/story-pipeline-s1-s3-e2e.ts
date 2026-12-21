@@ -146,11 +146,13 @@ async function main(): Promise<void> {
   };
 
   // Every stage uses this one capped adapter; the limit is checked before send().
-  const cappedSend = createCappedProviderAdapter(async (request: { prompt: string; stage: string }) => {
+  const cappedSend = createCappedProviderAdapter(async (encoded: string) => {
+    const request = JSON.parse(encoded) as { prompt: string; stage: string };
     physicalApiCalls += 1;
     return send(request);
   });
-  const provider = (stage: string) => (prompt: string) => cappedSend({ prompt, stage });
+  const provider = (stage: string) => (prompt: string) =>
+    cappedSend(JSON.stringify({ prompt, stage }));
 
   const artifact: Record<string, unknown> = {
     status: 'RUNNING', model: MODEL, targetChapters: TARGET_CHAPTERS,
