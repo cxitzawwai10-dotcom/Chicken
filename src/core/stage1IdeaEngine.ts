@@ -320,7 +320,7 @@ export function validateStage1HooksJson(raw: string): Stage1Hook[] {
 
 /** Call A: exactly one provider request; provider/parser errors are surfaced without retries. */
 export async function generateStage1Hooks(
-  input: Stage1IdeaInput,
+  input: Stage1HooksInput,
   generateRaw: (prompt: string) => Promise<string>
 ): Promise<Stage1Hook[]> {
   const prompt = buildStage1HooksPrompt(input);
