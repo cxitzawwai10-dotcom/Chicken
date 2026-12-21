@@ -46,6 +46,12 @@ export type Stage1HookAvoidRecent =
 export interface Stage1IdeaInput {
   target_chapters: number;
   user_hint?: string;
+  avoid_recent?: Stage1AvoidRecent;
+}
+
+export interface Stage1HooksInput {
+  target_chapters: number;
+  user_hint?: string;
   avoid_recent?: Stage1HookAvoidRecent;
 }
 
