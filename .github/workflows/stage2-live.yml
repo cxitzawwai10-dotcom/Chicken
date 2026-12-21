@@ -28,16 +28,18 @@ jobs:
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
         run: |
           base="${FREEMODEL_BASE_URL:-https://freemodel.in/v1}"
-          origin="$(printf '%s\\n' "$base" | awk -F/ '{print $1"//"$3}')"
+          origin="$(printf '%s' "$base" | awk -F/ '{print $1"//"$3}')"
           started="$(date +%s)"
+          set +e
           http_code="$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 8 --max-time 12 "$origin")"
           curl_exit=$?
+          set -e
           elapsed_s="$(( $(date +%s) - started ))"
           reachable=YES
           if [ "$curl_exit" -ne 0 ] || [ "$http_code" = "502" ] || [ "$http_code" = "503" ] || [ "$http_code" = "504" ]; then
             reachable=NO
           fi
-          printf 'reachable %s, HTTP code %s, curl exit %s, elapsed s %s\\n' "$reachable" "$http_code" "$curl_exit" "$elapsed_s"
+          printf 'reachable %s, HTTP code %s, curl exit %s, elapsed s %s\n' "$reachable" "$http_code" "$curl_exit" "$elapsed_s"
           if [ "$reachable" = "NO" ]; then
             exit 1
           fi
