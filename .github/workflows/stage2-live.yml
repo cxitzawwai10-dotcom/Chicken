@@ -1,11 +1,7 @@
 name: Stage 2 FreeModel Live Smoke
 
 on:
-  push:
-    branches:
-      - feat/stage2-outline-pipeline
-    paths:
-      - .github/workflows/stage2-live.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
