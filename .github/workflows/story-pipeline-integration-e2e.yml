@@ -241,18 +241,23 @@ jobs:
               avoidRecent,
             }));
 
-            const callAStarted = Date.now();
+            let callAResponse: Awaited<ReturnType<typeof oneProviderCall>> | null = null;
             const hooks = await generateStage1Hooks({
               target_chapters: 8,
               avoid_recent: avoidRecent,
-            }, async (prompt) => (await oneProviderCall(prompt)).content);
-            // Capture the actual provider response metrics in a separate single request.
-            // generateStage1Hooks above is intentionally the only Call A request.
-            const callALatencyMs = Date.now() - callAStarted;
+            }, async (prompt) => {
+              const response = await oneProviderCall(prompt);
+              callAResponse = response;
+              return response.content;
+            });
             stage1CallAMetrics = {
               model: MODEL,
               status: 'PASS',
-              latencyMs: callALatencyMs,
+              finishReason: callAResponse?.finishReason ?? null,
+              latencyMs: callAResponse?.latencyMs ?? null,
+              inputTokens: callAResponse?.inputTokens ?? null,
+              outputTokens: callAResponse?.outputTokens ?? null,
+              totalTokens: callAResponse?.totalTokens ?? null,
               attempts: 1,
               physicalApiCalls: 1,
               hookCount: hooks.length,
@@ -262,35 +267,33 @@ jobs:
 
             const selectedHook = pickBestStage1Hook(hooks, avoidRecent);
             const selectedIndex = hooks.findIndex((hook) => hook.id === selectedHook.id);
+            const recentTerms = [...avoidRecent.titles, ...avoidRecent.names, ...avoidRecent.motifs]
+              .map((value) => value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim())
+              .filter(Boolean);
+            const firstHookText = [hooks[0].title, hooks[0].location, hooks[0].protagonist_name, hooks[0].hook]
+              .map((value) => value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim());
+            const fallbackUsed = selectedIndex === 0 && recentTerms.some((term) => firstHookText.some((value) => value.includes(term)));
             console.log('[STAGE1_HOOK_SELECTION]', JSON.stringify({
               selectedHook,
               selectedIndex,
               skippedHookIds: hooks.slice(0, selectedIndex).map((hook) => hook.id),
-              reason: selectedIndex === 0
-                ? 'First hook is clean, or all candidates matched avoid_recent and fallback selected H1.'
+              fallbackUsed,
+              reason: fallbackUsed
+                ? 'All five hooks matched avoid_recent; required hooks[0] fallback selected H1.'
                 : 'Selected first hook with no case-insensitive match against recent titles, names, or motifs.',
             }, null, 2));
 
-            const callBStarted = Date.now();
+            let callBResponse: Awaited<ReturnType<typeof oneProviderCall>> | null = null;
             const idea = await expandStage1Hook(selectedHook, async (prompt) => {
               const response = await oneProviderCall(prompt);
-              (globalThis as unknown as { __stage1CallBResponse?: typeof response }).__stage1CallBResponse = response;
+              callBResponse = response;
               return response.content;
             }, 8);
-            const callBResponse = (globalThis as unknown as {
-              __stage1CallBResponse?: {
-                finishReason: unknown;
-                latencyMs: number;
-                inputTokens: number | null;
-                outputTokens: number | null;
-                totalTokens: number | null;
-              };
-            }).__stage1CallBResponse;
             stage1CallBMetrics = {
               model: MODEL,
               status: 'PASS',
               finishReason: callBResponse?.finishReason ?? null,
-              latencyMs: callBResponse?.latencyMs ?? Date.now() - callBStarted,
+              latencyMs: callBResponse?.latencyMs ?? null,
               inputTokens: callBResponse?.inputTokens ?? null,
               outputTokens: callBResponse?.outputTokens ?? null,
               totalTokens: callBResponse?.totalTokens ?? null,
@@ -327,7 +330,7 @@ jobs:
 
             const callBTokens = Number(callBResponse?.totalTokens ?? 0);
             const stage2Tokens = Number(stage2Response.totalTokens ?? 0);
-            const callATokens = Number((stage1CallAMetrics as { totalTokens?: number }).totalTokens ?? 0);
+            const callATokens = Number(callAResponse?.totalTokens ?? 0);
             console.log('[E2E_SUMMARY]', JSON.stringify({
               status: 'PASS',
               stage1ToStage2Mapping: 'PASS (Call B Stage1Idea object passed directly)',
