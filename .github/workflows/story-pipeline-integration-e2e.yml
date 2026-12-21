@@ -82,7 +82,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Probe provider endpoint (30s fail-fast, no generation)
+      - name: Probe provider origin (15s connect / 30s total; HTTP 200 required; no generation)
         env:
           BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
         shell: bash
