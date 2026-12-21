@@ -54,8 +54,8 @@ jobs:
             if (JSON.stringify(STAGE1_IDEA_FIELDS) !== JSON.stringify(expected)) throw new Error("Stage 1 field contract mismatch");
             const prompt = buildStage2OutlinePrompt({
               idea,
-              target_chapters: 8,
-              visual_style_id: "realistic_film"
+              target_chapters: 10,
+              visual_style_id: "dark_2d_anime"
             });
             for (const key of expected) {
               if (typeof idea[key] !== "string" || !idea[key].trim() || !prompt.includes(idea[key])) {
@@ -224,14 +224,22 @@ jobs:
               model: MODEL,
               stage1Calls: 1,
               stage2Calls: 1,
-              targetChapters: 8,
-              visualStyleId: 'realistic_film',
+              targetChapters: 10,
+              visualStyleId: 'dark_2d_anime',
               timeoutMs: TIMEOUT_MS,
               maxAttempts: MAX_ATTEMPTS,
               retryEnabled: false,
             }));
 
-            const stage1Prompt = buildStage1IdeaPrompt({ target_chapters: 8 });
+            const stage1Prompt = buildStage1IdeaPrompt({
+              target_chapters: 10,
+              avoid_recent: {
+                accepted: [
+                  'Mawlamyine at High Tide — early-1900s Mawlamyine, Salween River, harbor lantern sabotage, river pilot, and port authority investigation.',
+                ],
+                rejected: [],
+              },
+            });
             const stage1Response = await oneProviderCall(stage1Prompt);
             const idea = validateStage1IdeaJson(stage1Response.content);
             stage1Metrics = {
@@ -250,12 +258,12 @@ jobs:
 
             const stage2Input = {
               idea,
-              target_chapters: 8,
-              visual_style_id: 'realistic_film' as const,
+              target_chapters: 10,
+              visual_style_id: 'dark_2d_anime' as const,
             };
             const stage2Prompt = buildStage2OutlinePrompt(stage2Input);
             const stage2Response = await oneProviderCall(stage2Prompt);
-            const stage2Draft = validateStage2OutlineJson(stage2Response.content, 8);
+            const stage2Draft = validateStage2OutlineJson(stage2Response.content, 10);
             const outline = enrichStage2Outline(stage2Draft, stage2Input.visual_style_id);
             stage2Metrics = {
               model: MODEL,
