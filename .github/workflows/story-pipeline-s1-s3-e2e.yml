@@ -1,6 +1,9 @@
 name: Story Pipeline Stage 1 to Stage 3 E2E
 
 on:
+  push:
+    branches:
+      - feat/stage3-chapter-beats
   workflow_dispatch:
     inputs:
       run_live_e2e:
@@ -32,7 +35,7 @@ jobs:
         run: bun test scripts/story-pipeline-s1-s3-e2e.test.ts
 
   live-e2e:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true }}
+    if: ${{ github.event_name == 'push' }}
     needs: preflight
     name: One no-hint Stage 1 to Stage 3 chain (maximum 5 API calls)
     runs-on: ubuntu-latest
@@ -50,7 +53,7 @@ jobs:
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STORY_PIPELINE_MODEL: gpt-6-luna
+          STORY_PIPELINE_MODEL: claude-haiku-5.5
         run: bun scripts/story-pipeline-s1-s3-e2e.ts
       - name: Upload complete pipeline artifact
         if: always()
