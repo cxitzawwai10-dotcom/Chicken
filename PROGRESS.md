@@ -311,5 +311,5 @@ Last 5 commits on main:
 - A single runner-level provider adapter enforces MAX_API_CALLS = 5 before network send; retries = 0. The artifact records raw model outputs, validated stage results, per-call input/output/total/reasoning/cached token usage, latency, and diagnostics, including failure paths.
 - Adds manual-only .github/workflows/story-pipeline-s1-s3-e2e.yml (workflow_dispatch only; run_live_e2e defaults to false) and a mock test proving call #6 is blocked before the send callback.
 - Live API calls: 0 during implementation. Workflow was not dispatched for live generation.
-- Validation: Pending push-triggered Stage 3 Preflight and its TypeScript/unit-test results.
+- Validation: Stage 3 Preflight Run 50835743474 passed TypeScript and the existing Stage 1/2/3 unit-test suites. The dedicated global-cap mock test is now added to the same preflight workflow for direct execution on this follow-up commit.
 - Next: Review the preflight result; only separately authorized manual dispatch with run_live_e2e=true may perform the five-call live chain.

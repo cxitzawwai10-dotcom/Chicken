@@ -29,5 +29,8 @@ jobs:
       - name: TypeScript check
         run: bunx tsc --noEmit
 
+      - name: Global Stage 1 to Stage 3 API-call cap mock test
+        run: bun test scripts/story-pipeline-s1-s3-e2e.test.ts
+
       - name: Stage 1, Stage 2, and Stage 3 unit tests
         run: bun test src/core/stage1IdeaEngine.test.ts src/core/stage2OutlineEngine.test.ts src/core/stage3ChapterBeatsEngine.test.ts
