@@ -71,7 +71,7 @@ jobs:
           run-id: 50856443036
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          path: artifacts
+          path: artifacts/seed
       - name: Download prior checkpoint when supplied
         if: ${{ inputs.checkpoint_run_id != '' }}
         uses: actions/download-artifact@v4
@@ -80,23 +80,41 @@ jobs:
           run-id: ${{ inputs.checkpoint_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          path: artifacts
+          path: artifacts/prior-checkpoint
+      - name: Normalize prior checkpoint path
+        if: ${{ inputs.checkpoint_run_id != '' }}
+        env:
+          STAGE3_CHECKPOINT_PATH: artifacts/checkpoint/stage3-ch3-ch8-checkpoint.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t checkpoint_files < <(find artifacts/prior-checkpoint -type f -name '*.json' -print)
+          if [[ ${#checkpoint_files[@]} -eq 0 ]]; then
+            echo 'ERROR: prior checkpoint artifact contains no JSON file.' >&2
+            exit 1
+          fi
+          if [[ ${#checkpoint_files[@]} -ne 1 ]]; then
+            echo 'ERROR: prior checkpoint artifact must contain exactly one JSON file.' >&2
+            exit 1
+          fi
+          mkdir -p "$(dirname "$STAGE3_CHECKPOINT_PATH")"
+          cp "${checkpoint_files[0]}" "$STAGE3_CHECKPOINT_PATH"
       - name: Run checkpointed Stage 3 chapters
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
           STAGE3_MODEL: claude-haiku-5.5
-          STAGE3_SEED_ARTIFACT: artifacts/story-s1-s3-output.json
+          STAGE3_SEED_ARTIFACT: artifacts/seed/story-s1-s3-output.json
           STAGE3_SEED_RUN_ID: '50856443036'
-          STAGE3_CHECKPOINT_PATH: artifacts/stage3-ch3-ch8-checkpoint.json
+          STAGE3_CHECKPOINT_PATH: artifacts/checkpoint/stage3-ch3-ch8-checkpoint.json
           STAGE3_RESUME_FROM_CHAPTER: ${{ inputs.resume_from_chapter }}
           STAGE3_MAX_CHAPTERS_THIS_RUN: ${{ inputs.max_chapters_this_run }}
         run: bun scripts/stage3-ch3-ch8-checkpoint-runner.ts
       - name: Upload checkpoint for next resume
-        if: always() && hashFiles('artifacts/stage3-ch3-ch8-checkpoint.json') != ''
+        if: always() && hashFiles('artifacts/checkpoint/stage3-ch3-ch8-checkpoint.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: stage3-ch3-ch8-checkpoint
-          path: artifacts/stage3-ch3-ch8-checkpoint.json
+          path: artifacts/checkpoint/stage3-ch3-ch8-checkpoint.json
           if-no-files-found: error
           retention-days: 30
