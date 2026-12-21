@@ -301,3 +301,15 @@ Last 5 commits on main:
 | [#103](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50657343353) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50657343353) |
 | [#102](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50656828161) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50656828161) |
 <!-- AUTO-E2E:END -->
+
+
+## Stage 1 to Stage 2 to Stage 3 no-hint E2E runner
+
+- Branch: feat/stage3-chapter-beats.
+- Adds scripts/story-pipeline-s1-s3-e2e.ts to run Stage 1 Call A and Call B, Stage 2 direct prompt/build/validate/enrich (without its internal retry function), and Stage 3 Chapter 1 then Chapter 2 using Chapter 1's final beat as Chapter 2 continuity input.
+- Stage 1 receives no user_hint and empty avoid_recent (titles, names, and motifs). Stage 2-generated stable CHR_XX and LOC_XX IDs are mapped to display names for Stage 3.
+- A single runner-level provider adapter enforces MAX_API_CALLS = 5 before network send; retries = 0. The artifact records raw model outputs, validated stage results, per-call input/output/total/reasoning/cached token usage, latency, and diagnostics, including failure paths.
+- Adds manual-only .github/workflows/story-pipeline-s1-s3-e2e.yml (workflow_dispatch only; run_live_e2e defaults to false) and a mock test proving call #6 is blocked before the send callback.
+- Live API calls: 0 during implementation. Workflow was not dispatched for live generation.
+- Validation: Pending push-triggered Stage 3 Preflight and its TypeScript/unit-test results.
+- Next: Review the preflight result; only separately authorized manual dispatch with run_live_e2e=true may perform the five-call live chain.
