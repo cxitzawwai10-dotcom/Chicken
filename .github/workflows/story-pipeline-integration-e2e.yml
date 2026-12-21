@@ -127,7 +127,7 @@ jobs:
           cat > "$GITHUB_WORKSPACE/.stage-pipeline-e2e.ts" <<'BUN'
           import {
             generateStage1Hooks,
-            pickBestStage1Hook,
+            selectStage1Hook,
             expandStage1Hook,
           } from './src/core/stage1IdeaEngine.ts';
           import {
@@ -269,23 +269,9 @@ jobs:
             };
             console.log('[STAGE1_CALL_A_RESULT]', JSON.stringify(stage1CallAMetrics, null, 2));
 
-            const selectedHook = pickBestStage1Hook(hooks, avoidRecent);
-            const selectedIndex = hooks.findIndex((hook) => hook.id === selectedHook.id);
-            const recentTerms = [...avoidRecent.titles, ...avoidRecent.names, ...avoidRecent.motifs]
-              .map((value) => value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim())
-              .filter(Boolean);
-            const firstHookText = [hooks[0].title, hooks[0].location, hooks[0].protagonist_name, hooks[0].hook]
-              .map((value) => value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim());
-            const fallbackUsed = selectedIndex === 0 && recentTerms.some((term) => firstHookText.some((value) => value.includes(term)));
-            console.log('[STAGE1_HOOK_SELECTION]', JSON.stringify({
-              selectedHook,
-              selectedIndex,
-              skippedHookIds: hooks.slice(0, selectedIndex).map((hook) => hook.id),
-              fallbackUsed,
-              reason: fallbackUsed
-                ? 'All five hooks matched avoid_recent; required hooks[0] fallback selected H1.'
-                : 'Selected first hook with no case-insensitive match against recent titles, names, or motifs.',
-            }, null, 2));
+            const selection = selectStage1Hook(hooks, avoidRecent);
+            const selectedHook = selection.selectedHook;
+            console.log('[STAGE1_HOOK_SELECTION]', JSON.stringify(selection, null, 2));
 
             const callBResponse: { value: Awaited<ReturnType<typeof oneProviderCall>> | null } = { value: null };
             const idea = await expandStage1Hook(selectedHook, async (prompt) => {
@@ -332,9 +318,9 @@ jobs:
             };
             console.log('[STAGE2_RESULT]', JSON.stringify(stage2Metrics, null, 2));
 
-            const callBTokens = Number(callBResponse?.totalTokens ?? 0);
-            const stage2Tokens = Number(stage2Response.totalTokens ?? 0);
-            const callATokens = Number(callAResponse?.totalTokens ?? 0);
+            const callATokens = Number(stage1CallAMetrics?.totalTokens ?? 0);
+            const callBTokens = Number(stage1CallBMetrics?.totalTokens ?? 0);
+            const stage2Tokens = Number(stage2Metrics?.totalTokens ?? 0);
             console.log('[E2E_SUMMARY]', JSON.stringify({
               status: 'PASS',
               stage1ToStage2Mapping: 'PASS (Call B Stage1Idea object passed directly)',
