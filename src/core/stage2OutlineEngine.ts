@@ -290,8 +290,6 @@ export function validateStage2OutlineJson(
     })));
 
     return {
-
-    return {
       ch: record.ch,
       title: requiredString(record, 'title', `outline.chapters[${index}]`),
       summary: requiredString(record, 'summary', `outline.chapters[${index}]`),
