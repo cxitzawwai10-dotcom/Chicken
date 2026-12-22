@@ -9,7 +9,7 @@ import {
 } from '../src/core/stage3ChapterBeatsEngine.ts';
 
 const MODEL = process.env.STAGE3_MODEL?.trim() || 'gpt-6-luna';
-const REQUEST_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 120_000;
 const MAX_API_CALLS = 1;
 const ARTIFACT_PATH = 'artifacts/stage3-ch1-output.json';
 
