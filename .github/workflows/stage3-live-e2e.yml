@@ -27,60 +27,11 @@ on:
         type: string
         default: ''
 
-  push:
-    branches:
-      - feat/story-pipeline-integration
-    paths:
-      - .github/workflows/stage3-live-e2e.yml
-
 permissions:
   contents: read
   actions: read
 
 jobs:
-  stage2-seeded-live-e2e:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/story-pipeline-integration'
-    name: Stage 2 Seeded One-Call Live E2E
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - name: Checkout selected branch
-        uses: actions/checkout@v4
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Download saved Stage 1 Call B seed artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: full-live-e2e-11-calls
-          run-id: 51088644129
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-          path: artifacts/seed
-
-      - name: Run exactly one Stage 2 live E2E call
-        env:
-          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
-          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STORY_PIPELINE_MODEL: claude-haiku-5.5
-          STAGE2_SEED_FILE: artifacts/seed/s1-call-b/parsed.json
-        run: bun scripts/stage2-seeded-live-e2e.ts
-
-      - name: Upload Stage 2 seeded E2E artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: stage2-seeded-live-e2e
-          path: artifacts/stage2-seeded-live-e2e/
-          if-no-files-found: warn
-          retention-days: 7
-
   stage3-live-e2e:
     if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
     name: Stage 3 Chapter ${{ inputs.chapter }} One-Call Live E2E
