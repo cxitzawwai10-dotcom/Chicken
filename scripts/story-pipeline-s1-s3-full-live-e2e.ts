@@ -84,21 +84,28 @@ async function call(step: StepName, prompt: string, maxTokens: number): Promise<
 }
 async function run(): Promise<void> {
   try {
-    const hooksInput = { target_chapters: TARGET_CHAPTERS, avoid_recent: { titles: [], names: [], motifs: [] } };\n    const hooksResponse = await call('s1-call-a', buildStage1HooksPrompt(hooksInput), MAX_TOKENS.stage1_call_a);
-    let hooks;\n    try { hooks = await generateStage1Hooks(hooksInput, async () => hooksResponse.content); }\n    catch (error) { await save('s1-call-a', 'validation-error.json', { success: false, error: redact(String((error as Error)?.message ?? error)) }); throw error; }
+    const hooksInput = { target_chapters: TARGET_CHAPTERS, avoid_recent: { titles: [], names: [], motifs: [] } };
+    const hooksResponse = await call('s1-call-a', buildStage1HooksPrompt(hooksInput), MAX_TOKENS.stage1_call_a);
+    let hooks;
+    try { hooks = await generateStage1Hooks(hooksInput, async () => hooksResponse.content); }
+    catch (error) { await save('s1-call-a', 'validation-error.json', { success: false, error: redact(String((error as Error)?.message ?? error)) }); throw error; }
     await save('s1-call-a', 'parsed.json', hooks);
     await save('s1-call-a', 'validation.json', { success: true, hookCount: hooks.length });
     const selection = selectStage1Hook(hooks, { titles: [], names: [], motifs: [] });
     await save('s1-call-a', 'selection.json', selection);
 
     const ideaResponse = await call('s1-call-b', buildStage1HookExpansionPrompt(selection.selectedHook, TARGET_CHAPTERS), MAX_TOKENS.stage1_call_b);
-    let idea;\n    try { idea = await expandStage1Hook(selection.selectedHook, async () => ideaResponse.content, TARGET_CHAPTERS); }\n    catch (error) { await save('s1-call-b', 'validation-error.json', { success: false, error: redact(String((error as Error)?.message ?? error)) }); throw error; }
+    let idea;
+    try { idea = await expandStage1Hook(selection.selectedHook, async () => ideaResponse.content, TARGET_CHAPTERS); }
+    catch (error) { await save('s1-call-b', 'validation-error.json', { success: false, error: redact(String((error as Error)?.message ?? error)) }); throw error; }
     await save('s1-call-b', 'parsed.json', idea);
     await save('s1-call-b', 'validation.json', { success: true, protagonist_name: selection.selectedHook.protagonist_name });
 
     const stage2Input: Stage2OutlineInput = { idea, protagonist_name: selection.selectedHook.protagonist_name, target_chapters: TARGET_CHAPTERS, visual_style_id: VISUAL_STYLE_ID };
     const stage2Response = await call('s2', buildStage2OutlinePrompt(stage2Input), MAX_TOKENS.stage2);
-    let stage2Draft;\n    try { stage2Draft = validateStage2OutlineJson(stage2Response.content, TARGET_CHAPTERS, selection.selectedHook.protagonist_name); }\n    catch (error) { await save('s2', 'validation-error.json', { success: false, error: redact(String((error as Error)?.message ?? error)) }); throw error; }
+    let stage2Draft;
+    try { stage2Draft = validateStage2OutlineJson(stage2Response.content, TARGET_CHAPTERS, selection.selectedHook.protagonist_name); }
+    catch (error) { await save('s2', 'validation-error.json', { success: false, error: redact(String((error as Error)?.message ?? error)) }); throw error; }
     const outline = enrichStage2Outline(stage2Draft, VISUAL_STYLE_ID);
     await save('s2', 'parsed.json', outline);
     await save('s2', 'validation.json', { success: true, protagonist_name: selection.selectedHook.protagonist_name, chapterCount: outline.chapters.length });
