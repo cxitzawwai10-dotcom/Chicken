@@ -95,6 +95,7 @@ jobs:
           path: artifacts/stage3-ch2-output.json
           retention-days: 7
 
+  # Bounded full pipeline runner is capped at 11 provider calls in its script.
   full-live-e2e:
     if: github.event_name == 'push'
     name: Full S1-S2-S3 Chapter 1-8 Live E2E (11-call cap)
