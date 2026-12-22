@@ -41,8 +41,7 @@ export type Stage4DiagnosticCode =
   | 'UNKNOWN_LOCATION'
   | 'UNKNOWN_CHARACTER'
   | 'UNKNOWN_SPEAKER'
-  | 'SPEAKER_NOT_IN_SCENE'
-  | 'NON_VISUAL_ACTION';
+  | 'SPEAKER_NOT_IN_SCENE';
 
 export interface Stage4Diagnostic {
   code: Stage4DiagnosticCode;
@@ -199,9 +198,6 @@ export function validateStage4ChapterBlueprintJson(
     }
     const action = cleanLine(value.action);
     if (!action) diagnostics.push({ code: 'EMPTY_FIELD', sceneIndex: index, field: 'action', message: 'action must be a non-empty visual action.' });
-    else if (/\b(thinks?|thinking|feels?|feeling|wonders?|wondering|remembers?|remembering|believes?|believing|realizes?|realizing|knows?)\b/i.test(action)) {
-      diagnostics.push({ code: 'NON_VISUAL_ACTION', sceneIndex: index, field: 'action', message: 'action must describe observable behavior, not internal mental activity.' });
-    }
     const props = dedupeStrings(value.props);
     if (!props) diagnostics.push({ code: 'INVALID_SHAPE', sceneIndex: index, field: 'props', message: 'props must contain only non-empty strings.' });
     const dialogue: Stage4DialogueLine[] = [];
