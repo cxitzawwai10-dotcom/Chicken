@@ -150,17 +150,22 @@ async function main(): Promise<void> {
   let rawBeatsCount: number | null = null;
   let parsedBeats: unknown[] = [];
   let diagnostics: unknown[] = [];
-
-  console.log('[STAGE3_CH1_CONFIG]', JSON.stringify({
-    model: MODEL,
-    chapterNumber: 1,
-    seedSource,
-    requestTimeoutMs: REQUEST_TIMEOUT_MS,
-    maxApiCalls: MAX_API_CALLS,
-    retries: 0,
-  }));
+  let input = createInput(STORY_CONTEXT, STAGE2_CHAPTER, STAGE2_OUTLINE);
+  let seedSource = 'inline mock fixture (no seed path configured)';
 
   try {
+    const loaded = await loadInput();
+    input = loaded.input;
+    seedSource = loaded.seedSource;
+    console.log('[STAGE3_CH1_CONFIG]', JSON.stringify({
+      model: MODEL,
+      chapterNumber: 1,
+      seedSource,
+      requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      maxApiCalls: MAX_API_CALLS,
+      retries: 0,
+    }));
+
     if (!apiKey) throw new Error('FREEMODEL_API_KEY is not configured.');
 
     const prompt = buildStage3ChapterBeatsPrompt(input);
@@ -228,7 +233,7 @@ async function main(): Promise<void> {
         model: MODEL,
         providerModel,
         providerId,
-        fixture: 'fixed Stage 2 chapter fixture',
+        seedSource,
       },
       usage,
       telemetry: {
