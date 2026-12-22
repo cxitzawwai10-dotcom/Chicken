@@ -1,6 +1,9 @@
 name: Stage 3 Chapter Live E2E
 
 on:
+  push:
+    branches:
+      - feat/stage3-chapter-beats
   workflow_dispatch:
     inputs:
       chapter:
@@ -33,8 +36,12 @@ permissions:
 
 jobs:
   stage3-live-e2e:
-    if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
-    name: Stage 3 Chapter ${{ inputs.chapter }} One-Call Live E2E
+    if: (github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true) || (github.event_name == 'push' && github.ref == 'refs/heads/feat/stage3-chapter-beats')
+    name: Stage 3 Chapter 1 One-Call Live E2E
+    env:
+      CHAPTER: ${{ github.event_name == 'push' && '1' || env.CHAPTER }}
+      SEED_RUN_ID: ${{ github.event_name == 'push' && '50856443036' || env.SEED_RUN_ID }}
+      MODEL: ${{ env.MODEL || 'glm-5.3-flash' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
