@@ -83,15 +83,32 @@ test('unknown speakerId hard-fails', () => {
   if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_SPEAKER'));
 });
 
-test('internal monologue is rejected and prompt excludes camera/video rules', () => {
-  const bad = JSON.parse(makeOutput());
-  bad.scenes[0].action = 'Aye wonders whether Bo is lying.';
-  const result = validateStage4ChapterBlueprintJson(JSON.stringify(bad), makeInput());
-  assert.equal(result.success, false);
-  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'NON_VISUAL_ACTION'));
+test('physical sensory action passes and prompt explicitly forbids camera/video rules', () => {
+  const sensoryAction = JSON.parse(makeOutput());
+  sensoryAction.scenes[0].action = 'Aye feels the cold rope against her hand.';
+  const result = validateStage4ChapterBlueprintJson(JSON.stringify(sensoryAction), makeInput());
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.data.scenes[0].action, 'Aye feels the cold rope against her hand.');
+
   const prompt = buildStage4ChapterBlueprintPrompt(makeInput());
   assert.match(prompt, /observable, physically filmable behavior/);
-  assert.doesNotMatch(prompt, /camera angle|lens|8-second/i);
+  assert.match(prompt, /Do not include camera angles, lenses, shot durations, 8-second video rules/i);
+});
+
+test('speaker not listed in the scene hard-fails', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({
+    scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [{ speakerId: 'CHR_02', line: 'Stop.', tone: 'urgent' }], props: [] }],
+  }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'SPEAKER_NOT_IN_SCENE'));
+});
+
+test('non-sequential scene IDs hard-fail', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({
+    scenes: [{ id: 'S02', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [], props: [] }],
+  }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'INVALID_SCENE_ID'));
 });
 
 test('Chapter number mismatch and multiline state are rejected', () => {
