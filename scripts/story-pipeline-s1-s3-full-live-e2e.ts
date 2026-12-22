@@ -14,7 +14,7 @@ const apiKey = process.env.FREEMODEL_API_KEY || '';
 const baseUrl = process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1';
 
 type StepName = 's1-call-a' | 's1-call-b' | 's2' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5' | 'ch6' | 'ch7' | 'ch8';
-type Metric = { step: StepName; status: string; httpStatus: number | null; elapsedMs: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null; error?: string };
+type Metric = { step: StepName; requestUrl: string; timeoutMs: number; status: string; httpStatus: number | null; elapsedMs: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null; error?: string };
 const summary: Record<string, unknown> = { status: 'RUNNING', model: MODEL, maxApiCalls: MAX_API_CALLS, retries: RETRIES, physicalApiCalls: 0, steps: {}, startedAt: new Date().toISOString() };
 const metrics: Metric[] = [];
 let physicalApiCalls = 0;
@@ -44,16 +44,18 @@ async function call(step: StepName, prompt: string, maxTokens: number): Promise<
   if (!apiKey) throw new Error('FREEMODEL_API_KEY is not configured.');
   physicalApiCalls += 1;
   const started = Date.now();
+  const requestUrl = redact(endpoint());
+  const timeoutMs = 120_000;
   let status: number | null = null;
   let raw = '';
   let parsed: any = null;
   let usage: any = null;
   try {
-    const response = await fetch(endpoint(), {
+    const response = await fetch(requestUrl, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
       body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }),
-      signal: AbortSignal.timeout(75_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     status = response.status;
     raw = await response.text();
@@ -65,7 +67,7 @@ async function call(step: StepName, prompt: string, maxTokens: number): Promise<
     const contentValue = choice?.message?.content;
     const content = typeof contentValue === 'string' ? contentValue : Array.isArray(contentValue) ? contentValue.map((part: any) => part?.text ?? '').join('') : '';
     const elapsedMs = Date.now() - started;
-    const metric: Metric = { step, status: 'PROVIDER_OK', httpStatus: status, elapsedMs, inputTokens: usage.prompt_tokens ?? usage.input_tokens ?? null, outputTokens: usage.completion_tokens ?? usage.output_tokens ?? null, totalTokens: usage.total_tokens ?? null };
+    const metric: Metric = { step, requestUrl, timeoutMs, status: 'PROVIDER_OK', httpStatus: status, elapsedMs, inputTokens: usage.prompt_tokens ?? usage.input_tokens ?? null, outputTokens: usage.completion_tokens ?? usage.output_tokens ?? null, totalTokens: usage.total_tokens ?? null };
     metrics.push(metric);
     await save(step, 'http-metrics.json', metric);
     await save(step, 'provider-envelope.json', { id: parsed?.id ?? null, model: parsed?.model ?? null, finishReason: choice?.finish_reason ?? null, usage });
@@ -75,7 +77,7 @@ async function call(step: StepName, prompt: string, maxTokens: number): Promise<
   } catch (error) {
     const elapsedMs = Date.now() - started;
     const message = redact(String((error as Error)?.message ?? error)).slice(0, 1500);
-    const metric: Metric = { step, status: 'FAILED', httpStatus: status, elapsedMs, inputTokens: usage?.prompt_tokens ?? null, outputTokens: usage?.completion_tokens ?? null, totalTokens: usage?.total_tokens ?? null, error: message };
+    const metric: Metric = { step, requestUrl, timeoutMs, status: 'FAILED', httpStatus: status, elapsedMs, inputTokens: usage?.prompt_tokens ?? null, outputTokens: usage?.completion_tokens ?? null, totalTokens: usage?.total_tokens ?? null, error: message };
     metrics.push(metric);
     await save(step, 'http-metrics.json', metric);
     await save(step, 'validation-error.json', { stage: step, error: message, rawResponseCaptured: raw.length > 0 });
