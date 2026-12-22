@@ -314,6 +314,8 @@ export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
     ...(input.user_hint?.trim() ? [`User hint (preserve meaning, may be Burmese): ${input.user_hint.trim()}`] : []),
     'All five candidates MUST use mutually different genres, settings/locations, protagonist names, and core conflicts.',
     'Prefer varied geography and non-waterfront locations; do not default to ports, rivers, harbors, lanterns, or tea stalls.',
+    "Avoid defaulting to ledger, archive, records-clerk, or water-rights plots. Match protagonist names and honorifics to the setting's region and ethnicity (e.g., do not use Karen 'Saw' for Chin Hills).",
+    'Include active physical obstacles and observable actions, not just paperwork or secret files.',
     'Each hook must be 1-2 concise sentences and describe a specific protagonist, goal, obstacle, and consequence.',
     `Avoid recent titles: ${history.titles.join(' | ') || 'none'}.`,
     `Avoid recent protagonist names: ${history.names.join(' | ') || 'none'}.`,

@@ -316,6 +316,9 @@ export function buildStage2OutlinePrompt(input: Stage2OutlineInput): string {
     'For each chapter, chars must list only characters who actively appear or act in that chapter summary or turn; exclude ghosts and off-screen characters.',
     'For each characters[].visual_lock, include approximate age, skin tone, build/height, hair style and color, primary outfit color(s), and 1-2 signature items; do not use visual-style preset words.',
     'For each locations[].visual_lock, describe only static, visible physical details such as surfaces, lighting, layout, and key props. Exclude audio or sounds, temporary motion or actions, and abstract or poetic phrases.',
+    'Keep key prop ownership and location consistent across all chapters unless a transfer or copy is explicitly described.',
+    'Use every locations[] entry as the loc of at least one chapter, and include every character who acts in a chapter summary inside that chapter\'s chars array.',
+    'Make each chapter\'s turn an irreversible choice or concrete consequence, not just newly learned information.',
     'Do not include IDs, visual_style, Markdown fences, or explanatory text.',
   ].join('\n');
 }
