@@ -117,6 +117,9 @@ test('Stage 3 prompt includes the one-chapter call contract and strict JSON requ
   assert.match(prompt, /Return JSON only/);
   assert.match(prompt, /Use subtext: characters hide, hesitate, or lie through silence and physical gestures\./);
   assert.match(prompt, /Keep physical prop handoffs exact: make clear who holds each prop at every beat\./);
+  assert.match(prompt, /Follow each character’s exact identity, role, and pronouns from the supplied S2 character data; never infer or change them\./);
+  assert.match(prompt, /Allow small natural dialogue and action details, but do not invent major unestablished incidents, injuries, or anomalies\/damage to key props/);
+  assert.match(prompt, /In the final beat\(s\), clearly state the ending physical position and status of key characters, animals, and core props so the next chapter’s opening is unambiguous\./);
   assert.match(prompt, /Keep props and sound cues true to the story’s era and setting\./);
   assert.match(prompt, /End the final beat on a sharp unresolved hook that pulls into the next chapter\./);
   assert.match(prompt, /Keep dialogueOrConflict strictly spoken dialogue or brief silent tension/);
