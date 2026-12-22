@@ -323,10 +323,11 @@ Last 5 commits on main:
 
 ## Stage 4 — Chapter Blueprint
 
-- Base: PR #263 HEAD `0e5cf88cbdd1bd60e12b633857feebdc8221920d`; implementation branch: `feat/stage4-chapter-blueprint`.
+- Base: PR #263 HEAD `0e5cf88cbdd1bd60e12b633857feebdc8221920d`; implementation branch: `feat/stage4-chapter-blueprint`; PR #264 remains open and draft.
 - Added `mapStage3ChapterToStage4Input()`: carries the current chapter's Stage 3 beats, Stage 2 `world_rule`, and only the Stage 2 characters/locations referenced by those beats; Chapter 1 forces `prevStateOut: null`.
-- Added Stage 4 prompt and JSON validator for `chapterNumber`, one-line `state_in` / `state_out`, sequential scene IDs, visual-only actions, and ID-safe locations, characters, and dialogue speakers. Character IDs and props are normalized and deduplicated in first-seen order.
-- Added mock-only regression tests for mapper filtering, Chapter 1 continuity, valid output, unknown location/character/speaker rejection, internal-monologue rejection, and state/schema checks.
-- No Google AI Studio, live provider API calls, or external generation calls were used.
-- **Validation:** GitHub CI pending; exact test pass count and CI run ID will be recorded after the PR checks complete.
-- **Next:** Verify TypeScript and Stage 4 unit tests in PR CI; resolve any failures before acceptance.
+- Added Stage 4 prompt and JSON validator for `chapterNumber`, one-line `state_in` / `state_out`, sequential scene IDs, and ID-safe locations, characters, and dialogue speakers. Character IDs and props are normalized and deduplicated in first-seen order.
+- Follow-up fix removes keyword-based `NON_VISUAL_ACTION` hard-fails; visual/observable action-only guidance remains in the prompt. Sensory physical action such as “Aye feels the cold rope against her hand” is accepted.
+- Prompt regression now asserts explicit prohibition of camera angles, lenses, shot durations, and 8-second video rules. Additional tests preserve hard-fails for unknown IDs, speakers absent from a scene, and non-sequential scene IDs.
+- Stage 4 unit test file now contains 11 cases. No Google AI Studio, live provider API calls, or external generation calls were used.
+- **Validation:** Previous CI #2063 failed on the prompt assertion; TypeScript passed, 669/670 total tests passed, and Android build passed. Updated-head CI is pending; record exact final TypeScript, full test, Web, and Android results after completion.
+- **Next:** Verify CI for the updated PR #264 head; keep PR #263 untouched and both PRs open/draft.
