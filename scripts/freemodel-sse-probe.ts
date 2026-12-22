@@ -12,7 +12,7 @@ let apiCalls = 0;
 function redact(value: unknown, secret: string): string {
   let text = String(value ?? "");
   if (secret) text = text.split(secret).join("[REDACTED]");
-  return text.replace(/Bearer\\s+[^\\s,;]+/gi, "Bearer [REDACTED]").slice(0, 500);
+  return text.replace(/Bearer\s+[^\s,;]+/gi, "Bearer [REDACTED]").slice(0, 500);
 }
 
 async function main() {
@@ -64,7 +64,7 @@ async function main() {
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split(/\\r?\\n/);
+          const lines = buffer.split(/\r?\n/);
           buffer = lines.pop() ?? "";
           for (const line of lines) {
             if (!line.startsWith("data:")) continue;
@@ -92,7 +92,7 @@ async function main() {
         }
         const tail = decoder.decode();
         buffer += tail;
-        for (const line of buffer.split(/\\r?\\n/)) {
+        for (const line of buffer.split(/\r?\n/)) {
           if (!line.startsWith("data:")) continue;
           const raw = line.slice(5).trim();
           const elapsed = Math.round(performance.now() - started);
@@ -122,7 +122,7 @@ async function main() {
   await mkdir("artifacts/freemodel-sse-probe", { recursive: true });
   await writeFile(
     "artifacts/freemodel-sse-probe/result.json",
-    JSON.stringify(result, null, 2) + "\\n",
+    JSON.stringify(result, null, 2) + "\n",
     "utf8",
   );
   console.log(JSON.stringify(result));
