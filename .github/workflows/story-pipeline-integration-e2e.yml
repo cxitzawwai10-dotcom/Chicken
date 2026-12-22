@@ -42,6 +42,9 @@ jobs:
       - name: Stage 2 unit tests
         run: bunx tsx --test src/core/stage2OutlineEngine.test.ts
 
+      - name: Stage 3 unit tests
+        run: bunx tsx --test src/core/stage3ChapterBeatsEngine.test.ts
+
       - name: Verify Stage 1 to Stage 2 field mapping
         shell: bash
         run: |
