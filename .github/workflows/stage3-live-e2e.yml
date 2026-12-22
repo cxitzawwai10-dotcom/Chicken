@@ -20,7 +20,7 @@ on:
         description: "Model override"
         required: false
         type: string
-        default: "glm-5.3-flash"
+        default: "claude-haiku-5.5"
       seed_run_id:
         description: 'Optional GitHub Actions run ID containing story-s1-s3-output artifact (Chapter 1 only)'
         required: false
