@@ -1,9 +1,6 @@
 name: Stage 3 Chapter Live E2E
 
 on:
-  push:
-    branches: [feat/story-pipeline-integration]
-    paths: ['.github/workflows/stage3-live-e2e.yml']
   workflow_dispatch:
     inputs:
       chapter:
@@ -93,38 +90,4 @@ jobs:
         with:
           name: stage3-ch2-output
           path: artifacts/stage3-ch2-output.json
-          retention-days: 7
-
-  # Bounded full pipeline runner is capped at 11 provider calls in its script.
-  full-live-e2e:
-    if: github.event_name == 'push'
-    name: Full S1-S2-S3 Chapter 1-8 Live E2E (11-call cap)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout selected branch
-        uses: actions/checkout@v4
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Run bounded full live pipeline
-        env:
-          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
-          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STORY_PIPELINE_MODEL: claude-haiku-5.5
-        run: bun scripts/story-pipeline-s1-s3-full-live-e2e.ts
-
-      - name: Upload full live E2E outputs (including partial failures)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: full-live-e2e-11-calls
-          path: artifacts/full-live-e2e/
-          if-no-files-found: warn
           retention-days: 7
