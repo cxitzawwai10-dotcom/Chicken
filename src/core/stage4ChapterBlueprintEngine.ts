@@ -61,7 +61,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function cleanLine(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const result = value.trim().replace(/\\s+/g, ' ');
+  const result = value.trim().replace(/\s+/g, ' ');
   return result.length > 0 ? result : null;
 }
 
@@ -70,7 +70,7 @@ function dedupeStrings(values: unknown[]): string[] | null {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const value of values as string[]) {
-    const normalized = value.trim().replace(/\\s+/g, ' ');
+    const normalized = value.trim().replace(/\s+/g, ' ');
     const key = normalized.toLocaleLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
@@ -82,7 +82,7 @@ function dedupeStrings(values: unknown[]): string[] | null {
 
 function stripCodeFence(raw: string): string {
   const trimmed = raw.trim();
-  const match = trimmed.match(/^\\`\\`\\`(?:json)?\\s*([\\s\\S]*?)\\s*\\`\\`\\`$/i);
+  const match = trimmed.match(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i);
   return (match?.[1] ?? trimmed).trim();
 }
 
@@ -145,7 +145,7 @@ export function buildStage4ChapterBlueprintPrompt(input: Stage4ChapterBlueprintI
     'Normalize repeated characterIds and props by keeping the first occurrence. Use concise dialogue and tone.',
     'Do not include camera angles, lenses, shot durations, 8-second video rules, or video-generation prompt instructions.',
     'Return strict JSON only. No Markdown fences or explanatory text.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** Parses and validates Stage 4 JSON against the chapter-scoped S2/S3 ID allowlists. */
@@ -171,7 +171,7 @@ export function validateStage4ChapterBlueprintJson(
   const stateOut = cleanLine(parsed.state_out);
   if (!stateIn) diagnostics.push({ code: 'EMPTY_FIELD', field: 'state_in', message: 'state_in must be a non-empty one-line string.' });
   if (!stateOut) diagnostics.push({ code: 'EMPTY_FIELD', field: 'state_out', message: 'state_out must be a non-empty one-line string.' });
-  if ((typeof parsed.state_in === 'string' && /[\\r\\n]/.test(parsed.state_in)) || (typeof parsed.state_out === 'string' && /[\\r\\n]/.test(parsed.state_out))) {
+  if ((typeof parsed.state_in === 'string' && /[\r\n]/.test(parsed.state_in)) || (typeof parsed.state_out === 'string' && /[\r\n]/.test(parsed.state_out))) {
     diagnostics.push({ code: 'INVALID_SHAPE', field: 'state', message: 'state_in and state_out must each be one line.' });
   }
 
@@ -199,7 +199,7 @@ export function validateStage4ChapterBlueprintJson(
     }
     const action = cleanLine(value.action);
     if (!action) diagnostics.push({ code: 'EMPTY_FIELD', sceneIndex: index, field: 'action', message: 'action must be a non-empty visual action.' });
-    else if (/\\b(thinks?|thinking|feels?|feeling|wonders?|wondering|remembers?|remembering|believes?|believing|realizes?|realizing|knows?)\\b/i.test(action)) {
+    else if (/\b(thinks?|thinking|feels?|feeling|wonders?|wondering|remembers?|remembering|believes?|believing|realizes?|realizing|knows?)\b/i.test(action)) {
       diagnostics.push({ code: 'NON_VISUAL_ACTION', sceneIndex: index, field: 'action', message: 'action must describe observable behavior, not internal mental activity.' });
     }
     const props = dedupeStrings(value.props);
