@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mapStage3ChapterToStage4Input,
+  buildStage4ChapterBlueprintPrompt,
+  validateStage4ChapterBlueprintJson,
+  type Stage4ChapterBlueprintInput,
+} from './stage4ChapterBlueprintEngine';
+
+const characters = [
+  { id: 'CHR_01', name: 'Aye', role: 'Keeper', visual_lock: 'Blue coat', voice_tone: 'Low' },
+  { id: 'CHR_02', name: 'Bo', role: 'Neighbor', visual_lock: 'Brown scarf', voice_tone: 'Soft' },
+  { id: 'CHR_03', name: 'Unused', role: 'Visitor', visual_lock: 'Grey shirt', voice_tone: 'Bright' },
+];
+const locations = [
+  { id: 'LOC_01', name: 'Old Harbor', visual_lock: 'Stone quay' },
+  { id: 'LOC_02', name: 'Lighthouse', visual_lock: 'White tower' },
+  { id: 'LOC_03', name: 'Unused Place', visual_lock: 'Empty field' },
+];
+const beats = [
+  { beatId: 'CH1_B01', locationId: 'LOC_01', characterIds: ['CHR_01', 'CHR_02'], visualAction: 'Aye opens the harbor gate.', soundCue: 'Gate creaks.', dialogueOrConflict: 'Bo asks for help.' },
+  { beatId: 'CH1_B02', locationId: 'LOC_02', characterIds: ['CHR_01'], visualAction: 'Aye climbs the lighthouse stairs.', soundCue: 'Footsteps echo.', dialogueOrConflict: 'Aye calls out.' },
+];
+const stage2 = { world_rule: ['The signal is visible only at night.'], characters, locations };
+
+function makeInput(): Stage4ChapterBlueprintInput {
+  return mapStage3ChapterToStage4Input({ chapterNumber: 1, beats }, stage2, 'must be discarded for chapter one');
+}
+function makeOutput(overrides: Record<string, unknown> = {}) {
+  return JSON.stringify({
+    chapterNumber: 1,
+    state_in: 'Aye stands at the harbor gate before the signal.',
+    scenes: [
+      { id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01', 'CHR_02', 'CHR_01'], action: 'Aye pulls the iron gate open while Bo watches.', dialogue: [{ speakerId: 'CHR_02', line: 'The signal is back.', tone: 'quietly wary' }], props: ['Iron gate', 'iron  GATE', 'Lantern'] },
+      { id: 'S02', locationId: 'LOC_02', characterIds: ['CHR_01'], action: 'Aye climbs the narrow lighthouse stairs.', dialogue: [], props: ['Lantern'] },
+    ],
+    state_out: 'Aye reaches the lighthouse landing with the lantern in hand.',
+    ...overrides,
+  });
+}
+
+test('mapper filters S2 characters and locations to IDs referenced by this chapter beats', () => {
+  const mapped = makeInput();
+  assert.deepEqual(mapped.characters.map((item) => item.id), ['CHR_01', 'CHR_02']);
+  assert.deepEqual(mapped.locations.map((item) => item.id), ['LOC_01', 'LOC_02']);
+  assert.deepEqual(mapped.world_rule, stage2.world_rule);
+  assert.equal(mapped.beats.length, 2);
+});
+
+test('Chapter 1 always sets prevStateOut to null', () => {
+  assert.equal(makeInput().prevStateOut, null);
+});
+
+test('mapper rejects S3 references absent from S2 instead of silently dropping them', () => {
+  assert.throws(() => mapStage3ChapterToStage4Input({ chapterNumber: 1, beats: [{ ...beats[0], locationId: 'LOC_99' }] }, stage2, null), /missing from Stage 2/);
+});
+
+test('valid Chapter Blueprint passes and normalizes characterIds and props', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput(), makeInput());
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.deepEqual(result.data.scenes[0].characterIds, ['CHR_01', 'CHR_02']);
+    assert.deepEqual(result.data.scenes[0].props, ['Iron gate', 'Lantern']);
+    assert.equal(result.data.scenes.length, 2);
+  }
+});
+
+test('unknown locationId hard-fails', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_99', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [], props: [] }] }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_LOCATION'));
+});
+
+test('unknown characterId hard-fails', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_99'], action: 'Aye opens the gate.', dialogue: [], props: [] }] }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_CHARACTER'));
+});
+
+test('unknown speakerId hard-fails', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [{ speakerId: 'CHR_99', line: 'Stop.', tone: 'urgent' }], props: [] }] }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_SPEAKER'));
+});
+
+test('internal monologue is rejected and prompt excludes camera/video rules', () => {
+  const bad = JSON.parse(makeOutput());
+  bad.scenes[0].action = 'Aye wonders whether Bo is lying.';
+  const result = validateStage4ChapterBlueprintJson(JSON.stringify(bad), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'NON_VISUAL_ACTION'));
+  const prompt = buildStage4ChapterBlueprintPrompt(makeInput());
+  assert.match(prompt, /observable, physically filmable behavior/);
+  assert.doesNotMatch(prompt, /camera angle|lens|8-second/i);
+});
+
+test('Chapter number mismatch and multiline state are rejected', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ chapterNumber: 2, state_in: 'line one\nline two' }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.ok(result.diagnostics.some((item) => item.code === 'CHAPTER_MISMATCH'));
+    assert.ok(result.diagnostics.some((item) => item.code === 'INVALID_SHAPE'));
+  }
+});
