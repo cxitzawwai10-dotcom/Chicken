@@ -115,6 +115,12 @@ test('Stage 3 prompt includes the one-chapter call contract and strict JSON requ
   assert.match(prompt, /one model request for one chapter/);
   assert.match(prompt, /8 to 12 chronological beat objects/);
   assert.match(prompt, /Return JSON only/);
+  assert.match(prompt, /Use subtext: characters hide, hesitate, or lie through silence and physical gestures\./);
+  assert.match(prompt, /Keep physical prop handoffs exact: make clear who holds each prop at every beat\./);
+  assert.match(prompt, /Keep props and sound cues true to the story’s era and setting\./);
+  assert.match(prompt, /End the final beat on a sharp unresolved hook that pulls into the next chapter\./);
+  assert.match(prompt, /Keep dialogueOrConflict strictly spoken dialogue or brief silent tension/);
+  assert.ok(prompt.indexOf('End the final beat') < prompt.indexOf('Return JSON only'));
 });
 
 test('Stage 3 prompt renders optional ID-to-name mappings while keeping output references ID-only', () => {
