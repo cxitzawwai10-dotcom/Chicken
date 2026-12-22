@@ -16,7 +16,7 @@ const visualStyleId = 'dark_2d_anime' as const;
 function endpoint(): string {
   const url = new URL(baseUrl);
   if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Provider URL must use HTTP(S).');
-  let path = url.pathname.replace(/\\/+$/, '');
+  let path = url.pathname.replace(/\/+$/, '');
   if (!path.endsWith('/chat/completions')) path = (path || '/v1') + '/chat/completions';
   url.pathname = path;
   return url.toString();
@@ -24,14 +24,14 @@ function endpoint(): string {
 
 function redact(value: string): string {
   return (apiKey ? value.split(apiKey).join('[REDACTED]') : value)
-    .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
-    .replace(/(["']?(?:api[_-]?key|authorization|access[_-]?token)["']?\\s*[:=]\\s*["']?)[^"'\\s,}]+/gi, '$1[REDACTED]')
-    .replace(/\\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]');
+    .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
+    .replace(/(["']?(?:api[_-]?key|authorization|access[_-]?token)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi, '$1[REDACTED]')
+    .replace(/\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\b/gi, '[REDACTED]');
 }
 
 async function save(file: string, value: unknown): Promise<void> {
   await mkdir(ROOT + '/s2', { recursive: true });
-  const raw = typeof value === 'string' ? value : JSON.stringify(value, null, 2) + '\\n';
+  const raw = typeof value === 'string' ? value : JSON.stringify(value, null, 2) + '\n';
   await writeFile(ROOT + '/' + file, redact(raw), 'utf8');
 }
 
