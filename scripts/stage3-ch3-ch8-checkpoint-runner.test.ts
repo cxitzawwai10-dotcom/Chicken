@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-// @ts-expect-error Bun provides this built-in test module at runtime.
-import { test } from 'bun:test';
+import { test } from 'node:test';
 import {
   createSeedCheckpoint,
   MAX_TOKENS_PER_CHAPTER,
@@ -74,12 +73,12 @@ test('seed checkpoint preserves the original 11 and 12 beats and initializes cha
   assert.equal(MAX_TOKENS_PER_CHAPTER, 16_384);
 
   const workflow = await readFile(new URL('../.github/workflows/stage3-ch3-ch8-checkpoint.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /path: artifacts\/seed/);
-  assert.match(workflow, /path: artifacts\/prior-checkpoint/);
-  assert.match(workflow, /STAGE3_SEED_ARTIFACT: artifacts\/seed\/story-s1-s3-output\.json/);
-  assert.match(workflow, /STAGE3_CHECKPOINT_PATH: artifacts\/checkpoint\/stage3-ch3-ch8-checkpoint\.json/);
+  assert.match(workflow, /path: artifacts\\/seed/);
+  assert.match(workflow, /path: artifacts\\/prior-checkpoint/);
+  assert.match(workflow, /STAGE3_SEED_ARTIFACT: artifacts\\/seed\\/story-s1-s3-output\\.json/);
+  assert.match(workflow, /STAGE3_CHECKPOINT_PATH: artifacts\\/checkpoint\\/stage3-ch3-ch8-checkpoint\\.json/);
   assert.match(workflow, /prior checkpoint artifact contains no JSON file/);
-  assert.match(workflow, /cp "\$\{checkpoint_files\[0\]\}" "\$STAGE3_CHECKPOINT_PATH"/);
+  assert.match(workflow, /cp "\\$\\{checkpoint_files\\[0\\]\\}" "\\$STAGE3_CHECKPOINT_PATH"/);
 });
 
 test('one provider call generates one chapter and checkpoint saves validated ending state', async () => {
