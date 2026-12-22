@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { generateStage1Hooks, selectStage1Hook, expandStage1Hook } from '../src/core/stage1IdeaEngine.ts';
+import { buildStage1HooksPrompt, buildStage1HookExpansionPrompt, generateStage1Hooks, selectStage1Hook, expandStage1Hook } from '../src/core/stage1IdeaEngine.ts';
 import { buildStage2OutlinePrompt, validateStage2OutlineJson, enrichStage2Outline, type Stage2OutlineInput } from '../src/core/stage2OutlineEngine.ts';
 import { buildStage3ChapterBeatsPrompt, mapStage2ChapterToStage3Input, validateStage3ChapterBeatsJson, type Stage2ChapterForStage3, type Stage2OutlineForStage3 } from '../src/core/stage3ChapterBeatsEngine.ts';
 
@@ -84,14 +84,14 @@ async function call(step: StepName, prompt: string, maxTokens: number): Promise<
 }
 async function run(): Promise<void> {
   try {
-    const hooksResponse = await call('s1-call-a', '', MAX_TOKENS.stage1_call_a);
-    const hooks = await generateStage1Hooks({ target_chapters: TARGET_CHAPTERS, avoid_recent: { titles: [], names: [], motifs: [] } }, async () => hooksResponse.content);
+    const hooksInput = { target_chapters: TARGET_CHAPTERS, avoid_recent: { titles: [], names: [], motifs: [] } };\n    const hooksResponse = await call('s1-call-a', buildStage1HooksPrompt(hooksInput), MAX_TOKENS.stage1_call_a);
+    const hooks = await generateStage1Hooks(hooksInput, async () => hooksResponse.content);
     await save('s1-call-a', 'parsed.json', hooks);
     await save('s1-call-a', 'validation.json', { success: true, hookCount: hooks.length });
     const selection = selectStage1Hook(hooks, { titles: [], names: [], motifs: [] });
     await save('s1-call-a', 'selection.json', selection);
 
-    const ideaResponse = await call('s1-call-b', '', MAX_TOKENS.stage1_call_b);
+    const ideaResponse = await call('s1-call-b', buildStage1HookExpansionPrompt(selection.selectedHook, TARGET_CHAPTERS), MAX_TOKENS.stage1_call_b);
     const idea = await expandStage1Hook(selection.selectedHook, async () => ideaResponse.content, TARGET_CHAPTERS);
     await save('s1-call-b', 'parsed.json', idea);
     await save('s1-call-b', 'validation.json', { success: true, protagonist_name: selection.selectedHook.protagonist_name });
