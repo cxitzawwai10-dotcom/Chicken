@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import {
   buildStage3ChapterBeatsPrompt,
   mapStage2ChapterToStage3Input,
@@ -40,20 +40,66 @@ const STAGE2_OUTLINE: Stage2OutlineForStage3 = {
   ],
 };
 
-const INPUT = {
-  ...mapStage2ChapterToStage3Input(
-    STORY_CONTEXT,
-    STAGE2_CHAPTER,
-    STAGE2_OUTLINE,
-    null,
-  ),
-  characterNames: Object.fromEntries(
-    STAGE2_OUTLINE.characters.map(({ id, name }) => [id, name]),
-  ),
-  locationNames: Object.fromEntries(
-    STAGE2_OUTLINE.locations.map(({ id, name }) => [id, name]),
-  ),
-};
+interface SeedArtifact {
+  validated?: {
+    stage1Idea?: { title?: string; genre_tone?: string };
+    stage2Outline?: {
+      characters?: Array<{ id: string; name: string }>;
+      locations?: Array<{ id: string; name: string }>;
+      chapters?: Stage2ChapterForStage3[];
+    };
+  };
+}
+
+function createInput(
+  storyContext: Stage3StoryContext,
+  chapter: Stage2ChapterForStage3,
+  outline: Stage2OutlineForStage3,
+) {
+  return {
+    ...mapStage2ChapterToStage3Input(storyContext, chapter, outline, null),
+    characterNames: Object.fromEntries(outline.characters.map(({ id, name }) => [id, name])),
+    locationNames: Object.fromEntries(outline.locations.map(({ id, name }) => [id, name])),
+  };
+}
+
+async function loadInput(): Promise<{ input: ReturnType<typeof createInput>; seedSource: string }> {
+  const seedPath = process.env.STAGE3_SEED_ARTIFACT?.trim();
+  if (!seedPath) {
+    return {
+      input: createInput(STORY_CONTEXT, STAGE2_CHAPTER, STAGE2_OUTLINE),
+      seedSource: 'inline mock fixture (no seed path configured)',
+    };
+  }
+
+  const seed = JSON.parse(await readFile(seedPath, 'utf8')) as SeedArtifact;
+  const idea = seed.validated?.stage1Idea;
+  const stage2 = seed.validated?.stage2Outline;
+  if (!idea || typeof idea.title !== 'string' || !idea.title.trim()
+    || typeof idea.genre_tone !== 'string' || !idea.genre_tone.trim()
+    || !stage2 || !Array.isArray(stage2.chapters)
+    || !Array.isArray(stage2.characters) || !Array.isArray(stage2.locations)) {
+    throw new Error('Seed artifact is missing validated Stage 1 idea or Stage 2 outline data.');
+  }
+
+  const chapter = stage2.chapters.find((item) => item.ch === 1);
+  if (!chapter) throw new Error('Seed artifact is missing validated Stage 2 Chapter 1.');
+  if (!stage2.characters.every((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
+    || !stage2.locations.every((item) => item && typeof item.id === 'string' && typeof item.name === 'string')) {
+    throw new Error('Seed artifact contains an invalid Stage 2 character or location entry.');
+  }
+
+  const storyContext: Stage3StoryContext = {
+    title: idea.title,
+    genre_tone: idea.genre_tone,
+    visualStyleId: 'dark_2d_anime',
+  };
+  const outline: Stage2OutlineForStage3 = {
+    characters: stage2.characters,
+    locations: stage2.locations,
+  };
+  return { input: createInput(storyContext, chapter, outline), seedSource: seedPath };
+}
 
 const apiKey = process.env.FREEMODEL_API_KEY ?? '';
 const baseUrl = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim();
@@ -108,7 +154,7 @@ async function main(): Promise<void> {
   console.log('[STAGE3_CH1_CONFIG]', JSON.stringify({
     model: MODEL,
     chapterNumber: 1,
-    fixture: 'fixed Stage 2 chapter fixture',
+    seedSource,
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
     maxApiCalls: MAX_API_CALLS,
     retries: 0,
@@ -117,7 +163,7 @@ async function main(): Promise<void> {
   try {
     if (!apiKey) throw new Error('FREEMODEL_API_KEY is not configured.');
 
-    const prompt = buildStage3ChapterBeatsPrompt(INPUT);
+    const prompt = buildStage3ChapterBeatsPrompt(input);
     physicalApiCalls += 1;
     const response = await fetch(endpointFrom(baseUrl), {
       method: 'POST',
@@ -161,7 +207,7 @@ async function main(): Promise<void> {
       rawBeatsCount = Array.isArray(parsedRaw?.beats) ? parsedRaw.beats.length : null;
     } catch {}
 
-    const validation = validateStage3ChapterBeatsJson(raw, INPUT);
+    const validation = validateStage3ChapterBeatsJson(raw, input);
     const validatedBeats = validation.success ? validation.data.beats : [];
     const distinctLocationIds = validation.success
       ? [...new Set(validation.data.beats.map((beat) => beat.locationId))]
