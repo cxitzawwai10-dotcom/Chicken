@@ -1,6 +1,9 @@
 name: Stage 3 Chapter Live E2E
 
 on:
+  push:
+    branches:
+      - feat/stage3-chapter-beats
   workflow_dispatch:
     inputs:
       chapter:
@@ -33,10 +36,15 @@ permissions:
 
 jobs:
   stage3-live-e2e:
-    if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
-    name: Stage 3 Chapter ${{ inputs.chapter }} One-Call Live E2E
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true)
+    name: Stage 3 Chapter 1 One-Call Live E2E
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      CHAPTER: ${{ github.event_name == 'push' && '1' || inputs.chapter }}
+      SEED_RUN_ID: ${{ github.event_name == 'push' && '50856443036' || inputs.seed_run_id }}
+      MODEL: ${{ github.event_name == 'push' && 'glm-5.3-flash' || inputs.model }}
+      RUN_LIVE_E2E: ${{ github.event_name == 'push' && 'true' || inputs.run_live_e2e }}
     steps:
       - name: Checkout selected branch
         uses: actions/checkout@v4
@@ -50,34 +58,34 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Download optional Stage 1-3 seed artifact for Chapter 1
-        if: inputs.chapter == '1' && inputs.seed_run_id != ''
+        if: env.CHAPTER == '1' && env.SEED_RUN_ID != ''
         uses: actions/download-artifact@v4
         with:
           name: story-s1-s3-output
-          run-id: ${{ inputs.seed_run_id }}
+          run-id: ${{ env.SEED_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           path: artifacts/seed
 
       - name: Run Stage 3 Chapter 1 live E2E
-        if: inputs.chapter == '1'
+        if: env.CHAPTER == '1' && env.RUN_LIVE_E2E == 'true'
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STAGE3_MODEL: ${{ inputs.model }}
-          STAGE3_SEED_ARTIFACT: ${{ inputs.seed_run_id != '' && 'artifacts/seed/story-s1-s3-output.json' || '' }}
+          STAGE3_MODEL: ${{ env.MODEL }}
+          STAGE3_SEED_ARTIFACT: ${{ env.SEED_RUN_ID != '' && 'artifacts/seed/story-s1-s3-output.json' || '' }}
         run: bun scripts/stage3-ch1-live-e2e.ts
 
       - name: Run Stage 3 Chapter 2 live E2E
-        if: inputs.chapter == '2'
+        if: github.event_name == 'workflow_dispatch' && env.CHAPTER == '2' && env.RUN_LIVE_E2E == 'true'
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STAGE3_MODEL: ${{ inputs.model }}
+          STAGE3_MODEL: ${{ env.MODEL }}
         run: bun scripts/stage3-ch2-live-e2e.ts
 
       - name: Upload Stage 3 Chapter 1 output
-        if: always() && inputs.chapter == '1'
+        if: always() && env.CHAPTER == '1'
         uses: actions/upload-artifact@v4
         with:
           name: stage3-ch1-output
@@ -85,7 +93,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Stage 3 Chapter 2 output
-        if: always() && inputs.chapter == '2'
+        if: always() && github.event_name == 'workflow_dispatch' && env.CHAPTER == '2'
         uses: actions/upload-artifact@v4
         with:
           name: stage3-ch2-output
