@@ -26,12 +26,61 @@ on:
         required: false
         type: string
         default: ''
+  push:
+    branches:
+      - feat/story-pipeline-integration
+    paths:
+      - .github/workflows/stage3-live-e2e.yml
 
 permissions:
   contents: read
   actions: read
 
 jobs:
+  s3-ch1-sse-probe:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/story-pipeline-integration'
+    name: Stage 3 Chapter 1 One-Call SSE Probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Download S1 call B saved artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: full-live-e2e-11-calls
+          run-id: 51088644129
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: artifacts/s1
+      - name: Download saved S2 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: stage2-seeded-live-e2e
+          run-id: 51091443049
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: artifacts/s2
+      - name: Run exactly one Stage 3 Chapter 1 SSE request
+        env:
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+        run: bun scripts/stage3-ch1-sse-probe.ts
+      - name: Upload complete Stage 3 Ch1 SSE evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage3-ch1-sse-e2e
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 7
+
   stage3-live-e2e:
     if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
     name: Stage 3 Chapter ${{ inputs.chapter }} One-Call Live E2E
