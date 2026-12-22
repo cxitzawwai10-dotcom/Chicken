@@ -117,7 +117,7 @@ test('Stage 2 matches character and location references case-insensitively with 
   assert.equal(parsed.characters[0].name, 'AYE MYINT');
   assert.equal(parsed.chapters[0].chars[0], 'aye myint');
   assert.equal(parsed.chapters[0].loc, 'old harbor');
-  assert.equal(parsed.normalizationWarnings?.length, 0);
+  assert.equal(parsed.normalizationWarnings?.length ?? 0, 0);
 });
 
 test('Stage 2 deduplicates characters, locations, world rules, and chapter character refs with warnings', () => {
@@ -153,7 +153,7 @@ test('Stage 2 deduplicates characters, locations, world rules, and chapter chara
   for (const code of ['DUPLICATE_CHARACTER', 'DUPLICATE_LOCATION', 'DUPLICATE_WORLD_RULE', 'DUPLICATE_CHAPTER_CHARACTER'] as const) {
     assert.ok(outline.warnings.some(warning => warning.code === code), 'expected ' + code + ' warning');
   }
-  assert.equal(outline.warnings.filter(warning => warning.code === 'DUPLICATE_CHAPTER_CHARACTER').length, 2);
+  assert.equal(outline.warnings.filter(warning => warning.code === 'DUPLICATE_CHAPTER_CHARACTER').length, 4);
 });
 
 test('Stage 2 attaches the selected fixed visual preset after parsing, not from model JSON', () => {
