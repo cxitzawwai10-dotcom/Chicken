@@ -94,6 +94,11 @@ export function buildStage3ChapterBeatsPrompt(input: Stage3ChapterBeatsInput): s
     'Every locationId must exactly match an allowed location ID. Every characterIds entry must exactly match an allowed character ID.',
     'Every beat must have non-empty visualAction, soundCue, and dialogueOrConflict. Use an empty characterIds array only when no allowed character is visibly present.',
     'Preserve chronology, physical continuity, prop ownership, and cause-and-effect. Do not teleport characters or move between locations without a described transition.',
+    'Use subtext: characters hide, hesitate, or lie through silence and physical gestures.',
+    'Keep physical prop handoffs exact: make clear who holds each prop at every beat.',
+    'Keep props and sound cues true to the story’s era and setting.',
+    'End the final beat on a sharp unresolved hook that pulls into the next chapter.',
+    'Keep dialogueOrConflict strictly spoken dialogue or brief silent tension; do not use meta labels such as "Conflict:" or "Internal conflict:".',
     'Return JSON only. No Markdown fences, comments, or explanatory text.',
   ].join('\n');
 }
