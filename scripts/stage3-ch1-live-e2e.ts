@@ -178,6 +178,7 @@ async function main(): Promise<void> {
       },
       body: JSON.stringify({
         model: MODEL,
+        max_tokens: 16384,
         messages: [{ role: 'user', content: prompt }],
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
