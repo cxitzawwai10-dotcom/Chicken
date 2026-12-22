@@ -27,44 +27,14 @@ on:
         type: string
         default: ''
 
-push:
-  branches:
-    - feat/story-pipeline-integration
-  paths:
-    - .github/workflows/stage3-live-e2e.yml
-
 permissions:
   contents: read
   actions: read
 
 jobs:
-  freemodel-sse-probe:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/story-pipeline-integration'
-    name: One-call FreeModel SSE capability probe
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-      - name: Run one bounded SSE probe
-        env:
-          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
-          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-        run: bun scripts/freemodel-sse-probe.ts
-      - name: Upload SSE probe evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: freemodel-sse-probe
-          path: artifacts/freemodel-sse-probe/
-          if-no-files-found: warn
-          retention-days: 7
-
   stage3-live-e2e:
     if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
-    name: Stage 3 Chapter ${{ inputs.chapter }} One-Call Live E2E
+    name: Stage 3 Chapter \${{ inputs.chapter }} One-Call Live E2E
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -84,26 +54,26 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: story-s1-s3-output
-          run-id: ${{ inputs.seed_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
+          run-id: \${{ inputs.seed_run_id }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: \${{ github.repository }}
           path: artifacts/seed
 
       - name: Run Stage 3 Chapter 1 live E2E
         if: inputs.chapter == '1'
         env:
-          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
-          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STAGE3_MODEL: ${{ inputs.model }}
-          STAGE3_SEED_ARTIFACT: ${{ inputs.seed_run_id != '' && 'artifacts/seed/story-s1-s3-output.json' || '' }}
+          FREEMODEL_API_KEY: \${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: \${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          STAGE3_MODEL: \${{ inputs.model }}
+          STAGE3_SEED_ARTIFACT: \${{ inputs.seed_run_id != '' && 'artifacts/seed/story-s1-s3-output.json' || '' }}
         run: bun scripts/stage3-ch1-live-e2e.ts
 
       - name: Run Stage 3 Chapter 2 live E2E
         if: inputs.chapter == '2'
         env:
-          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
-          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STAGE3_MODEL: ${{ inputs.model }}
+          FREEMODEL_API_KEY: \${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: \${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          STAGE3_MODEL: \${{ inputs.model }}
         run: bun scripts/stage3-ch2-live-e2e.ts
 
       - name: Upload Stage 3 Chapter 1 output
