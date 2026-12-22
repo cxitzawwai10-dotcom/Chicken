@@ -221,7 +221,7 @@ export function validateStage3ChapterBeatsJson(
       validBeats.push({
         beatId: expectedId,
         locationId: value.locationId,
-        characterIds: [...value.characterIds] as string[],
+        characterIds: [...new Set(value.characterIds as string[])],
         visualAction: value.visualAction.trim(),
         soundCue: value.soundCue.trim(),
         dialogueOrConflict: value.dialogueOrConflict.trim(),

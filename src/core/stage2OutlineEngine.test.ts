@@ -107,6 +107,55 @@ test('Stage 2 collapses repeated whitespace in character and location visual_loc
   );
 });
 
+test('Stage 2 matches character and location references case-insensitively with collapsed whitespace', () => {
+  const draft = makeDraft({
+    characters: [{ ...makeDraft().characters[0], name: '  AYE   MYINT  ' }],
+    locations: [{ ...makeDraft().locations![0], name: '  OLD   HARBOR  ' }],
+    chapters: makeDraft().chapters.map(chapter => ({ ...chapter, chars: [' aye   myint '], loc: ' old  harbor ' })),
+  });
+  const parsed = validateStage2OutlineJson(raw(draft), 2, 'Aye Myint');
+  assert.equal(parsed.characters[0].name, 'AYE MYINT');
+  assert.equal(parsed.chapters[0].chars[0], 'aye myint');
+  assert.equal(parsed.chapters[0].loc, 'old harbor');
+  assert.equal(parsed.normalizationWarnings?.length, 0);
+});
+
+test('Stage 2 deduplicates characters, locations, world rules, and chapter character refs with warnings', () => {
+  const base = makeDraft();
+  const draft = makeDraft({
+    ending_direction: '  The   harbor community   cooperates. ',
+    world_rule: [' The lantern   appears near the harbor. ', 'the LANTERN appears near the harbor.', 'Fog hides the signal.'],
+    characters: [
+      { ...base.characters[0], name: ' Aye  ', role: '  Harbor   keeper ' },
+      { ...base.characters[0], name: 'aye', role: 'Duplicate role must not replace first.' },
+      { name: 'Bo', role: 'Fisher', visual_lock: ' Broad   shoulders ', voice_tone: ' Warm   voice ' },
+    ],
+    locations: [
+      { ...base.locations![0], name: ' Old  Harbor ' },
+      { name: 'old harbor', visual_lock: 'Duplicate location must not replace first.' },
+      { name: 'Cliff Path', visual_lock: ' Narrow   wet path ' },
+    ],
+    chapters: base.chapters.map(chapter => ({
+      ...chapter, title: '  The   First   Light ', summary: ' Aye   notices the lantern. ',
+      turn: ' Aye   decides to investigate. ', chars: [' AYE ', 'aye', ' Bo  ', ' bo '], loc: ' OLD   HARBOR ',
+    })),
+  });
+  const parsed = validateStage2OutlineJson(raw(draft), 2, 'aye');
+  const outline = enrichStage2Outline(parsed, 'realistic_film');
+  assert.deepEqual(outline.characters.map(item => [item.id, item.name]), [['CHR_01', 'Aye'], ['CHR_02', 'Bo']]);
+  assert.deepEqual(outline.locations.map(item => [item.id, item.name]), [['LOC_01', 'Old Harbor'], ['LOC_02', 'Cliff Path']]);
+  assert.deepEqual(outline.world_rule, ['The lantern appears near the harbor.', 'Fog hides the signal.']);
+  assert.deepEqual(outline.chapters[0].chars, ['AYE', 'Bo']);
+  assert.equal(outline.ending_direction, 'The harbor community cooperates.');
+  assert.equal(outline.chapters[0].title, 'The First Light');
+  assert.equal(outline.chapters[0].summary, 'Aye notices the lantern.');
+  assert.equal(outline.chapters[0].turn, 'Aye decides to investigate.');
+  for (const code of ['DUPLICATE_CHARACTER', 'DUPLICATE_LOCATION', 'DUPLICATE_WORLD_RULE', 'DUPLICATE_CHAPTER_CHARACTER'] as const) {
+    assert.ok(outline.warnings.some(warning => warning.code === code), 'expected ' + code + ' warning');
+  }
+  assert.equal(outline.warnings.filter(warning => warning.code === 'DUPLICATE_CHAPTER_CHARACTER').length, 2);
+});
+
 test('Stage 2 attaches the selected fixed visual preset after parsing, not from model JSON', () => {
   const draft = validateStage2OutlineJson(raw(), 2);
   const outline = enrichStage2Outline(draft, 'dark_2d_anime');

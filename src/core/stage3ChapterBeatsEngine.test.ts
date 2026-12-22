@@ -77,6 +77,14 @@ test('Stage 3 normalizes mismatched beat IDs to deterministic chapter/index IDs'
   }
 });
 
+test('Stage 3 deduplicates duplicate beat character IDs in first-seen order', () => {
+  const beats = makeBeats();
+  beats[0].characterIds = ['CHR_02', 'CHR_01', 'CHR_02', 'CHR_01'];
+  const result = validateStage3ChapterBeatsJson(json(beats), baseInput);
+  assert.equal(result.success, true);
+  if (result.success) assert.deepEqual(result.data.beats[0].characterIds, ['CHR_02', 'CHR_01']);
+});
+
 test('Stage 3 rejects unknown location and character IDs', () => {
   const beats = makeBeats();
   beats[0].locationId = 'LOC_99';

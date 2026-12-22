@@ -50,6 +50,7 @@ export interface Stage2OutlineDraft {
   characters: Stage2CharacterDraft[];
   locations?: Stage2LocationDraft[];
   chapters: Stage2ChapterDraft[];
+  normalizationWarnings?: Stage2OutlineWarning[];
 }
 
 export interface Stage2Character extends Stage2CharacterDraft {
@@ -61,7 +62,7 @@ export interface Stage2Location extends Stage2LocationDraft {
 }
 
 export interface Stage2OutlineWarning {
-  code: 'TOO_MANY_WORLD_RULES' | 'UNKNOWN_CHARACTER' | 'UNKNOWN_LOCATION';
+  code: 'TOO_MANY_WORLD_RULES' | 'UNKNOWN_CHARACTER' | 'UNKNOWN_LOCATION' | 'DUPLICATE_CHARACTER' | 'DUPLICATE_LOCATION' | 'DUPLICATE_WORLD_RULE' | 'DUPLICATE_CHAPTER_CHARACTER';
   message: string;
   chapter?: number;
   value?: string;
@@ -132,11 +133,25 @@ function requiredString(record: Record<string, unknown>, key: string, path: stri
   if (typeof value !== 'string') {
     throw new Stage2OutlineValidationError(`${path}.${key} must be a string.`);
   }
-  const trimmed = value.trim();
+  const trimmed = value.trim().replace(/\s+/g, ' ');
   if (!trimmed) {
     throw new Stage2OutlineValidationError(`${path}.${key} must be non-empty.`);
   }
   return trimmed;
+}
+
+function normalizeText(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+function dedupeByNormalizedText<T>(items: T[], getText: (item: T) => string): { items: T[]; duplicates: string[] } {
+  const seen = new Set<string>(), unique: T[] = [], duplicates: string[] = [];
+  for (const item of items) {
+    const key = normalizeText(getText(item));
+    if (seen.has(key)) duplicates.push(getText(item));
+    else { seen.add(key); unique.push(item); }
+  }
+  return { items: unique, duplicates };
 }
 
 function requiredObjectArray(
@@ -183,12 +198,19 @@ export function validateStage2OutlineJson(
   if (parsed.world_rule.length === 0) {
     throw new Stage2OutlineValidationError('outline.world_rule must contain at least one rule.');
   }
-  const world_rule = parsed.world_rule.map((rule, index) => {
-    if (typeof rule !== 'string' || !rule.trim()) {
-      throw new Stage2OutlineValidationError(`outline.world_rule[${index}] must be a non-empty string.`);
+  const parsedWorldRules = parsed.world_rule.map((rule, index) => {
+    if (typeof rule !== 'string' || !normalizeText(rule)) {
+      throw new Stage2OutlineValidationError("outline.world_rule[" + index + "] must be a non-empty string.");
     }
-    return rule.trim();
+    return rule.trim().replace(/\s+/g, ' ');
   });
+  const worldRuleResult = dedupeByNormalizedText(parsedWorldRules, rule => rule);
+  const world_rule = worldRuleResult.items;
+  const normalizationWarnings: Stage2OutlineWarning[] = worldRuleResult.duplicates.map(value => ({
+    code: 'DUPLICATE_WORLD_RULE', message: 'Duplicate world rule was removed; kept the first occurrence: "' + value + '".', value,
+  }));
+
+  const characterRecords =
 
   const characterRecords = requiredObjectArray(parsed.characters, 'outline.characters');
   if (characterRecords.length < 1) {
@@ -197,21 +219,37 @@ export function validateStage2OutlineJson(
       false,
     );
   }
-  const characters = characterRecords.map((record, index) => ({
-    name: requiredString(record, 'name', `outline.characters[${index}]`),
-    role: requiredString(record, 'role', `outline.characters[${index}]`),
-    visual_lock: requiredString(record, 'visual_lock', `outline.characters[${index}]`).replace(/\s+/g, ' ').trim(),
-    voice_tone: requiredString(record, 'voice_tone', `outline.characters[${index}]`),
+  const parsedCharacters = characterRecords.map((record, index) => ({
+    name: requiredString(record, 'name', 'outline.characters[' + index + ']'),
+    role: requiredString(record, 'role', 'outline.characters[' + index + ']'),
+    visual_lock: requiredString(record, 'visual_lock', 'outline.characters[' + index + ']'),
+    voice_tone: requiredString(record, 'voice_tone', 'outline.characters[' + index + ']'),
   }));
+  const characterResult = dedupeByNormalizedText(parsedCharacters, character => character.name);
+  const characters = characterResult.items;
+  normalizationWarnings.push(...characterResult.duplicates.map(value => ({
+    code: 'DUPLICATE_CHARACTER' as const, message: 'Duplicate character name was removed; kept the first occurrence: "' + value + '".', value,
+  })));
+  if (characters.length < 1) throw new Stage2OutlineValidationError('outline.characters must contain at least one character.', false);
+
+  const locationRecords =
 
   const locationRecords = requiredObjectArray(parsed.locations, 'outline.locations');
   if (locationRecords.length < 1) throw new Stage2OutlineValidationError('outline.locations must contain at least one location.', false);
-  const locations: Stage2LocationDraft[] = locationRecords.map((record, index) => ({
-    name: requiredString(record, 'name', `outline.locations[${index}]`),
-    visual_lock: requiredString(record, 'visual_lock', `outline.locations[${index}]`).replace(/\s+/g, ' ').trim(),
+  const parsedLocations: Stage2LocationDraft[] = locationRecords.map((record, index) => ({
+    name: requiredString(record, 'name', 'outline.locations[' + index + ']'),
+    visual_lock: requiredString(record, 'visual_lock', 'outline.locations[' + index + ']'),
   }));
+  const locationResult = dedupeByNormalizedText(parsedLocations, location => location.name);
+  const locations = locationResult.items;
+  normalizationWarnings.push(...locationResult.duplicates.map(value => ({
+    code: 'DUPLICATE_LOCATION' as const, message: 'Duplicate location name was removed; kept the first occurrence: "' + value + '".', value,
+  })));
+  if (locations.length < 1) throw new Stage2OutlineValidationError('outline.locations must contain at least one location.', false);
 
-  if (protagonistName?.trim() && !characters.some(character => character.name.trim().toLocaleLowerCase() === protagonistName.trim().toLocaleLowerCase())) throw new Stage2OutlineValidationError(`outline.characters must preserve Stage 1 protagonist "${protagonistName}".`, false);
+  if (protagonistName?.trim() && !characters.some(character => normalizeText(character.name) === normalizeText(protagonistName))) throw new Stage2OutlineValidationError('outline.characters must preserve Stage 1 protagonist "' + protagonistName + '".', false);
+
+  const chapterRecords =
 
   const chapterRecords = requiredObjectArray(parsed.chapters, 'outline.chapters');
   if (chapterRecords.length !== targetChapters) {
@@ -243,14 +281,21 @@ export function validateStage2OutlineJson(
     if (!Array.isArray(record.chars)) {
       throw new Stage2OutlineValidationError(`outline.chapters[${index}].chars must be an array.`);
     }
-    const chars = record.chars.map((name, charIndex) => {
-      if (typeof name !== 'string' || !name.trim()) {
-        throw new Stage2OutlineValidationError(
-          `outline.chapters[${index}].chars[${charIndex}] must be a non-empty string.`,
-        );
+    const parsedChars = record.chars.map((name, charIndex) => {
+      if (typeof name !== 'string' || !normalizeText(name)) {
+        throw new Stage2OutlineValidationError('outline.chapters[' + index + '].chars[' + charIndex + '] must be a non-empty string.');
       }
-      return name.trim();
+      return name.trim().replace(/\s+/g, ' ');
     });
+    const chapterCharResult = dedupeByNormalizedText(parsedChars, name => name);
+    const chars = chapterCharResult.items;
+    normalizationWarnings.push(...chapterCharResult.duplicates.map(value => ({
+      code: 'DUPLICATE_CHAPTER_CHARACTER' as const,
+      message: 'Duplicate character reference was removed from chapter ' + record.ch + ': "' + value + '".',
+      chapter: record.ch as number, value,
+    })));
+
+    return {
 
     return {
       ch: record.ch,
@@ -262,9 +307,13 @@ export function validateStage2OutlineJson(
     };
   });
 
-  const knownLocations=new Set(locations.map(location=>location.name.trim().toLocaleLowerCase().replace(/\s+/g,' ')));
-  for(const chapter of chapters){const key=chapter.loc.trim().toLocaleLowerCase().replace(/\s+/g,' ');if(!knownLocations.has(key))throw new Stage2OutlineValidationError(`Chapter ${chapter.ch} references location "${chapter.loc}" absent from outline.locations.`,false);}
-  return { ending_direction, world_rule, characters, locations, chapters };
+  const knownLocations = new Set(locations.map(location => normalizeText(location.name)));
+  for (const chapter of chapters) {
+    if (!knownLocations.has(normalizeText(chapter.loc))) {
+      throw new Stage2OutlineValidationError('Chapter ' + chapter.ch + ' references location "' + chapter.loc + '" absent from outline.locations.', false);
+    }
+  }
+  return { ending_direction, world_rule, characters, locations, chapters, normalizationWarnings };
 }
 
 /** Assigns stable, deterministic IDs after parsing; model output never supplies IDs. */
@@ -352,11 +401,12 @@ function collectReferenceWarnings(draft: Stage2OutlineDraft): Stage2OutlineWarni
     });
   }
 
-  const knownCharacters = new Set(draft.characters.map((character) => character.name));
-  const knownLocations = new Set((draft.locations ?? []).map((location) => location.name));
+  warnings.push(...(draft.normalizationWarnings ?? []));
+  const knownCharacters = new Set(draft.characters.map(character => normalizeText(character.name)));
+  const knownLocations = new Set((draft.locations ?? []).map(location => normalizeText(location.name)));
   for (const chapter of draft.chapters) {
     for (const name of chapter.chars) {
-      if (!knownCharacters.has(name)) {
+      if (!knownCharacters.has(normalizeText(name))) {
         warnings.push({
           code: 'UNKNOWN_CHARACTER',
           message: `Chapter ${chapter.ch} references unknown character "${name}".`,
@@ -365,7 +415,7 @@ function collectReferenceWarnings(draft: Stage2OutlineDraft): Stage2OutlineWarni
         });
       }
     }
-    if (!knownLocations.has(chapter.loc)) {
+    if (!knownLocations.has(normalizeText(chapter.loc))) {
       warnings.push({
         code: 'UNKNOWN_LOCATION',
         message: `Chapter ${chapter.ch} references unknown location "${chapter.loc}".`,
