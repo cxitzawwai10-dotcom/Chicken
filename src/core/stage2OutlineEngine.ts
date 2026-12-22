@@ -210,8 +210,6 @@ export function validateStage2OutlineJson(
     code: 'DUPLICATE_WORLD_RULE', message: 'Duplicate world rule was removed; kept the first occurrence: "' + value + '".', value,
   }));
 
-  const characterRecords =
-
   const characterRecords = requiredObjectArray(parsed.characters, 'outline.characters');
   if (characterRecords.length < 1) {
     throw new Stage2OutlineValidationError(
@@ -232,8 +230,6 @@ export function validateStage2OutlineJson(
   })));
   if (characters.length < 1) throw new Stage2OutlineValidationError('outline.characters must contain at least one character.', false);
 
-  const locationRecords =
-
   const locationRecords = requiredObjectArray(parsed.locations, 'outline.locations');
   if (locationRecords.length < 1) throw new Stage2OutlineValidationError('outline.locations must contain at least one location.', false);
   const parsedLocations: Stage2LocationDraft[] = locationRecords.map((record, index) => ({
@@ -248,8 +244,6 @@ export function validateStage2OutlineJson(
   if (locations.length < 1) throw new Stage2OutlineValidationError('outline.locations must contain at least one location.', false);
 
   if (protagonistName?.trim() && !characters.some(character => normalizeText(character.name) === normalizeText(protagonistName))) throw new Stage2OutlineValidationError('outline.characters must preserve Stage 1 protagonist "' + protagonistName + '".', false);
-
-  const chapterRecords =
 
   const chapterRecords = requiredObjectArray(parsed.chapters, 'outline.chapters');
   if (chapterRecords.length !== targetChapters) {
@@ -313,7 +307,7 @@ export function validateStage2OutlineJson(
       throw new Stage2OutlineValidationError('Chapter ' + chapter.ch + ' references location "' + chapter.loc + '" absent from outline.locations.', false);
     }
   }
-  return { ending_direction, world_rule, characters, locations, chapters, normalizationWarnings };
+  return { ending_direction, world_rule, characters, locations, chapters, ...(normalizationWarnings.length ? { normalizationWarnings } : {}) };
 }
 
 /** Assigns stable, deterministic IDs after parsing; model output never supplies IDs. */
@@ -321,11 +315,11 @@ export function assignStage2StableIds(
   draft: Stage2OutlineDraft,
 ): Pick<Stage2Outline, 'characters' | 'locations'> {
   return {
-    characters: draft.characters.map((character, index) => ({
+    characters: dedupeByNormalizedText(draft.characters, character => character.name).items.map((character, index) => ({
       id: `CHR_${String(index + 1).padStart(2, '0')}`,
       ...character,
     })),
-    locations: (draft.locations ?? []).map((location, index) => ({
+    locations: dedupeByNormalizedText(draft.locations ?? [], location => location.name).items.map((location, index) => ({
       id: `LOC_${String(index + 1).padStart(2, '0')}`,
       ...location,
     })),
