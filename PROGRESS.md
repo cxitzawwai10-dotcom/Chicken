@@ -319,3 +319,14 @@ Last 5 commits on main:
 - Live API calls: 0 during implementation. Workflow was not dispatched for live generation.
 - Validation: Stage 3 Preflight Run 50835743474 passed TypeScript and the existing Stage 1/2/3 unit-test suites. The dedicated global-cap mock test is now added to the same preflight workflow for direct execution on this follow-up commit.
 - Next: Review the preflight result; only separately authorized manual dispatch with run_live_e2e=true may perform the five-call live chain.
+
+
+## Stage 4 — Chapter Blueprint
+
+- Base: PR #263 HEAD `0e5cf88cbdd1bd60e12b633857feebdc8221920d`; implementation branch: `feat/stage4-chapter-blueprint`.
+- Added `mapStage3ChapterToStage4Input()`: carries the current chapter's Stage 3 beats, Stage 2 `world_rule`, and only the Stage 2 characters/locations referenced by those beats; Chapter 1 forces `prevStateOut: null`.
+- Added Stage 4 prompt and JSON validator for `chapterNumber`, one-line `state_in` / `state_out`, sequential scene IDs, visual-only actions, and ID-safe locations, characters, and dialogue speakers. Character IDs and props are normalized and deduplicated in first-seen order.
+- Added mock-only regression tests for mapper filtering, Chapter 1 continuity, valid output, unknown location/character/speaker rejection, internal-monologue rejection, and state/schema checks.
+- No Google AI Studio, live provider API calls, or external generation calls were used.
+- **Validation:** GitHub CI pending; exact test pass count and CI run ID will be recorded after the PR checks complete.
+- **Next:** Verify TypeScript and Stage 4 unit tests in PR CI; resolve any failures before acceptance.
