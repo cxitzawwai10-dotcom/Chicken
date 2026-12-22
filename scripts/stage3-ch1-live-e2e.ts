@@ -151,7 +151,7 @@ async function main(): Promise<void> {
   let parsedBeats: unknown[] = [];
   let diagnostics: unknown[] = [];
   let input = createInput(STORY_CONTEXT, STAGE2_CHAPTER, STAGE2_OUTLINE);
-  let seedSource = 'inline mock fixture (no seed path configured)';
+  let seedSource = process.env.STAGE3_SEED_ARTIFACT?.trim() || 'inline mock fixture (no seed path configured)';
 
   try {
     const loaded = await loadInput();
@@ -277,7 +277,7 @@ async function main(): Promise<void> {
         model: MODEL,
         providerModel,
         providerId,
-        fixture: 'fixed Stage 2 chapter fixture',
+        seedSource,
       },
       usage,
       telemetry: {
