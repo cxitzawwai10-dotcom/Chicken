@@ -27,42 +27,11 @@ on:
         type: string
         default: ''
 
-  push:
-    branches:
-      - feat/story-pipeline-integration
-    paths:
-      - .github/workflows/stage3-live-e2e.yml
-
 permissions:
   contents: read
   actions: read
 
 jobs:
-  freemodel-sse-probe:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/story-pipeline-integration'
-    name: One-call FreeModel SSE capability probe
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Checkout selected branch
-        uses: actions/checkout@v4
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-      - name: Run one bounded SSE probe
-        env:
-          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
-        run: bun scripts/freemodel-sse-probe.ts
-      - name: Upload SSE probe evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: freemodel-sse-probe
-          path: artifacts/freemodel-sse-probe/
-          if-no-files-found: error
-          retention-days: 7
-
   stage3-live-e2e:
     if: github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true
     name: Stage 3 Chapter ${{ inputs.chapter }} One-Call Live E2E
