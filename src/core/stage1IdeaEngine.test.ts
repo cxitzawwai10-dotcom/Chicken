@@ -101,6 +101,7 @@ test('Stage 1 preserves an explicitly supplied character name in its naming inst
   const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint: hint });
   assert.ok(prompt.includes(hint));
   assert.match(prompt, /preserve that name exactly as written/);
+  assert.ok(!prompt.includes('Story guardrail:'));
   assert.ok(!prompt.includes('Creative seed (inspiration only):'));
   assert.ok(!prompt.includes('Title style:'));
 });
@@ -286,6 +287,9 @@ test('Stage 1 Call A prompt enforces five distinct dimensions and includes compa
   });
   assert.match(prompt, /exactly FIVE distinct/);
   assert.match(prompt, /mutually different genres, settings\/locations, protagonist names, and core conflicts/);
+  assert.match(prompt, /generally 2-3 syllables/);
+  assert.match(prompt, /avoid bare single-syllable names/);
+  assert.match(prompt, /Preserve any explicitly supplied name exactly/);
   assert.match(prompt, /Old title/);
   assert.match(prompt, /Old name/);
   assert.match(prompt, /Old motif/);
