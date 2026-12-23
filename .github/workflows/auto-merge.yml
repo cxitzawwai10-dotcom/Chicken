@@ -61,6 +61,7 @@ jobs:
             });
 
             const candidates = pullRequests.filter(pr =>
+              pr.draft !== true &&
               pr.head.sha === run.head_sha &&
               pr.base.ref === "main" &&
               pr.head.ref !== "chore/smoke-test-autofix"
