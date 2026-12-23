@@ -328,7 +328,7 @@ Last 5 commits on main:
 - Added Stage 4 prompt and JSON validator for `chapterNumber`, one-line `state_in` / `state_out`, sequential scene IDs, and ID-safe locations, characters, and dialogue speakers. Character IDs and props are normalized and deduplicated in first-seen order.
 - Follow-up fix removes keyword-based `NON_VISUAL_ACTION` hard-fails; visual/observable action-only guidance remains in the prompt. Sensory physical action such as “Aye feels the cold rope against her hand” is accepted.
 - Prompt regression now asserts explicit prohibition of camera angles, lenses, shot durations, and 8-second video rules. Additional tests preserve hard-fails for unknown IDs, speakers absent from a scene, and non-sequential scene IDs.
-- Stage 4 unit test file now contains 11 cases. No Google AI Studio, live provider API calls, or external generation calls were used.
+- Stage 4 unit test file now contains 12 cases (including the new prompt blocking/reaction/state_out contract test). No Google AI Studio, live provider API calls, or external generation calls were used.
 - **Validation:** Previous CI #2063 failed on the prompt assertion; TypeScript passed, 669/670 total tests passed, and Android build passed. Updated-head CI is pending; record exact final TypeScript, full test, Web, and Android results after completion.
 - **Next:** Verify CI for the updated PR #264 head; keep PR #263 untouched and both PRs open/draft.
 
