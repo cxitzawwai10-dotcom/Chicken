@@ -142,7 +142,7 @@ export function buildStage4ChapterBlueprintPrompt(input: Stage4ChapterBlueprintI
     'Show each character’s reaction through visible body language and facial cues (for example, a flinch, held breath, tightened grip, turned gaze, or changed posture). Translate internal feelings into observable behavior; do not use mental monologue or describe private thoughts.',
     'Keep each scene action concise and filmable. Preserve chronological cause-and-effect, character presence, location, and prop continuity. Weave the beat’s soundCue naturally into the physical action where applicable; do not add unsupported sounds.',
     'state_in and state_out must each be one concise line describing the chapter boundary state. Chapter 1 has no previous state_out; for later chapters, carry the supplied previous chapter state_out forward without resetting established character or prop continuity.',
-    'state_out must state the ending location and immediate physical/status condition of every active character, plus any important prop ownership or handoff change, in one concise line. Keep it specific enough to serve unchanged as the next chapter’s prevStateOut.'
+    'state_out must state the ending location and immediate physical/status condition of every active character, plus any important prop ownership or handoff change, in one concise line. Keep it specific enough to serve unchanged as the next chapter’s prevStateOut.',
     'Normalize repeated characterIds and props by keeping the first occurrence. Use concise dialogue and tone.',
     'Do not include camera angles, lenses, shot durations, 8-second video rules, or video-generation prompt instructions.',
     'Return strict JSON only. No Markdown fences or explanatory text.',
