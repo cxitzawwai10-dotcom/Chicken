@@ -1,11 +1,6 @@
 name: Stage 4 Chapter 1 Live Smoke Test
 
 on:
-  push:
-    branches:
-      - feat/stage4-chapter-blueprint
-    paths:
-      - .github/workflows/stage4-ch1-live-smoke.yml
   workflow_dispatch:
     inputs:
       confirm_live_test:
@@ -31,17 +26,12 @@ jobs:
         id: confirm
         shell: bash
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           CONFIRM_LIVE_TEST: ${{ inputs.confirm_live_test }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "push" && "$COMMIT_MESSAGE" == *"[run-s4-smoke]"* ]]; then
+          if [[ "$CONFIRM_LIVE_TEST" == "true" ]]; then
             echo "confirmed=true" >> "$GITHUB_OUTPUT"
-            echo "One-shot push marker confirmed; guarded job may run." >> "$GITHUB_STEP_SUMMARY"
-          elif [[ "$EVENT_NAME" == "workflow_dispatch" && "$CONFIRM_LIVE_TEST" == "true" ]]; then
-            echo "confirmed=true" >> "$GITHUB_OUTPUT"
-            echo "Manual live-test confirmation received; guarded job may run." >> "$GITHUB_STEP_SUMMARY"
+            echo "Live test explicitly confirmed; guarded job may run." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "confirmed=false" >> "$GITHUB_OUTPUT"
             echo "Live test not confirmed. Provider job skipped; zero provider calls." >> "$GITHUB_STEP_SUMMARY"
