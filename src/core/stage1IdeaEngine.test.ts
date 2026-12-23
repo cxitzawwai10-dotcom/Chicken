@@ -287,6 +287,7 @@ test('Stage 1 Call A prompt enforces five distinct dimensions and includes compa
   });
   assert.match(prompt, /exactly FIVE distinct/);
   assert.match(prompt, /mutually different genres, settings\/locations, protagonist names, and core conflicts/);
+  assert.ok(prompt.includes('Avoid defaulting to ledger, archive, records-clerk, or water-rights plots.'));
   assert.ok(prompt.includes('for Myanmar or unspecified settings, use natural Myanmar personal names in English spelling, generally 2-3 syllables'));
   assert.ok(prompt.includes("for clearly non-Myanmar settings, use clean personal names appropriate to that setting's region and culture"));
   assert.ok(prompt.includes('Avoid bare single-syllable names unless explicitly supplied.'));
