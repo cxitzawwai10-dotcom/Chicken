@@ -2,9 +2,6 @@
 name: Story Pipeline Integration E2E
 
 on:
-  push:
-    branches:
-      - feat/story-pipeline-integration
   workflow_dispatch:
     inputs:
       run_live_e2e:

@@ -30,9 +30,10 @@ const STAGE2_CHAPTER: Stage2ChapterForStage3 = {
 };
 
 const STAGE2_OUTLINE: Stage2OutlineForStage3 = {
+  world_rule: ['The blackout hides movement but does not silence the creek.'],
   characters: [
-    { id: 'CHR_01', name: 'Thandar' },
-    { id: 'CHR_02', name: 'Hnin Wai' },
+    { id: 'CHR_01', name: 'Thandar', role: 'protagonist' },
+    { id: 'CHR_02', name: 'Hnin Wai', role: 'co-protagonist' },
   ],
   locations: [
     { id: 'LOC_01', name: 'Pazundaung Creek Ferry Landing' },

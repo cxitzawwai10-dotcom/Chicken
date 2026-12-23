@@ -23,7 +23,8 @@ function makeSeed() {
     validated: {
       stage1Idea: { title: 'The Glasshouse Map', genre_tone: 'Noir mystery' },
       stage2Outline: {
-        characters: [{ id: 'CHR_01', name: 'Khin Maung' }],
+        world_rule: ['The conservatory roof state changes only through described work or weather.'],
+        characters: [{ id: 'CHR_01', name: 'Khin Maung', role: 'surveyor' }],
         locations: [
           { id: 'LOC_02', name: 'Drafting Room' },
           { id: 'LOC_03', name: 'The Iron-and-Glass Conservatory' },

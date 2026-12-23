@@ -19,6 +19,8 @@ export interface Stage3ChapterBeatsInput {
   chapter: Stage3Chapter;
   allowedCharacters: string[];
   allowedLocations: string[];
+  world_rule: string[];
+  characterRoles: Record<string, string>;
   /** Optional stable-ID-to-display-name mappings; output references remain ID-only. */
   characterNames?: Record<string, string>;
   locationNames?: Record<string, string>;
@@ -84,8 +86,9 @@ export function buildStage3ChapterBeatsPrompt(input: Stage3ChapterBeatsInput): s
     'Generate chapter beats for exactly one chapter. This is one model request for one chapter only.',
     'Treat the supplied story context, chapter fields, allowed IDs, and previous chapter ending as locked input. Do not add story facts.',
     `Story context: ${JSON.stringify(input.storyContext)}`,
+    `Stage 2 world_rule (locked): ${JSON.stringify(input.world_rule)}`,
     `Chapter: ${JSON.stringify(input.chapter)}`,
-    `Allowed Characters:\n${input.allowedCharacters.map((id) => `${id}: ${input.characterNames?.[id] ?? id}`).join('\n')}`,
+    `Allowed Characters (stable ID, canonical name, and Stage 2 role):\n${input.allowedCharacters.map((id) => `${id}: ${input.characterNames?.[id] ?? id} (role: ${input.characterRoles[id]})`).join('\n')}`,
     `Allowed Locations:\n${input.allowedLocations.map((id) => `${id}: ${input.locationNames?.[id] ?? id}`).join('\n')}`,
     `Previous chapter ending: ${JSON.stringify(input.previousChapterEnding)}`,
     'Return one strict JSON object with exactly one key, beats. beats must contain 8 to 12 chronological beat objects.',
@@ -96,7 +99,7 @@ export function buildStage3ChapterBeatsPrompt(input: Stage3ChapterBeatsInput): s
     'Preserve chronology, physical continuity, prop ownership, and cause-and-effect. Do not teleport characters or move between locations without a described transition.',
     'Use subtext: characters hide, hesitate, or lie through silence and physical gestures.',
     'Keep physical prop handoffs exact: make clear who holds each prop at every beat.',
-    'Follow each character’s exact identity, role, and pronouns from the supplied S2 character data; never infer or change them. If a detail is not supplied, do not guess.',
+    'Follow each character’s exact identity and role from the supplied Stage 2 character data; never infer or change them. If a detail is not supplied, do not guess.',
     'Allow small natural dialogue and action details, but do not invent major unestablished incidents, injuries, or anomalies/damage to key props; every major event must be supported by S1/S2 canon.',
     'In the final beat(s), clearly state the ending physical position and status of key characters, animals, and core props so the next chapter’s opening is unambiguous.',
     'Keep props and sound cues true to the story’s era and setting.',
@@ -137,6 +140,12 @@ export function validateStage3ChapterBeatsInput(
   }
   if (!Array.isArray(input.allowedLocations) || input.allowedLocations.some((id) => !/^LOC_\d{2,}$/.test(id))) {
     diagnostics.push({ code: 'INVALID_INPUT', field: 'allowedLocations', message: 'allowedLocations must contain only stable LOC_xx IDs.' });
+  }
+  if (!Array.isArray(input.world_rule) || input.world_rule.length === 0 || input.world_rule.some((rule) => !nonEmpty(rule))) {
+    diagnostics.push({ code: 'INVALID_INPUT', field: 'world_rule', message: 'world_rule must contain at least one non-empty Stage 2 canon rule.' });
+  }
+  if (!isRecord(input.characterRoles) || (Array.isArray(input.allowedCharacters) && input.allowedCharacters.some((id) => !nonEmpty(input.characterRoles[id])))) {
+    diagnostics.push({ code: 'INVALID_INPUT', field: 'characterRoles', message: 'characterRoles must contain a non-empty Stage 2 role for every allowed character ID.' });
   }
   if (Array.isArray(input.allowedCharacters) && new Set(input.allowedCharacters).size !== input.allowedCharacters.length) {
     diagnostics.push({ code: 'INVALID_INPUT', field: 'allowedCharacters', message: 'allowedCharacters must not contain duplicate IDs.' });
@@ -247,7 +256,8 @@ export interface Stage2ChapterForStage3 {
 }
 
 export interface Stage2OutlineForStage3 {
-  characters: Array<{ id: string; name: string }>;
+  world_rule: string[];
+  characters: Array<{ id: string; name: string; role: string }>;
   locations: Array<{ id: string; name: string }>;
 }
 
@@ -264,6 +274,8 @@ export function mapStage2ChapterToStage3Input(
 ): Stage3ChapterBeatsInput {
   const key=(name:string)=>name.trim().replace(/\s+/g,' ').toLocaleLowerCase();
   const makeMap=(items:Array<{id:string;name:string}>,kind:string)=>{const map=new Map<string,string>();for(const item of items){const normalized=key(item.name);if(!normalized||map.has(normalized))throw new Error(`Stage 2 outline contains duplicate normalized ${kind} names: "${item.name}".`);map.set(normalized,item.id);}return map;};
+  if (!Array.isArray(outline.world_rule) || outline.world_rule.length === 0 || outline.world_rule.some((rule) => !nonEmpty(rule))) throw new Error('Stage 2 outline must provide non-empty world_rule canon.');
+  if (outline.characters.some((character) => !nonEmpty(character.role))) throw new Error('Stage 2 outline must provide a non-empty role for every character.');
   const characterByName=makeMap(outline.characters,'character'),locationByName=makeMap(outline.locations,'location');
   const allowedCharacters=chapter.chars.map(name=>characterByName.get(key(name))),locationId=locationByName.get(key(chapter.loc));
   if(allowedCharacters.some(id=>!id)||!locationId){const missing=chapter.chars.filter(name=>!characterByName.has(key(name)));throw new Error(`Stage 2 chapter references missing stable Stage 2 IDs: ${[...missing,...(!locationId?[chapter.loc]:[])].join(', ')}.`);}
@@ -277,6 +289,8 @@ export function mapStage2ChapterToStage3Input(
     },
     allowedCharacters: allowedCharacters as string[],
     allowedLocations: [locationId],
+    world_rule: [...outline.world_rule],
+    characterRoles: Object.fromEntries((allowedCharacters as string[]).map((id) => [id, outline.characters.find((character) => character.id === id)!.role])),
     previousChapterEnding,
   };
 }

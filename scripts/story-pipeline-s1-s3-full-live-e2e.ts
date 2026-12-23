@@ -113,7 +113,7 @@ async function run(): Promise<void> {
     await save('s2', 'validation.json', { success: true, protagonist_name: selection.selectedHook.protagonist_name, chapterCount: outline.chapters.length });
 
     const storyContext = { title: idea.title, genre_tone: idea.genre_tone, visualStyleId: VISUAL_STYLE_ID };
-    const outlineForStage3: Stage2OutlineForStage3 = { characters: outline.characters.map(({ id, name }) => ({ id, name })), locations: outline.locations.map(({ id, name }) => ({ id, name })) };
+    const outlineForStage3: Stage2OutlineForStage3 = { world_rule: [...outline.world_rule], characters: outline.characters.map(({ id, name, role }) => ({ id, name, role })), locations: outline.locations.map(({ id, name }) => ({ id, name })) };
     const chapters = outline.chapters as Stage2ChapterForStage3[];
     const characterNames = Object.fromEntries(outline.characters.map(({ id, name }) => [id, name]));
     const locationNames = Object.fromEntries(outline.locations.map(({ id, name }) => [id, name]));

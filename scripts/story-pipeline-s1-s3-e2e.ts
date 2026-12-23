@@ -198,7 +198,8 @@ async function main(): Promise<void> {
       title: idea.title, genre_tone: idea.genre_tone, visualStyleId: VISUAL_STYLE_ID,
     };
     const stage2ForStage3: Stage2OutlineForStage3 = {
-      characters: outline.characters.map(({ id, name }) => ({ id, name })),
+      world_rule: [...outline.world_rule],
+      characters: outline.characters.map(({ id, name, role }) => ({ id, name, role })),
       locations: outline.locations.map(({ id, name }) => ({ id, name })),
     };
     const chapters = outline.chapters as Stage2ChapterForStage3[];

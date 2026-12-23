@@ -24,6 +24,8 @@ const baseInput: Stage3ChapterBeatsInput = {
   },
   allowedCharacters: ['CHR_01', 'CHR_02'],
   allowedLocations: ['LOC_01', 'LOC_02'],
+  world_rule: ['The warning signal sounds only before a storm.'],
+  characterRoles: { CHR_01: 'harbor keeper', CHR_02: 'resident' },
   previousChapterEnding: null,
 };
 
@@ -125,7 +127,11 @@ test('Stage 3 prompt includes the one-chapter call contract and strict JSON requ
   assert.match(prompt, /Return JSON only/);
   assert.match(prompt, /Use subtext: characters hide, hesitate, or lie through silence and physical gestures\./);
   assert.match(prompt, /Keep physical prop handoffs exact: make clear who holds each prop at every beat\./);
-  assert.match(prompt, /Follow each character’s exact identity, role, and pronouns from the supplied S2 character data; never infer or change them\./);
+  assert.ok(prompt.includes('Stage 2 world_rule (locked): ["The warning signal sounds only before a storm."]'));
+  assert.ok(prompt.includes('CHR_01: CHR_01 (role: harbor keeper)'));
+  assert.ok(prompt.includes('CHR_02: CHR_02 (role: resident)'));
+  assert.match(prompt, /Follow each character’s exact identity and role from the supplied Stage 2 character data/);
+  assert.doesNotMatch(prompt, /pronouns/i);
   assert.match(prompt, /Allow small natural dialogue and action details, but do not invent major unestablished incidents, injuries, or anomalies\/damage to key props/);
   assert.match(prompt, /In the final beat\(s\), clearly state the ending physical position and status of key characters, animals, and core props so the next chapter’s opening is unambiguous\./);
   assert.match(prompt, /Keep props and sound cues true to the story’s era and setting\./);
@@ -141,7 +147,7 @@ test('Stage 3 prompt renders optional ID-to-name mappings while keeping output r
     locationNames: { LOC_01: 'Pazundaung Creek Ferry Landing' },
   };
   const prompt = buildStage3ChapterBeatsPrompt(mappedInput);
-  assert.ok(prompt.includes('Allowed Characters:\nCHR_01: Thandar\nCHR_02: Hnin Wai'));
+  assert.ok(prompt.includes('Allowed Characters (stable ID, canonical name, and Stage 2 role):\nCHR_01: Thandar (role: harbor keeper)\nCHR_02: Hnin Wai (role: resident)'));
   assert.ok(prompt.includes('Allowed Locations:\nLOC_01: Pazundaung Creek Ferry Landing'));
   assert.match(prompt, /characterIds/);
   assert.match(prompt, /locationId/);
@@ -151,11 +157,11 @@ test('Stage 3 prompt renders optional ID-to-name mappings while keeping output r
 test('Stage 2 to Stage 3 normalizes names and rejects missing or duplicate normalized names',()=>{
  const story={title:'The Quiet Signal',genre_tone:'Mystery drama',visualStyleId:'dark_2d_anime'};
  const chapter={ch:2,title:'A Shared Watch',summary:'Residents organize a night watch.',turn:'They agree to share the signal.',chars:[' aye   MYINT '],loc:' OLD  HARBOR '};
- const outline={characters:[{id:'CHR_01',name:'Aye Myint'}],locations:[{id:'LOC_01',name:'Old Harbor'}]};
+ const outline={world_rule:['The signal is heard only before storms.'],characters:[{id:'CHR_01',name:'Aye Myint',role:'harbor keeper'}],locations:[{id:'LOC_01',name:'Old Harbor'}]};
  const mapped=mapStage2ChapterToStage3Input(story,chapter,outline,'Prior ending.');
  assert.deepEqual(mapped.allowedCharacters,['CHR_01']);assert.deepEqual(mapped.allowedLocations,['LOC_01']);
  assert.throws(()=>mapStage2ChapterToStage3Input(story,{...chapter,chars:['Unknown']},outline,'Prior ending.'),/missing stable Stage 2 IDs/);
- assert.throws(()=>mapStage2ChapterToStage3Input(story,chapter,{...outline,characters:[...outline.characters,{id:'CHR_02',name:' AYE MYINT '}]},'Prior ending.'),/duplicate normalized character names/);
+ assert.throws(()=>mapStage2ChapterToStage3Input(story,chapter,{...outline,characters:[...outline.characters,{id:'CHR_02',name:' AYE MYINT ',role:'duplicate'}]},'Prior ending.'),/duplicate normalized character names/);
 });
 
 test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing references', () => {
@@ -170,12 +176,15 @@ test('Stage 2 chapter and stable IDs map into Stage 3 input without inventing re
       loc: 'Old Harbor',
     },
     {
-      characters: [{ id: 'CHR_01', name: 'Aye' }, { id: 'CHR_02', name: 'Bo' }],
+      world_rule: ['The signal is heard only before storms.'],
+      characters: [{ id: 'CHR_01', name: 'Aye', role: 'keeper' }, { id: 'CHR_02', name: 'Bo', role: 'ferryman' }],
       locations: [{ id: 'LOC_01', name: 'Old Harbor' }],
     },
     'The keeper secured the lantern before dawn.',
   );
   assert.deepEqual(input.allowedCharacters, ['CHR_01', 'CHR_02']);
+  assert.deepEqual(input.world_rule, ['The signal is heard only before storms.']);
+  assert.deepEqual(input.characterRoles, { CHR_01: 'keeper', CHR_02: 'ferryman' });
   assert.deepEqual(input.allowedLocations, ['LOC_01']);
   assert.equal(input.chapter.chapterNumber, 2);
   assert.equal(input.chapter.turn, 'They agree to share the signal.');

@@ -37,7 +37,8 @@ interface SeedArtifact {
   validated: {
     stage1Idea: { title: string; genre_tone: string };
     stage2Outline: {
-      characters: Array<{ id: string; name: string }>;
+      world_rule: string[];
+      characters: Array<{ id: string; name: string; role: string }>;
       locations: Array<{ id: string; name: string }>;
       chapters: Stage2ChapterForStage3[];
     };
@@ -110,7 +111,8 @@ export function createSeedCheckpoint(seed: SeedArtifact, seedRunId: number, sour
       visualStyleId: 'dark_2d_anime',
     },
     outline: {
-      characters: outline.characters.map(({ id, name }) => ({ id, name })),
+      world_rule: [...outline.world_rule],
+      characters: outline.characters.map(({ id, name, role }) => ({ id, name, role })),
       locations: outline.locations.map(({ id, name }) => ({ id, name })),
     },
     chapters: {

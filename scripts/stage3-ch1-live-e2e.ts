@@ -31,9 +31,10 @@ const STAGE2_CHAPTER: Stage2ChapterForStage3 = {
 };
 
 const STAGE2_OUTLINE: Stage2OutlineForStage3 = {
+  world_rule: ['The blackout hides movement but does not silence the creek.'],
   characters: [
-    { id: 'CHR_01', name: 'Thandar' },
-    { id: 'CHR_02', name: 'Hnin Wai' },
+    { id: 'CHR_01', name: 'Thandar', role: 'protagonist' },
+    { id: 'CHR_02', name: 'Hnin Wai', role: 'co-protagonist' },
   ],
   locations: [
     { id: 'LOC_01', name: 'Pazundaung Creek Ferry Landing' },
@@ -44,7 +45,8 @@ interface SeedArtifact {
   validated?: {
     stage1Idea?: { title?: string; genre_tone?: string };
     stage2Outline?: {
-      characters?: Array<{ id: string; name: string }>;
+      world_rule?: string[];
+      characters?: Array<{ id: string; name: string; role: string }>;
       locations?: Array<{ id: string; name: string }>;
       chapters?: Stage2ChapterForStage3[];
     };
@@ -78,13 +80,14 @@ async function loadInput(): Promise<{ input: ReturnType<typeof createInput>; see
   if (!idea || typeof idea.title !== 'string' || !idea.title.trim()
     || typeof idea.genre_tone !== 'string' || !idea.genre_tone.trim()
     || !stage2 || !Array.isArray(stage2.chapters)
+    || !Array.isArray(stage2.world_rule) || !stage2.world_rule.length
     || !Array.isArray(stage2.characters) || !Array.isArray(stage2.locations)) {
     throw new Error('Seed artifact is missing validated Stage 1 idea or Stage 2 outline data.');
   }
 
   const chapter = stage2.chapters.find((item) => item.ch === 1);
   if (!chapter) throw new Error('Seed artifact is missing validated Stage 2 Chapter 1.');
-  if (!stage2.characters.every((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
+  if (!stage2.characters.every((item) => item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.role === 'string' && item.role.trim())
     || !stage2.locations.every((item) => item && typeof item.id === 'string' && typeof item.name === 'string')) {
     throw new Error('Seed artifact contains an invalid Stage 2 character or location entry.');
   }
@@ -95,6 +98,7 @@ async function loadInput(): Promise<{ input: ReturnType<typeof createInput>; see
     visualStyleId: 'dark_2d_anime',
   };
   const outline: Stage2OutlineForStage3 = {
+    world_rule: stage2.world_rule,
     characters: stage2.characters,
     locations: stage2.locations,
   };
