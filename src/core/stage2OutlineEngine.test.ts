@@ -375,8 +375,8 @@ test('Stage 2 prompt passes all six Stage 1 fields through and keeps visual styl
   assert.match(prompt,/Stage 1 hook protagonist is "Aye"/);
   assert.match(prompt, /clean canonical display name; do not bake in honorifics unless they are part of the character identity/);
   assert.match(prompt, /Format-only example \(do not copy as a required name\): \{"name":"Aye Myint"/);
-  assert.match(prompt, /When dialogue or forms of address are written, use honorifics such as U, Daw, Ko, Ma, and Maung/);
-  assert.match(prompt, /relative age and the characters’ relationship/);
+  assert.ok(!prompt.includes('When dialogue or forms of address are written'));
+  assert.ok(!prompt.includes('relative age and the characters’ relationship'));
   assert.ok(!prompt.includes('keep them out of characters[].name'));
   assert.match(prompt,/locations \(non-empty array/);
   assert.match(prompt, /Do not include IDs, visual_style/);
