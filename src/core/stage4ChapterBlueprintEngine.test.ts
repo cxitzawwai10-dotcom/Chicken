@@ -66,19 +66,19 @@ test('valid Chapter Blueprint passes and normalizes characterIds and props', () 
 });
 
 test('unknown locationId hard-fails', () => {
-  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_99', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [], props: [] }] }), makeInput());
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_99', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [], props: [], sourceBeatIds: ['CH1_B01', 'CH1_B02'] }] }), makeInput());
   assert.equal(result.success, false);
   if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_LOCATION'));
 });
 
 test('unknown characterId hard-fails', () => {
-  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_99'], action: 'Aye opens the gate.', dialogue: [], props: [] }] }), makeInput());
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_99'], action: 'Aye opens the gate.', dialogue: [], props: [], sourceBeatIds: ['CH1_B01', 'CH1_B02'] }] }), makeInput());
   assert.equal(result.success, false);
   if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_CHARACTER'));
 });
 
 test('unknown speakerId hard-fails', () => {
-  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [{ speakerId: 'CHR_99', line: 'Stop.', tone: 'urgent' }], props: [] }] }), makeInput());
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [{ speakerId: 'CHR_99', line: 'Stop.', tone: 'urgent' }], props: [], sourceBeatIds: ['CH1_B01', 'CH1_B02'] }] }), makeInput());
   assert.equal(result.success, false);
   if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_SPEAKER'));
 });
@@ -113,7 +113,7 @@ test('prompt requires concrete blocking, visible reactions, sound cues, and cont
 
 test('speaker not listed in the scene hard-fails', () => {
   const result = validateStage4ChapterBlueprintJson(makeOutput({
-    scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [{ speakerId: 'CHR_02', line: 'Stop.', tone: 'urgent' }], props: [] }],
+    scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [{ speakerId: 'CHR_02', line: 'Stop.', tone: 'urgent' }], props: [], sourceBeatIds: ['CH1_B01', 'CH1_B02'] }],
   }), makeInput());
   assert.equal(result.success, false);
   if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'SPEAKER_NOT_IN_SCENE'));
@@ -121,7 +121,7 @@ test('speaker not listed in the scene hard-fails', () => {
 
 test('non-sequential scene IDs hard-fail', () => {
   const result = validateStage4ChapterBlueprintJson(makeOutput({
-    scenes: [{ id: 'S02', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [], props: [] }],
+    scenes: [{ id: 'S02', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [], props: [], sourceBeatIds: ['CH1_B01', 'CH1_B02'] }],
   }), makeInput());
   assert.equal(result.success, false);
   if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'INVALID_SCENE_ID'));
