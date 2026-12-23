@@ -76,11 +76,11 @@ async function writeSummary(artifact: Artifact): Promise<void> {
     ...artifact.validationErrors.map((item) => `- ${item.code}: ${item.message}`),
     '',
   ];
-  await appendFile(summaryPath, lines.filter(Boolean).join('\\n') + '\\n', 'utf8');
+  await appendFile(summaryPath, lines.filter(Boolean).join('\n') + '\n', 'utf8');
 }
 
 async function saveArtifact(artifact: Artifact): Promise<void> {
-  await writeFile(outputPath, JSON.stringify(artifact, null, 2) + '\\n', 'utf8');
+  await writeFile(outputPath, JSON.stringify(artifact, null, 2) + '\n', 'utf8');
   await writeSummary(artifact);
 }
 
@@ -103,7 +103,7 @@ async function main(): Promise<void> {
 
   try {
     if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required.');
-    process.stdout.write('::add-mask::' + apiKey + '\\n');
+    process.stdout.write('::add-mask::' + apiKey + '\n');
 
     let rawOutput: string | null = null;
     let lastError = '';
@@ -184,10 +184,10 @@ async function main(): Promise<void> {
   }
 
   if (artifact.status !== 'success') {
-    process.stderr.write('Stage 4 Chapter 1 smoke test failed. See step summary and uploaded JSON artifact.\\n');
+    process.stderr.write('Stage 4 Chapter 1 smoke test failed. See step summary and uploaded JSON artifact.\n');
     process.exitCode = 1;
   } else {
-    process.stdout.write(`Stage 4 Chapter 1 smoke test passed; provider calls: ${artifact.requestCount}/${maxCalls}.\\n`);
+    process.stdout.write(`Stage 4 Chapter 1 smoke test passed; provider calls: ${artifact.requestCount}/${maxCalls}.\n`);
   }
 }
 
