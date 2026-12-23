@@ -8,9 +8,6 @@ on:
         required: true
         default: false
         type: boolean
-  push:
-    branches: [feat/stage4-chapter-blueprint]
-    paths: ['.github/workflows/stage4-ch1-live-smoke.yml']
 
 permissions:
   contents: read
@@ -30,12 +27,11 @@ jobs:
         shell: bash
         env:
           CONFIRM_LIVE_TEST: ${{ inputs.confirm_live_test }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "push" || "$CONFIRM_LIVE_TEST" == "true" ]]; then
+          if [[ "$CONFIRM_LIVE_TEST" == "true" ]]; then
             echo "confirmed=true" >> "$GITHUB_OUTPUT"
-            echo "Single authorized push smoke or explicitly confirmed manual smoke." >> "$GITHUB_STEP_SUMMARY"
+            echo "Live test explicitly confirmed; guarded job may run." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "confirmed=false" >> "$GITHUB_OUTPUT"
             echo "Live test not confirmed. Provider job skipped; zero provider calls." >> "$GITHUB_STEP_SUMMARY"
@@ -43,7 +39,7 @@ jobs:
 
   live-smoke:
     needs: [guard]
-    if: ${{ needs.guard.outputs.confirmed == 'true' && (github.event_name == 'push' || inputs.confirm_live_test == true) }}
+    if: ${{ needs.guard.outputs.confirmed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
