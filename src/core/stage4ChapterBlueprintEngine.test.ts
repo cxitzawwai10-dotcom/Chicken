@@ -94,8 +94,10 @@ test('physical sensory action passes and prompt explicitly forbids camera/video 
   assert.match(prompt, /concise, concrete, filmable physical blocking/);
   assert.match(prompt, /Do not include camera angles, lenses, shot durations, 8-second video rules/i);
   assert.match(prompt, /dialogue\[\]\.line directly in natural, performable spoken Burmese using Burmese Unicode script/i);
-  assert.match(prompt, /Avoid stiff literary or bookish phrasing/i);
-  assert.match(prompt, /keep action, state_in, state_out, and all visual descriptions in concise English/i);
+  assert.match(prompt, /context-fit honorifics such as ကို, မ, ဦး, ဒေါ်, and မောင်/i);
+  assert.match(prompt, /natural spoken pronouns and sentence endings/i);
+  assert.match(prompt, /Avoid stiff literary wording, especially ကျွန်ုပ်, သင့်အား, and ၎င်း၏/);
+  assert.match(prompt, /keep action, state_in, state_out, tone, and all visual descriptions in concise English/i);
   assert.match(prompt, /Stage 2 character voice_tone as the stable voice identity baseline/i);
   assert.match(prompt, /moment-specific emotion and delivery/i);
   assert.match(prompt, /props as an array of plain strings/i);
