@@ -95,6 +95,22 @@ test('physical sensory action passes and prompt explicitly forbids camera/video 
   assert.match(prompt, /Do not include camera angles, lenses, shot durations, 8-second video rules/i);
 });
 
+test('prompt requires concrete blocking, visible reactions, sound cues, and continuous ending state', () => {
+  const prompt = buildStage4ChapterBlueprintPrompt(makeInput());
+
+  assert.match(prompt, /position and facing/i);
+  assert.match(prompt, /steps or repositioning/i);
+  assert.match(prompt, /hand\/prop interactions/i);
+  assert.match(prompt, /visible body language and facial cues/i);
+  assert.match(prompt, /Translate internal feelings into observable behavior/i);
+  assert.match(prompt, /soundCue naturally into the physical action/i);
+  assert.match(prompt, /ending location and immediate physical\/status condition of every active character/i);
+  assert.match(prompt, /prop ownership or handoff change/i);
+  assert.match(prompt, /next chapter.s prevStateOut/i);
+  assert.match(prompt, /Do not merely restate the Stage 3 beat verbatim/i);
+  assert.match(prompt, /Do not include camera angles, lenses, shot durations, 8-second video rules/i);
+});
+
 test('speaker not listed in the scene hard-fails', () => {
   const result = validateStage4ChapterBlueprintJson(makeOutput({
     scenes: [{ id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Aye opens the gate.', dialogue: [{ speakerId: 'CHR_02', line: 'Stop.', tone: 'urgent' }], props: [] }],
