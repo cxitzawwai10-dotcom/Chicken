@@ -146,23 +146,23 @@ async function main(): Promise<void> {
           throw new Error(lastError);
         }
 
-        const envelope = JSON.parse(responseText) as {
+        const payload = JSON.parse(responseText) as {
           choices?: Array<{ message?: { content?: unknown } }>;
           usage?: Record<string, unknown> | null;
         };
-        const content = envelope.choices?.[0]?.message?.content;
+        artifact.rawUsage = payload.usage ?? null;
+        if (payload.usage) {
+          artifact.tokenUsage = {
+            prompt_tokens: numeric(payload.usage.prompt_tokens),
+            completion_tokens: numeric(payload.usage.completion_tokens),
+            total_tokens: numeric(payload.usage.total_tokens),
+          };
+        }
+        const content = payload.choices?.[0]?.message?.content;
         if (typeof content !== 'string' || !content.trim()) {
           throw new Error('Provider returned no textual Stage 4 content.');
         }
         rawOutput = content;
-        artifact.rawUsage = envelope.usage ?? null;
-        if (envelope.usage) {
-          artifact.tokenUsage = {
-            prompt_tokens: numeric(envelope.usage.prompt_tokens),
-            completion_tokens: numeric(envelope.usage.completion_tokens),
-            total_tokens: numeric(envelope.usage.total_tokens),
-          };
-        }
         break;
       } catch (error) {
         const message = errorText(error);
