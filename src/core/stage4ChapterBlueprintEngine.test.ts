@@ -93,6 +93,16 @@ test('physical sensory action passes and prompt explicitly forbids camera/video 
   const prompt = buildStage4ChapterBlueprintPrompt(makeInput());
   assert.match(prompt, /concise, concrete, filmable physical blocking/);
   assert.match(prompt, /Do not include camera angles, lenses, shot durations, 8-second video rules/i);
+  assert.match(prompt, /dialogue\[\]\.line directly in natural, performable spoken Burmese using Burmese Unicode script/i);
+  assert.match(prompt, /Avoid stiff literary or bookish phrasing/i);
+  assert.match(prompt, /keep action, state_in, state_out, and all visual descriptions in concise English/i);
+  assert.match(prompt, /Stage 2 character voice_tone as the stable voice identity baseline/i);
+  assert.match(prompt, /moment-specific emotion and delivery/i);
+  assert.match(prompt, /props as an array of plain strings/i);
+  assert.match(prompt, /lit\/unlit/i);
+  assert.match(prompt, /held, kept, placed, or transferred/i);
+  assert.match(prompt, /scene time-of-day and lighting conditions/i);
+  assert.match(prompt, /Do not invent an unspecified prop state, time-of-day, or lighting source/i);
 });
 
 test('prompt requires concrete blocking, visible reactions, sound cues, and continuous ending state', () => {
