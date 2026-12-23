@@ -191,8 +191,10 @@ export function buildStage1IdeaPrompt(input: Stage1IdeaInput): string {
     ...(!hasUserHint ? [
       `Title style: ${TITLE_STYLES[Math.floor(Math.random() * TITLE_STYLES.length)]}.`,
     ] : []),
-    'Character naming (always apply): If the user hint explicitly supplies a character name, preserve that name exactly as written, including spelling and spacing. For every character not explicitly named in the hint, choose a natural Myanmar name in English spelling, generally 2-3 syllables (for example, Min Htet, Thiri May, Zaw Lin, Aye Chan, Kyaw Zin, or Hnin Wai; do not reuse these examples); avoid bare single-syllable names unless the user supplied them. If the hint supplies no character name, choose the protagonist name yourself. Do not reuse example names or invent honorifics as part of the canonical name.',
-    "Story guardrail: Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots. Adapt the setting with subtle, varied Myanmar-inspired geography, atmosphere, or everyday details.",
+    'Character naming (always apply): If the user hint explicitly supplies a character name, preserve that name exactly as written, including spelling and spacing. For every character not explicitly named in the hint, choose a natural Myanmar name in English spelling, generally 2-3 syllables (for example, Min Htet, Thiri May, Zaw Lin, Aye Chan, Kyaw Zin, or Hnin Wai; do not reuse these examples); avoid bare single-syllable names unless the user supplied them. If the hint supplies no character name, choose the protagonist name yourself. Do not invent honorifics as part of the canonical name.',
+    ...(!hasUserHint ? [
+      "Story guardrail: Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots. Adapt the setting with subtle, varied Myanmar-inspired geography, atmosphere, or everyday details.",
+    ] : []),
     'Avoid repeating these accepted premises: ' + (history.accepted.join(' | ') || 'none'),
     'Do not repeat these rejected premises: ' + (history.rejected.join(' | ') || 'none'),
     'Return one JSON object only, with exactly these six non-empty string fields:',
@@ -313,7 +315,7 @@ export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
     ...(input.user_hint?.trim() ? [`User hint (preserve meaning, may be Burmese): ${input.user_hint.trim()}`] : []),
     'All five candidates MUST use mutually different genres, settings/locations, protagonist names, and core conflicts.',
     'Prefer varied geography and non-waterfront locations; do not default to ports, rivers, harbors, lanterns, or tea stalls.',
-    "Avoid defaulting to ledger, archive, records-clerk, or water-rights plots. Match protagonist names and honorifics to the setting's region and ethnicity (e.g., do not use Karen 'Saw' for Chin Hills).",
+    "Avoid defaulting to ledger, archive, records-clerk, or water-rights plots. Match protagonist names and honorifics to the setting's region and ethnicity (e.g., do not use Karen 'Saw' for Chin Hills). For any protagonist not explicitly named in the user hint, choose a natural Myanmar name in English spelling, generally 2-3 syllables; avoid bare single-syllable names. Preserve any explicitly supplied name exactly.",
     'Include active physical obstacles and observable actions, not just paperwork or secret files.',
     'Each hook must be 1-2 concise sentences and describe a specific protagonist, goal, obstacle, and consequence.',
     `Avoid recent titles: ${history.titles.join(' | ') || 'none'}.`,
