@@ -23,6 +23,7 @@ export interface Stage4Scene {
   action: string;
   dialogue: Stage4DialogueLine[];
   props: string[];
+  sourceBeatIds: string[];
 }
 
 export interface Stage4ChapterBlueprint {
@@ -41,7 +42,10 @@ export type Stage4DiagnosticCode =
   | 'UNKNOWN_LOCATION'
   | 'UNKNOWN_CHARACTER'
   | 'UNKNOWN_SPEAKER'
-  | 'SPEAKER_NOT_IN_SCENE';
+  | 'SPEAKER_NOT_IN_SCENE'
+  | 'UNKNOWN_SOURCE_BEAT'
+  | 'MISSING_SOURCE_BEATS'
+  | 'EMPTY_SCENES';
 
 export interface Stage4Diagnostic {
   code: Stage4DiagnosticCode;
@@ -70,7 +74,7 @@ function dedupeStrings(values: unknown[]): string[] | null {
   const result: string[] = [];
   for (const value of values as string[]) {
     const normalized = value.trim().replace(/\s+/g, ' ');
-    const key = normalized.toLocaleLowerCase();
+    const key = normalized.toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
       result.push(normalized);
@@ -82,7 +86,10 @@ function dedupeStrings(values: unknown[]): string[] | null {
 function stripCodeFence(raw: string): string {
   const trimmed = raw.trim();
   const match = trimmed.match(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i);
-  return (match?.[1] ?? trimmed).trim();
+  const fenced = (match?.[1] ?? trimmed).trim();
+  const firstBrace = fenced.indexOf('{');
+  const lastBrace = fenced.lastIndexOf('}');
+  return firstBrace >= 0 && lastBrace > firstBrace ? fenced.slice(firstBrace, lastBrace + 1) : fenced;
 }
 
 /** Zero-token mapper: only S2 entities referenced by this chapter's S3 beats are carried forward. */
@@ -135,7 +142,8 @@ export function buildStage4ChapterBlueprintPrompt(input: Stage4ChapterBlueprintI
     `Allowed locations (stable IDs): ${JSON.stringify(input.locations)}`,
     `Validated Stage 3 beats: ${JSON.stringify(input.beats)}`,
     'Return one JSON object with exactly: chapterNumber, state_in, scenes, state_out.',
-    'Each scene must contain exactly: id, locationId, characterIds, action, dialogue, props.',
+    'Each scene must contain exactly: id, locationId, characterIds, action, dialogue, props, sourceBeatIds.',
+    'Each scene sourceBeatIds must list one or more exact Stage 3 beatId values covered by that scene. A scene may merge multiple beats, and a beat may be split across multiple scenes. Across all scenes, every supplied Stage 3 beatId must be covered at least once.',
     'Use sequential scene IDs S01, S02, ... in chapter order. Every locationId and characterIds entry must use an ID supplied in the input.',
     'Every dialogue item must contain speakerId, line, tone. speakerId must be an allowed character ID and must appear in that scene characterIds.',
     'For each scene action, expand the relevant Stage 3 beat into concise, concrete, filmable physical blocking: establish each active character’s position and facing, any meaningful steps or repositioning, and specific hand/prop interactions. Do not merely restate the Stage 3 beat verbatim.',
@@ -158,13 +166,22 @@ export function validateStage4ChapterBlueprintJson(
   try {
     parsed = JSON.parse(stripCodeFence(raw));
   } catch {
-    return { success: false, diagnostics: [{ code: 'MALFORMED_JSON', message: 'Stage 4 returned malformed JSON.' }] };
+    try {
+      const trimmed = raw.trim();
+      const firstBrace = trimmed.indexOf('{');
+      const lastBrace = trimmed.lastIndexOf('}');
+      if (firstBrace < 0 || lastBrace <= firstBrace) throw new Error('No JSON object found.');
+      parsed = JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
+    } catch {
+      return { success: false, diagnostics: [{ code: 'MALFORMED_JSON', message: 'Stage 4 returned malformed JSON.' }] };
+    }
   }
   if (!isRecord(parsed) || !Array.isArray(parsed.scenes)) {
     return { success: false, diagnostics: [{ code: 'INVALID_SHAPE', message: 'Stage 4 output must be an object containing a scenes array.' }] };
   }
 
   const diagnostics: Stage4Diagnostic[] = [];
+  if (parsed.scenes.length === 0) diagnostics.push({ code: 'EMPTY_SCENES', field: 'scenes', message: 'scenes must contain at least one scene.' });
   if (parsed.chapterNumber !== input.chapterNumber) {
     diagnostics.push({ code: 'CHAPTER_MISMATCH', field: 'chapterNumber', message: 'chapterNumber must match the mapped Stage 3 chapter.' });
   }
@@ -178,10 +195,12 @@ export function validateStage4ChapterBlueprintJson(
 
   const allowedCharacters = new Set(input.characters.map((character) => character.id));
   const allowedLocations = new Set(input.locations.map((location) => location.id));
+  const allowedBeatIds = new Set(input.beats.map((beat) => beat.beatId));
+  const coveredBeatIds = new Set<string>();
   const scenes: Stage4Scene[] = [];
   parsed.scenes.forEach((value, index) => {
-    if (!isRecord(value) || !Array.isArray(value.characterIds) || !Array.isArray(value.dialogue) || !Array.isArray(value.props)) {
-      diagnostics.push({ code: 'INVALID_SHAPE', sceneIndex: index, message: `Scene ${index + 1} must contain characterIds, dialogue, and props arrays.` });
+    if (!isRecord(value) || !Array.isArray(value.characterIds) || !Array.isArray(value.dialogue) || !Array.isArray(value.props) || !Array.isArray(value.sourceBeatIds)) {
+      diagnostics.push({ code: 'INVALID_SHAPE', sceneIndex: index, message: `Scene ${index + 1} must contain characterIds, dialogue, props, and sourceBeatIds arrays.` });
       return;
     }
     const expectedId = `S${String(index + 1).padStart(2, '0')}`;
@@ -190,6 +209,12 @@ export function validateStage4ChapterBlueprintJson(
     if (!locationId || !allowedLocations.has(locationId)) {
       diagnostics.push({ code: 'UNKNOWN_LOCATION', sceneIndex: index, field: 'locationId', message: `Scene ${index + 1} references an unknown locationId.` });
     }
+    const sourceBeatIds = value.sourceBeatIds;
+    if (sourceBeatIds.length === 0) diagnostics.push({ code: 'INVALID_SHAPE', sceneIndex: index, field: 'sourceBeatIds', message: `Scene ${index + 1} sourceBeatIds must be a non-empty array.` });
+    else sourceBeatIds.forEach((beatId) => {
+      if (typeof beatId !== 'string' || !beatId.trim() || !allowedBeatIds.has(beatId.trim())) diagnostics.push({ code: 'UNKNOWN_SOURCE_BEAT', sceneIndex: index, field: 'sourceBeatIds', message: `Scene ${index + 1} references an unknown Stage 3 beat ID: ${String(beatId)}.` });
+      else coveredBeatIds.add(beatId.trim());
+    });
     const characterIds = dedupeStrings(value.characterIds);
     if (!characterIds) {
       diagnostics.push({ code: 'INVALID_SHAPE', sceneIndex: index, field: 'characterIds', message: 'characterIds must contain only non-empty strings.' });
@@ -227,9 +252,13 @@ export function validateStage4ChapterBlueprintJson(
         action,
         dialogue,
         props,
+        sourceBeatIds: sourceBeatIds.filter((beatId): beatId is string => typeof beatId === 'string').map((beatId) => beatId.trim()),
       });
     }
   });
+
+  const missingBeatIds = input.beats.map((beat) => beat.beatId).filter((beatId) => !coveredBeatIds.has(beatId));
+  if (missingBeatIds.length) diagnostics.push({ code: 'MISSING_SOURCE_BEATS', field: 'sourceBeatIds', message: `Stage 3 beat coverage is incomplete. Missing beat IDs: ${missingBeatIds.join(', ')}.` });
 
   if (diagnostics.length) return { success: false, diagnostics };
   return {
