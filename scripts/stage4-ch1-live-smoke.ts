@@ -103,7 +103,6 @@ async function main(): Promise<void> {
 
   try {
     if (!apiKey) throw new Error('FREEMODEL_API_KEY repository secret is required.');
-    process.stdout.write('::add-mask::' + apiKey + '\n');
 
     let rawOutput: string | null = null;
     let lastError = '';
