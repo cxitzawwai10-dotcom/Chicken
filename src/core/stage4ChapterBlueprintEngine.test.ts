@@ -31,8 +31,8 @@ function makeOutput(overrides: Record<string, unknown> = {}) {
     chapterNumber: 1,
     state_in: 'Aye stands at the harbor gate before the signal.',
     scenes: [
-      { id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01', 'CHR_02', 'CHR_01'], action: 'Aye pulls the iron gate open while Bo watches.', dialogue: [{ speakerId: 'CHR_02', line: 'The signal is back.', tone: 'quietly wary' }], props: ['Iron gate', 'iron  GATE', 'Lantern'] },
-      { id: 'S02', locationId: 'LOC_02', characterIds: ['CHR_01'], action: 'Aye climbs the narrow lighthouse stairs.', dialogue: [], props: ['Lantern'] },
+      { id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01', 'CHR_02', 'CHR_01'], action: 'Aye pulls the iron gate open while Bo watches.', dialogue: [{ speakerId: 'CHR_02', line: 'The signal is back.', tone: 'quietly wary' }], props: ['Iron gate', 'iron  GATE', 'Lantern'], sourceBeatIds: ['CH1_B01'] },
+      { id: 'S02', locationId: 'LOC_02', characterIds: ['CHR_01'], action: 'Aye climbs the narrow lighthouse stairs.', dialogue: [], props: ['Lantern'], sourceBeatIds: ['CH1_B02'] },
     ],
     state_out: 'Aye reaches the lighthouse landing with the lantern in hand.',
     ...overrides,
@@ -133,5 +133,59 @@ test('Chapter number mismatch and multiline state are rejected', () => {
   if (!result.success) {
     assert.ok(result.diagnostics.some((item) => item.code === 'CHAPTER_MISMATCH'));
     assert.ok(result.diagnostics.some((item) => item.code === 'INVALID_SHAPE'));
+  }
+});
+
+
+test('merged beats pass sourceBeatIds coverage', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [{
+    id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01', 'CHR_02'],
+    action: 'Aye opens the gate while Bo watches.', dialogue: [], props: ['Iron gate'],
+    sourceBeatIds: ['CH1_B01', 'CH1_B02'],
+  }] }), makeInput());
+  assert.equal(result.success, true);
+  if (result.success) assert.deepEqual(result.data.scenes[0].sourceBeatIds, ['CH1_B01', 'CH1_B02']);
+});
+
+test('missing Stage 3 beat ID fails coverage and reports the ID', () => {
+  const output = JSON.parse(makeOutput());
+  output.scenes[1].sourceBeatIds = [];
+  const result = validateStage4ChapterBlueprintJson(JSON.stringify(output), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.match(result.diagnostics.find((item) => item.code === 'MISSING_SOURCE_BEATS')?.message ?? '', /CH1_B02/);
+});
+
+test('unknown sourceBeatIds entry hard-fails', () => {
+  const output = JSON.parse(makeOutput());
+  output.scenes[0].sourceBeatIds = ['CH1_B01', 'CH1_B99'];
+  const result = validateStage4ChapterBlueprintJson(JSON.stringify(output), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'UNKNOWN_SOURCE_BEAT' && /CH1_B99/.test(item.message)));
+});
+
+test('empty scenes array is rejected', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({ scenes: [] }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'EMPTY_SCENES'));
+});
+
+test('extra text around fenced and raw JSON is extracted', () => {
+  const json = makeOutput();
+  assert.equal(validateStage4ChapterBlueprintJson('Note before.\n```json\n' + json + '\n```\nNote after.', makeInput()).success, true);
+  assert.equal(validateStage4ChapterBlueprintJson('Result: ' + json + ' End.', makeInput()).success, true);
+});
+
+test('case-insensitive dedupe uses lowercase normalization', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({
+    scenes: [{
+      id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01', 'CHR_01'],
+      action: 'Aye opens the gate.', dialogue: [], props: ['Lantern', 'LANTERN'],
+      sourceBeatIds: ['CH1_B01', 'CH1_B02'],
+    }],
+  }), makeInput());
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.deepEqual(result.data.scenes[0].characterIds, ['CHR_01']);
+    assert.deepEqual(result.data.scenes[0].props, ['Lantern']);
   }
 });
