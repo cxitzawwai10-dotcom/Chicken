@@ -85,28 +85,24 @@ test('Stage 1 zero-token seed pools provide exactly 207,000 combinations with fi
     207000
   );
 });
-test('Stage 1 empty/whitespace hints inject exactly one valid random title style with the seed and guardrail', () => {
-  const guardrail = "Guardrail: Use natural, varied Myanmar character names in English spelling (e.g., Aung, Thiri, Htet, Nandar, Zaw, Phyo, Su, and other everyday Myanmar names; do not repeat the examples). Avoid cliché English names (Mara, Elara, Nura, Lyra, Kael, Ruth, Marta), titles starting with 'The Last', defaulting to melancholic tone, or missing/dead family member + buried truth plots. Adapt the seed setting with subtle, varied Myanmar-inspired geography, atmosphere, or everyday details.";
-  for (const user_hint of ['', '   ']) {
+test('Stage 1 always includes Myanmar naming guidance with and without a user hint', () => {
+  for (const user_hint of ['', '   ', 'Keep the story in a Burmese monsoon coastal town.']) {
     const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint });
-    assert.equal(prompt.split('Creative seed (inspiration only):').length - 1, 1);
-    assert.match(prompt, /Genre: .+; Tone: .+; Setting: .+; Conflict: .+\./);
-    assert.equal(prompt.split(guardrail).length - 1, 1);
-    const titleStyleLines = prompt.split('\n').filter((line) => line.startsWith('Title style: '));
-    assert.equal(titleStyleLines.length, 1);
-    assert.ok(TITLE_STYLES.some((style) => titleStyleLines[0] === `Title style: ${style}.`));
-    assert.ok(!prompt.includes('User hint (preserve its meaning'));
+    assert.match(prompt, /Character naming \(always apply\)/);
+    assert.match(prompt, /preserve that name exactly as written/);
+    assert.match(prompt, /generally 2-3 syllables/);
+    assert.match(prompt, /avoid bare single-syllable names unless the user supplied them/);
+    assert.match(prompt, /If the hint supplies no character name, choose the protagonist name yourself/);
   }
 });
-test('Stage 1 skips both seed and guardrail when a non-empty user_hint is provided', () => {
-  const hint = 'Keep the story in a Burmese monsoon coastal town.';
+
+test('Stage 1 preserves an explicitly supplied character name in its naming instruction', () => {
+  const hint = 'The protagonist is Min Htet; keep this name unchanged.';
   const prompt = buildStage1IdeaPrompt({ target_chapters: 1, user_hint: hint });
   assert.ok(prompt.includes(hint));
+  assert.match(prompt, /preserve that name exactly as written/);
   assert.ok(!prompt.includes('Creative seed (inspiration only):'));
-  assert.ok(!prompt.includes('Guardrail:'));
-  assert.ok(!prompt.includes('Adapt the seed setting with subtle, varied Myanmar-inspired geography, atmosphere, or everyday details.'));
   assert.ok(!prompt.includes('Title style:'));
-  assert.ok(!prompt.includes('natural, varied Myanmar character names'));
 });
 
 test('Stage 1 prompt preserves Burmese user hint and includes chapter count and bounded avoid_recent', () => {
