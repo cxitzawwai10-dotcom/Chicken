@@ -278,16 +278,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 19799c74aba65b53254f714a244c131b09e2aa9f
-- Updated (UTC): 2026-12-20T04:36:28.335Z
-- Latest commit: Merge pull request #258 from cxitzawwai10-dotcom/feat/tg-pr-ready-notify
+- Main HEAD: aa1011b9ece0158ae091ac53b9cbacb87c4a6df7
+- Updated (UTC): 2026-12-23T23:57:50.492Z
+- Latest commit: fix(ci): skip draft pull requests in auto-merge (#265)
 
 Last 5 commits on main:
-- 19799c7 — Merge pull request #258 from cxitzawwai10-dotcom/feat/tg-pr-ready-notify
-- 070848b — chore(status): refresh project status [skip ci]
-- bd43b0a — chore(progress): update auto markers [skip ci]
-- f5e7c26 — chore(status): refresh project status [skip ci]
-- 13ceba6 — style(ci): align Telegram fetch options
+- aa1011b — fix(ci): skip draft pull requests in auto-merge (#265)
+- c6f0672 — chore(status): refresh project status [skip ci]
+- 9cf00ad — chore(progress): update auto markers [skip ci]
+- fc191c3 — chore(status): refresh project status [skip ci]
+- 0372d7d — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
