@@ -287,9 +287,12 @@ test('Stage 1 Call A prompt enforces five distinct dimensions and includes compa
   });
   assert.match(prompt, /exactly FIVE distinct/);
   assert.match(prompt, /mutually different genres, settings\/locations, protagonist names, and core conflicts/);
-  assert.match(prompt, /generally 2-3 syllables/);
-  assert.match(prompt, /avoid bare single-syllable names/);
-  assert.match(prompt, /Preserve any explicitly supplied name exactly/);
+  assert.ok(prompt.includes('for Myanmar or unspecified settings, use natural Myanmar personal names in English spelling, generally 2-3 syllables'));
+  assert.ok(prompt.includes("for clearly non-Myanmar settings, use clean personal names appropriate to that setting's region and culture"));
+  assert.ok(prompt.includes('Avoid bare single-syllable names unless explicitly supplied.'));
+  assert.ok(prompt.includes('Keep protagonist_name as a clean personal name only; do not add honorifics or titles such as U, Daw, Ko, Ma, or Maung.'));
+  assert.ok(prompt.includes('Preserve any explicitly supplied user_hint character name exactly as supplied.'));
+  assert.ok(!prompt.includes('Match protagonist names and honorifics to the setting'));
   assert.match(prompt, /Old title/);
   assert.match(prompt, /Old name/);
   assert.match(prompt, /Old motif/);
