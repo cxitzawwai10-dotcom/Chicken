@@ -1,6 +1,11 @@
 name: Stage 4 Chapter 1 Live Smoke Test
 
 on:
+  push:
+    branches:
+      - feat/stage4-chapter-blueprint
+    paths:
+      - .github/workflows/stage4-ch1-live-smoke.yml
   workflow_dispatch:
     inputs:
       confirm_live_test:
@@ -26,7 +31,7 @@ jobs:
         id: confirm
         shell: bash
         env:
-          CONFIRM_LIVE_TEST: ${{ inputs.confirm_live_test }}
+          CONFIRM_LIVE_TEST: ${{ github.event_name == 'push' || inputs.confirm_live_test }}
         run: |
           set -euo pipefail
           if [[ "$CONFIRM_LIVE_TEST" == "true" ]]; then
