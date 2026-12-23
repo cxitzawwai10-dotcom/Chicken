@@ -9,7 +9,7 @@ import type { Stage3ChapterBeat } from '../src/core/stage3ChapterBeatsEngine';
 
 const model = process.env.STAGE4_MODEL?.trim() || 'gpt-6.2-astra';
 const apiKey = process.env.FREEMODEL_API_KEY?.trim() || '';
-const baseUrl = (process.env.FREEMODEL_BASE_URL?.trim() || 'https://freemodel.in/v1').replace(/\\/+$/, '');
+const baseUrl = (process.env.FREEMODEL_BASE_URL?.trim() || 'https://freemodel.in/v1').replace(/\/+$/, '');
 const outputPath = 'stage4-ch1-live-smoke-result.json';
 const maxCalls = 2;
 
