@@ -373,6 +373,9 @@ test('Stage 2 prompt passes all six Stage 1 fields through and keeps visual styl
   for (const value of Object.values(idea)) assert.ok(prompt.includes(value));
   assert.match(prompt, /Do not regenerate/);
   assert.match(prompt,/Stage 1 hook protagonist is "Aye"/);
+  assert.match(prompt, /clean canonical display name; do not bake in honorifics unless they are part of the character identity/);
+  assert.match(prompt, /honorifics such as U, Daw, Ko, Ma, and Maung in dialogue or forms of address/);
+  assert.match(prompt, /relative age and the characters’ relationship/);
   assert.match(prompt,/locations \(non-empty array/);
   assert.match(prompt, /Do not include IDs, visual_style/);
   assert.match(prompt, /Optional ending hint/);
