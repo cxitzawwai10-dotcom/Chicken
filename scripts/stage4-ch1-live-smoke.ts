@@ -34,6 +34,7 @@ const beats: Stage3ChapterBeat[] = [
 ];
 
 type Usage = { prompt_tokens: number | null; completion_tokens: number | null; total_tokens: number | null };
+type RawUsage = Record<string, unknown>;
 type Artifact = {
   status: 'success' | 'failed';
   chapterNumber: 1;
@@ -45,6 +46,8 @@ type Artifact = {
   validatedOutput: unknown | null;
   validationErrors: Array<{ code: string; message: string }>;
   tokenUsage: Usage | null;
+  rawUsage: RawUsage | null;
+  httpStatus: number | null;
   error: string | null;
 };
 
@@ -71,7 +74,10 @@ async function writeSummary(artifact: Artifact): Promise<void> {
     `- Provider calls: ${artifact.requestCount}/${artifact.maxCalls}`,
     `- Chapter: ${artifact.chapterNumber}`,
     `- Validation errors: ${artifact.validationErrors.length}`,
+    `- HTTP status: ${artifact.httpStatus ?? 'not received'}`,
     `- Token usage: ${artifact.tokenUsage ? `input ${artifact.tokenUsage.prompt_tokens ?? 'n/a'}, output ${artifact.tokenUsage.completion_tokens ?? 'n/a'}, total ${artifact.tokenUsage.total_tokens ?? 'n/a'}` : 'not returned'}`,
+    `- Reasoning tokens: ${artifact.rawUsage?.reasoning_tokens ?? 'not returned'}`,
+    `- Cached tokens: ${artifact.rawUsage?.cached_tokens ?? 'not returned'}`,
     artifact.error ? `- Error: ${artifact.error}` : '',
     ...artifact.validationErrors.map((item) => `- ${item.code}: ${item.message}`),
     '',
@@ -98,6 +104,8 @@ async function main(): Promise<void> {
     validatedOutput: null,
     validationErrors: [],
     tokenUsage: null,
+    rawUsage: null,
+    httpStatus: null,
     error: null,
   };
 
@@ -127,6 +135,7 @@ async function main(): Promise<void> {
           signal: AbortSignal.timeout(90_000),
         });
 
+        artifact.httpStatus = response.status;
         const responseText = await response.text();
         if (response.status === 429 || response.status === 401 || response.status === 403) {
           throw new Error(`TERMINAL_PROVIDER_STATUS: HTTP ${response.status}; aborting without retry.`);
@@ -139,13 +148,14 @@ async function main(): Promise<void> {
 
         const envelope = JSON.parse(responseText) as {
           choices?: Array<{ message?: { content?: unknown } }>;
-          usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown };
+          usage?: Record<string, unknown> | null;
         };
         const content = envelope.choices?.[0]?.message?.content;
         if (typeof content !== 'string' || !content.trim()) {
           throw new Error('Provider returned no textual Stage 4 content.');
         }
         rawOutput = content;
+        artifact.rawUsage = envelope.usage ?? null;
         if (envelope.usage) {
           artifact.tokenUsage = {
             prompt_tokens: numeric(envelope.usage.prompt_tokens),
