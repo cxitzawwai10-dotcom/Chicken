@@ -91,7 +91,7 @@ test('physical sensory action passes and prompt explicitly forbids camera/video 
   if (result.success) assert.equal(result.data.scenes[0].action, 'Aye feels the cold rope against her hand.');
 
   const prompt = buildStage4ChapterBlueprintPrompt(makeInput());
-  assert.match(prompt, /observable, physically filmable behavior/);
+  assert.match(prompt, /concise, concrete, filmable physical blocking/);
   assert.match(prompt, /Do not include camera angles, lenses, shot durations, 8-second video rules/i);
 });
 
