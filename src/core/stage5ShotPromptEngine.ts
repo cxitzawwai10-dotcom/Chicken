@@ -1,0 +1,370 @@
+import type { Stage2Outline } from './stage2OutlineEngine';
+import type { Stage3ChapterBeatsResult } from './stage3ChapterBeatsEngine';
+import type { Stage4ChapterBlueprint, Stage4DialogueLine } from './stage4ChapterBlueprintEngine';
+
+export interface Stage5VoiceDirection {
+  speakerId: string;
+  voice_tone: string;
+  dialogue_tone: string;
+}
+
+export interface Stage5SceneInput {
+  sceneId: string;
+  locationId: string;
+  characterIds: string[];
+  action: string;
+  dialogue: Stage4DialogueLine[];
+  props: string[];
+  sourceBeatIds: string[];
+  sound_cues: string[];
+  visual_lock_block: string;
+  visual_style: string;
+  world_rule: string[];
+  voice_directions: Stage5VoiceDirection[];
+  allowedLocationIds: string[];
+  allowedCharacterIds: string[];
+}
+
+export interface Stage5SceneInputs {
+  chapterNumber: number;
+  state_in: string;
+  state_out: string;
+  visual_lock_block: string;
+  scenes: Stage5SceneInput[];
+  warnings: string[];
+}
+
+export interface Stage5ShotPromptInput {
+  scene: Stage5SceneInput;
+  previousSceneEndState: string;
+  firstShotNumber?: number;
+}
+
+export interface Stage5Shot {
+  shotId: string;
+  locationId: string;
+  characterIds: string[];
+  action: string;
+  camera: string;
+  dialogue: Stage4DialogueLine[];
+  sound_cues: string[];
+  duration_sec: number;
+  scene_end_state: string;
+}
+
+export interface Stage5SceneValidationSuccess {
+  success: true;
+  shots: Stage5Shot[];
+  warnings: string[];
+}
+
+export interface Stage5SceneValidationFailure {
+  success: false;
+  error: 'INVALID_JSON' | 'INVALID_SHAPE' | 'EMPTY_SHOTS' | 'UNKNOWN_LOCATION' | 'UNKNOWN_CHARACTER' | 'INVALID_SPEAKER' | 'DROPPED_DIALOGUE';
+  message: string;
+  retryable: boolean;
+  warnings: string[];
+}
+
+export type Stage5SceneValidationResult = Stage5SceneValidationSuccess | Stage5SceneValidationFailure;
+
+export interface Stage5ChapterShots {
+  chapterNumber: number;
+  visual_lock_block: string;
+  shots: Stage5Shot[];
+  warnings: string[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function cleanString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const cleaned = value.trim().replace(/\s+/g, ' ');
+  return cleaned.length ? cleaned : null;
+}
+
+function uniqueStrings(values: string[]): string[] {
+  const seen = new Set<string>();
+  return values.filter((value) => {
+    const key = value.trim().toLocaleLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function buildVisualLockBlock(
+  characters: Stage2Outline['characters'],
+  location: Stage2Outline['locations'][number],
+  props: string[],
+): string {
+  const matchedCharacters = characters.map((character) =>
+    `- Character ${character.id} — ${character.name} (${character.role}): ${character.visual_lock}`,
+  );
+  return [
+    'REFERENCE VISUAL LOCK',
+    `Location ${location.id} — ${location.name}: ${location.visual_lock}`,
+    'Characters:',
+    ...(matchedCharacters.length ? matchedCharacters : ['- No visible characters.']),
+    `Props: ${props.length ? props.join('; ') : 'None specified.'}`,
+  ].join('\n');
+}
+
+/** Zero-token Stage 2/3/4 join. No provider or model call is made. */
+export function buildStage5SceneInputs(
+  stage2: Stage2Outline,
+  stage3: Stage3ChapterBeatsResult,
+  stage4: Stage4ChapterBlueprint,
+): Stage5SceneInputs {
+  if (stage3.chapterNumber !== stage4.chapterNumber) {
+    throw new Error('Stage 3 and Stage 4 chapterNumber values must match.');
+  }
+
+  const characterById = new Map(stage2.characters.map((character) => [character.id, character]));
+  const locationById = new Map(stage2.locations.map((location) => [location.id, location]));
+  const beatById = new Map(stage3.beats.map((beat) => [beat.beatId, beat]));
+  const allCharacterIds = stage2.characters.map((character) => character.id);
+  const allLocationIds = stage2.locations.map((location) => location.id);
+  const warnings: string[] = [];
+
+  const scenes = stage4.scenes.map((scene) => {
+    const location = locationById.get(scene.locationId);
+    if (!location) throw new Error(`Stage 4 scene ${scene.id} references unknown Stage 2 locationId ${scene.locationId}.`);
+    const characters = scene.characterIds.map((id) => {
+      const character = characterById.get(id);
+      if (!character) throw new Error(`Stage 4 scene ${scene.id} references unknown Stage 2 characterId ${id}.`);
+      return character;
+    });
+    const referencedBeats = scene.sourceBeatIds.map((id) => {
+      const beat = beatById.get(id);
+      if (!beat) throw new Error(`Stage 4 scene ${scene.id} references unknown Stage 3 beatId ${id}.`);
+      return beat;
+    });
+
+    for (const beat of referencedBeats) {
+      if (beat.locationId !== scene.locationId) {
+        warnings.push(`${scene.id}: source beat ${beat.beatId} locationId ${beat.locationId} differs from scene locationId ${scene.locationId}.`);
+      }
+      const beatCharacters = new Set(beat.characterIds);
+      const sceneCharacters = new Set(scene.characterIds);
+      if (beatCharacters.size !== sceneCharacters.size || [...beatCharacters].some((id) => !sceneCharacters.has(id))) {
+        warnings.push(`${scene.id}: source beat ${beat.beatId} characterIds differ from the Stage 4 scene cast.`);
+      }
+    }
+
+    const sound_cues = uniqueStrings(referencedBeats.map((beat) => beat.soundCue).filter((cue) => typeof cue === 'string' && cue.trim()));
+    const voice_directions = scene.dialogue.map((line) => {
+      const character = characterById.get(line.speakerId);
+      if (!character) throw new Error(`${scene.id}: dialogue speakerId ${line.speakerId} is not a Stage 2 character.`);
+      return {
+        speakerId: line.speakerId,
+        voice_tone: character.voice_tone,
+        dialogue_tone: line.tone,
+      };
+    });
+
+    return {
+      sceneId: scene.id,
+      locationId: scene.locationId,
+      characterIds: [...scene.characterIds],
+      action: scene.action,
+      dialogue: scene.dialogue.map((line) => ({ ...line })),
+      props: [...scene.props],
+      sourceBeatIds: [...scene.sourceBeatIds],
+      sound_cues,
+      visual_lock_block: buildVisualLockBlock(characters, location, scene.props),
+      visual_style: stage2.visual_style,
+      world_rule: [...stage2.world_rule],
+      voice_directions,
+      allowedLocationIds: allLocationIds,
+      allowedCharacterIds: allCharacterIds,
+    } satisfies Stage5SceneInput;
+  });
+
+  const visual_lock_block = uniqueStrings(scenes.map((scene) => scene.visual_lock_block)).join('\n\n');
+  return {
+    chapterNumber: stage4.chapterNumber,
+    state_in: stage4.state_in,
+    state_out: stage4.state_out,
+    visual_lock_block,
+    scenes,
+    warnings,
+  };
+}
+
+/** Builds a lean, JSON-only prompt for the next sequential scene call. */
+export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
+  const { scene } = input;
+  const firstShotNumber = input.firstShotNumber ?? 1;
+  return [
+    'Create cinematic video shots for exactly this one approved Stage 4 scene.',
+    'Use only the supplied canon. Do not add characters, props, dialogue, events, or world facts.',
+    scene.visual_lock_block,
+    `Visual style: ${scene.visual_style}`,
+    `Locked world rules: ${JSON.stringify(scene.world_rule)}`,
+    `Previous scene ending state (must be the opening continuity state): ${JSON.stringify(input.previousSceneEndState)}`,
+    `Scene action: ${scene.action}`,
+    `Scene props: ${JSON.stringify(scene.props)}`,
+    `Stage 3 sound cues (keep separate from action): ${JSON.stringify(scene.sound_cues)}`,
+    `Dialogue (copy every line character-for-character, including Burmese Unicode): ${JSON.stringify(scene.dialogue)}`,
+    `Stable voice identity plus moment delivery: ${JSON.stringify(scene.voice_directions)}`,
+    'Return one JSON object only with exactly one top-level key: shots.',
+    'Each shot must contain: shotId, locationId, characterIds, action, camera, dialogue, sound_cues, duration_sec, scene_end_state.',
+    `Start sequential shot IDs at SH${String(firstShotNumber).padStart(2, '0')} and increment by one without gaps.`,
+    'Use simple filmable camera language: framing, angle, and a restrained camera move only when useful. Do not add lens millimeter specifications or technical clutter.',
+    'Keep action visual and physical. Keep sound_cues separate; never bury sound cues inside action.',
+    'Preserve the supplied dialogue lines exactly. Do not translate, paraphrase, normalize, or rewrite Burmese dialogue.',
+    'Use a natural duration from 4 to 8 seconds per shot. Never exceed 8 seconds and never pad a brief action merely to reach a longer duration.',
+    'Every shot must preserve the scene location and use only allowed character IDs. A dialogue speaker must appear in that shot characterIds.',
+    'scene_end_state must describe the concrete physical state at the end of the shot and provide continuity for the next scene call.',
+    'Return valid JSON only. No Markdown fences or explanatory text.',
+  ].join('\n');
+}
+
+function failure(
+  error: Stage5SceneValidationFailure['error'],
+  message: string,
+  retryable = false,
+  warnings: string[] = [],
+): Stage5SceneValidationFailure {
+  return { success: false, error, message, retryable, warnings };
+}
+
+/** Validates and projects a provider response; non-critical duration/ID/extra-key issues are repaired. */
+export function validateStage5SceneJson(
+  raw: string,
+  input: Stage5ShotPromptInput,
+): Stage5SceneValidationResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.trim());
+  } catch {
+    return failure('INVALID_JSON', 'Stage 5 returned malformed JSON.', true);
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.shots)) {
+    return failure('INVALID_SHAPE', 'Stage 5 output must be an object containing a shots array.', true);
+  }
+  if (parsed.shots.length === 0) {
+    return failure('EMPTY_SHOTS', 'Stage 5 must return at least one shot.', false);
+  }
+
+  const warnings: string[] = [];
+  const shots: Stage5Shot[] = [];
+  const expectedDialogue = input.scene.dialogue;
+  const receivedDialogue: Stage4DialogueLine[] = [];
+  const allowedCharacters = new Set(input.scene.allowedCharacterIds);
+  const allowedLocations = new Set(input.scene.allowedLocationIds);
+  const firstShotNumber = input.firstShotNumber ?? 1;
+
+  for (let index = 0; index < parsed.shots.length; index += 1) {
+    const candidate = parsed.shots[index];
+    if (!isRecord(candidate) || !Array.isArray(candidate.characterIds) || !Array.isArray(candidate.dialogue)) {
+      return failure('INVALID_SHAPE', `Shot ${index + 1} must contain characterIds and dialogue arrays.`, true, warnings);
+    }
+    const locationId = cleanString(candidate.locationId);
+    if (!locationId || !allowedLocations.has(locationId)) {
+      return failure('UNKNOWN_LOCATION', `Shot ${index + 1} references unknown locationId ${String(candidate.locationId)}.`, false, warnings);
+    }
+    const characterIds: string[] = [];
+    for (const rawId of candidate.characterIds) {
+      const id = cleanString(rawId);
+      if (!id || !allowedCharacters.has(id)) {
+        return failure('UNKNOWN_CHARACTER', `Shot ${index + 1} references unknown characterId ${String(rawId)}.`, false, warnings);
+      }
+      if (!characterIds.includes(id)) characterIds.push(id);
+    }
+
+    const dialogue: Stage4DialogueLine[] = [];
+    for (const rawLine of candidate.dialogue) {
+      if (!isRecord(rawLine)) return failure('INVALID_SHAPE', `Shot ${index + 1} contains a malformed dialogue item.`, true, warnings);
+      const speakerId = cleanString(rawLine.speakerId);
+      const line = typeof rawLine.line === 'string' ? rawLine.line : null;
+      const tone = cleanString(rawLine.tone);
+      if (!speakerId || !allowedCharacters.has(speakerId) || !characterIds.includes(speakerId)) {
+        return failure('INVALID_SPEAKER', `Shot ${index + 1} dialogue speaker must be an allowed character in that shot.`, false, warnings);
+      }
+      if (line === null || !tone) return failure('INVALID_SHAPE', `Shot ${index + 1} contains incomplete dialogue fields.`, true, warnings);
+      const projected = { speakerId, line, tone };
+      dialogue.push(projected);
+      receivedDialogue.push(projected);
+    }
+
+    const expectedShotId = `SH${String(firstShotNumber + index).padStart(2, '0')}`;
+    if (candidate.shotId !== expectedShotId) warnings.push(`Shot ${index + 1} shotId was reassigned to ${expectedShotId}.`);
+    const rawDuration = candidate.duration_sec;
+    const duration = typeof rawDuration === 'number' && Number.isFinite(rawDuration) ? rawDuration : 4;
+    const clampedDuration = Math.min(8, Math.max(4, duration));
+    if (clampedDuration !== duration) warnings.push(`${expectedShotId} duration_sec ${String(rawDuration)} was clamped to ${clampedDuration}.`);
+    if (typeof candidate.action !== 'string' || !candidate.action.trim() || typeof candidate.camera !== 'string' || !candidate.camera.trim()) {
+      return failure('INVALID_SHAPE', `${expectedShotId} requires non-empty action and camera strings.`, true, warnings);
+    }
+    const sound_cues = Array.isArray(candidate.sound_cues)
+      ? uniqueStrings(candidate.sound_cues.filter((cue): cue is string => typeof cue === 'string'))
+      : [...input.scene.sound_cues];
+    const scene_end_state = typeof candidate.scene_end_state === 'string' ? candidate.scene_end_state.trim() : '';
+    if (!scene_end_state) warnings.push(`${expectedShotId} omitted scene_end_state; downstream continuity state will be empty.`);
+    shots.push({
+      shotId: expectedShotId,
+      locationId,
+      characterIds,
+      action: candidate.action.trim(),
+      camera: candidate.camera.trim(),
+      dialogue,
+      sound_cues,
+      duration_sec: clampedDuration,
+      scene_end_state,
+    });
+  }
+
+  let dialogueCursor = 0;
+  for (const expected of expectedDialogue) {
+    const foundAt = receivedDialogue.findIndex((actual, index) =>
+      index >= dialogueCursor && actual.speakerId === expected.speakerId && actual.line === expected.line,
+    );
+    if (foundAt < 0) {
+      return failure('DROPPED_DIALOGUE', `Stage 5 dropped or altered an approved dialogue line for speaker ${expected.speakerId}.`, false, warnings);
+    }
+    dialogueCursor = foundAt + 1;
+  }
+
+  return { success: true, shots, warnings };
+}
+
+/** One provider call per scene, in order; only malformed JSON/shape gets one retry. */
+export async function generateStage5ChapterShots(
+  joined: Stage5SceneInputs,
+  generateRaw: (prompt: string) => Promise<string>,
+): Promise<Stage5ChapterShots> {
+  const shots: Stage5Shot[] = [];
+  const warnings = [...joined.warnings];
+  let previousSceneEndState = joined.state_in;
+
+  for (const scene of joined.scenes) {
+    const firstShotNumber = shots.length + 1;
+    const promptInput = { scene, previousSceneEndState, firstShotNumber };
+    let result: Stage5SceneValidationResult | null = null;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const raw = await generateRaw(buildStage5ShotPrompt(promptInput));
+      result = validateStage5SceneJson(raw, promptInput);
+      if (result.success) break;
+      if (!result.retryable || attempt === 1) {
+        throw new Error(`Stage 5 ${result.error}: ${result.message}`);
+      }
+    }
+
+    if (!result?.success) throw new Error('Stage 5 exhausted its single malformed-output retry.');
+    shots.push(...result.shots);
+    warnings.push(...result.warnings.map((warning) => `${scene.sceneId}: ${warning}`));
+    previousSceneEndState = result.shots[result.shots.length - 1].scene_end_state;
+  }
+
+  return {
+    chapterNumber: joined.chapterNumber,
+    visual_lock_block: joined.visual_lock_block,
+    shots,
+    warnings,
+  };
+}
