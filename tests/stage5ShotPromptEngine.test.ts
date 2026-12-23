@@ -1,3 +1,4 @@
+// CI check for Stage 5 tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Stage2Outline } from '../src/core/stage2OutlineEngine';
