@@ -355,7 +355,7 @@ export function buildStage2OutlinePrompt(input: Stage2OutlineInput): string {
     'Every locations[] object must include name (stable location name) and visual_lock (static visible layout, surfaces, lighting, and key props).',
     'Each chapters[] object must include ch (sequential integer starting at 1), title (non-empty string), summary (2-3 lines), turn (one-line change), chars (array of exact characters[].name values who actively appear or act in the chapter), and loc (exact locations[].name value).',
     'For each chapter, chars must list only characters who actively appear or act in that chapter summary or turn; exclude ghosts and off-screen characters.',
-    'For each characters[].visual_lock, include approximate age, skin tone, build/height, hair style and color, primary outfit color(s), and 1-2 signature items; do not use visual-style preset words.',
+    'For each characters[].visual_lock, include only persistent body, face, hair, and clothing traits: approximate age, skin tone, build/height, hair style and color, and primary outfit color(s). Include a signature item only when it is permanently worn as part of the character\'s clothing or accessories; exclude handheld tools, carried objects, and temporary props.',
     'For each locations[].visual_lock, describe only static, visible physical details such as surfaces, lighting, layout, and key props. Exclude audio or sounds, temporary motion or actions, and abstract or poetic phrases.',
     'Keep key prop ownership and location consistent across all chapters unless a transfer or copy is explicitly described.',
     'Use every locations[] entry as the loc of at least one chapter, and include every character who acts in a chapter summary inside that chapter\'s chars array.',
