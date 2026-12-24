@@ -571,7 +571,7 @@ export class DirectAiClient {
         onResponseStart: instrumentedRequest.onResponseStart,
         responseStartTimeoutMs: instrumentedRequest.responseStartTimeoutMs,
         overallTimeoutMs: instrumentedRequest.overallTimeoutMs,
-        timeoutMs: instrumentedRequest.timeoutMs ?? instrumentedRequest.hardDeadlineMs,
+        timeoutMs: instrumentedRequest.timeoutMs ?? instrumentedRequest.hardDeadlineMs ?? 180_000,
         signal: resolved.effectiveSignal,
         preserveVaultStatus: instrumentedRequest.preserveVaultStatus ?? context.preserveVaultStatus,
       };
@@ -771,7 +771,7 @@ export class DirectAiClient {
       responseStartTimeoutMs: request.responseStartTimeoutMs,
       overallTimeoutMs: request.overallTimeoutMs,
       legacyTimeoutMs: request.timeoutMs,
-      hardDeadlineMs: request.hardDeadlineMs,
+      hardDeadlineMs: request.hardDeadlineMs ?? 180_000,
       externalSignal: resolved.effectiveSignal,
       onResponseStart: request.onResponseStart,
     });
