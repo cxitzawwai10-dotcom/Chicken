@@ -115,6 +115,10 @@ test('prompt keeps sound cues separate and preserves Burmese dialogue verbatim',
   assert.match(prompt, /sound cues \(keep separate from action\)/);
   assert.match(prompt, /မီးကို မငြိမ်းစေနဲ့။/);
   assert.match(prompt, /Do not translate, paraphrase, normalize, or rewrite Burmese dialogue/);
+  assert.match(prompt, /Each dialogue item must contain speakerId, line, and tone\. All three fields are mandatory\./);
+  assert.match(prompt, /speakerId must be an allowed character ID in the shot's characterIds\./);
+  assert.match(prompt, /line must be a string and tone must be a non-empty string\./);
+  assert.match(prompt, /Never omit or null any field\. Use dialogue: \[\] for silent shots\./);
   assert.match(prompt, /4 to 8 seconds/);
   assert.match(prompt, /lens millimeter/);
 });

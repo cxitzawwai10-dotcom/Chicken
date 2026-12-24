@@ -212,6 +212,7 @@ export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
     `Stable voice identity plus moment delivery: ${JSON.stringify(scene.voice_directions)}`,
     'Return one JSON object only with exactly one top-level key: shots.',
     'Each shot must contain: shotId, locationId, characterIds, action, camera, dialogue, sound_cues, duration_sec, scene_end_state.',
+    "Each dialogue item must contain speakerId, line, and tone. All three fields are mandatory. speakerId must be an allowed character ID in the shot's characterIds. line must be a string and tone must be a non-empty string. Never omit or null any field. Use dialogue: [] for silent shots.",
     `Start sequential shot IDs at SH${String(firstShotNumber).padStart(2, '0')} and increment by one without gaps.`,
     'Use simple filmable camera language: framing, angle, and a restrained camera move only when useful. Do not add lens millimeter specifications or technical clutter.',
     'Keep action visual and physical. Keep sound_cues separate; never bury sound cues inside action.',
