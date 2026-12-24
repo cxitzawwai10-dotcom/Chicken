@@ -1,3 +1,4 @@
+# Comment-only trigger refresh for the scoped Stage 5 smoke workflow.
 name: Stage 5 Dialogue One-Call Smoke
 
 on:
