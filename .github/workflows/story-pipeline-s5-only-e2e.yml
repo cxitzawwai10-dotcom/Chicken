@@ -17,7 +17,7 @@ permissions:
   actions: read
 jobs:
   stage5-only-e2e:
-    if: \${{ github.event_name == 'push' || inputs.run_live_e2e == true }}
+    if: ${{ github.event_name == 'push' || inputs.run_live_e2e == true }}
     name: Stage 5 only from saved Stage 1–5 artifact
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -35,14 +35,14 @@ jobs:
         with:
           name: story-pipeline-s1-s5-ch1-summary
           run-id: 51533654067
-          repository: \${{ github.repository }}
-          github-token: \${{ github.token }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
           path: artifacts/seed
       - name: Run isolated Stage 5 only
         env:
-          FREEMODEL_API_KEY: \${{ secrets.FREEMODEL_API_KEY }}
-          FREEMODEL_BASE_URL: \${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
-          STORY_PIPELINE_MODEL: \${{ vars.STORY_PIPELINE_MODEL || 'gpt-6-luna' }}
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          STORY_PIPELINE_MODEL: ${{ vars.STORY_PIPELINE_MODEL || 'gpt-6-luna' }}
           STORY_PIPELINE_S1_S5_INPUT: artifacts/seed/story-pipeline-s1-s5-outputs.json
         run: bun scripts/story-pipeline-s5-only-e2e.ts
       - name: Upload Stage 5-only output artifact
