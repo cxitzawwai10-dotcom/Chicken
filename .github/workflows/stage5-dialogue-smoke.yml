@@ -30,6 +30,7 @@ jobs:
         env:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          FREEMODEL_BASE_URL_SECRET_SET: ${{ secrets.FREEMODEL_BASE_URL != '' }}
           STORY_PIPELINE_MODEL: gpt-6-luna
         run: bun scripts/stage5-dialogue-smoke.ts
       - name: Upload Stage 5 dialogue smoke JSON

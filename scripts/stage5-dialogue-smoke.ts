@@ -134,6 +134,20 @@ async function main(): Promise<void> {
   let failure: string | null = null;
   let status: 'PASS' | 'FAIL' = 'FAIL';
 
+  const baseUrlSecretSet = process.env.FREEMODEL_BASE_URL_SECRET_SET === 'true';
+  let targetOrigin: string | null = null;
+  let originProbe: {
+    attempted: boolean;
+    reachable: boolean;
+    httpStatus: number | null;
+    error: string | null;
+  } = {
+    attempted: false,
+    reachable: false,
+    httpStatus: null,
+    error: null,
+  };
+
   const joined = buildStage5SceneInputs(approvedStage2, approvedStage3, approvedStage4);
   if (joined.scenes.length !== 1) throw new Error('Smoke fixture must join to exactly one Stage 4 scene.');
   const promptInput = {
@@ -184,6 +198,40 @@ async function main(): Promise<void> {
   };
 
   try {
+    const baseUrl = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim();
+    const parsedBaseUrl = new URL(baseUrl);
+    if (parsedBaseUrl.protocol !== 'https:' && parsedBaseUrl.protocol !== 'http:') {
+      throw new Error('Provider base URL protocol must be HTTP(S).');
+    }
+    targetOrigin = parsedBaseUrl.origin;
+    console.log('[STAGE5_DIALOGUE_SMOKE_ORIGIN] ' + JSON.stringify({
+      freemodelBaseUrlSecretSet: baseUrlSecretSet,
+      targetOrigin,
+    }));
+
+    try {
+      const probeResponse = await fetch(targetOrigin, {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10_000),
+      });
+      originProbe = {
+        attempted: true,
+        reachable: true,
+        httpStatus: probeResponse.status,
+        error: null,
+      };
+    } catch (probeError) {
+      const probeMessage = redact(String((probeError as Error)?.message ?? probeError), apiKey).slice(0, 500);
+      originProbe = {
+        attempted: true,
+        reachable: false,
+        httpStatus: null,
+        error: probeMessage,
+      };
+      throw new Error(`Provider origin probe failed: ${probeMessage}`);
+    }
+
     if (!apiKey) throw new Error('FREEMODEL_API_KEY is not configured.');
     generatedChapter = await generateStage5ChapterShots(joined, cappedProvider);
     const validation = validateStage5SceneJson(rawResponse ?? '', promptInput);
@@ -249,6 +297,9 @@ async function main(): Promise<void> {
       physicalRequestCount,
       providerCallbackInvocations,
       hardCapEnforced: physicalRequestCount <= HARD_PROVIDER_CALL_CAP,
+      freemodelBaseUrlSecretSet: baseUrlSecretSet,
+      targetOrigin,
+      originProbe,
       approvedStage4Scene: approvedStage4.scenes[0],
       rawResponse,
       parsedShots,
