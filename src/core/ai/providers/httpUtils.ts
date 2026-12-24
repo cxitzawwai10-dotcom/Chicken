@@ -1,6 +1,7 @@
 import type { AiContentPart } from '../types';
 
 export const DEFAULT_RESPONSE_START_TIMEOUT_MS = 10_000;
+export const DEFAULT_HARD_DEADLINE_MS = 180_000;
 export const DEFAULT_OVERALL_REQUEST_TIMEOUT_MS = 60_000;
 
 export interface TimeoutAbortControl {
