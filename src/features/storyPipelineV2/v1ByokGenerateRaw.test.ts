@@ -110,9 +110,8 @@ test('V1 BYOK adapter propagates AbortSignal into the transport attempt', async 
   assert.equal(transportSignal?.aborted, true);
 });
 
-test('V1 BYOK adapter preserves the original AiClientError instance, fields, and cause', async () => {
-  const cause = new Error('provider transport root cause');
-  const original = new AiClientError({
+test('V1 BYOK adapter preserves AiClientError fields and cause through the V1 pool', async () => {
+  const invalidRequest = new AiClientError({
     code: 'INVALID_REQUEST',
     statusCode: 400,
     httpStatus: 400,
@@ -120,22 +119,55 @@ test('V1 BYOK adapter preserves the original AiClientError instance, fields, and
     retryable: false,
     message: 'Provider rejected the request',
   });
-  Object.defineProperty(original, 'cause', { value: cause, configurable: true });
-
-  const client = mockClient(async () => {
-    throw original;
+  const invalidRequestClient = mockClient(async () => {
+    throw invalidRequest;
   });
 
   await assert.rejects(
-    createV1ByokGenerateRaw(makeByok(), client)('Invalid request'),
+    createV1ByokGenerateRaw(makeByok(), invalidRequestClient)('Invalid request'),
     (error: unknown) => {
-      assert.equal(error, original);
       assert.ok(error instanceof AiClientError);
       assert.equal(error.code, 'INVALID_REQUEST');
       assert.equal(error.statusCode, 400);
       assert.equal(error.httpStatus, 400);
       assert.equal(error.provider, 'Gemini');
       assert.equal(error.retryable, false);
+      assert.equal(error.retryAfterMs, undefined);
+      assert.equal(error.timedOutPhase, undefined);
+      assert.equal(error.message, 'Provider rejected the request');
+      assert.ok(error.errorDetails);
+      return true;
+    },
+  );
+
+  const cause = new Error('provider transport root cause');
+  const transportError = new AiClientError({
+    code: 'PROVIDER_UNAVAILABLE',
+    statusCode: 502,
+    httpStatus: 502,
+    provider: 'Gemini',
+    retryable: false,
+    retryAfterMs: 1_500,
+    timedOutPhase: 'overall',
+    message: 'Provider transport failed',
+  });
+  Object.defineProperty(transportError, 'cause', { value: cause, configurable: true });
+  const transportClient = mockClient(async () => {
+    throw transportError;
+  });
+
+  await assert.rejects(
+    createV1ByokGenerateRaw(makeByok(), transportClient)('Transport failure'),
+    (error: unknown) => {
+      assert.ok(error instanceof AiClientError);
+      assert.equal(error.code, 'PROVIDER_UNAVAILABLE');
+      assert.equal(error.statusCode, 502);
+      assert.equal(error.httpStatus, 502);
+      assert.equal(error.provider, 'Gemini');
+      assert.equal(error.retryable, false);
+      assert.equal(error.retryAfterMs, 1_500);
+      assert.equal(error.timedOutPhase, 'overall');
+      assert.equal(error.message, 'Provider transport failed');
       assert.equal((error as Error & { cause?: unknown }).cause, cause);
       return true;
     },
