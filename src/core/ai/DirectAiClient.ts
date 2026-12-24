@@ -57,6 +57,8 @@ export interface DirectAiGenerateRequest {
   processScope?: 'process_01' | 'process_02' | 'shared';
   pageScope?: Parameters<typeof upsertProductionStreamingResult>[0]['pageScope'];
   operationLabel?: string;
+  /** Optional hard cap measured from transport dispatch. */
+  hardDeadlineMs?: number;
 }
 
 export interface DirectAiClientRuntimeOptions {
@@ -569,7 +571,7 @@ export class DirectAiClient {
         onResponseStart: instrumentedRequest.onResponseStart,
         responseStartTimeoutMs: instrumentedRequest.responseStartTimeoutMs,
         overallTimeoutMs: instrumentedRequest.overallTimeoutMs,
-        timeoutMs: instrumentedRequest.timeoutMs,
+        timeoutMs: instrumentedRequest.timeoutMs ?? instrumentedRequest.hardDeadlineMs,
         signal: resolved.effectiveSignal,
         preserveVaultStatus: instrumentedRequest.preserveVaultStatus ?? context.preserveVaultStatus,
       };
@@ -635,9 +637,7 @@ export class DirectAiClient {
   ): Promise<T> {
     const resolved = this.resolveExecutionContext(context, request.signal);
     const customJsonRepair = resolved.provider === 'Custom';
-    const maxRetries = customJsonRepair
-      ? Math.max(1, Math.min(2, request.maxJsonRetries ?? 1))
-      : Math.max(0, Math.min(2, request.maxJsonRetries ?? 1));
+    const maxRetries = Math.max(0, Math.min(2, request.maxJsonRetries ?? 1));
     const retryTransient = request.retryTransientErrors ?? true;
     let lastError: unknown;
 
@@ -771,6 +771,7 @@ export class DirectAiClient {
       responseStartTimeoutMs: request.responseStartTimeoutMs,
       overallTimeoutMs: request.overallTimeoutMs,
       legacyTimeoutMs: request.timeoutMs,
+      hardDeadlineMs: request.hardDeadlineMs,
       externalSignal: resolved.effectiveSignal,
       onResponseStart: request.onResponseStart,
     });
