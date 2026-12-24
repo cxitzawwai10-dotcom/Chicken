@@ -119,6 +119,14 @@ test('structured JSON rejects length-truncated responses and preserves finish_re
 });
 
 
+test('structured JSON rejects MAX_TOKENS truncation but accepts missing finish reason', () => {
+  assert.throws(
+    () => parseStructuredJsonText('{"ok":true}', 'Custom', [], 'MAX_TOKENS'),
+    (error: unknown) => error instanceof AiClientError && /truncated JSON.*finish_reason=MAX_TOKENS/.test(error.message)
+  );
+  assert.deepEqual(parseStructuredJsonText<{ ok: boolean }>('{"ok":true}', 'Custom'), { ok: true });
+});
+
 test('structured JSON root type guard follows ARRAY and OBJECT schemas', () => {
   const arrayGuard = buildStructuredJsonResponseMetadata('[{"scene_title":"Opening"}]', 'ARRAY', 'parsed');
   const objectGuard = buildStructuredJsonResponseMetadata('{"scenes":[]}', 'OBJECT', 'parsed');
@@ -514,16 +522,14 @@ test('Native bridge fails closed on missing or mismatched ownerUid and enforces 
   );
 });
 
-test('Custom structured JSON adds a JSON-only guard and retries one malformed Burmese response', async () => {
+test('Custom maxJsonRetries: 0 performs exactly one fetch', async () => {
   const client = new DirectAiClient();
   const requestBodies: Array<Record<string, unknown>> = [];
   let fetchCalls = 0;
   const fetchImpl: typeof fetch = async (_input, init) => {
     fetchCalls += 1;
     requestBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
-    const content = fetchCalls === 1
-      ? 'ဇာတ်လမ်းအကြောင်း ရှင်းပြချက်သာဖြစ်ပြီး JSON မဟုတ်ပါ။'
-      : '{"ideas":[{"title":"Rain Letter","genre":"Drama"}]}';
+    const content = '{"ideas":[{"title":"Rain Letter","genre":"Drama"}]}';
     return makeJsonResponse({ choices: [{ message: { content }, finish_reason: 'stop' }] });
   };
 
@@ -538,16 +544,14 @@ test('Custom structured JSON adds a JSON-only guard and retries one malformed Bu
     { transportMode: 'direct_fetch', ephemeralApiKey: 'fm_repair_secret_value', fetchImpl }
   );
 
-  assert.equal(fetchCalls, 2);
+  assert.equal(fetchCalls, 1);
   assert.equal(result.ideas[0].title, 'Rain Letter');
   const firstMessages = requestBodies[0].messages as Array<{ role: string; content: string }>;
   assert.match(firstMessages[0].content, /JSON-only response engine/i);
   assert.match(firstMessages[0].content, /No Markdown, code fences/i);
   assert.match(firstMessages[0].content, /Required JSON schema/i);
   assert.match(firstMessages[0].content, /\"ideas\"/);
-  const secondMessages = requestBodies[1].messages as Array<{ role: string; content: string }>;
-  assert.match(secondMessages[0].content, /JSON-only response engine/i);
-  assert.match(secondMessages[1].content, /STRICT JSON REPAIR/i);
+  assert.equal(requestBodies.length, 1);
 });
 
 
