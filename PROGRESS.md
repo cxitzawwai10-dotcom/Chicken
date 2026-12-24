@@ -276,24 +276,18 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 - **Status:** PR #254 remains open and unmerged. No live E2E was dispatched.
 - **Next:** Complete CI for latest PR head, including Android Debug/Release APK and JVM checks; CPQE next phase remains P5.3.
 
-## Stage 1–3 validator/E2E batch verification
-
-- Branch `feat/stage3-chapter-beats`; validator and runner changes are committed in `5c732b0395cb71c99a476df9fc3856323f2708b1`, compatibility adjustment in `cc5bd45eb3ea9557a096036482a5191a27fc431e`, and regression-test corrections in `f52e62d51fa1ef320735c15e64a1e51f9522277f`.
-- First preflight confirmed TypeScript PASS and runner mock PASS; unit tests exposed two stale expectations (array warning metadata and newly strict unknown-location rejection). Those expectations were corrected without weakening validation.
-- **Next:** Verify final preflight on the latest branch head. Live API calls remain 0.
-
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 19799c74aba65b53254f714a244c131b09e2aa9f
-- Updated (UTC): 2026-12-20T04:36:28.335Z
-- Latest commit: Merge pull request #258 from cxitzawwai10-dotcom/feat/tg-pr-ready-notify
+- Main HEAD: aa1011b9ece0158ae091ac53b9cbacb87c4a6df7
+- Updated (UTC): 2026-12-23T23:57:50.492Z
+- Latest commit: fix(ci): skip draft pull requests in auto-merge (#265)
 
 Last 5 commits on main:
-- 19799c7 — Merge pull request #258 from cxitzawwai10-dotcom/feat/tg-pr-ready-notify
-- 070848b — chore(status): refresh project status [skip ci]
-- bd43b0a — chore(progress): update auto markers [skip ci]
-- f5e7c26 — chore(status): refresh project status [skip ci]
-- 13ceba6 — style(ci): align Telegram fetch options
+- aa1011b — fix(ci): skip draft pull requests in auto-merge (#265)
+- c6f0672 — chore(status): refresh project status [skip ci]
+- 9cf00ad — chore(progress): update auto markers [skip ci]
+- fc191c3 — chore(status): refresh project status [skip ci]
+- 0372d7d — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
@@ -301,21 +295,9 @@ Last 5 commits on main:
 
 | Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
 |---|---|---|---|---|---:|---|---|
-| [#106](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50658917562) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50658917562) |
-| [#105](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50658358210) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50658358210) |
-| [#104](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50657962688) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50657962688) |
-| [#103](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50657343353) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50657343353) |
-| [#102](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50656828161) | 2026-12-20 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/50656828161) |
+| [#234](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51606202458) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51606202458) |
+| [#233](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51605275046) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51605275046) |
+| [#232](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51605095329) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51605095329) |
+| [#231](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51603193825) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51603193825) |
+| [#229](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51603131962) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51603131962) |
 <!-- AUTO-E2E:END -->
-
-
-## Stage 1 to Stage 2 to Stage 3 no-hint E2E runner
-
-- Branch: feat/stage3-chapter-beats.
-- Adds scripts/story-pipeline-s1-s3-e2e.ts to run Stage 1 Call A and Call B, Stage 2 direct prompt/build/validate/enrich (without its internal retry function), and Stage 3 Chapter 1 then Chapter 2 using Chapter 1's final beat as Chapter 2 continuity input.
-- Stage 1 receives no user_hint and empty avoid_recent (titles, names, and motifs). Stage 2-generated stable CHR_XX and LOC_XX IDs are mapped to display names for Stage 3.
-- A single runner-level provider adapter enforces MAX_API_CALLS = 5 before network send; retries = 0. The artifact records raw model outputs, validated stage results, per-call input/output/total/reasoning/cached token usage, latency, and diagnostics, including failure paths.
-- Adds manual-only .github/workflows/story-pipeline-s1-s3-e2e.yml (workflow_dispatch only; run_live_e2e defaults to false) and a mock test proving call #6 is blocked before the send callback.
-- Live API calls: 0 during implementation. Workflow was not dispatched for live generation.
-- Validation: Stage 3 Preflight Run 50835743474 passed TypeScript and the existing Stage 1/2/3 unit-test suites. The dedicated global-cap mock test is now added to the same preflight workflow for direct execution on this follow-up commit.
-- Next: Review the preflight result; only separately authorized manual dispatch with run_live_e2e=true may perform the five-call live chain.
