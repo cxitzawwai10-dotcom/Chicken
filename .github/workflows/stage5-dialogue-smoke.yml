@@ -2,12 +2,6 @@
 name: Stage 5 Dialogue One-Call Smoke
 
 on:
-  push:
-    branches:
-      - feat/story-pipeline-integration
-    paths:
-      - scripts/stage5-dialogue-smoke.ts
-      - .github/workflows/stage5-dialogue-smoke.yml
   workflow_dispatch:
 
 permissions:

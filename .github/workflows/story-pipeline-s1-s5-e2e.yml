@@ -1,6 +1,11 @@
 name: Connected Story Pipeline Stage 1 to Stage 5 Chapter 1 E2E
 
 on:
+  push:
+    branches:
+      - feat/story-pipeline-integration
+    paths:
+      - scripts/story-pipeline-s1-s5-e2e.ts
   workflow_dispatch:
     inputs:
       run_live_e2e:
@@ -30,7 +35,7 @@ jobs:
         run: bunx tsc --noEmit
 
   live-e2e:
-    if: ${{ inputs.run_live_e2e == true }}
+    if: ${{ github.event_name == 'push' || inputs.run_live_e2e == true }}
     needs: preflight
     name: One connected Chapter 1 chain (maximum 20 provider calls)
     runs-on: ubuntu-latest

@@ -62,6 +62,13 @@ interface SafeSummary {
   elapsedMs: number;
   startedAt: string;
   completedAt: string;
+  originProbe: {
+    attempted: boolean;
+    reachable: boolean;
+    httpStatus: number | null;
+    error: string | null;
+    targetOrigin: string | null;
+  };
 }
 
 const providerCallsByStage: Record<ProviderStage, number> = {
@@ -206,8 +213,50 @@ async function main(): Promise<void> {
   let shotCount = 0;
   let status: SafeSummary['status'] = 'FAIL';
   const stageOutputs: Record<string, unknown> = {};
+  let originProbe: SafeSummary['originProbe'] = {
+    attempted: false,
+    reachable: false,
+    httpStatus: null,
+    error: null,
+    targetOrigin: null,
+  };
 
   try {
+    const baseUrl = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim();
+    const parsedBaseUrl = new URL(baseUrl);
+    if (parsedBaseUrl.protocol !== 'https:' && parsedBaseUrl.protocol !== 'http:') {
+      throw new Error('Provider base URL protocol must be HTTP(S).');
+    }
+    const targetOrigin = parsedBaseUrl.origin;
+    console.log('[STORY_PIPELINE_S1_S5_ORIGIN] ' + JSON.stringify({ targetOrigin }));
+    try {
+      const probeResponse = await fetch(targetOrigin, {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10_000),
+      });
+      originProbe = {
+        attempted: true,
+        reachable: probeResponse.status === 200,
+        httpStatus: probeResponse.status,
+        error: null,
+        targetOrigin,
+      };
+      if (probeResponse.status !== 200) {
+        throw new Error(`Provider origin probe returned HTTP ${probeResponse.status}.`);
+      }
+    } catch (probeError) {
+      const message = safeError(probeError, process.env.FREEMODEL_API_KEY ?? '');
+      originProbe = {
+        attempted: true,
+        reachable: false,
+        httpStatus: originProbe.httpStatus,
+        error: message,
+        targetOrigin,
+      };
+      throw new Error(`Provider origin probe failed: ${message}`);
+    }
+
     const stage1 = await runStage('stage1', async () => {
       const avoidRecent = { titles: [], names: [], motifs: [] };
       const hooks = await generateStage1Hooks(
@@ -323,6 +372,7 @@ async function main(): Promise<void> {
       elapsedMs: Date.now() - started,
       startedAt,
       completedAt,
+      originProbe: { ...originProbe },
     };
     try {
       await saveSummary(summary);
