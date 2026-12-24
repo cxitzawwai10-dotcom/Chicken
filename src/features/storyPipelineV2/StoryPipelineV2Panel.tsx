@@ -1,5 +1,49 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PipelineV2ViewData } from './pipelineV2Types';
+import type { Stage1IdeaInput } from '../../core/stage1IdeaEngine';
+import type { Stage2OutlineInput } from '../../core/stage2OutlineEngine';
+import type { Stage3ChapterBeatsInput } from '../../core/stage3ChapterBeatsEngine';
+import type { Stage4ChapterBlueprintInput } from '../../core/stage4ChapterBlueprintEngine';
+import type { Stage5SceneInputs } from '../../core/stage5ShotPromptEngine';
+
+export type PipelineV2Stage = 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5';
+export type PipelineV2StageInput =
+  | Stage1IdeaInput
+  | Stage2OutlineInput
+  | Stage3ChapterBeatsInput
+  | Stage4ChapterBlueprintInput
+  | Stage5SceneInputs;
+export type PipelineV2StageRunner = (
+  stage: PipelineV2Stage,
+  input: PipelineV2StageInput,
+  signal: AbortSignal,
+) => Promise<PipelineV2ViewData>;
+
+export async function invokePipelineV2Stage(
+  runner: PipelineV2StageRunner,
+  stage: PipelineV2Stage,
+  input: PipelineV2StageInput,
+  signal: AbortSignal,
+): Promise<PipelineV2ViewData> {
+  return runner(stage, input, signal);
+}
+
+export function cancelPipelineV2Stage(
+  controller: AbortController | null,
+  onCancel?: () => void,
+): void {
+  if (controller && !controller.signal.aborted) controller.abort();
+  onCancel?.();
+}
+
+export function applyPipelineV2StageResult(
+  current: PipelineV2ViewData,
+  next: PipelineV2ViewData,
+  signal: AbortSignal,
+  isCurrentRun: boolean,
+): PipelineV2ViewData {
+  return isCurrentRun && !signal.aborted ? next : current;
+}
 import type {
   Stage1Idea,
   Stage2Outline,
@@ -11,6 +55,9 @@ import type {
 export interface StoryPipelineV2PanelProps {
   initialData?: PipelineV2ViewData;
   title?: string;
+  onRunStage?: PipelineV2StageRunner;
+  onCancel?: () => void;
+  isRunning?: boolean;
 }
 
 const panelStyle = {
@@ -233,15 +280,32 @@ function Stage5View({ result }: { result: Stage5ChapterShots }) {
 export function StoryPipelineV2Panel({
   initialData,
   title = 'Story Pipeline V2 — Read-only Preview',
+  onRunStage,
+  onCancel,
+  isRunning = false,
 }: StoryPipelineV2PanelProps) {
   const [data, setData] = useState<PipelineV2ViewData>(initialData ?? {});
   const [jsonInput, setJsonInput] = useState('');
   const [loadError, setLoadError] = useState('');
   const [copiedStage, setCopiedStage] = useState('');
+  const [selectedStage, setSelectedStage] = useState<PipelineV2Stage>('stage1');
+  const [runInput, setRunInput] = useState('');
+  const [runStatus, setRunStatus] = useState('');
+  const [runError, setRunError] = useState('');
+  const [localRunning, setLocalRunning] = useState(false);
+  const activeRunRef = useRef<{ id: number; controller: AbortController } | null>(null);
+  const runSequenceRef = useRef(0);
+  const running = isRunning || localRunning;
 
   useEffect(() => {
     setData(initialData ?? {});
   }, [initialData]);
+
+  useEffect(() => () => {
+    runSequenceRef.current += 1;
+    activeRunRef.current?.controller.abort();
+    activeRunRef.current = null;
+  }, []);
 
   const copyStage = async (stage: string, value: unknown) => {
     try {
@@ -264,6 +328,65 @@ export function StoryPipelineV2Panel({
       setCopiedStage('');
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Invalid JSON.');
+    }
+  };
+
+  const runSelectedStage = async () => {
+    if (!onRunStage || running || !runInput.trim()) return;
+    let input: PipelineV2StageInput;
+    try {
+      const parsed: unknown = JSON.parse(runInput);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Stage input JSON root must be an object.');
+      }
+      input = parsed as PipelineV2StageInput;
+    } catch (error) {
+      setRunError(error instanceof Error ? error.message : 'Invalid stage input JSON.');
+      setRunStatus('Input rejected');
+      return;
+    }
+
+    const id = ++runSequenceRef.current;
+    const controller = new AbortController();
+    activeRunRef.current = { id, controller };
+    setLocalRunning(true);
+    setRunError('');
+    setRunStatus(`Running ${selectedStage}…`);
+    try {
+      const next = await invokePipelineV2Stage(onRunStage, selectedStage, input, controller.signal);
+      const isCurrentRun = activeRunRef.current?.id === id && runSequenceRef.current === id;
+      const safeNext = applyPipelineV2StageResult(data, next, controller.signal, isCurrentRun);
+      if (safeNext !== data) {
+        setData(safeNext);
+        setRunStatus(`${selectedStage} completed`);
+      }
+    } catch (error) {
+      const isCurrentRun = activeRunRef.current?.id === id && runSequenceRef.current === id;
+      if (isCurrentRun && !controller.signal.aborted) {
+        setRunError(error instanceof Error ? error.message : 'Stage generation failed.');
+        setRunStatus('Stage failed; preview data was preserved.');
+      } else if (isCurrentRun) {
+        setRunStatus('Stage cancelled; preview data was preserved.');
+      }
+    } finally {
+      if (activeRunRef.current?.id === id) {
+        activeRunRef.current = null;
+        setLocalRunning(false);
+      }
+    }
+  };
+
+  const cancelSelectedStage = () => {
+    const active = activeRunRef.current;
+    if (active) {
+      runSequenceRef.current += 1;
+      activeRunRef.current = null;
+      cancelPipelineV2Stage(active.controller, onCancel);
+      setLocalRunning(false);
+      setRunStatus('Stage cancelled; preview data was preserved.');
+      setRunError('');
+    } else {
+      onCancel?.();
     }
   };
 
@@ -298,6 +421,34 @@ export function StoryPipelineV2Panel({
       <StageSection stage="stage5" title="Stage 5 — Shot Prompts" value={data.stage5} onCopy={copyStage} copied={copiedStage === 'stage5'}>
         {stage5.map((result) => <div key={result.chapterNumber} style={cardStyle}><Stage5View result={result} /></div>)}
       </StageSection>
+
+      {onRunStage && (
+        <section style={cardStyle} aria-label="Story Pipeline V2 stage runner">
+          <h3 style={{ marginTop: 0 }}>Run a V2 stage</h3>
+          <p style={mutedStyle}>Stage input ကို သက်ဆိုင်ရာ typed JSON အဖြစ် ထည့်ပါ။ အခြား V1 project fields များမှ input ကို အလိုအလျောက် မဖြည့်ပါ။</p>
+          <label style={labelStyle} htmlFor="v2-stage-select">Stage</label>
+          <select id="v2-stage-select" aria-label="Stage to run" value={selectedStage} disabled={running} onChange={(event) => setSelectedStage(event.target.value as PipelineV2Stage)} style={{ ...buttonStyle, width: '100%', marginBottom: 8 }}>
+            {(['stage1', 'stage2', 'stage3', 'stage4', 'stage5'] as PipelineV2Stage[]).map((stage) => <option key={stage} value={stage}>{stage}</option>)}
+          </select>
+          <label style={labelStyle} htmlFor="v2-stage-input">Typed stage input JSON</label>
+          <textarea
+            id="v2-stage-input"
+            aria-label="Typed stage input JSON"
+            value={runInput}
+            onChange={(event) => setRunInput(event.target.value)}
+            placeholder="Paste the complete input object required by the selected stage."
+            rows={7}
+            disabled={running}
+            style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 10, borderRadius: 8, border: '1px solid var(--border, #4b5563)', background: 'var(--input, #030712)', color: 'inherit', fontFamily: 'monospace', fontSize: 12 }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+            <button type="button" style={buttonStyle} onClick={cancelSelectedStage} disabled={!running && !activeRunRef.current}>Cancel</button>
+            <button type="button" style={buttonStyle} onClick={() => void runSelectedStage()} disabled={running || !runInput.trim()}>Run stage</button>
+          </div>
+          {runStatus && <p role="status" style={mutedStyle}>{runStatus}</p>}
+          {runError && <p role="alert" style={{ color: '#fca5a5', fontSize: 13 }}>{runError}</p>}
+        </section>
+      )}
 
       <section style={cardStyle}>
         <h3 style={{ marginTop: 0 }}>Load saved E2E artifact JSON</h3>

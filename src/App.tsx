@@ -265,6 +265,14 @@ import {
 import { BaganAtmosphereBackdrop } from './components/BaganAtmosphereBackdrop';
 import { type StudioSection } from './components/DashboardPanel';
 import { StoryPipelineV2Panel } from './features/storyPipelineV2/StoryPipelineV2Panel';
+import type { PipelineV2Stage, PipelineV2StageInput } from './features/storyPipelineV2/StoryPipelineV2Panel';
+import type { PipelineV2ViewData } from './features/storyPipelineV2/pipelineV2Types';
+import { createV1ByokGenerateRaw, createStage1NoArgGenerateRaw, generateAndValidateStagePrompt } from './features/storyPipelineV2/v1ByokGenerateRaw';
+import { buildStage1IdeaPrompt, generateStage1Idea, type Stage1IdeaInput } from './core/stage1IdeaEngine';
+import { generateStage2Outline, type Stage2OutlineInput } from './core/stage2OutlineEngine';
+import { buildStage3ChapterBeatsPrompt, validateStage3ChapterBeatsJson, type Stage3ChapterBeatsInput } from './core/stage3ChapterBeatsEngine';
+import { buildStage4ChapterBlueprintPrompt, validateStage4ChapterBlueprintJson, type Stage4ChapterBlueprintInput } from './core/stage4ChapterBlueprintEngine';
+import { generateStage5ChapterShots, type Stage5SceneInputs } from './core/stage5ShotPromptEngine';
 import { type ActiveToastItem } from './components/FloatingNotificationCenter';
 import { WorkflowLiveControlBar } from './components/WorkflowLiveControlBar';
 import { StudioWorkflowNav } from './components/StudioWorkflowNav';
@@ -484,6 +492,7 @@ export default function App() {
   } | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isBusy, setIsBusy] = useState<boolean>(false);
+  const [isV2StageRunning, setIsV2StageRunning] = useState(false);
   const [isGeneratingIdeas, setIsGeneratingIdeas] = useState<boolean>(false);
   const [isGeneratingOutline, setIsGeneratingOutline] = useState<boolean>(false);
   const [isGeneratingBlueprint, setIsGeneratingBlueprint] = useState<boolean>(false);
@@ -1491,6 +1500,85 @@ export default function App() {
 
   const isCurrentSingleStepSignal = (signal: AbortSignal): boolean =>
     !signal.aborted && singleStepAbortRef.current?.signal === signal;
+
+  const handleV2RunStage = async (
+    stage: PipelineV2Stage,
+    input: PipelineV2StageInput,
+    panelSignal: AbortSignal,
+  ): Promise<PipelineV2ViewData> => {
+    const signal = createSingleStepSignal();
+    const controller = singleStepAbortRef.current;
+    if (!controller) throw new Error('Unable to create the active generation controller.');
+    const abortFromPanel = () => {
+      if (singleStepAbortRef.current === controller && !controller.signal.aborted) {
+        controller.abort(panelSignal.reason);
+      }
+    };
+    if (panelSignal.aborted) abortFromPanel();
+    else panelSignal.addEventListener('abort', abortFromPanel, { once: true });
+    setIsV2StageRunning(true);
+    const reqUid = ownerUid ?? null;
+    const reqEpoch = getAuthSessionEpoch();
+    try {
+      const byok = requireStudioByokContext(ownerUid, signal);
+      const generateRaw = createV1ByokGenerateRaw(byok);
+      let result: PipelineV2ViewData | null = null;
+      switch (stage) {
+        case 'stage1': {
+          const stageInput = input as Stage1IdeaInput;
+          const prompt = buildStage1IdeaPrompt(stageInput);
+          result = { stage1: await generateStage1Idea(createStage1NoArgGenerateRaw(generateRaw, prompt)) };
+          break;
+        }
+        case 'stage2': {
+          result = { stage2: await generateStage2Outline(input as Stage2OutlineInput, generateRaw) };
+          break;
+        }
+        case 'stage3': {
+          const stageInput = input as Stage3ChapterBeatsInput;
+          const prompt = buildStage3ChapterBeatsPrompt(stageInput);
+          const data = await generateAndValidateStagePrompt(
+            prompt,
+            generateRaw,
+            (raw) => validateStage3ChapterBeatsJson(raw, stageInput),
+          );
+          result = { stage3: data };
+          break;
+        }
+        case 'stage4': {
+          const stageInput = input as Stage4ChapterBlueprintInput;
+          const prompt = buildStage4ChapterBlueprintPrompt(stageInput);
+          const data = await generateAndValidateStagePrompt(
+            prompt,
+            generateRaw,
+            (raw) => validateStage4ChapterBlueprintJson(raw, stageInput),
+          );
+          result = { stage4: data };
+          break;
+        }
+        case 'stage5': {
+          result = { stage5: await generateStage5ChapterShots(input as Stage5SceneInputs, generateRaw) };
+          break;
+        }
+      }
+      if (!isCurrentSingleStepSignal(signal) || (reqUid && !isAuthSessionActive(reqUid, reqEpoch))) {
+        throw createAbortedRequestError();
+      }
+      if (!result) throw new Error(`Unsupported Story Pipeline V2 stage: ${stage}`);
+      return result;
+    } finally {
+      panelSignal.removeEventListener('abort', abortFromPanel);
+      if (singleStepAbortRef.current?.signal === signal) singleStepAbortRef.current = null;
+      setIsV2StageRunning(false);
+    }
+  };
+
+  const handleV2Cancel = () => {
+    if (singleStepAbortRef.current && !singleStepAbortRef.current.signal.aborted) {
+      singleStepAbortRef.current.abort(new Error('STORY_PIPELINE_V2_CANCELLED'));
+    }
+  };
+
 
   const runAction = async <T,>(
     fn: () => Promise<T>,
@@ -5783,7 +5871,11 @@ const executeNativePipeline = async (
           <Suspense fallback={null}>
           {section === 'v2_preview' && (
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
-              <StoryPipelineV2Panel />
+              <StoryPipelineV2Panel
+                onRunStage={handleV2RunStage}
+                onCancel={handleV2Cancel}
+                isRunning={isV2StageRunning}
+              />
             </div>
           )}
           {/* PAGE 01 — STORY INPUT */}
