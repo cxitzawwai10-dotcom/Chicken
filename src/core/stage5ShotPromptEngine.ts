@@ -2,6 +2,11 @@ import type { Stage2Outline } from './stage2OutlineEngine';
 import type { Stage3ChapterBeatsResult } from './stage3ChapterBeatsEngine';
 import type { Stage4ChapterBlueprint, Stage4DialogueLine } from './stage4ChapterBlueprintEngine';
 
+export interface Stage5ShotDialogueLine extends Stage4DialogueLine {
+  vocal_delivery?: string;
+  gesture_expression?: string;
+}
+
 export interface Stage5VoiceDirection {
   speakerId: string;
   voice_tone: string;
@@ -46,7 +51,7 @@ export interface Stage5Shot {
   characterIds: string[];
   action: string;
   camera: string;
-  dialogue: Stage4DialogueLine[];
+  dialogue: Stage5ShotDialogueLine[];
   sound_cues: string[];
   duration_sec: number;
   scene_end_state: string;
@@ -222,9 +227,9 @@ export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
     `Stable voice identity plus moment delivery: ${JSON.stringify(scene.voice_directions)}`,
     'Return one JSON object only with exactly one top-level key: shots.',
     'Each shot must contain: shotId, locationId, characterIds, action, camera, dialogue, sound_cues, duration_sec, scene_end_state.',
-    "Each dialogue item must contain speakerId, line, and tone. All three fields are mandatory. speakerId must be an allowed character ID in the shot's characterIds. line must be a string and tone must be a non-empty string. Never omit or null any field. Use dialogue: [] for silent shots.",
+    "Each dialogue item must contain speakerId, line, and tone. All three fields are mandatory. speakerId must be an allowed character ID in the shot's characterIds. line must be a string and tone must be a non-empty string. Optional vocal_delivery and gesture_expression fields may be included only for spoken dialogue entries; keep each cue concise and omit either field when unspecified. Never fabricate dialogue or acting facts. Use dialogue: [] for silent shots, with no acting-cue fields.",
     `Start sequential shot IDs at SH${String(firstShotNumber).padStart(2, '0')} and increment by one without gaps.`,
-    'Use simple filmable camera language: framing, angle, and a restrained camera move only when useful. Do not add lens millimeter specifications or technical clutter.',
+    'CAMERA: Match movement to tension: calm/setup = steady or slow push-in; tension/dialogue = slight low angle with subtle handheld breathing; action/collapse = wider tracking motion. Avoid repeating the same framing or move back-to-back unless continuity requires it.',
     'Keep action visual and physical. Keep sound_cues separate; never bury sound cues inside action.',
     'SHOT GRANULARITY: Do not split one repetitive continuous action (for example, walking across a roof) into multiple near-identical shots. Create a new shot only when a new obstacle, decision, or meaningful visual/physical state change gives the viewer new information; otherwise cover the continuous action in one coherent shot.',
     'SOUND CUES: For each shot, write 1-2 concise, shot-specific SFX or ambient cues that match that shot\'s visible action and environment. Use Stage 3 soundCue text as context, not as text to copy verbatim; do not repeat long beat-level descriptions. Use sound_cues: [] only when the shot is genuinely silent.',
@@ -267,7 +272,7 @@ export function validateStage5SceneJson(
   const warnings: string[] = [];
   const shots: Stage5Shot[] = [];
   const expectedDialogue = input.scene.dialogue;
-  const receivedDialogue: Stage4DialogueLine[] = [];
+  const receivedDialogue: Stage5ShotDialogueLine[] = [];
   const allowedCharacters = new Set(input.scene.allowedCharacterIds);
   const allowedLocations = new Set(input.scene.allowedLocationIds);
   const firstShotNumber = input.firstShotNumber ?? 1;
@@ -290,7 +295,7 @@ export function validateStage5SceneJson(
       if (!characterIds.includes(id)) characterIds.push(id);
     }
 
-    const dialogue: Stage4DialogueLine[] = [];
+    const dialogue: Stage5ShotDialogueLine[] = [];
     for (const rawLine of candidate.dialogue) {
       if (!isRecord(rawLine)) return failure('INVALID_SHAPE', `Shot ${index + 1} contains a malformed dialogue item.`, true, warnings);
       const speakerId = cleanString(rawLine.speakerId);
@@ -300,7 +305,19 @@ export function validateStage5SceneJson(
         return failure('INVALID_SPEAKER', `Shot ${index + 1} dialogue speaker must be an allowed character in that shot.`, false, warnings);
       }
       if (line === null || !tone) return failure('INVALID_SHAPE', `Shot ${index + 1} contains incomplete dialogue fields.`, true, warnings);
-      const projected = { speakerId, line, tone };
+      const optionalCueFields = ['vocal_delivery', 'gesture_expression'] as const;
+      for (const field of optionalCueFields) {
+        if (field in rawLine && (typeof rawLine[field] !== 'string' || !rawLine[field].trim())) {
+          return failure('INVALID_SHAPE', `Shot ${index + 1} dialogue ${field} must be a non-empty string when provided.`, true, warnings);
+        }
+      }
+      const projected: Stage5ShotDialogueLine = {
+        speakerId,
+        line,
+        tone,
+        ...(typeof rawLine.vocal_delivery === 'string' ? { vocal_delivery: rawLine.vocal_delivery } : {}),
+        ...(typeof rawLine.gesture_expression === 'string' ? { gesture_expression: rawLine.gesture_expression } : {}),
+      };
       dialogue.push(projected);
       receivedDialogue.push(projected);
     }
