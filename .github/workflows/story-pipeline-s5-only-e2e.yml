@@ -1,10 +1,5 @@
 name: Isolated Stage 5 Artifact E2E
 on:
-  push:
-    branches:
-      - feat/story-pipeline-integration
-    paths:
-      - scripts/story-pipeline-s5-only-e2e.ts
   workflow_dispatch:
     inputs:
       run_live_e2e:
@@ -17,7 +12,7 @@ permissions:
   actions: read
 jobs:
   stage5-only-e2e:
-    if: ${{ github.event_name == 'push' || inputs.run_live_e2e == true }}
+    if: ${{ inputs.run_live_e2e == true }}
     name: Stage 5 only from saved Stage 1–5 artifact
     runs-on: ubuntu-latest
     timeout-minutes: 35
