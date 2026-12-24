@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-24T14:09:35.738Z
-- **Current main commit:** [3b7bc8abcf69](https://github.com/cxitzawwai10-dotcom/Chicken/commit/3b7bc8abcf6960bd99528ff5c4dbd5357660c402)
+- **Last updated (UTC):** 2026-12-24T14:12:53.910Z
+- **Current main commit:** [32885e0e326d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/32885e0e326d0fa3602894fd5a78ca11e537aec2)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#267](https://github.com/cxitzawwai10-dotcom/Chicken/pull/267) | [DO NOT MERGE - CI ONLY] Stage 5 acting & camera rule | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51601465212) |
+| [#267](https://github.com/cxitzawwai10-dotcom/Chicken/pull/267) | [DO NOT MERGE - CI ONLY] Stage 5 acting & camera rule | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51601465212) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51560701335) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
