@@ -21,7 +21,7 @@ import { isNativeAiHttpAvailable, type NativeAiHttpPlugin } from './NativeAiHttp
 import { claudeClientAdapter } from './providers/claudeAdapter';
 import { customOpenAiClientAdapter } from './providers/customOpenAiAdapter';
 import { geminiClientAdapter } from './providers/geminiAdapter';
-import { createTwoPhaseTimeoutControl, readSseStream } from './providers/httpUtils';
+import { DEFAULT_HARD_DEADLINE_MS, createTwoPhaseTimeoutControl, readSseStream } from './providers/httpUtils';
 import { openaiClientAdapter } from './providers/openaiAdapter';
 import type {
   AiClientErrorCode,
@@ -571,7 +571,7 @@ export class DirectAiClient {
         onResponseStart: instrumentedRequest.onResponseStart,
         responseStartTimeoutMs: instrumentedRequest.responseStartTimeoutMs,
         overallTimeoutMs: instrumentedRequest.overallTimeoutMs,
-        timeoutMs: instrumentedRequest.timeoutMs ?? instrumentedRequest.hardDeadlineMs ?? 180_000,
+        timeoutMs: instrumentedRequest.timeoutMs ?? instrumentedRequest.hardDeadlineMs ?? DEFAULT_HARD_DEADLINE_MS,
         signal: resolved.effectiveSignal,
         preserveVaultStatus: instrumentedRequest.preserveVaultStatus ?? context.preserveVaultStatus,
       };
@@ -771,7 +771,7 @@ export class DirectAiClient {
       responseStartTimeoutMs: request.responseStartTimeoutMs,
       overallTimeoutMs: request.overallTimeoutMs,
       legacyTimeoutMs: request.timeoutMs,
-      hardDeadlineMs: request.hardDeadlineMs ?? 180_000,
+      hardDeadlineMs: request.hardDeadlineMs ?? DEFAULT_HARD_DEADLINE_MS,
       externalSignal: resolved.effectiveSignal,
       onResponseStart: request.onResponseStart,
     });
