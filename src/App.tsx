@@ -264,6 +264,7 @@ import {
 } from './core/swipeNavigation';
 import { BaganAtmosphereBackdrop } from './components/BaganAtmosphereBackdrop';
 import { type StudioSection } from './components/DashboardPanel';
+import { StoryPipelineV2Panel } from './features/storyPipelineV2/StoryPipelineV2Panel';
 import { type ActiveToastItem } from './components/FloatingNotificationCenter';
 import { WorkflowLiveControlBar } from './components/WorkflowLiveControlBar';
 import { StudioWorkflowNav } from './components/StudioWorkflowNav';
@@ -372,6 +373,13 @@ const WORKFLOW_PAGES: Array<{
     shortLabel: 'ရလဒ်',
     icon: Film,
   },
+  {
+    id: 'v2_preview',
+    step: 'V2',
+    label: 'Story Pipeline V2 Preview',
+    shortLabel: 'V2 Preview',
+    icon: Clapperboard,
+  },
 ];
 
 function resolveInitialWorkflowSection(): StudioSection {
@@ -390,7 +398,8 @@ function resolveInitialWorkflowSection(): StudioSection {
     parsed === 'export' ||
     parsed === 'project_library' ||
     parsed === 'settings' ||
-    parsed === 'api_manager'
+    parsed === 'api_manager' ||
+    parsed === 'v2_preview'
   ) {
     return parsed;
   }
@@ -5772,6 +5781,11 @@ const executeNativePipeline = async (
             }
           >
           <Suspense fallback={null}>
+          {section === 'v2_preview' && (
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
+              <StoryPipelineV2Panel />
+            </div>
+          )}
           {/* PAGE 01 — STORY INPUT */}
           {section === 'new_story' && (
             <>
