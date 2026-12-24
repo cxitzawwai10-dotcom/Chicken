@@ -1,10 +1,16 @@
 name: Connected Story Pipeline Stage 1 to Stage 5 Chapter 1 E2E
 
 on:
+  push:
+    branches:
+      - feat/story-pipeline-integration
+    paths:
+      - scripts/story-pipeline-s1-s5-e2e.ts
+      - .github/workflows/story-pipeline-s1-s5-e2e.yml
   workflow_dispatch:
     inputs:
       run_live_e2e:
-        description: 'Run the provider-backed Stage 1 to Stage 5 Chapter 1 chain (12-call hard cap)'
+        description: 'Run the provider-backed Stage 1 to Stage 5 Chapter 1 chain (20-call hard cap)'
         required: false
         type: boolean
         default: false
@@ -30,9 +36,9 @@ jobs:
         run: bunx tsc --noEmit
 
   live-e2e:
-    if: ${{ inputs.run_live_e2e == true }}
+    if: ${{ github.event_name == 'push' || inputs.run_live_e2e == true }}
     needs: preflight
-    name: One connected Chapter 1 chain (maximum 12 provider calls)
+    name: One connected Chapter 1 chain (maximum 20 provider calls)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -50,11 +56,13 @@ jobs:
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
           STORY_PIPELINE_MODEL: gpt-6-luna
         run: bun scripts/story-pipeline-s1-s5-e2e.ts
-      - name: Upload safe E2E summary
+      - name: Upload safe E2E artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: story-pipeline-s1-s5-ch1-summary
-          path: artifacts/story-pipeline-s1-s5-e2e-summary.json
+          path: |
+            artifacts/story-pipeline-s1-s5-e2e-summary.json
+            artifacts/story-pipeline-s1-s5-outputs.json
           if-no-files-found: warn
           retention-days: 7

@@ -29,12 +29,13 @@ import {
   generateStage5ChapterShots,
 } from '../src/core/stage5ShotPromptEngine.ts';
 
-export const HARD_PROVIDER_CALL_CAP = 12;
+export const HARD_PROVIDER_CALL_CAP = 20;
 export const TARGET_CHAPTERS = 1;
 const CHAPTER_NUMBER = 1;
 const MODEL = process.env.STORY_PIPELINE_MODEL?.trim() || 'gpt-6-luna';
 const REQUEST_TIMEOUT_MS = 180_000;
 const ARTIFACT_PATH = 'artifacts/story-pipeline-s1-s5-e2e-summary.json';
+const OUTPUT_ARTIFACT_PATH = 'artifacts/story-pipeline-s1-s5-outputs.json';
 const VISUAL_STYLE_ID = 'dark_2d_anime' as const;
 
 type ProviderStage =
@@ -172,9 +173,30 @@ async function runStage<T>(name: StageName, action: () => Promise<T>): Promise<T
   }
 }
 
+function sanitizeArtifactValue(value: unknown, apiKey: string): unknown {
+  if (typeof value === 'string') return redact(value, apiKey);
+  if (Array.isArray(value)) return value.map(item => sanitizeArtifactValue(item, apiKey));
+  if (value && typeof value === 'object') {
+    const safe: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (/(?:api.?key|authorization|auth.?header|headers?|cookie|token|secret|password|credential|private.?key|session|jwt)/i.test(key)) continue;
+      safe[key] = sanitizeArtifactValue(item, apiKey);
+    }
+    return safe;
+  }
+  if (typeof value === 'bigint') return value.toString();
+  return value;
+}
+
 async function saveSummary(summary: SafeSummary): Promise<void> {
   await mkdir('artifacts', { recursive: true });
   await writeFile(ARTIFACT_PATH, JSON.stringify(summary, null, 2) + '\n', 'utf8');
+}
+
+async function saveOutputs(outputs: unknown, apiKey: string): Promise<void> {
+  await mkdir('artifacts', { recursive: true });
+  const sanitized = sanitizeArtifactValue(outputs, apiKey);
+  await writeFile(OUTPUT_ARTIFACT_PATH, JSON.stringify(sanitized, null, 2) + '\n', 'utf8');
 }
 
 async function main(): Promise<void> {
@@ -183,6 +205,7 @@ async function main(): Promise<void> {
   let sceneCount = 0;
   let shotCount = 0;
   let status: SafeSummary['status'] = 'FAIL';
+  const stageOutputs: Record<string, unknown> = {};
 
   try {
     const stage1 = await runStage('stage1', async () => {
@@ -197,8 +220,11 @@ async function main(): Promise<void> {
         prompt => providerRequest('stage1_call_b', prompt),
         TARGET_CHAPTERS,
       );
-      return { idea, protagonistName: selection.selectedHook.protagonist_name };
+      const hookWarnings = (hooks as typeof hooks & { warnings?: string[] }).warnings ?? [];
+      return { hooks, hookWarnings, idea, protagonistName: selection.selectedHook.protagonist_name };
     });
+    stageOutputs.stage1 = { hooks: stage1.hooks, idea: stage1.idea };
+    warnings.push(...stage1.hookWarnings);
 
     const stage2 = await runStage('stage2', async () => {
       const input: Stage2OutlineInput = {
@@ -215,6 +241,7 @@ async function main(): Promise<void> {
       if (!chapter) throw new Error('Stage 2 output did not contain Chapter 1.');
       return { outline, chapter };
     });
+    stageOutputs.stage2 = { outline: stage2.outline, chapter1: stage2.chapter };
 
     const stage3 = await runStage('stage3', async () => {
       const storyContext: Stage3StoryContext = {
@@ -242,6 +269,7 @@ async function main(): Promise<void> {
       }
       return { input, chapter: validation.data };
     });
+    stageOutputs.stage3 = { chapter1Beats: stage3.chapter };
 
     const stage4 = await runStage('stage4', async () => {
       const input = mapStage3ChapterToStage4Input(
@@ -257,8 +285,9 @@ async function main(): Promise<void> {
       }
       return validation.data;
     });
+    stageOutputs.stage4 = { chapter1Blueprint: stage4 };
 
-    await runStage('stage5', async () => {
+    const stage5 = await runStage('stage5', async () => {
       const joined = buildStage5SceneInputs(stage2.outline, stage3.chapter, stage4);
       sceneCount = joined.scenes.length;
       if (sceneCount < 1) throw new Error('Stage 5 join produced no scenes.');
@@ -270,6 +299,7 @@ async function main(): Promise<void> {
       warnings.push(...joined.warnings, ...shots.warnings);
       return shots;
     });
+    stageOutputs.stage5 = { chapter1Shots: stage5.shots };
 
     status = 'PASS';
   } catch (error) {
@@ -296,7 +326,9 @@ async function main(): Promise<void> {
     };
     try {
       await saveSummary(summary);
+      await saveOutputs({ chapterNumber: CHAPTER_NUMBER, ...stageOutputs, warnings: [...new Set(warnings)] }, process.env.FREEMODEL_API_KEY ?? '');
       console.log(`[STORY_PIPELINE_S1_S5_SUMMARY] ${ARTIFACT_PATH}`);
+      console.log(`[STORY_PIPELINE_S1_S5_OUTPUTS] ${OUTPUT_ARTIFACT_PATH}`);
       console.log('[STORY_PIPELINE_S1_S5_RESULT] ' + JSON.stringify(summary));
       const stepSummary = process.env.GITHUB_STEP_SUMMARY;
       if (stepSummary) {
