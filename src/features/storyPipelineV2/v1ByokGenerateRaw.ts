@@ -1,5 +1,5 @@
 import {
-  createStudioPoolManager,
+  getOrCreateStandaloneSessionPool,
   type StudioByokContext,
 } from '../../core/ai/studioAiClient';
 import {
@@ -21,7 +21,7 @@ export function createV1ByokGenerateRaw(
   client: V1GenerateClient = new DirectAiClient(),
   runtime?: DirectAiClientRuntimeOptions,
 ): V2GenerateRaw {
-  const pool = byok.poolManager ?? createStudioPoolManager(byok, runtime);
+  const pool = byok.poolManager ?? getOrCreateStandaloneSessionPool(byok, runtime);
 
   return async (prompt: string): Promise<string> => {
     const result = await pool.executeRequest(
