@@ -1,0 +1,66 @@
+name: Connected Story Pipeline Stage 1 to Stage 5 Chapter 1 E2E
+
+on:
+  push:
+    branches:
+      - feat/story-pipeline-integration
+    paths:
+      - '.github/workflows/story-pipeline-s1-s5-e2e.yml'
+      - 'scripts/story-pipeline-s1-s5-e2e.ts'
+  workflow_dispatch:
+    inputs:
+      run_live_e2e:
+        description: 'Run the provider-backed Stage 1 to Stage 5 Chapter 1 chain (12-call hard cap)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: TypeScript preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript check
+        run: bunx tsc --noEmit
+
+  live-e2e:
+    if: ${{ github.event_name == 'push' || inputs.run_live_e2e == true }}
+    needs: preflight
+    name: One connected Chapter 1 chain (maximum 12 provider calls)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run connected Stage 1 to Stage 5 Chapter 1 E2E
+        env:
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          STORY_PIPELINE_MODEL: gpt-6-luna
+        run: bun scripts/story-pipeline-s1-s5-e2e.ts
+      - name: Upload safe E2E summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-pipeline-s1-s5-ch1-summary
+          path: artifacts/story-pipeline-s1-s5-e2e-summary.json
+          if-no-files-found: warn
+          retention-days: 7
