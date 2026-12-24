@@ -151,11 +151,17 @@ export function buildStage5SceneInputs(
       if (beat.locationId !== scene.locationId) {
         warnings.push(`${scene.id}: source beat ${beat.beatId} locationId ${beat.locationId} differs from scene locationId ${scene.locationId}.`);
       }
-      const beatCharacters = new Set(beat.characterIds);
-      const sceneCharacters = new Set(scene.characterIds);
-      if (beatCharacters.size !== sceneCharacters.size || [...beatCharacters].some((id) => !sceneCharacters.has(id))) {
-        warnings.push(`${scene.id}: source beat ${beat.beatId} characterIds differ from the Stage 4 scene cast.`);
-      }
+    }
+
+    const mergedBeatCharacterIds = new Set(referencedBeats.flatMap((beat) => beat.characterIds));
+    const sceneCharacterIds = new Set(scene.characterIds);
+    const missingCharacterIds = [...mergedBeatCharacterIds].filter((id) => !sceneCharacterIds.has(id));
+    const extraCharacterIds = [...sceneCharacterIds].filter((id) => !mergedBeatCharacterIds.has(id));
+    if (missingCharacterIds.length || extraCharacterIds.length) {
+      const mergedBeatIds = referencedBeats.map((beat) => beat.beatId);
+      warnings.push(
+        `${scene.id}: merged source beats [${mergedBeatIds.join(', ')}] characterIds union differs from the Stage 4 scene cast. Missing from scene cast: [${missingCharacterIds.join(', ')}]; extra in scene cast: [${extraCharacterIds.join(', ')}].`,
+      );
     }
 
     const sound_cues = uniqueStrings(referencedBeats.map((beat) => beat.soundCue).filter((cue) => typeof cue === 'string' && cue.trim()));

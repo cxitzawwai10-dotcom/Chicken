@@ -107,7 +107,10 @@ test('Stage 3 location and cast mismatch emits warnings without throwing', () =>
   };
   const result = buildStage5SceneInputs(stage2, mismatched, stage4);
   assert.ok(result.warnings.some((warning) => warning.includes('locationId LOC_02')));
-  assert.ok(result.warnings.some((warning) => warning.includes('characterIds differ')));
+  const castWarning = result.warnings.find((warning) => warning.includes('characterIds union differs'));
+  assert.ok(castWarning);
+  assert.match(castWarning ?? '', /merged source beats \[CH1_B01, CH1_B02\]/);
+  assert.match(castWarning ?? '', /Missing from scene cast: \[CHR_02\]/);
 });
 
 test('prompt keeps sound cues separate and preserves Burmese dialogue verbatim', () => {
