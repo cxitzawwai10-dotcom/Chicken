@@ -124,6 +124,7 @@ test('prompt keeps sound cues separate and preserves Burmese dialogue verbatim',
   assert.match(prompt, /Optional vocal_delivery and gesture_expression fields may be included only for spoken dialogue entries; keep each cue concise and omit either field when unspecified\. Never fabricate dialogue or acting facts\. Use dialogue: \[\] for silent shots, with no acting-cue fields\./);
   assert.match(prompt, /4 to 8 seconds/);
   assert.match(prompt, /Match movement to tension: calm\/setup = steady or slow push-in; tension\/dialogue = slight low angle with subtle handheld breathing; action\/collapse = wider tracking motion/);
+  assert.match(prompt, /lens millimeter/);
 });
 
 test('unknown location hard-fails', () => {
