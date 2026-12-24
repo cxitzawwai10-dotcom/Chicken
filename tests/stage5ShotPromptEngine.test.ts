@@ -153,6 +153,64 @@ test('dropped or changed Burmese dialogue hard-fails character-for-character', (
   if (!result.success) assert.equal(result.error, 'DROPPED_DIALOGUE');
 });
 
+test('matching dialogue tone emits no warning', () => {
+  const input = promptInput();
+  const result = validateStage5SceneJson(shotJson(input), input);
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.warnings.length, 0);
+});
+
+test('dialogue tone case and whitespace differences are normalized', () => {
+  const input = promptInput();
+  input.scene.dialogue = [{ ...input.scene.dialogue[0], tone: 'Calm ' }];
+  const result = validateStage5SceneJson(shotJson(input, {
+    dialogue: [{ ...input.scene.dialogue[0], tone: 'calm' }],
+  }), input);
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.warnings.length, 0);
+});
+
+test('dialogue tone mismatch warns but remains valid and does not retry', async () => {
+  const input = promptInput();
+  input.scene.dialogue = [{ ...input.scene.dialogue[0], tone: 'calm' }];
+  const raw = shotJson(input, {
+    dialogue: [{ ...input.scene.dialogue[0], tone: 'urgent' }],
+  });
+  const result = validateStage5SceneJson(raw, input);
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.warnings.length, 1);
+    assert.match(result.warnings[0], /Dialogue tone mismatch/);
+  }
+
+  let calls = 0;
+  await generateStage5ChapterShots({ ...joined(), scenes: [input.scene] }, async () => {
+    calls += 1;
+    return raw;
+  });
+  assert.equal(calls, 1);
+});
+
+test('same speaker dialogue lines compare tones against their matching lines', () => {
+  const input = promptInput();
+  input.scene.dialogue = [
+    { speakerId: 'CHR_01', line: 'First line', tone: 'calm' },
+    { speakerId: 'CHR_01', line: 'Second line', tone: 'urgent' },
+  ];
+  const result = validateStage5SceneJson(shotJson(input, {
+    dialogue: [
+      { speakerId: 'CHR_01', line: 'First line', tone: 'calm' },
+      { speakerId: 'CHR_01', line: 'Second line', tone: 'calm' },
+    ],
+  }), input);
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.warnings.length, 1);
+    assert.match(result.warnings[0], /Second line/);
+    assert.match(result.warnings[0], /urgent.*calm/);
+  }
+});
+
 test('duration is clamped and mismatched shot IDs are reassigned with warnings', () => {
   const input = promptInput();
   const raw = JSON.stringify({ shots: [

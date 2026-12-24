@@ -85,6 +85,10 @@ function cleanString(value: unknown): string | null {
   return cleaned.length ? cleaned : null;
 }
 
+function normalizeDialogueText(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 function uniqueStrings(values: string[]): string[] {
   const seen = new Set<string>();
   return values.filter((value) => {
@@ -329,6 +333,23 @@ export function validateStage5SceneJson(
     );
     if (foundAt < 0) {
       return failure('DROPPED_DIALOGUE', `Stage 5 dropped or altered an approved dialogue line for speaker ${expected.speakerId}.`, false, warnings);
+    }
+    const toneMatchAt = receivedDialogue.findIndex((actual, index) =>
+      index >= dialogueCursor &&
+      actual.speakerId === expected.speakerId &&
+      normalizeDialogueText(actual.line) === normalizeDialogueText(expected.line),
+    );
+    const actual = toneMatchAt >= 0 ? receivedDialogue[toneMatchAt] : null;
+    const approvedTone = cleanString(expected.tone);
+    const actualTone = actual ? cleanString(actual.tone) : null;
+    if (
+      approvedTone &&
+      actualTone &&
+      normalizeDialogueText(approvedTone) !== normalizeDialogueText(actualTone)
+    ) {
+      warnings.push(
+        `Dialogue tone mismatch for speaker ${expected.speakerId} and line "${expected.line}": approved Stage 4 tone "${approvedTone}" differs from Stage 5 tone "${actualTone}".`,
+      );
     }
     dialogueCursor = foundAt + 1;
   }
