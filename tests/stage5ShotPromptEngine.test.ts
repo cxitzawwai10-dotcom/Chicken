@@ -121,7 +121,7 @@ test('prompt keeps sound cues separate and preserves Burmese dialogue verbatim',
   assert.match(prompt, /Each dialogue item must contain speakerId, line, and tone\. All three fields are mandatory\./);
   assert.match(prompt, /speakerId must be an allowed character ID in the shot's characterIds\./);
   assert.match(prompt, /line must be a string and tone must be a non-empty string\./);
-  assert.match(prompt, /Never omit or null any field\. Use dialogue: \[\] for silent shots\./);
+  assert.match(prompt, /Optional vocal_delivery and gesture_expression fields may be included only for spoken dialogue entries; keep each cue concise and omit either field when unspecified\. Never fabricate dialogue or acting facts\. Use dialogue: \[\] for silent shots, with no acting-cue fields\./);
   assert.match(prompt, /4 to 8 seconds/);
   assert.match(prompt, /lens millimeter/);
 });
