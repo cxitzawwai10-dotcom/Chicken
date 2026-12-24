@@ -1,0 +1,55 @@
+name: Isolated Stage 5 Artifact E2E
+on:
+  push:
+    branches:
+      - feat/story-pipeline-integration
+    paths:
+      - scripts/story-pipeline-s5-only-e2e.ts
+  workflow_dispatch:
+    inputs:
+      run_live_e2e:
+        description: 'Run isolated Stage 5 artifact E2E (provider calls enabled)'
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage5-only-e2e:
+    if: \${{ github.event_name == 'push' || inputs.run_live_e2e == true }}
+    name: Stage 5 only from saved Stage 1–5 artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Download saved Stage 1–5 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: story-pipeline-s1-s5-ch1-summary
+          run-id: 51533654067
+          repository: \${{ github.repository }}
+          github-token: \${{ github.token }}
+          path: artifacts/seed
+      - name: Run isolated Stage 5 only
+        env:
+          FREEMODEL_API_KEY: \${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: \${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+          STORY_PIPELINE_MODEL: \${{ vars.STORY_PIPELINE_MODEL || 'gpt-6-luna' }}
+          STORY_PIPELINE_S1_S5_INPUT: artifacts/seed/story-pipeline-s1-s5-outputs.json
+        run: bun scripts/story-pipeline-s5-only-e2e.ts
+      - name: Upload Stage 5-only output artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-pipeline-s5-only-output
+          path: artifacts/story-pipeline-s5-only-output.json
+          if-no-files-found: warn
+          retention-days: 7
