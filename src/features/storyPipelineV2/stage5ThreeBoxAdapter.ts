@@ -40,7 +40,9 @@ export function mapV2Stage5ShotToThreeBoxes(shot: Stage5Shot): V2Stage5ThreeBoxP
     environment: `Location ID: ${shot.locationId}`,
     lighting: '',
     color_palette: '',
-    first_frame_prompt: '',
+    first_frame_prompt: typeof shot.first_frame_state === 'string' && shot.first_frame_state.trim()
+      ? shot.first_frame_state
+      : '',
     last_frame_prompt: shot.scene_end_state,
     motion_prompt: shot.action,
     dialogue,
