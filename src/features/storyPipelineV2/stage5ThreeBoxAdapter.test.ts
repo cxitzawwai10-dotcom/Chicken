@@ -32,6 +32,19 @@ test('maps a valid V2 Stage 5 shot into the production Three-Box contract', () =
   assert.match(result.box3CompleteMotionAndCinematic, /Duration: 6s/);
 });
 
+test('maps a supplied first_frame_state into Box 1 without rewriting it', () => {
+  const firstFrame = 'Opening frame: Aye stands just outside the wooden doorway, right hand resting on the latch.';
+  const result = mapV2Stage5ShotToThreeBoxes(makeShot({ first_frame_state: firstFrame }));
+  assert.equal(result.box1FirstFrame, firstFrame);
+});
+
+test('uses the explicit Box 1 fallback when first_frame_state is missing or blank', () => {
+  const expected = '(Not supplied by V2 Stage 5 output)';
+  assert.equal(mapV2Stage5ShotToThreeBoxes(makeShot()).box1FirstFrame, expected);
+  assert.equal(mapV2Stage5ShotToThreeBoxes(makeShot({ first_frame_state: '' })).box1FirstFrame, expected);
+  assert.equal(mapV2Stage5ShotToThreeBoxes(makeShot({ first_frame_state: '   ' })).box1FirstFrame, expected);
+});
+
 test('preserves Stage 5 dialogue text exactly without naturalizing or rewriting it', () => {
   const firstLine = 'တံခါးဖွင့်လိုက်ပြီ။';
   const secondLine = 'Wait— အထဲမှာ တစ်ယောက်ယောက်ရှိတယ်။';
