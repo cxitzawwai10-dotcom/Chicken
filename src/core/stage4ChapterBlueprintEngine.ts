@@ -1,5 +1,5 @@
 import type { Stage2Character, Stage2Location } from './stage2OutlineEngine';
-import { findLockedGenderMismatch, findUnassignedCharacterNames } from './v2CharacterConsistency';
+import { findCharacterBoundGenderMismatch, findLockedGenderMismatch, findUnassignedCharacterNames } from './v2CharacterConsistency';
 import type { Stage3ChapterBeat } from './stage3ChapterBeatsEngine';
 
 export interface Stage4ChapterBlueprintInput {
@@ -150,6 +150,7 @@ export function buildStage4ChapterBlueprintPrompt(input: Stage4ChapterBlueprintI
     'SCENE GROUPING: Merge consecutive Stage 3 beats that share the same locationId and form one continuous action or goal into a single scene. Do not force a one-beat-to-one-scene mapping. Start a new scene when the location changes or a distinct action, goal, or meaningful state transition makes a separate dramatic unit; include every merged beat ID in sourceBeatIds.',
     'PROP CONTINUITY: Once a prop is introduced, held, carried, or used in a scene, keep its presence and holder consistent through the scene and subsequent scenes. Never silently drop it; show it being put down, stowed, or handed off in the action/state transition, and reflect the change in state_out and the relevant props arrays.',
     'Use sequential scene IDs S01, S02, ... in chapter order. Every locationId and characterIds entry must use an ID supplied in the input.',
+    'CHARACTER GENDER LOCK: Preserve every character’s locked gender and pronouns accurately in every scene; never transfer one character’s pronouns or gender cues to another.',
     'Every dialogue item must contain speakerId, line, tone. speakerId must be an allowed character ID and must appear in that scene characterIds.',
     'DIALOGUE LANGUAGE: Write every dialogue[].line directly in natural, performable spoken Burmese using Burmese Unicode script. Do not write dialogue in English, transliterate Burmese into Latin characters, or translate English sentence structure literally. Choose context-fit honorifics such as ကို, မ, ဦး, ဒေါ်, and မောင်, plus natural spoken pronouns and sentence endings, according to the established relationship and social register; do not force them mechanically. Avoid stiff literary wording, especially ကျွန်ုပ်, သင့်အား, and ၎င်း၏. The dialogue line is spoken text only; keep action, state_in, state_out, tone, and all visual descriptions in concise English.',
     'DIALOGUE VOICE: Use each allowed Stage 2 character voice_tone as the stable voice identity baseline (pitch, timbre, and accent). Set dialogue[].tone in concise English to describe only the moment-specific emotion and delivery (for example pace, intensity, and emotional expression). Combine the stable baseline with the current line delivery; never replace or contradict the baseline to fit a temporary emotion.',
@@ -243,7 +244,10 @@ export function validateStage4ChapterBlueprintJson(
       for (const character of activeLocks) {
         const characterNamedInAction = action.toLocaleLowerCase().includes(character.name.toLocaleLowerCase());
         if (activeLocks.length > 1 && !characterNamedInAction) continue;
-        const mismatch = findLockedGenderMismatch(action, character);
+        const activeGenders = new Set(activeLocks.map((item) => item.gender).filter(Boolean));
+        const mismatch = activeGenders.size > 1
+          ? findCharacterBoundGenderMismatch(action, character)
+          : findLockedGenderMismatch(action, character);
         if (mismatch) diagnostics.push({
           code: 'CHARACTER_GENDER_MISMATCH', sceneIndex: index, field: 'action',
           message: `Scene ${index + 1} describes ${character.name} (${character.id}) with explicit ${mismatch} cues but the locked character sheet says ${character.gender}.`,
