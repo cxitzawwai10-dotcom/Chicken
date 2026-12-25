@@ -8,11 +8,6 @@ on:
         required: true
         default: false
         type: boolean
-  push:
-    branches:
-      - feat/story-pipeline-integration
-    paths:
-      - .github/workflows/v1-byok-s1-smoke.yml
 
 permissions:
   contents: read
@@ -23,33 +18,24 @@ jobs:
     outputs:
       confirmed: ${{ steps.confirm.outputs.confirmed }}
     steps:
-      - name: Require explicit confirmation or guarded one-time push marker
+      - name: Require explicit confirmation and PR branch
         id: confirm
         shell: bash
         env:
-          EVENT_NAME: ${{ github.event_name }}
           CONFIRM_LIVE_TEST: ${{ inputs.confirm_live_test }}
           REF_NAME: ${{ github.ref }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "push" ]]; then
-            if [[ "$REF_NAME" != "refs/heads/feat/story-pipeline-integration" || "$COMMIT_MESSAGE" != *"[run-v1-byok-smoke]"* ]]; then
-              echo "confirmed=false" >> "$GITHUB_OUTPUT"
-              echo "Push is not the guarded one-time smoke commit; provider job will be skipped (zero calls)."
-              exit 0
-            fi
-            echo "confirmed=true" >> "$GITHUB_OUTPUT"
+          if [[ "$CONFIRM_LIVE_TEST" != "true" ]]; then
+            echo "confirmed=false" >> "$GITHUB_OUTPUT"
+            echo "Live test not confirmed; provider job will be skipped (zero calls)."
             exit 0
           fi
-
-          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$CONFIRM_LIVE_TEST" == "true" && "$REF_NAME" != "refs/heads/main" ]]; then
-            echo "confirmed=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [[ "$REF_NAME" == "refs/heads/main" ]]; then
+            echo "Refusing live smoke on main; select the PR branch."
+            exit 1
           fi
-
-          echo "confirmed=false" >> "$GITHUB_OUTPUT"
-          echo "Live test not explicitly confirmed for this event; provider job will be skipped (zero calls)."
+          echo "confirmed=true" >> "$GITHUB_OUTPUT"
 
   live-smoke:
     needs: [guard]
