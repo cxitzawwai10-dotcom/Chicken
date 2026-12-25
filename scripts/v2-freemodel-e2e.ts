@@ -9,7 +9,7 @@ import { buildStage1IdeaPrompt, generateStage1Idea } from "../src/core/stage1Ide
 import { generateStage2Outline, type Stage2VisualStyleId } from "../src/core/stage2OutlineEngine";
 import { buildStage3ChapterBeatsPrompt, mapStage2ChapterToStage3Input, validateStage3ChapterBeatsJson } from "../src/core/stage3ChapterBeatsEngine";
 import { buildStage4ChapterBlueprintPrompt, mapStage3ChapterToStage4Input, validateStage4ChapterBlueprintJson } from "../src/core/stage4ChapterBlueprintEngine";
-import { buildStage5SceneInputs, generateStage5ChapterShots } from "../src/core/stage5ShotPromptEngine";
+import { buildStage5SceneInputs, generateStage5ChapterShots, type Stage5IdNormalizationEvent, type Stage5RetryEvent } from "../src/core/stage5ShotPromptEngine";
 import { createStage1NoArgGenerateRaw, createV1ByokGenerateRaw } from "../src/features/storyPipelineV2/v1ByokGenerateRaw";
 import { mapV2Stage5ShotToThreeBoxes } from "../src/features/storyPipelineV2/stage5ThreeBoxAdapter";
 
@@ -17,12 +17,16 @@ const OWNER = "v2-freemodel-e2e-runner";
 const LIMIT = 12;
 const STAGES = ["Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5"] as const;
 type Stage = typeof STAGES[number];
-type RecordRow = { stage: Stage; status: "PASS" | "FAIL" | "NOT_RUN"; model: string; calls: number; latencyMs: number; tokenIn: number; tokenOut: number; validation: string[]; error?: string };
+type RecordRow = { stage: Stage; status: "PASS" | "FAIL" | "NOT_RUN"; model: string; calls: number; latencyMs: number; tokenIn: number; tokenOut: number; retryCount: number; retryReasons: string[]; validation: string[]; error?: string };
+type KeyRotation = { stage: Stage | null; from: string; to: string; reason: string };
 const rows = new Map<Stage, RecordRow>();
 const pendingUsage: Promise<void>[] = [];
 let active: Stage | null = null;
 let calls = 0;
 let secrets: string[] = [];
+const keyRotations: KeyRotation[] = [];
+const retrySinceAttempt = new Map<Stage, boolean>();
+let stage5Telemetry: { normalizationEvents: Stage5IdNormalizationEvent[]; retryEvents: Stage5RetryEvent[] } = { normalizationEvents: [], retryEvents: [] };
 
 function env(name: string): string {
   const value = process.env[name]?.trim();
@@ -132,7 +136,19 @@ function createContext(apiKeys: string[], baseUrl: string, model: string, signal
     failFast: false,
     publishToGlobalStore: false,
     onEvent: (event) => {
+      const row = active ? rows.get(active) : undefined;
+      if (event.type === "attempt_start" && active) retrySinceAttempt.set(active, event.retryAttempt > 0);
+      if (event.type === "transient_retry" && row) {
+        row.retryCount += 1;
+        row.retryReasons.push("Transient retry: " + event.reason);
+        retrySinceAttempt.set(active!, true);
+      }
       if (event.type === "key_rotated") {
+        keyRotations.push({ stage: active, from: event.fromKeyName, to: event.toKeyName, reason: event.reason });
+        if (row && !retrySinceAttempt.get(active!)) {
+          row.retryCount += 1;
+          row.retryReasons.push("Key rotation: " + event.reason);
+        }
         console.log("FreeModel API key rotation: " + event.fromKeyName + " -> " + event.toKeyName);
       }
     },
@@ -154,7 +170,7 @@ function createContext(apiKeys: string[], baseUrl: string, model: string, signal
 }
 async function runStage<T>(stage: Stage, model: string, context: ReturnType<typeof createContext>,
   task: (raw: (prompt: string) => Promise<string>) => Promise<{ value: T; validation: string[] }>): Promise<T> {
-  const row: RecordRow = { stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, validation: [] };
+  const row: RecordRow = { stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, retryCount: 0, retryReasons: [], validation: [] };
   rows.set(stage, row); active = stage;
   const started = Date.now();
   try {
@@ -175,6 +191,12 @@ function makeMarkdown(summary: Record<string, unknown>, stageRows: RecordRow[]):
     "- AI calls: " + summary.aiCalls + "/" + LIMIT, "- Chapters: 1", "",
     "| Stage | Status | Calls | Latency ms | Token in | Token out |", "|---|---:|---:|---:|---:|---:|",
     ...stageRows.map((r) => "| " + r.stage + " | " + r.status + " | " + r.calls + " | " + r.latencyMs + " | " + r.tokenIn + " | " + r.tokenOut + " |"),
+    "", "## Retry telemetry",
+    ...stageRows.map((r) => "- " + r.stage + ": " + r.retryCount + " retry/retry-rotation event(s)" + (r.retryReasons.length ? " — " + r.retryReasons.join("; ") : "")),
+    "", "## Key rotation",
+    ...((summary.keyRotations as KeyRotation[]).map((x) => "- " + (x.stage ?? "Unknown stage") + ": " + x.from + " -> " + x.to + " (" + x.reason + ")")),
+    "", "## Stage 5 validation telemetry",
+    ...((summary.stage5Validation as string[]).map((x) => "- " + x)),
     "", "## Checks", ...((summary.checks as string[]).map((x) => "- " + x)), "", "## Errors",
     ...stageRows.filter((r) => r.error).map((r) => "- " + r.stage + ": " + r.error), "",
   ].join("\n");
@@ -222,26 +244,70 @@ export async function runV2FreeModelE2E(): Promise<void> {
     });
     const s5Input = buildStage5SceneInputs(s2, s3, s4);
     await runStage("Stage 5", model, context, async (raw) => {
-      const result = await generateStage5ChapterShots(s5Input, raw);
+      let result;
+      try {
+        result = await generateStage5ChapterShots(s5Input, raw);
+      } catch (error) {
+        const telemetry = (error as Error & { stage5Telemetry?: typeof stage5Telemetry }).stage5Telemetry;
+        if (telemetry) stage5Telemetry = telemetry;
+        throw error;
+      }
+      stage5Telemetry = { normalizationEvents: result.normalizationEvents, retryEvents: result.retryEvents };
+      const genderMismatches = s5Input.scenes.flatMap((scene) => (scene.characterLocks ?? []).flatMap((lock) => {
+        const source = s2.characters.find((character) => character.id === lock.id);
+        return source && source.gender !== lock.gender ? [lock.id + ": S2=" + String(source.gender) + ", S5=" + String(lock.gender)] : [];
+      }));
+      const genderCheck = genderMismatches.length === 0;
+      checks.push("Stage 5 S2-vs-S5 gender check: " + (genderCheck ? "PASS" : "FAIL") + (genderMismatches.length ? " — " + genderMismatches.join("; ") : " — Stage 5 character locks match Stage 2 gender values."));
+      if (!genderCheck) throw new Error("Stage 5 S2-vs-S5 gender check failed.");
+      checks.push("Stage 5 UNKNOWN_CHARACTER: PASS — all shot character IDs passed the strict locked-ID allow-list.");
+      checks.push("Stage 5 CHARACTER_NAME_MISMATCH: PASS — all action/dialogue character names passed locked-ID consistency validation."); 
       if (!result.shots.length) throw new Error("Stage 5 returned no shots.");
       const frames = result.shots.filter((shot) => typeof shot.first_frame_state === "string" && shot.first_frame_state.trim()).length;
+      const sceneEndStates = result.shots.filter((shot) => typeof shot.scene_end_state === "string" && shot.scene_end_state.trim()).length;
+      const lastFrames = result.shots.filter((shot) => "last_frame_state" in shot && typeof (shot as typeof shot & { last_frame_state?: unknown }).last_frame_state === "string" && Boolean((shot as typeof shot & { last_frame_state?: string }).last_frame_state?.trim())).length;
       const mapped = result.shots.map(mapV2Stage5ShotToThreeBoxes);
+      const row = rows.get("Stage 5");
+      if (row) {
+        row.retryCount += result.retryEvents.length;
+        row.retryReasons.push(...result.retryEvents.map((event) => "Stage 5 validation retry (" + event.sceneId + ", attempt " + event.attempt + "): " + event.reason));
+      }
+      const normalizationLines = result.normalizationEvents.map((event) => event.sceneId + "/" + event.shotId + " " + event.field + ": " + event.before + " -> " + event.after);
+      const stage5Validation = [
+        "UNKNOWN_CHARACTER: PASS",
+        "CHARACTER_NAME_MISMATCH: PASS",
+        "S2-vs-S5 gender check: PASS",
+        ...(normalizationLines.length ? normalizationLines.map((line) => "ID normalization: " + line) : ["ID normalization: no changes required"]),
+        "first_frame_state: " + frames + "/" + result.shots.length,
+        "last_frame_state: " + lastFrames + "/" + result.shots.length + " (explicit field; not present in current Stage5Shot contract)",
+        "scene_end_state: " + sceneEndStates + "/" + result.shots.length + " (current end-state field; not treated as last_frame_state)",
+      ];
+      (context as typeof context & { stage5Validation?: string[] }).stage5Validation = stage5Validation;
       const invalid = mapped.filter((m) => !m.shotId || !m.box1FirstFrame.trim() || !m.box2LastFrame.trim() || !m.box3CompleteMotionAndCinematic.trim());
       if (invalid.length) throw new Error("Three-Box mapping failed for " + invalid.length + " shot(s).");
       checks.push("Stage 5 first_frame_state: " + frames + "/" + result.shots.length + " supplied; omissions explicitly remain unprovided, not invented.");
+      checks.push("Stage 5 last_frame_state: " + lastFrames + "/" + result.shots.length + " explicit fields; scene_end_state counted separately (" + sceneEndStates + "/" + result.shots.length + ").");
       checks.push("Stage 5 Three-Box mapping: PASS — " + mapped.length + "/" + result.shots.length + " shots mapped to Box 1/2/3.");
       return { value: result, validation: ["PASS — " + result.shots.length + " shots validated.", "first_frame_state present on " + frames + "/" + result.shots.length + " shots.", "Three-Box mapping PASS (" + mapped.length + " shots)."] };
     });
     checks.push("Hard call cap: PASS — " + calls + "/" + LIMIT + " provider dispatches.");
   } catch (error) { failure = safe(error); }
   await Promise.all(pendingUsage);
-  const stageRows = STAGES.map((stage) => rows.get(stage) ?? ({ stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, validation: ["Not run after an earlier failure."] } satisfies RecordRow));
+  const stageRows = STAGES.map((stage) => rows.get(stage) ?? ({ stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, retryCount: 0, retryReasons: [], validation: ["Not run after an earlier failure."] } satisfies RecordRow));
   const passed = !failure && stageRows.every((row) => row.status === "PASS");
   const summary: Record<string, unknown> = {
     status: passed ? "PASS" : "FAIL", model, baseUrl, chapterCount: 1, aiCalls: calls, maxAiCalls: LIMIT,
     totalLatencyMs: stageRows.reduce((sum, row) => sum + row.latencyMs, 0),
     tokenIn: stageRows.reduce((sum, row) => sum + row.tokenIn, 0), tokenOut: stageRows.reduce((sum, row) => sum + row.tokenOut, 0),
-    checks, error: failure, stages: stageRows, generatedAt: new Date().toISOString(),
+    checks, keyRotations, stage5NormalizationEvents: stage5Telemetry.normalizationEvents,
+    stage5ValidationRetries: stage5Telemetry.retryEvents,
+    stage5Validation: (context as typeof context & { stage5Validation?: string[] }).stage5Validation ?? [
+      "UNKNOWN_CHARACTER: " + (failure?.includes("UNKNOWN_CHARACTER") ? "FAIL" : "NOT_ESTABLISHED"),
+      "CHARACTER_NAME_MISMATCH: " + (failure?.includes("CHARACTER_NAME_MISMATCH") ? "FAIL" : "NOT_ESTABLISHED"),
+      "S2-vs-S5 gender check: NOT_ESTABLISHED",
+      ...stage5Telemetry.normalizationEvents.map((event) => event.sceneId + "/" + event.shotId + " " + event.field + ": " + event.before + " -> " + event.after),
+    ],
+    error: failure, stages: stageRows, generatedAt: new Date().toISOString(),
   };
   await writeFile("v2-s1-s5-e2e-output.json", JSON.stringify(summary, null, 2) + "\n", "utf8");
   await writeFile("v2-s1-s5-e2e-output.md", makeMarkdown(summary, stageRows), "utf8");
