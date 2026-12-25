@@ -1,0 +1,57 @@
+name: V2 S1-S5 FreeModel Live E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: FreeModel model ID
+        required: true
+        default: gpt-6.2-astra
+        type: string
+      topic_seed:
+        description: Optional topic or story seed for the one-chapter run
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  v2-s1-s5-e2e:
+    if: github.repository == 'cxitzawwai10-dotcom/Chicken'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun run lint
+
+      - name: Run V2 S1-S5 E2E
+        env:
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL }}
+          INPUT_MODEL: ${{ inputs.model }}
+          INPUT_TOPIC_SEED: ${{ inputs.topic_seed }}
+        run: bun run scripts/v2-freemodel-e2e.ts
+
+      - name: Upload JSON and Markdown summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-s1-s5-e2e-output
+          path: |
+            v2-s1-s5-e2e-output.json
+            v2-s1-s5-e2e-output.md
+          if-no-files-found: warn
+          retention-days: 14
