@@ -370,7 +370,7 @@ export function validateStage5SceneJson(
           warnings,
         );
       }
-      const unassignedDialogueNames = findUnassignedCharacterNames(line, input.scene.characterLocks, characterIds);
+      const unassignedDialogueNames = findUnassignedCharacterNames(line, input.scene.characterLocks ?? [], characterIds);
       if (unassignedDialogueNames.length) return failure(
         'CHARACTER_NAME_MISMATCH',
         `Shot ${index + 1} dialogue names locked character(s) absent from characterIds: ${unassignedDialogueNames.join(', ')}.`,
