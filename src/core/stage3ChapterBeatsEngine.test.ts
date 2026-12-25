@@ -50,6 +50,22 @@ test('Stage 3 accepts valid 8, 10, and 12 beat chapters', () => {
   }
 });
 
+test('Stage 3 extracts JSON objects surrounded by prose', () => {
+  const wrapped = `The chapter beats are below.\n${json()}\nThat is the complete beat list.`;
+  const result = validateStage3ChapterBeatsJson(wrapped, baseInput);
+  assert.equal(result.success, true);
+});
+
+test('Stage 3 preserves malformed JSON message and original cause for pure prose', () => {
+  const result = validateStage3ChapterBeatsJson('No structured beat data was returned.', baseInput);
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.equal(result.diagnostics[0].code, 'MALFORMED_JSON');
+    assert.equal(result.diagnostics[0].message, 'Stage 3 returned malformed JSON.');
+    assert.ok(result.diagnostics[0].cause instanceof SyntaxError);
+  }
+});
+
 test('Stage 3 accepts harmless extra beat keys',()=>{
  const result=validateStage3ChapterBeatsJson(json(makeBeats().map(beat=>({...beat,provider_note:'ignored'}))),baseInput);
  assert.equal(result.success,true);
