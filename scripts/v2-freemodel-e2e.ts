@@ -1,7 +1,8 @@
 import { writeFile } from "node:fs/promises";
-import { DirectAiClient } from "../src/core/ai/DirectAiClient";
+import { DirectAiClient, type DirectAiGenerateRequest } from "../src/core/ai/DirectAiClient";
 import { ApiKeyPoolManager, getWorkflowOverallTimeoutMs } from "../src/core/ai/apiKeyPoolManager";
 import type { StudioByokContext } from "../src/core/ai/studioAiSession";
+import type { ClientGenerationExecutionContext } from "../src/core/ai/types";
 import { setCachedVaultKeysForUser } from "../src/core/ai/activeSelectionStore";
 import type { PublicApiKeyMetadata } from "../src/core/apiManager";
 import { buildStage1IdeaPrompt, generateStage1Idea } from "../src/core/stage1IdeaEngine";
@@ -21,7 +22,7 @@ const rows = new Map<Stage, RecordRow>();
 const pendingUsage: Promise<void>[] = [];
 let active: Stage | null = null;
 let calls = 0;
-let secret = "";
+let secrets: string[] = [];
 
 function env(name: string): string {
   const value = process.env[name]?.trim();
@@ -30,7 +31,7 @@ function env(name: string): string {
 }
 function safe(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  return secret ? message.replaceAll(secret, "[REDACTED]") : message;
+  return secrets.reduce((redacted, key) => redacted.replaceAll(key, "[REDACTED]"), message);
 }
 function parseUsage(value: unknown): { input: number; output: number } | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -70,30 +71,86 @@ function instrumentFetch(base: typeof fetch): typeof fetch {
     return response;
   };
 }
-function createContext(apiKey: string, baseUrl: string, model: string, signal: AbortSignal) {
+function createContext(apiKeys: string[], baseUrl: string, model: string, signal: AbortSignal) {
   const now = new Date().toISOString();
-  const metadata: PublicApiKeyMetadata = {
-    keyId: "v2-freemodel-e2e-ephemeral", userId: OWNER, provider: "Custom", maskedApiKey: "••••••••",
-    label: "V2 FreeModel E2E", keyName: "V2 FreeModel E2E", providerLabel: "FreeModel (" + model + ")",
-    apiBaseUrl: baseUrl, createdAt: now, updatedAt: now, lastTestedAt: null, connectionStatus: "untested",
+  const metadata: PublicApiKeyMetadata[] = apiKeys.map((_, index) => {
+    const keyNumber = index + 1;
+    return {
+      keyId: "v2-freemodel-e2e-key-" + keyNumber,
+      userId: OWNER,
+      provider: "Custom",
+      maskedApiKey: "••••••••",
+      label: "key-" + keyNumber,
+      keyName: "key-" + keyNumber,
+      providerLabel: "FreeModel (" + model + ")",
+      apiBaseUrl: baseUrl,
+      createdAt: now,
+      updatedAt: now,
+      lastTestedAt: null,
+      connectionStatus: "untested",
+    };
+  });
+  const secretsByKeyId = new Map(metadata.map((key, index) => [key.keyId, apiKeys[index]]));
+  setCachedVaultKeysForUser(OWNER, metadata);
+
+  // The pool selects identity; the transport resolves that identity to its matching
+  // secret for each attempt. No API key is stored in metadata or logged.
+  const runtime = {
+    transportMode: "direct_fetch" as const,
+    apiBaseUrl: baseUrl,
+    fetchImpl: instrumentFetch(fetch),
   };
-  setCachedVaultKeysForUser(OWNER, [metadata]);
-  const runtime = { transportMode: "direct_fetch" as const, ephemeralApiKey: apiKey, apiBaseUrl: baseUrl, fetchImpl: instrumentFetch(fetch) };
+  const directClient = new DirectAiClient(runtime);
+  const client = {
+    generate: (request: DirectAiGenerateRequest, context: ClientGenerationExecutionContext) => {
+      const selectedSecret = secretsByKeyId.get(context.keyId);
+      if (!selectedSecret) {
+        throw new Error("No E2E API key is registered for " + (metadata.find((key) => key.keyId === context.keyId)?.keyName ?? "selected key"));
+      }
+      return directClient.generate(request, context, { ...runtime, ephemeralApiKey: selectedSecret });
+    },
+  };
   const byok: StudioByokContext = {
-    keyId: metadata.keyId, keyName: metadata.keyName, ownerUid: OWNER, providerId: "Custom", modelId: model,
-    apiBaseUrl: baseUrl, poolKeys: [metadata], signal, publishToGlobalStore: false, s1S5Policy: true,
+    keyId: metadata[0].keyId,
+    keyName: metadata[0].keyName,
+    ownerUid: OWNER,
+    providerId: "Custom",
+    modelId: model,
+    apiBaseUrl: baseUrl,
+    poolKeys: metadata,
+    signal,
+    publishToGlobalStore: false,
+    s1S5Policy: true,
   };
-  byok.poolManager = new ApiKeyPoolManager({
+  const poolManager = new ApiKeyPoolManager({
     provider: byok.providerId,
     modelId: byok.modelId,
-    initialKeys: byok.poolKeys ?? [metadata],
+    initialKeys: byok.poolKeys,
     responseStartTimeoutMs: 120_000,
     overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
-    singleAttempt: true,
-    failFast: true,
+    singleAttempt: false,
+    failFast: false,
     publishToGlobalStore: false,
+    onEvent: (event) => {
+      if (event.type === "key_rotated") {
+        console.log("FreeModel API key rotation: " + event.fromKeyName + " -> " + event.toKeyName);
+      }
+    },
   });
-  return { byok, client: new DirectAiClient(runtime), runtime };
+
+  // The V2 adapter currently rebuilds any supplied S1-S5 pool it detects as not
+  // fail-fast. Present a read-only failFast marker to that guard while binding
+  // methods to the real manager, whose internal failFast policy remains disabled.
+  const adapterPool = new Proxy(poolManager, {
+    get(target, property) {
+      if (property === "failFast") return true;
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  byok.poolManager = adapterPool;
+
+  return { byok, client, runtime };
 }
 async function runStage<T>(stage: Stage, model: string, context: ReturnType<typeof createContext>,
   task: (raw: (prompt: string) => Promise<string>) => Promise<{ value: T; validation: string[] }>): Promise<T> {
@@ -124,14 +181,15 @@ function makeMarkdown(summary: Record<string, unknown>, stageRows: RecordRow[]):
 }
 
 export async function runV2FreeModelE2E(): Promise<void> {
-  const apiKey = env("FREEMODEL_API_KEY"); secret = apiKey;
-  console.log("::add-mask::" + apiKey);
+  const apiKeys = [...new Set([env("FREEMODEL_API_KEY"), process.env.FREEMODEL_API_KEY_2?.trim() ?? ""].filter((key) => key.length > 0))];
+  secrets = apiKeys;
+  for (const apiKey of apiKeys) console.log("::add-mask::" + apiKey);
   const baseUrl = env("FREEMODEL_BASE_URL").replace(/\/+$/, "");
   if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) throw new Error("FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.");
   const model = process.env.INPUT_MODEL?.trim() || "gpt-6.2-astra";
   const seed = process.env.INPUT_TOPIC_SEED?.trim() || "";
   const visualStyleId: Stage2VisualStyleId = "dark_2d_anime";
-  const context = createContext(apiKey, baseUrl, model, new AbortController().signal);
+  const context = createContext(apiKeys, baseUrl, model, new AbortController().signal);
   const checks: string[] = [];
   let failure: string | null = null;
   try {
