@@ -125,7 +125,7 @@ function createContext(apiKeys: string[], baseUrl: string, model: string, signal
   const poolManager = new ApiKeyPoolManager({
     provider: byok.providerId,
     modelId: byok.modelId,
-    initialKeys: byok.poolKeys,
+    initialKeys: metadata,
     responseStartTimeoutMs: 120_000,
     overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
     singleAttempt: false,
