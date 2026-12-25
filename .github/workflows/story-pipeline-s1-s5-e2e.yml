@@ -68,3 +68,4 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 # One-shot guarded E2E validation for parser hardening.
+# S4 bounded-retry validation run.
