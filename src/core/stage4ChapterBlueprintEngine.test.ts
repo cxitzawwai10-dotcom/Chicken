@@ -8,8 +8,8 @@ import {
 } from './stage4ChapterBlueprintEngine';
 
 const characters = [
-  { id: 'CHR_01', name: 'Aye', role: 'Keeper', visual_lock: 'Blue coat', voice_tone: 'Low' },
-  { id: 'CHR_02', name: 'Bo', role: 'Neighbor', visual_lock: 'Brown scarf', voice_tone: 'Soft' },
+  { id: 'CHR_01', name: 'Aye', role: 'Keeper', visual_lock: 'Blue coat', voice_tone: 'Low', gender: 'female' as const },
+  { id: 'CHR_02', name: 'Bo', role: 'Neighbor', visual_lock: 'Brown scarf', voice_tone: 'Soft', gender: 'male' as const },
   { id: 'CHR_03', name: 'Unused', role: 'Visitor', visual_lock: 'Grey shirt', voice_tone: 'Bright' },
 ];
 const locations = [
@@ -200,4 +200,28 @@ test('case-insensitive dedupe uses lowercase normalization', () => {
     assert.deepEqual(result.data.scenes[0].characterIds, ['CHR_01']);
     assert.deepEqual(result.data.scenes[0].props, ['Lantern']);
   }
+});
+
+test('Stage 4 blocks explicit gendered action that contradicts the locked character sheet', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({
+    scenes: [{
+      id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'],
+      action: 'Aye raises his hand and opens the gate.',
+      dialogue: [], props: ['Iron gate'], sourceBeatIds: ['CH1_B01', 'CH1_B02'],
+    }],
+  }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'CHARACTER_GENDER_MISMATCH'));
+});
+
+test('Stage 4 blocks a named locked character omitted from the scene cast', () => {
+  const result = validateStage4ChapterBlueprintJson(makeOutput({
+    scenes: [{
+      id: 'S01', locationId: 'LOC_01', characterIds: ['CHR_01'],
+      action: 'Aye watches Bo beside the gate.',
+      dialogue: [], props: ['Iron gate'], sourceBeatIds: ['CH1_B01', 'CH1_B02'],
+    }],
+  }), makeInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.ok(result.diagnostics.some((item) => item.code === 'CHARACTER_NAME_MISMATCH'));
 });

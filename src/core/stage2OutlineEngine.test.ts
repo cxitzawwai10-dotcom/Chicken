@@ -433,3 +433,30 @@ test('Stage 2 rejects non-object JSON and invalid location shapes as retry-eligi
     Stage2OutlineValidationError,
   );
 });
+
+test('Stage 2 rejects explicit gender that contradicts the character visual lock', () => {
+  const draft = makeDraft({
+    characters: [{
+      ...makeDraft().characters[0],
+      gender: 'female',
+      visual_lock: 'Adult man with short black hair and a weathered navy coat.',
+    }],
+  });
+  assert.throws(
+    () => validateStage2OutlineJson(raw(draft), 2, 'Aye'),
+    (error: unknown) => error instanceof Stage2OutlineValidationError && /gender "female" conflicts.*"male"/.test(error.message),
+  );
+});
+
+test('Stage 2 captures gender only from explicit character-sheet cues, never from names', () => {
+  const draft = makeDraft({
+    characters: [{
+      ...makeDraft().characters[0],
+      visual_lock: 'Adult woman with short black hair and a weathered navy coat.',
+    }],
+  });
+  const validated = validateStage2OutlineJson(raw(draft), 2, 'Aye');
+  assert.equal(validated.characters[0].gender, 'female');
+  const noCue = validateStage2OutlineJson(raw(makeDraft()), 2, 'Aye');
+  assert.equal('gender' in noCue.characters[0], false);
+});

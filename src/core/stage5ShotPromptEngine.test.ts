@@ -10,8 +10,8 @@ const stage2: Stage2Outline = {
   ending_direction: 'The signal is restored.',
   world_rule: ['The signal is visible only at night.'],
   characters: [
-    { id: 'CHR_01', name: 'Aye', role: 'Keeper', visual_lock: 'Blue coat', voice_tone: 'Low' },
-    { id: 'CHR_02', name: 'Bo', role: 'Neighbor', visual_lock: 'Brown scarf', voice_tone: 'Soft' },
+    { id: 'CHR_01', name: 'Aye', role: 'Keeper', visual_lock: 'Blue coat', voice_tone: 'Low', gender: 'female' },
+    { id: 'CHR_02', name: 'Bo', role: 'Neighbor', visual_lock: 'Brown scarf', voice_tone: 'Soft', gender: 'male' },
     { id: 'CHR_03', name: 'Cee', role: 'Mechanic', visual_lock: 'Grey vest', voice_tone: 'Clear' },
     { id: 'CHR_04', name: 'Dee', role: 'Visitor', visual_lock: 'Green jacket', voice_tone: 'Bright' },
   ],
@@ -226,4 +226,24 @@ test('Stage 5 prompt includes optional acting-cue and compact tension camera rul
   assert.match(prompt, /tension\/dialogue = slight low angle with subtle handheld breathing/);
   assert.match(prompt, /action\/collapse = wider tracking motion/);
   assert.match(prompt, /Avoid repeating the same framing or move back-to-back unless continuity requires it/);
+});
+
+test('Stage 5 blocks explicit gendered action that contradicts the locked character sheet', () => {
+  const result = validateStage5SceneJson(makeShotOutput([]).replace('Aye turns toward the doorway.', 'Aye raises his hand.'), makeShotInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.equal(result.error, 'CHARACTER_GENDER_MISMATCH');
+});
+
+test('Stage 5 blocks a named locked character omitted from the shot cast', () => {
+  const result = validateStage5SceneJson(makeShotOutput([]).replace('Aye turns toward the doorway.', 'Aye watches Bo from the doorway.'), makeShotInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.equal(result.error, 'CHARACTER_NAME_MISMATCH');
+});
+
+test('Stage 5 checks dialogue against the locked speaker gender', () => {
+  const input = makeShotInput([{ speakerId: 'CHR_01', line: 'I am his father.', tone: 'calm' }]);
+  const output = makeShotOutput([{ speakerId: 'CHR_01', line: 'I am his father.', tone: 'calm' }]);
+  const result = validateStage5SceneJson(output, input);
+  assert.equal(result.success, false);
+  if (!result.success) assert.equal(result.error, 'CHARACTER_GENDER_MISMATCH');
 });
