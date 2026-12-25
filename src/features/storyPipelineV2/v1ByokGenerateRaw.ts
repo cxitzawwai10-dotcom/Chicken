@@ -11,6 +11,7 @@ import type { ClientGenerationExecutionContext, ModelDefinition } from '../../co
 import { resolveProviderModel } from '../../core/ai/models';
 import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
 import type { PublicApiKeyMetadata } from '../../core/apiManager';
+import { AiClientError } from '../../core/ai/errors';
 
 export type V1GenerateClient = Pick<DirectAiClient, 'generate'>;
 export type V2GenerateRaw = (prompt: string) => Promise<string>;
@@ -30,7 +31,12 @@ export function createV1ByokGenerateRaw(
   if (s1S5PolicyEnabled) {
     const stage = byok.s1S5Stage;
     if (!stage || ![1, 2, 3, 4, 5].includes(stage)) {
-      throw new Error('S1-S5 policy requires an explicit stage number (1-5).');
+      throw new AiClientError({
+        code: 'INVALID_REQUEST',
+        statusCode: 400,
+        provider: byok.providerId,
+        message: 'S1-S5 policy requires an explicit stage number (1-5).',
+      });
     }
 
     const suppliedPoolIsFailFast =
@@ -57,16 +63,19 @@ export function createV1ByokGenerateRaw(
   }
 
   const callBudget = s1S5PolicyEnabled ? ensureStudioS1S5CallBudget(byok) : null;
-  const stageTokenLimit = byok.s1S5Stage === 1 ? 8_192 : 16_384;
-  const modelDefinition: ModelDefinition | null = s1S5PolicyEnabled
-    ? resolveProviderModel(byok.providerId, byok.modelId, byok.discoveredModels)
-    : null;
-  const modelOutputLimit = modelDefinition
-    ? (modelDefinition.capabilities.maxOutputTokensLimit > 0
-        ? modelDefinition.capabilities.maxOutputTokensLimit
-        : modelDefinition.capabilities.defaultMaxTokens)
-    : stageTokenLimit;
-  const policyMaxTokens = Math.max(1, Math.min(stageTokenLimit, modelOutputLimit || stageTokenLimit));
+  const resolvePolicyMaxTokens = (): number => {
+    const stage = byok.s1S5Stage;
+    const stageTokenLimit = stage === 1 ? 8_192 : 16_384;
+    const modelDefinition: ModelDefinition = resolveProviderModel(
+      byok.providerId,
+      byok.modelId,
+      byok.discoveredModels,
+    );
+    const modelOutputLimit = modelDefinition.capabilities.maxOutputTokensLimit > 0
+      ? modelDefinition.capabilities.maxOutputTokensLimit
+      : modelDefinition.capabilities.defaultMaxTokens;
+    return Math.max(1, Math.min(stageTokenLimit, modelOutputLimit || stageTokenLimit));
+  };
 
   return async (prompt: string): Promise<string> => {
     const result = await pool.executeRequest(
@@ -85,7 +94,7 @@ export function createV1ByokGenerateRaw(
         const request: DirectAiGenerateRequest = {
           userPrompt: prompt,
           responseFormat: 'text',
-          ...(s1S5PolicyEnabled ? { maxTokens: policyMaxTokens, hardDeadlineMs: 180_000 } : {}),
+          ...(s1S5PolicyEnabled ? { maxTokens: resolvePolicyMaxTokens(), hardDeadlineMs: 180_000 } : {}),
           stream: false,
           signal,
           responseStartTimeoutMs,
@@ -98,10 +107,20 @@ export function createV1ByokGenerateRaw(
         };
         if (callBudget) {
           if (!Number.isSafeInteger(callBudget.used) || callBudget.used < 0) {
-            throw new Error('S1-S5 shared call-budget state is invalid; refusing network dispatch.');
+            throw new AiClientError({
+              code: 'INVALID_REQUEST',
+              statusCode: 400,
+              provider: byok.providerId,
+              message: 'S1-S5 shared call-budget state is invalid; refusing network dispatch.',
+            });
           }
           if (callBudget.used >= STUDIO_S1S5_CALL_LIMIT) {
-            throw new Error(`S1-S5 shared call cap reached (${STUDIO_S1S5_CALL_LIMIT}/${STUDIO_S1S5_CALL_LIMIT}); call blocked before network dispatch.`);
+            throw new AiClientError({
+              code: 'INVALID_REQUEST',
+              statusCode: 429,
+              provider: byok.providerId,
+              message: `S1-S5 shared call cap reached (${STUDIO_S1S5_CALL_LIMIT}/${STUDIO_S1S5_CALL_LIMIT}); call blocked before network dispatch.`,
+            });
           }
           // Increment synchronously immediately before dispatch so all stage callbacks
           // sharing this context consume one common 20-call allowance.
