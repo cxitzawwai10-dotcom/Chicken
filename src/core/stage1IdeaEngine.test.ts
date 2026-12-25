@@ -473,3 +473,31 @@ test('Stage 1 Call A and Call B provider failures are surfaced without retries',
   assert.equal(aCalls, 1);
   assert.equal(bCalls, 1);
 });
+
+test('Stage 1 Call B parser extracts a JSON object surrounded by prose', () => {
+  const raw = `Here is the expanded story idea:
+${validJson}
+The object above preserves the selected hook.`;
+  assert.deepEqual(validateStage1IdeaJson(raw), validIdea);
+});
+
+test('Stage 1 Call B parser extracts fenced JSON inside surrounding prose', () => {
+  const raw = `The structured result is below.
+```json
+${validJson}
+```
+End of response.`;
+  assert.deepEqual(validateStage1IdeaJson(raw), validIdea);
+});
+
+test('Stage 1 Call B parser preserves the broken JSON error for prose without an object', () => {
+  assert.throws(
+    () => validateStage1IdeaJson('The response contains only explanatory prose.'),
+    (error: unknown) => {
+      assert.ok(error instanceof Stage1IdeaJsonParseError);
+      assert.equal(error.message, 'Stage 1 returned broken JSON.');
+      assert.ok(error.cause instanceof SyntaxError);
+      return true;
+    }
+  );
+});
