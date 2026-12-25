@@ -504,7 +504,7 @@ test('Native bridge fails closed on missing or mismatched ownerUid and enforces 
 
   const noCancelPromise = executeNativeBridgeHttpRequest({
     plugin: pluginWithoutCancel,
-    provider,
+    provider: 'Claude',
     requestId: 'req_no_cancel_1',
     keyId: 'key_1',
     ownerUid: 'uid_owner_a',
@@ -2148,7 +2148,7 @@ function makeS1S5PolicyByok(
   const key: PublicApiKeyMetadata = {
     keyId: 's1s5-policy-key',
     userId: 's1s5-policy-owner',
-    provider: 'Claude',
+    provider,
     maskedApiKey: '••••••••',
     label: 'S1-S5 test key',
     providerLabel: null,
