@@ -26,7 +26,7 @@ export async function naturalizeV2Stage4DialogueJson(
   raw: string,
   naturalizeLine: (line: string) => Promise<string> = naturalizeV2DialogueLine,
 ): Promise<string> {
-  const trimmed = raw.trim().replace(/^\\`\\`\\`(?:json)?\\s*/i, '').replace(/\\s*\\`\\`\\`$/i, '');
+  const trimmed = raw.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '');
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
