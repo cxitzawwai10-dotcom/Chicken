@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { DirectAiClient } from "../src/core/ai/DirectAiClient";
-import { createStudioPoolManager } from "../src/core/ai/studioAiClient";
+import { ApiKeyPoolManager, getWorkflowOverallTimeoutMs } from "../src/core/ai/apiKeyPoolManager";
 import type { StudioByokContext } from "../src/core/ai/studioAiSession";
 import { setCachedVaultKeysForUser } from "../src/core/ai/activeSelectionStore";
 import type { PublicApiKeyMetadata } from "../src/core/apiManager";
@@ -83,7 +83,16 @@ function createContext(apiKey: string, baseUrl: string, model: string, signal: A
     keyId: metadata.keyId, keyName: metadata.keyName, ownerUid: OWNER, providerId: "Custom", modelId: model,
     apiBaseUrl: baseUrl, poolKeys: [metadata], signal, publishToGlobalStore: false, s1S5Policy: true,
   };
-  byok.poolManager = createStudioPoolManager(byok, runtime);
+  byok.poolManager = new ApiKeyPoolManager({
+    provider: byok.providerId,
+    modelId: byok.modelId,
+    initialKeys: byok.poolKeys ?? [metadata],
+    responseStartTimeoutMs: 120_000,
+    overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
+    singleAttempt: true,
+    failFast: true,
+    publishToGlobalStore: false,
+  });
   return { byok, client: new DirectAiClient(runtime), runtime };
 }
 async function runStage<T>(stage: Stage, model: string, context: ReturnType<typeof createContext>,
