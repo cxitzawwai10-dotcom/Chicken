@@ -289,9 +289,12 @@ test('S1-S5 token budget clamps to the selected model output limit', async () =>
   const byok = makeByok();
   byok.s1S5Policy = true;
   byok.s1S5Stage = 3;
+  byok.providerId = 'Custom';
+  byok.modelId = 'limited-test-model';
+  byok.poolManager = undefined;
   const limitedModel: ModelDefinition = {
-    provider: 'Gemini',
-    modelId: 'gemini-4-hydrogen',
+    provider: 'Custom',
+    modelId: 'limited-test-model',
     displayName: 'Gemini Test Limited',
     capabilities: {
       supportsSystemInstruction: true,
