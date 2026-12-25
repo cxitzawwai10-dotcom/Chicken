@@ -1,0 +1,245 @@
+name: Stage 1 Idea Pipeline Smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stage1-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Run Stage 1 FreeModel smoke calls
+        env:
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_API_KEY_2: ${{ secrets.FREEMODEL_API_KEY_2 }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+        shell: bash
+        run: |
+          bun -e "$(cat <<'BUN'
+          import {
+            buildStage1IdeaPrompt,
+            generateStage1Idea,
+            classifyStage1IdeaError,
+          } from './src/core/stage1IdeaEngine.ts';
+
+          const MODEL = 'gpt-6-luna';
+          const MAX_LIVE_CALLS = 3;
+          const primaryKey = process.env.FREEMODEL_API_KEY ?? '';
+          const backupKey = process.env.FREEMODEL_API_KEY_2 ?? '';
+          const base = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim();
+
+          if (!primaryKey) {
+            console.log(JSON.stringify({
+              model: MODEL,
+              key_slot: 1,
+              raw_json: null,
+              validation: 'FAIL',
+              input_tokens: null,
+              output_tokens: null,
+              latency_ms: 0,
+              error_bucket: 'network_error',
+              error_name: 'ConfigurationError',
+              error_message: 'FREEMODEL_API_KEY is not configured.',
+            }));
+            process.exit(1);
+          }
+
+          const endpoint = (() => {
+            const url = new URL(base);
+            let path = url.pathname.replace(/\/+$/, '');
+            if (!path.endsWith('/chat/completions')) {
+              if (!path) path = '/v1';
+              path += '/chat/completions';
+            }
+            url.pathname = path;
+            return url.toString();
+          })();
+
+          let liveCalls = 0;
+          let passedCalls = 0;
+
+          function safeErrorDetails(error) {
+            const status = error?.status ?? error?.statusCode;
+            const errorName = typeof error?.name === 'string' && error.name
+              ? error.name
+              : status ? 'HTTPError' : 'Error';
+            let message = String(error?.message ?? error ?? 'Unknown error');
+            for (const secret of [primaryKey, backupKey]) {
+              if (secret) message = message.split(secret).join('[REDACTED]');
+            }
+            message = message
+              .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
+              .replace(/\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\b/gi, '[REDACTED]')
+              .replace(/(authorization|x-api-key|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+              .slice(0, 500);
+            if (status && !/\bHTTP\s+\d{3}\b/i.test(message)) {
+              message = 'HTTP ' + status + ': ' + message;
+            }
+            return { error_name: errorName.slice(0, 80), error_message: message || 'Unknown error' };
+          }
+
+          async function request(prompt) {
+            const started = Date.now();
+            let keySlot = 1;
+            let response;
+            let responseText = '';
+
+            async function send(key, slot) {
+              if (liveCalls >= MAX_LIVE_CALLS) {
+                throw Object.assign(new Error('Live call limit reached.'), { status: 0 });
+              }
+              liveCalls += 1;
+              keySlot = slot;
+              const result = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                  authorization: `Bearer ${key}`,
+                  'content-type': 'application/json',
+                },
+                body: JSON.stringify({
+                  model: MODEL,
+                  messages: [{ role: 'user', content: prompt }],
+                }),
+                signal: AbortSignal.timeout(60000),
+              });
+              const text = await result.text();
+              if (!result.ok) {
+                let message = text;
+                try {
+                  const parsed = JSON.parse(text);
+                  message = String(parsed?.error?.message ?? parsed?.message ?? text);
+                } catch {}
+                throw Object.assign(new Error(message), {
+                  status: result.status,
+                  statusCode: result.status,
+                });
+              }
+              return { response: result, text };
+            }
+
+            try {
+              try {
+                ({ response, text: responseText } = await send(primaryKey, 1));
+              } catch (error) {
+                const bucket = classifyStage1IdeaError(error);
+                const status = error?.status ?? error?.statusCode;
+                const authError = /unauthorized|authentication|invalid api.?key|api.?key.*(invalid|expired)|auth(?:entication)? failed/i.test(String(error?.message ?? ''));
+                const eligible = status === 401 || status === 429 || authError || bucket === '429_rate_limit' || bucket === 'daily_quota';
+                if (!eligible || !backupKey || liveCalls >= MAX_LIVE_CALLS) throw error;
+                ({ response, text: responseText } = await send(backupKey, 2));
+              }
+
+              const payload = JSON.parse(responseText);
+              const raw = payload?.choices?.[0]?.message?.content;
+              const rawJson = typeof raw === 'string'
+                ? raw
+                : Array.isArray(raw)
+                  ? raw.map((part) => part?.text ?? '').join('')
+                  : '';
+              const usage = payload?.usage ?? {};
+              return {
+                rawJson,
+                keySlot,
+                inputTokens: usage.prompt_tokens ?? usage.input_tokens ?? null,
+                outputTokens: usage.completion_tokens ?? usage.output_tokens ?? null,
+                latencyMs: Date.now() - started,
+              };
+            } catch (error) {
+              error.keySlot = keySlot;
+              error.latencyMs = Date.now() - started;
+              throw error;
+            }
+          }
+
+          async function runScenario(input) {
+            let last = {
+              rawJson: null,
+              keySlot: 1,
+              inputTokens: null,
+              outputTokens: null,
+              latencyMs: 0,
+            };
+            try {
+              const idea = await generateStage1Idea(async () => {
+                const prompt = buildStage1IdeaPrompt(input);
+                const result = await request(prompt);
+                last = result;
+                return result.rawJson;
+              });
+              console.log(JSON.stringify({
+                model: MODEL,
+                key_slot: last.keySlot,
+                raw_json: idea ? last.rawJson : null,
+                validation: idea ? 'PASS' : 'FAIL',
+                input_tokens: last.inputTokens,
+                output_tokens: last.outputTokens,
+                latency_ms: last.latencyMs,
+              }));
+              if (idea) passedCalls += 1;
+              return idea;
+            } catch (error) {
+              const cause = error?.cause ?? error;
+              const bucket = error?.bucket ?? (
+                error?.status === 401 || error?.status === 429
+                  ? classifyStage1IdeaError(error)
+                  : error instanceof Error && /quota/i.test(error.message)
+                    ? 'daily_quota'
+                    : undefined
+              );
+              console.log(JSON.stringify({
+                model: MODEL,
+                key_slot: cause?.keySlot ?? last.keySlot,
+                raw_json: last.rawJson,
+                validation: 'FAIL',
+                input_tokens: last.inputTokens,
+                output_tokens: last.outputTokens,
+                latency_ms: cause?.latencyMs ?? last.latencyMs,
+                ...(bucket ? { error_bucket: bucket } : {}),
+                ...safeErrorDetails(cause),
+              }));
+              return null;
+            }
+          }
+
+          const first = await runScenario({
+            target_chapters: 1,
+            user_hint: '',
+          });
+
+          await runScenario({
+            target_chapters: 1,
+            user_hint: 'မြန်မာနိုင်ငံရှိ မိုးရာသီကမ်းခြေမြို့တစ်မြို့တွင် ဖြစ်ပွားသော မူရင်းဇာတ်လမ်းတစ်ပုဒ် ဖန်တီးပါ။',
+          });
+
+          await runScenario({
+            target_chapters: 1,
+            user_hint: '',
+            avoid_recent: {
+              accepted: first ? [first.premise] : [],
+              rejected: [],
+            },
+          });
+
+          console.log(JSON.stringify({
+            model: MODEL,
+            validated_calls: `${passedCalls}/${MAX_LIVE_CALLS}`,
+            live_calls: liveCalls,
+          }));
+          if (passedCalls !== MAX_LIVE_CALLS) {
+            console.error(`Stage 1 smoke failed: ${passedCalls}/${MAX_LIVE_CALLS} calls passed validation.`);
+            process.exitCode = 1;
+          }
+          BUN
+          )"
+

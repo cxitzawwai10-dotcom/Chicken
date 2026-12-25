@@ -314,3 +314,12 @@ Last 5 commits on main:
 - PR #268 remains OPEN + DRAFT and is not merged.
 - **Next:** Verify focused regression tests and updated-head CI; keep PR OPEN + DRAFT pending acceptance.
 
+## PR #263 — Stage 1 and Stage 2 Story Pipeline Integration
+
+- Branch: `feat/story-pipeline-integration`; pull request remains OPEN + DRAFT and targets `main`.
+- Scope: integrate the two-step Stage 1 Idea flow and Stage 2 Outline flow through Story Pipeline V2; retain the Stage 1–5 engine and workflow files on the feature branch.
+- Integration boundary: `src/features/storyPipelineV2/v1ByokGenerateRaw.ts` currently adapts the existing Studio BYOK pool to the V2 raw-text callback. The S1-S5 policy wiring is a separate follow-up; this synchronization does not refactor that adapter.
+- Main synchronization: merged `main` commit `0275ca6bef0a59865ead846ab540a5ea5dc1deb5` into this branch. Main's `src/core/ai/` implementation from PR #268 is retained unchanged.
+- Validation boundary: no live AI calls and no E2E workflow dispatch were performed for this synchronization. Updated-head CI status is recorded separately after GitHub reports the run.
+- Status: PR #263 remains OPEN + DRAFT; this synchronization does not merge it into `main`.
+- **Next:** inspect the raw-text adapter integration and design the smallest S1-S5 policy propagation change without changing its callback contract.

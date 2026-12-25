@@ -1,0 +1,388 @@
+# trigger: live two-step e2e rerun
+name: Story Pipeline Integration E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_live_e2e:
+        description: 'Run the provider-backed Stage 1 to Stage 2 chain'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Install, Unit Tests, and Stage Mapping
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript check
+        run: bunx tsc --noEmit
+
+      - name: Stage 1 unit tests
+        run: bunx tsx --test src/core/stage1IdeaEngine.test.ts
+
+      - name: Stage 2 unit tests
+        run: bunx tsx --test src/core/stage2OutlineEngine.test.ts
+
+      - name: Stage 3 unit tests
+        run: bunx tsx --test src/core/stage3ChapterBeatsEngine.test.ts
+
+      - name: Verify Stage 1 to Stage 2 field mapping
+        shell: bash
+        run: |
+          bun -e '
+            import { STAGE1_IDEA_FIELDS } from "./src/core/stage1IdeaEngine.ts";
+            import { buildStage2OutlinePrompt } from "./src/core/stage2OutlineEngine.ts";
+            const idea = {
+              title: "Mapping fixture",
+              genre_tone: "Drama",
+              setting: "Yangon",
+              hook: "A lost ledger",
+              premise: "A retired conductor investigates a disputed claim.",
+              stakes: "A family feud may become public."
+            };
+            const expected = ["title", "genre_tone", "setting", "hook", "premise", "stakes"];
+            if (JSON.stringify(STAGE1_IDEA_FIELDS) !== JSON.stringify(expected)) throw new Error("Stage 1 field contract mismatch");
+            const prompt = buildStage2OutlinePrompt({
+              idea,
+              target_chapters: 8,
+              visual_style_id: "realistic_film"
+            });
+            for (const key of expected) {
+              if (typeof idea[key] !== "string" || !idea[key].trim() || !prompt.includes(idea[key])) {
+                throw new Error("Stage 1 to Stage 2 mapping failed: " + key);
+              }
+            }
+            console.log("STAGE1_STAGE2_MAPPING: PASS (6/6 fields, direct Stage1Idea input)");
+          '
+
+  live-e2e:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true }}
+    name: One Stage 1 to Stage 2 Live Chain
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Probe provider origin (15s connect / 30s total; HTTP 200 required; no generation)
+        env:
+          BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! origin="$(bun -e '
+            try {
+              const raw = (process.env.BASE_URL ?? "").trim() || "https://freemodel.in/v1";
+              const u = new URL(raw);
+              if (u.protocol !== "http:" && u.protocol !== "https:") process.exit(1);
+              process.stdout.write(u.origin);
+            } catch {
+              process.exit(1);
+            }
+          ')"; then
+            printf 'reachable: NO (invalid_url)\\nhttp_code: 000\\ncurl_exit: 2\\nelapsed_s: 0\\n'
+            exit 1
+          fi
+
+          set +e
+          probe="$(curl -s -o /dev/null -w "%{http_code} %{time_total}" --connect-timeout 15 --max-time 30 "$origin")"
+          rc=$?
+          set -e
+
+          http_code=""
+          elapsed_s=""
+          read -r http_code elapsed_s <<< "$probe"
+          if [ "$rc" -ne 0 ] || [ "$http_code" != "200" ]; then
+            printf 'reachable: NO\\nhttp_code: %s\\ncurl_exit: %s\\nelapsed_s: %s\\n' "${http_code:-000}" "$rc" "${elapsed_s:-unknown}"
+            exit 1
+          fi
+          printf 'reachable: YES\\nhttp_code: %s\\ncurl_exit: %s\\nelapsed_s: %s\\n' "$http_code" "$rc" "$elapsed_s"
+
+      - name: Run exactly one Stage 1 to Stage 2 chain
+        env:
+          FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
+          FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL || 'https://freemodel.in/v1' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$GITHUB_WORKSPACE/.stage-pipeline-e2e.ts" <<'BUN'
+          import {
+            generateStage1Hooks,
+            selectStage1Hook,
+            expandStage1Hook,
+          } from './src/core/stage1IdeaEngine.ts';
+          import {
+            buildStage2OutlinePrompt,
+            validateStage2OutlineJson,
+            enrichStage2Outline,
+          } from './src/core/stage2OutlineEngine.ts';
+
+          const MODEL = 'gpt-6-luna';
+          const TIMEOUT_MS = 300000;
+          const MAX_ATTEMPTS = 2;
+          const key = process.env.FREEMODEL_API_KEY ?? '';
+          const base = (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim();
+
+          function endpointFromBase(value: string): string {
+            const url = new URL(value);
+            if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+              throw new Error('Provider base URL protocol is invalid.');
+            }
+            let path = url.pathname;
+            while (path.endsWith('/') && path.length > 1) path = path.slice(0, -1);
+            if (!path.endsWith('/chat/completions')) {
+              if (!path) path = '/v1';
+              path += '/chat/completions';
+            }
+            url.pathname = path;
+            return url.toString();
+          }
+
+          const endpoint = endpointFromBase(base);
+
+          function maskedError(error: unknown): string {
+            let message = String((error as Error)?.message ?? error ?? 'Unknown error');
+            if (key) message = message.split(key).join('[REDACTED]');
+            message = message
+              .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
+              .replace(/https?:\/\/[^\s]+/gi, '[REDACTED_URL]')
+              .replace(/\b(?:sk|fm|key|api)[-_][A-Za-z0-9_-]{8,}\b/gi, '[REDACTED]');
+            return message.slice(-800);
+          }
+
+          async function oneProviderCall(prompt: string) {
+            if (!key) throw new Error('FREEMODEL_API_KEY is not configured.');
+            const started = Date.now();
+            const response = await fetch(endpoint, {
+              method: 'POST',
+              headers: {
+                authorization: 'Bearer ' + key,
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({
+                model: MODEL,
+                messages: [{ role: 'user', content: prompt }],
+              }),
+              signal: AbortSignal.timeout(TIMEOUT_MS),
+            });
+            const text = await response.text();
+            if (!response.ok) {
+              let detail = 'Provider request failed with HTTP ' + response.status;
+              try {
+                const parsed = JSON.parse(text);
+                detail = String(parsed?.error?.message ?? parsed?.message ?? detail);
+              } catch {}
+              throw new Error(detail);
+            }
+            const payload = JSON.parse(text);
+            const choice = payload?.choices?.[0];
+            const raw = choice?.message?.content;
+            const content = typeof raw === 'string'
+              ? raw
+              : Array.isArray(raw)
+                ? raw.map((part: { text?: string }) => part?.text ?? '').join('')
+                : '';
+            if (!content.trim()) throw new Error('Provider returned empty message content.');
+            const usage = payload?.usage ?? {};
+            const inputTokens = usage.prompt_tokens ?? usage.input_tokens ?? null;
+            const outputTokens = usage.completion_tokens ?? usage.output_tokens ?? null;
+            const totalTokens = usage.total_tokens ??
+              (inputTokens !== null && outputTokens !== null ? inputTokens + outputTokens : null);
+            return {
+              content,
+              finishReason: choice?.finish_reason ?? null,
+              latencyMs: Date.now() - started,
+              inputTokens,
+              outputTokens,
+              totalTokens,
+            };
+          }
+
+          const combinedStarted = Date.now();
+          let stage1CallAMetrics: Record<string, unknown> | null = null;
+          let stage1CallBMetrics: Record<string, unknown> | null = null;
+          let stage2Metrics: Record<string, unknown> | null = null;
+          const callBResponse: { value: Awaited<ReturnType<typeof oneProviderCall>> | null } = { value: null };
+
+          const avoidRecent = {
+            titles: [],
+            names: [],
+            motifs: [],
+          };
+
+          try {
+            console.log('[E2E_CONFIG]', JSON.stringify({
+              model: MODEL,
+              stage1CallA: 1,
+              stage1HookCandidates: 5,
+              selectionMode: 'first-clean-or-H1-fallback',
+              avoidRecentTermCount: 12,
+              stage1CallB: 1,
+              stage2Calls: 1,
+              targetChapters: 8,
+              visualStyleId: 'realistic_film',
+              timeoutMs: TIMEOUT_MS,
+              maxAttempts: MAX_ATTEMPTS,
+              retryEnabled: false,
+              avoidRecent,
+            }));
+
+            const callAResponse: { value: Awaited<ReturnType<typeof oneProviderCall>> | null } = { value: null };
+            const hooks = await generateStage1Hooks({
+              target_chapters: 8,
+              avoid_recent: avoidRecent,
+            }, async (prompt) => {
+              const response = await oneProviderCall(prompt);
+              callAResponse.value = response;
+              return response.content;
+            });
+            stage1CallAMetrics = {
+              model: MODEL,
+              status: 'PASS',
+              finishReason: callAResponse.value?.finishReason ?? null,
+              latencyMs: callAResponse.value?.latencyMs ?? null,
+              inputTokens: callAResponse.value?.inputTokens ?? null,
+              outputTokens: callAResponse.value?.outputTokens ?? null,
+              totalTokens: callAResponse.value?.totalTokens ?? null,
+              attempts: 1,
+              physicalApiCalls: 1,
+              hookCount: hooks.length,
+              allHooks: hooks,
+            };
+            console.log('[STAGE1_CALL_A_RESULT]', JSON.stringify(stage1CallAMetrics, null, 2));
+
+            const selection = selectStage1Hook(hooks, avoidRecent);
+            const selectedHook = selection.selectedHook;
+            console.log('[STAGE1_HOOK_SELECTION]', JSON.stringify(selection, null, 2));
+
+            const idea = await expandStage1Hook(selectedHook, async (prompt) => {
+              const response = await oneProviderCall(prompt);
+              callBResponse.value = response;
+              return response.content;
+            }, 8);
+            stage1CallBMetrics = {
+              model: MODEL,
+              status: 'PASS',
+              finishReason: callBResponse.value?.finishReason ?? null,
+              latencyMs: callBResponse.value?.latencyMs ?? null,
+              inputTokens: callBResponse.value?.inputTokens ?? null,
+              outputTokens: callBResponse.value?.outputTokens ?? null,
+              totalTokens: callBResponse.value?.totalTokens ?? null,
+              attempts: 1,
+              physicalApiCalls: 1,
+              parsedIdea: idea,
+            };
+            console.log('[STAGE1_CALL_B_RESULT]', JSON.stringify(stage1CallBMetrics, null, 2));
+
+            const stage2Input = {
+              idea,
+              target_chapters: 8,
+              visual_style_id: 'realistic_film' as const,
+            };
+            const stage2Prompt = buildStage2OutlinePrompt(stage2Input);
+            const stage2Response = await oneProviderCall(stage2Prompt);
+            const stage2Draft = validateStage2OutlineJson(stage2Response.content, 8);
+            const outline = enrichStage2Outline(stage2Draft, stage2Input.visual_style_id);
+            stage2Metrics = {
+              model: MODEL,
+              status: 'PASS',
+              finishReason: stage2Response.finishReason,
+              latencyMs: stage2Response.latencyMs,
+              inputTokens: stage2Response.inputTokens,
+              outputTokens: stage2Response.outputTokens,
+              totalTokens: stage2Response.totalTokens,
+              attempts: 1,
+              physicalApiCalls: 1,
+              targetChapters: 8,
+              visualStyleId: stage2Input.visual_style_id,
+              parsedOutline: outline,
+            };
+            console.log('[STAGE2_RESULT]', JSON.stringify(stage2Metrics, null, 2));
+
+            const callATokens = Number(stage1CallAMetrics?.totalTokens ?? 0);
+            const callBTokens = Number(stage1CallBMetrics?.totalTokens ?? 0);
+            const stage2Tokens = Number(stage2Metrics?.totalTokens ?? 0);
+            console.log('[E2E_SUMMARY]', JSON.stringify({
+              status: 'PASS',
+              stage1ToStage2Mapping: 'PASS (Call B Stage1Idea object passed directly)',
+              stage1CallACalls: 1,
+              stage1CallBCalls: 1,
+              stage2Calls: 1,
+              combinedLatencyMs: Date.now() - combinedStarted,
+              totalTokens: callATokens + callBTokens + stage2Tokens,
+              stage1CallATokens: callATokens,
+              stage1CallBTokens: callBTokens,
+              stage2Tokens,
+            }, null, 2));
+          } catch (error) {
+            const callBFailure = error as {
+              diagnostics?: {
+                stage?: string;
+                field?: string;
+                selectedProtagonist?: string;
+                selectedHookText?: string;
+                rawResponse?: string;
+                originalMessage?: string;
+              };
+            };
+            if (callBResponse.value && stage1CallBMetrics === null) {
+              stage1CallBMetrics = {
+                model: MODEL,
+                status: 'FAIL',
+                finishReason: callBResponse.value.finishReason,
+                latencyMs: callBResponse.value.latencyMs,
+                inputTokens: callBResponse.value.inputTokens,
+                outputTokens: callBResponse.value.outputTokens,
+                totalTokens: callBResponse.value.totalTokens,
+                attempts: 1,
+                physicalApiCalls: 1,
+              };
+            }
+            if (callBFailure.diagnostics?.stage === 'call_b') {
+              console.error('[STAGE1_CALL_B_DIAGNOSTIC]', JSON.stringify({
+                stage: callBFailure.diagnostics.stage,
+                field: callBFailure.diagnostics.field,
+                selectedProtagonist: callBFailure.diagnostics.selectedProtagonist,
+                selectedHookText: callBFailure.diagnostics.selectedHookText,
+                rawHookText: maskedError(callBFailure.diagnostics.rawResponse ?? ''),
+                reason: maskedError(callBFailure.diagnostics.originalMessage ?? error),
+              }, null, 2));
+            }
+            console.error('[E2E_FAILURE]', JSON.stringify({
+              status: 'FAIL',
+              stage1CallAMetrics,
+              stage1CallBMetrics,
+              stage2Metrics,
+              combinedLatencyMs: Date.now() - combinedStarted,
+              error: maskedError(error),
+              stage2Skipped: stage2Metrics === null,
+            }, null, 2));
+            process.exitCode = 1;
+          }
+          BUN
+          bun "$GITHUB_WORKSPACE/.stage-pipeline-e2e.ts"
