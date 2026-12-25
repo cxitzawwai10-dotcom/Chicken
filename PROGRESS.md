@@ -304,13 +304,13 @@ Last 5 commits on main:
 
 ## PR #268 — V1 fail-fast and S1-S5 policy
 
-- Main synchronization: integrated main HEAD `343d31875f13db504a06ae4220726516859b0e81`; main's 52 commits changed only `PROGRESS.md` and `PROJECT_STATUS.md` from the prior merge base. No AI-core overlap was found. `PROJECT_STATUS.md` is retained from main.
-- Step A: opt-in single-attempt/fail-fast behavior, Custom JSON retry count honoring explicit zero, structured truncation rejection, and dispatch-time hard deadline capped at 180 seconds.
+- Main synchronization: integrated main HEAD `343d31875f13db504a06ae4220726516859b0e81`; comparison is ahead 16 / behind 0 with merge base equal to main. The 52 main commits since the previous baseline changed only tracker/status documents; no AI-core overlap was found. `PROJECT_STATUS.md` remains aligned with main.
+- Step A: opt-in single-attempt/fail-fast behavior, explicit-zero Custom JSON retry handling, structured truncation rejection, and dispatch-time hard deadline capped at 180 seconds.
 - Step B: explicit `s1S5Policy`, Stage 1–5 token budgets, shared 20-call pre-dispatch cap, and session/standalone pool propagation.
-- Backward compatibility repair: Custom provider keeps one default JSON repair retry when `s1S5Policy` is absent/false; opted-in S1-S5 calls explicitly send `maxJsonRetries: 0`.
-- Regression coverage: mock-only tests assert Custom policy-off uses two fetches (one repair retry), policy-on uses one fetch (zero retries), and prior Step A/Step B guards remain covered.
-- Protected files: no Native Android, Kotlin Keystore, keyId bridge, or `nativeBridgeHelper` edits. No live AI calls or E2E dispatch.
-- Prior CI evidence: CI run [#2157](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51691294902) passed on the pre-sync head `d4112772`. Updated-head CI is pending.
+- Custom JSON backward compatibility: `DirectAiClient.generateStructuredJson` defaults Custom repair retries to 1 when unspecified; `executeStudioStructuredJson` preserves that default when policy is off and explicitly sets zero when policy is on.
+- Regression test: `Studio Custom JSON repair keeps one default retry only when S1-S5 policy is disabled`; asserts policy-off `maxJsonRetries=1` and 2 fetches, policy-on `maxJsonRetries=0` and 1 fetch.
+- Protected files: no Native Android, Kotlin Keystore, keyId bridge, or `nativeBridgeHelper` edits. No live AI calls and no E2E workflow dispatch.
+- Updated-head CI: run [#2158](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51692895873) is `IN_PROGRESS` on the synchronized branch HEAD `1786c69a18f4aa831c2acd174836ec161b7da5eb`. PR Safety Guards, Sensitive-Area PR Alert, and Zero-Quota Auto Status completed successfully.
 - PR #268 remains OPEN + DRAFT and is not merged.
-- **Next:** Verify focused tests and updated-head `ci.yml` run; keep PR OPEN + DRAFT pending acceptance.
+- **Next:** Wait for updated-head CI #2158 to complete; keep PR OPEN + DRAFT pending acceptance.
 
