@@ -114,7 +114,7 @@ function classifyDiagnosticChar(char: string | undefined): DiagnosticCharType {
   if (char === undefined) return 'empty';
   if (char === '{' || char === '[' || char === '`') return char === '`' ? 'backtick' : char;
   if (char === '"' || char === "'") return 'quote';
-  if (/\\s/.test(char)) return 'whitespace';
+  if (/\s/.test(char)) return 'whitespace';
   return 'other';
 }
 
@@ -223,11 +223,11 @@ async function runStage<T>(name: StageName, action: () => Promise<T>): Promise<T
     stages[name] = { status: 'PASS' };
     return result;
   } catch (error) {
-    if (name === 'stage1' && error instanceof Error && /Stage 1 Call A returned broken JSON\\./.test(error.message)) {
+    if (name === 'stage1' && error instanceof Error && /Stage 1 Call A returned broken JSON\./.test(error.message)) {
       const cause = error.cause;
       if (cause instanceof Error) {
         stage1CallA.parseErrorMessage = safeJsonParseErrorMessage(cause.message);
-        const position = cause.message.match(/position\\s+(\\d+)/i);
+        const position = cause.message.match(/position\s+(\d+)/i);
         stage1CallA.parseErrorPosition = position ? Number(position[1]) : null;
       }
     }
