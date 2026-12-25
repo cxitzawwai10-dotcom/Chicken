@@ -278,16 +278,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: b448ba804576c4aa94b64c205efcc4b6d96b1100
-- Updated (UTC): 2026-12-25T02:16:26.661Z
-- Latest commit: chore(ci): add manual V1 BYOK smoke workflow (#269)
+- Main HEAD: 5d5c6656ac032fca5743facc2cd157f34df15cf3
+- Updated (UTC): 2026-12-25T15:13:07.404Z
+- Latest commit: Merge pull request #270 from cxitzawwai10-dotcom/chore/ci-safety-gate
 
 Last 5 commits on main:
-- b448ba8 — chore(ci): add manual V1 BYOK smoke workflow (#269)
-- b024905 — chore(status): refresh project status [skip ci]
-- 8f785cd — chore(progress): update auto markers [skip ci]
-- 30186ef — chore(status): refresh project status [skip ci]
-- 8c9decd — chore(status): refresh project status [skip ci]
+- 5d5c665 — Merge pull request #270 from cxitzawwai10-dotcom/chore/ci-safety-gate
+- 1de42f2 — chore(status): refresh project status [skip ci]
+- d8d6df5 — chore(progress): update auto markers [skip ci]
+- d2e98d0 — chore(status): refresh project status [skip ci]
+- 427b437 — chore(ci): exclude V2 branch from auto-merge
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
