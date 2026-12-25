@@ -5,6 +5,7 @@ import type { Stage2OutlineInput } from '../../core/stage2OutlineEngine';
 import type { Stage3ChapterBeatsInput } from '../../core/stage3ChapterBeatsEngine';
 import type { Stage4ChapterBlueprintInput } from '../../core/stage4ChapterBlueprintEngine';
 import type { Stage5SceneInputs } from '../../core/stage5ShotPromptEngine';
+import { mapV2Stage5ShotToThreeBoxes } from './stage5ThreeBoxAdapter';
 
 export type PipelineV2Stage = 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5';
 export type PipelineV2StageInput =
@@ -250,28 +251,37 @@ function Stage5View({ result }: { result: Stage5ChapterShots }) {
     <div>
       <Field label="chapterNumber" value={result.chapterNumber} />
       <Field label="visual_lock_block" value={result.visual_lock_block} />
-      {result.shots.map((shot) => (
-        <div key={shot.shotId} style={cardStyle}>
-          <Field label="shotId" value={shot.shotId} />
-          <Field label="locationId" value={shot.locationId} />
-          <Field label="characterIds" value={shot.characterIds} />
-          <Field label="camera" value={shot.camera} />
-          <Field label="duration_sec" value={shot.duration_sec} />
-          <Field label="action" value={shot.action} />
-          <h5>Structured dialogue</h5>
-          {shot.dialogue.map((line, index) => (
-            <div key={`${shot.shotId}-dialogue-${index}`} style={{ borderLeft: '2px solid var(--border, #4b5563)', paddingLeft: 10 }}>
-              <Field label="speakerId" value={line.speakerId} />
-              <Field label="line" value={line.line} />
-              <Field label="tone" value={line.tone} />
-              <Field label="vocal_delivery" value={line.vocal_delivery} />
-              <Field label="gesture_expression" value={line.gesture_expression} />
-            </div>
-          ))}
-          <Field label="sound_cues" value={shot.sound_cues} />
-          <Field label="scene_end_state" value={shot.scene_end_state} />
-        </div>
-      ))}
+      {result.shots.map((shot) => {
+        const threeBoxes = mapV2Stage5ShotToThreeBoxes(shot);
+        return (
+          <div key={shot.shotId} style={cardStyle}>
+            <Field label="shotId" value={shot.shotId} />
+            <Field label="locationId" value={shot.locationId} />
+            <Field label="characterIds" value={shot.characterIds} />
+            <Field label="camera" value={shot.camera} />
+            <Field label="duration_sec" value={shot.duration_sec} />
+            <Field label="action" value={shot.action} />
+            <h5>Structured dialogue</h5>
+            {shot.dialogue.map((line, index) => (
+              <div key={`${shot.shotId}-dialogue-${index}`} style={{ borderLeft: '2px solid var(--border, #4b5563)', paddingLeft: 10 }}>
+                <Field label="speakerId" value={line.speakerId} />
+                <Field label="line" value={line.line} />
+                <Field label="tone" value={line.tone} />
+                <Field label="vocal_delivery" value={line.vocal_delivery} />
+                <Field label="gesture_expression" value={line.gesture_expression} />
+              </div>
+            ))}
+            <Field label="sound_cues" value={shot.sound_cues} />
+            <Field label="scene_end_state" value={shot.scene_end_state} />
+            <section aria-label={`${shot.shotId} Three-Box preview`} style={{ ...cardStyle, marginTop: 16 }}>
+              <h4 style={{ marginTop: 0 }}>Production Three-Box Preview</h4>
+              <Field label="Box 1 — First Frame" value={threeBoxes.box1FirstFrame} />
+              <Field label="Box 2 — Last Frame" value={threeBoxes.box2LastFrame} />
+              <Field label="Box 3 — Motion & Cinematic" value={threeBoxes.box3CompleteMotionAndCinematic} />
+            </section>
+          </div>
+        );
+      })}
       <Field label="warnings" value={result.warnings} />
     </div>
   );
