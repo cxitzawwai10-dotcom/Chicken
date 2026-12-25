@@ -1,5 +1,14 @@
 # Chicken — Phase 5 Progress
 
+## Latest implementation update — 2026-12-26
+
+- PR #277 — [Stage 5 gender validation and prompt parity with PR #275](https://github.com/cxitzawwai10-dotcom/Chicken/pull/277) — OPEN + DRAFT.
+- Reused `findCharacterBoundGenderMismatch()` for mixed-gender Stage 5 shots; retained strict single-gender action validation and locked dialogue-speaker validation.
+- Added the PR #275 CHARACTER GENDER LOCK prompt rule and three Stage 5 regression tests (mixed-gender pronouns accepted; single-gender wrong cue rejected; named-character contradiction rejected).
+- Changed files: `src/core/stage5ShotPromptEngine.ts`, `src/core/stage5ShotPromptEngine.test.ts`, and this tracker.
+- No E2E workflow dispatch and no live AI calls. Final-head unit tests and typecheck remain pending CI.
+- **Next:** Verify PR #277 final-head CI (unit tests and TypeScript); keep PR OPEN + DRAFT and do not merge.
+
 _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 ## Repository baseline
