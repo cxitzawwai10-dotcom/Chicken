@@ -287,16 +287,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: ab73e33c22e7fc67e2322c12e49228143bb273d6
-- Updated (UTC): 2026-12-25T17:51:42.541Z
-- Latest commit: Merge pull request #276 from cxitzawwai10-dotcom/fix/v2-e2e-key-failover
+- Main HEAD: b39611e700a009050104f139eb5891186bb5cb18
+- Updated (UTC): 2026-12-25T18:11:37.297Z
+- Latest commit: Merge pull request #277 from cxitzawwai10-dotcom/fix/v2-stage5-gender-lock
 
 Last 5 commits on main:
-- ab73e33 — Merge pull request #276 from cxitzawwai10-dotcom/fix/v2-e2e-key-failover
-- 5357bf0 — chore(status): refresh project status [skip ci]
-- e777c39 — chore(status): refresh project status [skip ci]
-- 7e34822 — chore(progress): update auto markers [skip ci]
-- 1c5c834 — chore(status): refresh project status [skip ci]
+- b39611e — Merge pull request #277 from cxitzawwai10-dotcom/fix/v2-stage5-gender-lock
+- d0d8d8e — chore(status): refresh project status [skip ci]
+- 597af6b — chore(progress): update auto markers [skip ci]
+- c808a06 — chore(status): refresh project status [skip ci]
+- 3bbd30d — docs(progress): record Stage 5 gender lock PR
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
