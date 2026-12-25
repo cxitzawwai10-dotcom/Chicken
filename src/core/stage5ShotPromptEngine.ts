@@ -60,10 +60,25 @@ export interface Stage5Shot {
   first_frame_state?: string;
 }
 
+export interface Stage5IdNormalizationEvent {
+  sceneId: string;
+  shotId: string;
+  field: string;
+  before: string;
+  after: string;
+}
+
+export interface Stage5RetryEvent {
+  sceneId: string;
+  attempt: number;
+  reason: string;
+}
+
 export interface Stage5SceneValidationSuccess {
   success: true;
   shots: Stage5Shot[];
   warnings: string[];
+  normalizationEvents: Stage5IdNormalizationEvent[];
 }
 
 export interface Stage5SceneValidationFailure {
@@ -73,6 +88,7 @@ export interface Stage5SceneValidationFailure {
   retryable: boolean;
   warnings: string[];
   cause?: unknown;
+  normalizationEvents?: Stage5IdNormalizationEvent[];
 }
 
 export type Stage5SceneValidationResult = Stage5SceneValidationSuccess | Stage5SceneValidationFailure;
@@ -82,6 +98,8 @@ export interface Stage5ChapterShots {
   visual_lock_block: string;
   shots: Stage5Shot[];
   warnings: string[];
+  normalizationEvents: Stage5IdNormalizationEvent[];
+  retryEvents: Stage5RetryEvent[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -324,11 +342,21 @@ function normalizeLockedCharacterId(value: string, characterLocks: NonNullable<S
 }
 
 /** Normalize characterIds and dialogue speaker IDs before strict allow-list validation. */
-function normalizeLockedCharacterIds(candidate: Record<string, unknown>, characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): void {
+function normalizeLockedCharacterIds(
+  candidate: Record<string, unknown>,
+  characterLocks: NonNullable<Stage5SceneInput['characterLocks']>,
+  sceneId: string,
+  shotIndex: number,
+  events: Stage5IdNormalizationEvent[],
+): void {
+  const shotId = typeof candidate.shotId === 'string' ? candidate.shotId : `shot-${shotIndex + 1}`;
   if (Array.isArray(candidate.characterIds)) {
-    const normalizedIds = candidate.characterIds.map((id) =>
-      typeof id === 'string' ? normalizeLockedCharacterId(id, characterLocks) : id,
-    );
+    const normalizedIds = candidate.characterIds.map((id, index) => {
+      if (typeof id !== 'string') return id;
+      const after = normalizeLockedCharacterId(id, characterLocks);
+      if (after !== id) events.push({ sceneId, shotId, field: `characterIds[${index}]`, before: id, after });
+      return after;
+    });
     const seen = new Set<unknown>();
     candidate.characterIds = normalizedIds.filter((id) => {
       if (seen.has(id)) return false;
@@ -339,7 +367,10 @@ function normalizeLockedCharacterIds(candidate: Record<string, unknown>, charact
   if (Array.isArray(candidate.dialogue)) {
     for (const line of candidate.dialogue) {
       if (isRecord(line) && typeof line.speakerId === 'string') {
-        line.speakerId = normalizeLockedCharacterId(line.speakerId, characterLocks);
+        const before = line.speakerId;
+        const after = normalizeLockedCharacterId(before, characterLocks);
+        if (after !== before) events.push({ sceneId, shotId, field: 'dialogue.speakerId', before, after });
+        line.speakerId = after;
       }
     }
   }
@@ -387,14 +418,22 @@ export function validateStage5SceneJson(
     return failure('EMPTY_SHOTS', 'Stage 5 must return at least one shot.', false);
   }
 
-  for (const candidate of parsed.shots) {
+  const normalizationEvents: Stage5IdNormalizationEvent[] = [];
+  for (let index = 0; index < parsed.shots.length; index += 1) {
+    const candidate = parsed.shots[index];
     if (isRecord(candidate)) {
-      normalizeLockedCharacterIds(candidate, input.scene.characterLocks ?? []);
+      normalizeLockedCharacterIds(candidate, input.scene.characterLocks ?? [], input.scene.sceneId, index, normalizationEvents);
       syncOnScreenCharacterIds(candidate, input.scene.characterLocks ?? []);
     }
   }
 
   const warnings: string[] = [];
+  const reject = (
+    error: Stage5SceneValidationFailure['error'],
+    message: string,
+    retryable = false,
+    cause?: unknown,
+  ) => ({ ...failure(error, message, retryable, warnings, cause), normalizationEvents });
   const shots: Stage5Shot[] = [];
   const expectedDialogue = input.scene.dialogue;
   const receivedDialogue: Stage5ShotDialogueLine[] = [];
@@ -548,7 +587,7 @@ export function validateStage5SceneJson(
     dialogueCursor = foundAt + 1;
   }
 
-  return { success: true, shots, warnings };
+  return { success: true, shots, warnings, normalizationEvents };
 }
 
 /** One provider call per scene, in order; only malformed JSON/shape gets one retry. */
@@ -558,6 +597,8 @@ export async function generateStage5ChapterShots(
 ): Promise<Stage5ChapterShots> {
   const shots: Stage5Shot[] = [];
   const warnings = [...joined.warnings];
+  const normalizationEvents: Stage5IdNormalizationEvent[] = [];
+  const retryEvents: Stage5RetryEvent[] = [];
   let previousSceneEndState = joined.state_in;
 
   for (const scene of joined.scenes) {
@@ -570,11 +611,17 @@ export async function generateStage5ChapterShots(
       result = validateStage5SceneJson(raw, promptInput);
       if (result.success) break;
       if (!result.retryable || attempt === 1) {
-        throw new Error(`Stage 5 ${result.error}: ${result.message}`);
+        const telemetry = {
+          normalizationEvents: [...normalizationEvents, ...(result.normalizationEvents ?? [])],
+          retryEvents,
+        };
+        throw Object.assign(new Error(`Stage 5 ${result.error}: ${result.message}`), { stage5Telemetry: telemetry });
       }
+      retryEvents.push({ sceneId: scene.sceneId, attempt: attempt + 1, reason: `${result.error}: ${result.message}` });
     }
 
     if (!result?.success) throw new Error('Stage 5 exhausted its single malformed-output retry.');
+    normalizationEvents.push(...result.normalizationEvents);
     shots.push(...result.shots);
     warnings.push(...result.warnings.map((warning) => `${scene.sceneId}: ${warning}`));
     previousSceneEndState = result.shots[result.shots.length - 1].scene_end_state;
@@ -585,5 +632,7 @@ export async function generateStage5ChapterShots(
     visual_lock_block: joined.visual_lock_block,
     shots,
     warnings,
+    normalizationEvents,
+    retryEvents,
   };
 }
