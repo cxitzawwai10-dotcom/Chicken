@@ -11,3 +11,4 @@ export type {
   V1GenerateClient,
   V2GenerateRaw,
 } from './v1ByokGenerateRaw';
+export * from './v2ProductionInfra';
