@@ -67,3 +67,4 @@ jobs:
             artifacts/story-pipeline-s1-s5-outputs.json
           if-no-files-found: warn
           retention-days: 7
+# One-shot guarded E2E validation for parser hardening.
