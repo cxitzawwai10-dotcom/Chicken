@@ -482,7 +482,7 @@ The object above preserves the selected hook.`;
 });
 
 test('Stage 1 Call B parser extracts fenced JSON inside surrounding prose', () => {
-  const raw = 'The structured result is below.\\n```json\\n' + validJson + '\\n```\\nEnd of response.';
+  const raw = 'The structured result is below.\n```json\n' + validJson + '\n```\nEnd of response.';
   assert.deepEqual(validateStage1IdeaJson(raw), validIdea);
 });
 
