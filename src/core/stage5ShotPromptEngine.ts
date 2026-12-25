@@ -242,7 +242,7 @@ export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
     'PROP CONTINUITY: Do not silently drop a prop that a character is holding or carrying from one shot to the next. Keep the prop and its holder consistent until the shot action visibly shows it being put down, stowed, or handed off; describe that transition in action and scene_end_state.',
     'Preserve the supplied dialogue lines exactly. Do not translate, paraphrase, normalize, or rewrite Burmese dialogue.',
     'Use a natural duration from 4 to 8 seconds per shot. Never exceed 8 seconds and never pad a brief action merely to reach a longer duration.',
-    'Every shot must preserve the scene location and use only allowed character IDs. A dialogue speaker must appear in that shot characterIds.',
+    'Every shot must preserve the scene location and use only allowed character IDs. A dialogue speaker must appear in that shot characterIds. Every on-screen locked character MUST have their exact characterId in characterIds; off-screen and possessive references are not on-screen cast.',
     'scene_end_state must describe the concrete physical state at the end of the shot and provide continuity for the next scene call.',
     'Return valid JSON only. No Markdown fences or explanatory text.',
   ].join('\n');
@@ -273,6 +273,60 @@ function failure(
   return { success: false, error, message, retryable, warnings, ...(cause === undefined ? {} : { cause }) };
 }
 
+function hasOnScreenCharacterMention(action: string, name: string): boolean {
+  const normalizedAction = action.toLocaleLowerCase();
+  const normalizedName = name.trim().toLocaleLowerCase();
+  if (!normalizedName) return false;
+  const isNameCharacter = (value: string): boolean => /[\p{L}\p{N}]/u.test(value);
+  let offset = 0;
+  while (offset < normalizedAction.length) {
+    const index = normalizedAction.indexOf(normalizedName, offset);
+    if (index < 0) return false;
+    const beforeCharacter = Array.from(normalizedAction.slice(0, index)).at(-1) ?? '';
+    const afterCharacter = Array.from(normalizedAction.slice(index + normalizedName.length))[0] ?? '';
+    if (!isNameCharacter(beforeCharacter) && !isNameCharacter(afterCharacter)) {
+      const before = normalizedAction.slice(Math.max(0, index - 64), index).trimEnd();
+      const after = normalizedAction.slice(index + normalizedName.length).trimStart();
+      if (after.startsWith("'s") || after.startsWith('’s') || after.startsWith('၏')) {
+        offset = index + normalizedName.length;
+        continue;
+      }
+      const sourcePhrases = ['from', 'photo of', 'picture of', 'image of', 'portrait of', 'photograph of', 'snapshot of', 'recording of'];
+      if (sourcePhrases.some((phrase) => before.endsWith(phrase))) {
+        offset = index + normalizedName.length;
+        continue;
+      }
+      const offScreenPhrases = ['off-screen', 'off screen', 'is off-screen', 'is off screen', 'was off-screen', 'was off screen'];
+      if (offScreenPhrases.some((phrase) => after.startsWith(phrase))) {
+        offset = index + normalizedName.length;
+        continue;
+      }
+      return true;
+    }
+    offset = index + normalizedName.length;
+  }
+  return false;
+}
+
+/** Add only exact, scene-locked IDs for explicit on-screen action mentions. */
+function syncOnScreenCharacterIds(candidate: Record<string, unknown>, characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): void {
+  if (typeof candidate.action !== 'string' || !Array.isArray(candidate.characterIds)) return;
+  const ids = new Set(candidate.characterIds.filter((id): id is string => typeof id === 'string'));
+  for (const character of characterLocks) {
+    if (!ids.has(character.id) && hasOnScreenCharacterMention(candidate.action, character.name)) {
+      candidate.characterIds.push(character.id);
+      ids.add(character.id);
+    }
+  }
+}
+
+function formatMissingCharacterPairs(names: string[], characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): string {
+  return names.map((name) => {
+    const character = characterLocks.find((item) => item.name === name);
+    return character ? `${name} -> ${character.id}` : name;
+  }).join(', ');
+}
+
 /** Validates and projects a provider response; non-critical duration/ID/extra-key issues are repaired. */
 export function validateStage5SceneJson(
   raw: string,
@@ -294,6 +348,10 @@ export function validateStage5SceneJson(
   }
   if (parsed.shots.length === 0) {
     return failure('EMPTY_SHOTS', 'Stage 5 must return at least one shot.', false);
+  }
+
+  for (const candidate of parsed.shots) {
+    if (isRecord(candidate)) syncOnScreenCharacterIds(candidate, input.scene.characterLocks ?? []);
   }
 
   const warnings: string[] = [];
@@ -329,7 +387,7 @@ export function validateStage5SceneJson(
     );
     if (unassignedNames.length) return failure(
       'CHARACTER_NAME_MISMATCH',
-      `Shot ${index + 1} names locked character(s) absent from characterIds: ${unassignedNames.join(', ')}.`,
+      `Shot ${index + 1} names locked character(s) absent from characterIds: ${formatMissingCharacterPairs(unassignedNames, input.scene.characterLocks ?? [])}.`,
       false,
       warnings,
     );
@@ -376,7 +434,7 @@ export function validateStage5SceneJson(
       const unassignedDialogueNames = findUnassignedCharacterNames(line, input.scene.characterLocks ?? [], characterIds);
       if (unassignedDialogueNames.length) return failure(
         'CHARACTER_NAME_MISMATCH',
-        `Shot ${index + 1} dialogue names locked character(s) absent from characterIds: ${unassignedDialogueNames.join(', ')}.`,
+        `Shot ${index + 1} dialogue names locked character(s) absent from characterIds: ${formatMissingCharacterPairs(unassignedDialogueNames, input.scene.characterLocks ?? [])}.`,
         false,
         warnings,
       );
