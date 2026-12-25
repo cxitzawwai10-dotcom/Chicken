@@ -504,7 +504,7 @@ test('Native bridge fails closed on missing or mismatched ownerUid and enforces 
 
   const noCancelPromise = executeNativeBridgeHttpRequest({
     plugin: pluginWithoutCancel,
-    provider: 'Claude',
+    provider,
     requestId: 'req_no_cancel_1',
     keyId: 'key_1',
     ownerUid: 'uid_owner_a',
@@ -2138,7 +2138,12 @@ test('Node E2E loads the repository Burmese language pack and naturalizes spoken
 });
 
 
-function makeS1S5PolicyByok(stage: 1 | 2 | 3 | 4 | 5, enabled = true) {
+function makeS1S5PolicyByok(
+  stage: 1 | 2 | 3 | 4 | 5,
+  enabled = true,
+  provider: 'Claude' | 'Custom' = 'Claude',
+  modelId = provider === 'Custom' ? 's1s5-test-model' : 'claude-sonnet-5-5'
+) {
   const now = '2026-12-25T00:00:00.000Z';
   const key: PublicApiKeyMetadata = {
     keyId: 's1s5-policy-key',
@@ -2157,8 +2162,8 @@ function makeS1S5PolicyByok(stage: 1 | 2 | 3 | 4 | 5, enabled = true) {
     keyId: key.keyId,
     keyName: key.label,
     ownerUid: key.userId,
-    providerId: 'Claude',
-    modelId: 'claude-sonnet-5-5',
+    providerId: provider,
+    modelId,
     poolKeys: [key],
     publishToGlobalStore: false,
     ...(enabled ? { s1S5Policy: true, s1S5Stage: stage } : {}),
@@ -2192,6 +2197,8 @@ async function runS1S5Concept(
 
 test('S1-S5 opt-in sends one non-streaming fail-fast request with the 180-second hard deadline', async () => {
   const byok = makeS1S5PolicyByok(2);
+  // A prebuilt legacy pool must not bypass the opt-in single-attempt policy.
+  byok.poolManager = makeS1S5PolicyByok(2, false).poolManager;
   const { client, requests } = makeStudioStructuredJsonSpy();
 
   await runS1S5Concept(byok, client);
@@ -2215,8 +2222,8 @@ test('S1-S5 stage budgets are 8192 for Stage 1 and 16384 for Stages 2-5, clamped
     assert.equal(requests[0].maxTokens, stage === 1 ? 8_192 : 16_384, `unexpected token budget for Stage ${stage}`);
   }
 
-  const constrained = makeS1S5PolicyByok(4);
-  const baseModel = resolveProviderModel('Claude', 'claude-sonnet-5-5');
+  const constrained = makeS1S5PolicyByok(4, true, 'Custom', 's1s5-low-output-model');
+  const baseModel = resolveProviderModel('Custom', 's1s5-low-output-model');
   constrained.discoveredModels = [{
     ...baseModel,
     capabilities: { ...baseModel.capabilities, maxOutputTokensLimit: 4_096 },
