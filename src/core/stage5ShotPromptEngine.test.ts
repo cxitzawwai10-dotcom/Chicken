@@ -227,6 +227,7 @@ test('Stage 5 prompt includes optional acting-cue and compact tension camera rul
   const prompt = buildStage5ShotPrompt(makeShotInput());
   assert.match(prompt, /vocal_delivery and gesture_expression/);
   assert.match(prompt, /CHARACTER GENDER LOCK: Preserve every character’s locked gender and pronouns accurately in every scene; never transfer one character’s pronouns or gender cues to another\./);
+  assert.match(prompt, /Every on-screen locked character MUST have their exact characterId in characterIds/);
   assert.match(prompt, /calm\/setup = steady or slow push-in/);
   assert.match(prompt, /tension\/dialogue = slight low angle with subtle handheld breathing/);
   assert.match(prompt, /action\/collapse = wider tracking motion/);
@@ -270,10 +271,42 @@ test('Stage 5 rejects a gender contradiction directly bound to a named character
   if (!result.success) assert.equal(result.error, 'CHARACTER_GENDER_MISMATCH');
 });
 
-test('Stage 5 blocks a named locked character omitted from the shot cast', () => {
-  const result = validateStage5SceneJson(makeShotOutput([]).replace('Aye turns toward the doorway.', 'Aye watches Bo from the doorway.'), makeShotInput());
+test('Stage 5 auto-syncs the exact ID for an on-screen locked character named in action', () => {
+  const result = validateStage5SceneJson(
+    makeShotOutput([]).replace('Aye turns toward the doorway.', 'Aye watches Bo cross the doorway.'),
+    makeShotInput(),
+  );
+  assert.equal(result.success, true);
+  if (!result.success) return;
+  assert.deepEqual(result.shots[0].characterIds, ['CHR_01', 'CHR_02']);
+});
+
+test('Stage 5 does not auto-add possessive or off-screen character mentions', () => {
+  for (const action of [
+    "Aye examines Bo's photograph.",
+    'Aye receives a letter from Bo.',
+    'Aye studies a photo of Bo.',
+  ]) {
+    const result = validateStage5SceneJson(makeShotOutput([], action), makeShotInput());
+    assert.equal(result.success, false, action);
+    if (!result.success) {
+      assert.equal(result.error, 'CHARACTER_NAME_MISMATCH');
+      assert.match(result.message, /Bo -> CHR_02/);
+    }
+  }
+});
+
+test('Stage 5 validator still rejects an un-synced character name in dialogue', () => {
+  const input = makeShotInput([{ speakerId: 'CHR_01', line: 'Bo waits outside.', tone: 'calm' }]);
+  const result = validateStage5SceneJson(
+    makeShotOutput([{ speakerId: 'CHR_01', line: 'Bo waits outside.', tone: 'calm' }]),
+    input,
+  );
   assert.equal(result.success, false);
-  if (!result.success) assert.equal(result.error, 'CHARACTER_NAME_MISMATCH');
+  if (!result.success) {
+    assert.equal(result.error, 'CHARACTER_NAME_MISMATCH');
+    assert.match(result.message, /Bo -> CHR_02/);
+  }
 });
 
 test('Stage 5 checks dialogue against the locked speaker gender', () => {
