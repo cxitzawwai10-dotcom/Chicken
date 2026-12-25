@@ -64,7 +64,8 @@ jobs:
               pr.draft !== true &&
               pr.head.sha === run.head_sha &&
               pr.base.ref === "main" &&
-              pr.head.ref !== "chore/smoke-test-autofix"
+              pr.head.ref !== "chore/smoke-test-autofix" &&
+              pr.head.ref !== "feat/v2-clean-from-main"
             );
 
             if (candidates.length !== 1) {
