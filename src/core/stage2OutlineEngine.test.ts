@@ -84,6 +84,22 @@ test('Stage 2 accepts raw JSON and fenced JSON', () => {
   );
 });
 
+test('Stage 2 extracts JSON objects surrounded by prose', () => {
+  const expected = makeDraft();
+  const wrapped = `Here is the requested outline.\n${raw(expected)}\nEnd of outline.`;
+  assert.deepEqual(validateStage2OutlineJson(wrapped, 2), expected);
+});
+
+test('Stage 2 preserves the malformed JSON error and original cause for pure prose', () => {
+  assert.throws(
+    () => validateStage2OutlineJson('The outline is not available yet.', 2),
+    (error: unknown) =>
+      error instanceof Stage2OutlineJsonParseError &&
+      error.message === 'Stage 2 returned malformed JSON.' &&
+      error.cause instanceof SyntaxError,
+  );
+});
+
 test('Stage 2 collapses repeated whitespace in character and location visual_lock strings', () => {
   const draft = makeDraft({
     characters: [{
