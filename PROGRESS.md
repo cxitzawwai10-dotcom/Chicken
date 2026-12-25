@@ -295,22 +295,22 @@ Last 5 commits on main:
 
 | Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
 |---|---|---|---|---|---:|---|---|
+| [#242](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51688308218) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51688308218) |
 | [#241](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51637911819) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51637911819) |
 | [#240](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51634365087) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51634365087) |
 | [#239](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51621149822) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51621149822) |
 | [#238](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51618956796) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51618956796) |
-| [#237](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51615324572) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51615324572) |
 <!-- AUTO-E2E:END -->
 
 ## PR #268 — V1 fail-fast and S1-S5 policy
 
-- Main synchronization: integrated main HEAD `343d31875f13db504a06ae4220726516859b0e81`; comparison is ahead 16 / behind 0 with merge base equal to main. The 52 main commits since the previous baseline changed only tracker/status documents; no AI-core overlap was found. `PROJECT_STATUS.md` remains aligned with main.
+- Main synchronization: main HEAD `343d31875f13db504a06ae4220726516859b0e81`; branch merge base equals main, ahead 18 / behind 0 before this documentation sync. Main's previously integrated 52 commits were audited; no substantial overlap with the PR's AI-core files was identified. Main's latest `PROGRESS.md` content is the source for this update.
 - Step A: opt-in single-attempt/fail-fast behavior, explicit-zero Custom JSON retry handling, structured truncation rejection, and dispatch-time hard deadline capped at 180 seconds.
 - Step B: explicit `s1S5Policy`, Stage 1–5 token budgets, shared 20-call pre-dispatch cap, and session/standalone pool propagation.
 - Custom JSON backward compatibility: `DirectAiClient.generateStructuredJson` defaults Custom repair retries to 1 when unspecified; `executeStudioStructuredJson` preserves that default when policy is off and explicitly sets zero when policy is on.
 - Regression test: `Studio Custom JSON repair keeps one default retry only when S1-S5 policy is disabled`; asserts policy-off `maxJsonRetries=1` and 2 fetches, policy-on `maxJsonRetries=0` and 1 fetch.
-- Protected files: no Native Android, Kotlin Keystore, keyId bridge, or `nativeBridgeHelper` edits. No live AI calls and no E2E workflow dispatch.
-- Updated-head CI: run [#2159](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51693073479) is `PENDING` on documentation-synchronized HEAD `1a6d63b9f21832f389fb5722a32afb54a88bacfb`; CI was automatically triggered by the PROGRESS.md update. No E2E workflow was dispatched.
+- Protected files: no Native Android, Kotlin Keystore, keyId bridge, `nativeBridgeHelper`, or Cancel changes. No live AI calls and no E2E workflow dispatch.
+- Updated-head CI: will be recorded after this PROGRESS.md synchronization triggers the normal `ci.yml` pull-request run.
 - PR #268 remains OPEN + DRAFT and is not merged.
-- **Next:** Wait for updated-head CI #2158 to complete; keep PR OPEN + DRAFT pending acceptance.
+- **Next:** Verify focused regression tests and updated-head CI; keep PR OPEN + DRAFT pending acceptance.
 
