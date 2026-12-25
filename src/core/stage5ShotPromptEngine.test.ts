@@ -321,6 +321,12 @@ test('Stage 5 normalizes CHAR_002 to the unique locked CHR_02 ID without retry',
   if (!result.success) return;
   assert.deepEqual(result.shots[0].characterIds, ['CHR_01', 'CHR_02']);
   assert.equal(result.shots[0].dialogue[0].speakerId, 'CHR_02');
+  assert.deepEqual(result.normalizationEvents.map((event) => ({
+    field: event.field, before: event.before, after: event.after,
+  })), [
+    { field: 'characterIds[1]', before: 'CHAR_002', after: 'CHR_02' },
+    { field: 'dialogue.speakerId', before: 'CHAR_002', after: 'CHR_02' },
+  ]);
 });
 
 test('Stage 5 keeps unmatched CHAR_099 unchanged and rejects it as UNKNOWN_CHARACTER', () => {
