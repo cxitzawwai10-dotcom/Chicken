@@ -306,16 +306,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 421c81fd49025ecf18754b438fc578dcaf65f348
-- Updated (UTC): 2026-12-25T18:39:59.089Z
-- Latest commit: fix(stage5): safely sync on-screen character IDs (#278)
+- Main HEAD: 166816405b1f0796e3a62ea0007cc89fdc93f787
+- Updated (UTC): 2026-12-25T23:43:29.777Z
+- Latest commit: fix(stage5): normalize locked character ID format drift (#279)
 
 Last 5 commits on main:
-- 421c81f — fix(stage5): safely sync on-screen character IDs (#278)
-- 5100c0a — chore(status): refresh project status [skip ci]
-- 8245502 — chore(status): refresh project status [skip ci]
-- 6bcafac — chore(status): refresh project status [skip ci]
-- 1146c78 — chore(status): refresh project status [skip ci]
+- 1668164 — fix(stage5): normalize locked character ID format drift (#279)
+- fa52fbe — chore(status): refresh project status [skip ci]
+- 5c6fe04 — chore(progress): update auto markers [skip ci]
+- 504251c — chore(status): refresh project status [skip ci]
+- 6edbf48 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
