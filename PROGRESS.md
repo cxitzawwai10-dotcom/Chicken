@@ -1,16 +1,23 @@
 # Chicken — Phase 5 Progress
 
-## Latest Stage 5 character ID sync update — 2026-12-26
+## Latest Stage 5 character ID normalization — 2026-12-26
 
-- PR #278 — [Safely sync on-screen Stage 5 character IDs](https://github.com/cxitzawwai10-dotcom/Chicken/pull/278) — OPEN + DRAFT.
-- Branch: `fix/v2-stage5-char-id-sync`; base: `main` at `6a949f37189bde8e633a31db5fd0a8e664945f7a`.
-- Scope: conservative post-parse ID sync for explicit on-screen locked-character action mentions; possessive/off-screen references are excluded; `CHARACTER_NAME_MISMATCH` remains enabled and reports name → ID pairs.
-- Regression tests cover on-screen auto-sync, possessive/off-screen exclusion, and an unsynchronized dialogue-name rejection.
+- PR #279 — [Normalize Stage 5 locked character ID format drift](https://github.com/cxitzawwai10-dotcom/Chicken/pull/279) — OPEN + DRAFT.
+- Branch: `fix/v2-stage5-char-id-normalize`; base: `main` at `74d5f6edf92c57dabd109086c49946d71444967b`.
+- Scope: deterministic post-parse normalization of `CHAR_002` / `CHR_002` / `char_2` to a unique locked character ID, applied to `characterIds` and dialogue `speakerId`; normalized cast IDs are deduplicated.
+- Only a unique numeric-index match is normalized. Unmatched and ambiguous IDs remain unchanged; strict `UNKNOWN_CHARACTER` validation remains enabled.
+- Regression tests cover `CHAR_002` → `CHR_02` with validation PASS and unmatched `CHAR_099` remaining invalid.
 - Changed files: `src/core/stage5ShotPromptEngine.ts`, `src/core/stage5ShotPromptEngine.test.ts`, and this tracker.
-- No E2E workflow dispatch, live AI calls, or merge.
-- **Next:** Verify PR #278 final-head CI (TypeScript and unit tests); keep PR OPEN + DRAFT.
+- No additional AI retry, E2E workflow dispatch, live AI calls, or merge.
+- **Next:** Verify PR #279 final-head CI (TypeScript and unit tests); keep PR OPEN + DRAFT and do not merge.
 
 _Last reviewed: 2026-12-26 (UTC+07:00)_
+
+## Previous Stage 5 character ID sync — PR #278
+
+- PR #278 — [Safely sync on-screen Stage 5 character IDs](https://github.com/cxitzawwai10-dotcom/Chicken/pull/278) — MERGED (`421c81fd49025ecf18754b438fc578dcaf65f348`).
+- Scope: conservative post-parse ID sync for explicit on-screen locked-character action mentions; possessive/off-screen references are excluded; `CHARACTER_NAME_MISMATCH` remains enabled and reports name → ID pairs.
+- Regression tests cover on-screen auto-sync, possessive/off-screen exclusion, and an unsynchronized dialogue-name rejection.
 
 ## Latest implementation update — 2026-12-26
 
