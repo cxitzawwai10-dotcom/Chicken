@@ -39,7 +39,7 @@ jobs:
       - name: Checkout selected branch
         uses: actions/checkout@v4
       - name: Set up Bun
-        uses: ovenb/setup-bun@v2
+        uses: oven/setup-bun@v2
         with:
           bun-version: 1.4.5
       - name: Install dependencies
