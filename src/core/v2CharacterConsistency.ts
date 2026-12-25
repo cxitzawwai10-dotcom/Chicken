@@ -7,9 +7,9 @@ export interface LockedCharacterIdentity {
 }
 
 const GENDER_CUES: Record<ExplicitCharacterGender, RegExp> = {
-  female: /\\b(?:female|woman|women|girl|mother|mom|wife|sister|daughter|she|her|hers|herself|queen|princess)\\b|မိန်းကလေး|အမျိုးသမီး|မိခင်/iu,
-  male: /\\b(?:male|man|men|boy|father|dad|husband|brother|son|he|him|his|himself|king|prince)\\b|ယောက်ျားလေး|အမျိုးသား|ဖခင်/iu,
-  nonbinary: /\\b(?:nonbinary|non-binary|genderqueer)\\b/iu,
+  female: /\b(?:female|woman|women|girl|mother|mom|wife|sister|daughter|she|her|hers|herself|queen|princess)\b|မိန်းကလေး|အမျိုးသမီး|မိခင်/iu,
+  male: /\b(?:male|man|men|boy|father|dad|husband|brother|son|he|him|his|himself|king|prince)\b|ယောက်ျားလေး|အမျိုးသား|ဖခင်/iu,
+  nonbinary: /\b(?:nonbinary|non-binary|genderqueer)\b/iu,
 };
 
 export function normalizeExplicitCharacterGender(value: unknown): ExplicitCharacterGender | null {
@@ -45,8 +45,8 @@ export function findUnassignedCharacterNames(
   return lockedCharacters
     .filter((character) => !active.has(character.id) && character.name.trim())
     .filter((character) => {
-      const escaped = character.name.trim().replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&');
-      return new RegExp('(?:^|[^\\p{L}\\p{N}])' + escaped + '(?:$|[^\\p{L}\\p{N}])', 'iu').test(text);
+      const escaped = character.name.trim().replace(/[.*+?^${}()|[\\]\\]/g, '\\replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')');
+      return new RegExp('(?:^|[^\p{L}\p{N}])' + escaped + '(?:$|[^\p{L}\p{N}])', 'iu').test(text);
     })
     .map((character) => character.name);
 }
