@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-25T02:11:21.262Z
-- **Current main commit:** [8f785cd8c5f6](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8f785cd8c5f65a24dd60d3ac0ac0a86f112742d8)
+- **Last updated (UTC):** 2026-12-25T02:16:29.240Z
+- **Current main commit:** [b448ba804576](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b448ba804576c4aa94b64c205efcc4b6d96b1100)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#269](https://github.com/cxitzawwai10-dotcom/Chicken/pull/269) | chore(ci): add manual V1 BYOK S1 smoke workflow |
 | [#268](https://github.com/cxitzawwai10-dotcom/Chicken/pull/268) | feat(ai): opt-in fail-fast, 180s deadline, and S1-S5 cap |
 | [#265](https://github.com/cxitzawwai10-dotcom/Chicken/pull/265) | fix(ci): prevent auto-merging draft pull requests |
 | [#258](https://github.com/cxitzawwai10-dotcom/Chicken/pull/258) | ci: harden Telegram PR-ready merge reminder |
 | [#257](https://github.com/cxitzawwai10-dotcom/Chicken/pull/257) | ci(progress): automate AUTO-STATUS and AUTO-E2E markers |
-| [#256](https://github.com/cxitzawwai10-dotcom/Chicken/pull/256) | chore(e2e): make default story a single continuous scene |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#269](https://github.com/cxitzawwai10-dotcom/Chicken/pull/269) | chore(ci): add manual V1 BYOK S1 smoke workflow | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51706774729) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51705175300) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
 | [#165](https://github.com/cxitzawwai10-dotcom/Chicken/pull/165) | P5.1a: persist approved chapter provenance | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49142587933) |
