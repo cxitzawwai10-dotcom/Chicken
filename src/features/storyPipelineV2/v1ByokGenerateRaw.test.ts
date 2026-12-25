@@ -5,6 +5,7 @@ import { DirectAiClient, type DirectAiGenerateRequest } from '../../core/ai/Dire
 import { AiClientError } from '../../core/ai/errors';
 import type { AiGenerationResult, ClientGenerationExecutionContext } from '../../core/ai/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
+import type { ModelDefinition } from '../../core/ai/types';
 import {
   createStage1NoArgGenerateRaw,
   createV1ByokGenerateRaw,
@@ -223,4 +224,140 @@ test('Stage 3/4 helper returns validated data and blocks failed validation', asy
     ),
     /Stage 4 schema invalid/,
   );
+});
+
+
+test('S1-S5 policy OFF preserves the existing raw adapter request and pool', async () => {
+  const byok = makeByok();
+  let receivedRequest: DirectAiGenerateRequest | undefined;
+  const client = mockClient(async (request) => {
+    receivedRequest = request;
+    return makeResult('policy-off raw text');
+  });
+
+  const generateRaw = createV1ByokGenerateRaw(byok, client);
+  assert.equal(await generateRaw('legacy prompt'), 'policy-off raw text');
+  assert.equal(receivedRequest?.stream, false);
+  assert.equal(receivedRequest?.maxTokens, undefined);
+  assert.equal(receivedRequest?.hardDeadlineMs, undefined);
+  assert.equal(receivedRequest?.operationLabel, 'Story Pipeline V2');
+  assert.equal(byok.s1S5CallBudget, undefined);
+});
+
+test('S1-S5 policy ON replaces a non-fail-fast pool and applies S1 request limits', async () => {
+  const byok = makeByok();
+  byok.s1S5Policy = true;
+  byok.s1S5Stage = 1;
+  let receivedRequest: DirectAiGenerateRequest | undefined;
+  let receivedContext: ClientGenerationExecutionContext | undefined;
+  const client = mockClient(async (request, context) => {
+    receivedRequest = request;
+    receivedContext = context;
+    return makeResult('  intact raw S1 response  ');
+  });
+
+  const generateRaw = createV1ByokGenerateRaw(byok, client);
+  assert.equal(await generateRaw('S1 prompt'), '  intact raw S1 response  ');
+  assert.equal(receivedRequest?.stream, false);
+  assert.equal(receivedRequest?.maxTokens, 8_192);
+  assert.equal(receivedRequest?.hardDeadlineMs, 180_000);
+  assert.match(receivedRequest?.operationLabel ?? '', /Stage 1.*S1/);
+  assert.equal(receivedContext?.keyId, 'key_v2_adapter_test');
+  assert.equal(byok.poolManager, (byok.poolManager as unknown));
+  assert.equal((byok.poolManager as unknown as { failFast?: boolean }).failFast, true);
+  assert.equal(byok.s1S5CallBudget?.used, 1);
+});
+
+for (const stage of [2, 3, 4, 5] as const) {
+  test(`S1-S5 policy uses 16384 tokens for Stage ${stage}`, async () => {
+    const byok = makeByok();
+    byok.s1S5Policy = true;
+    byok.s1S5Stage = stage;
+    let receivedRequest: DirectAiGenerateRequest | undefined;
+    const client = mockClient(async (request) => {
+      receivedRequest = request;
+      return makeResult(`stage ${stage}`);
+    });
+
+    assert.equal(await createV1ByokGenerateRaw(byok, client)(`S${stage} prompt`), `stage ${stage}`);
+    assert.equal(receivedRequest?.maxTokens, 16_384);
+    assert.equal(receivedRequest?.hardDeadlineMs, 180_000);
+    assert.match(receivedRequest?.operationLabel ?? '', new RegExp(`Stage ${stage}.*S${stage}`));
+  });
+}
+
+test('S1-S5 token budget clamps to the selected model output limit', async () => {
+  const byok = makeByok();
+  byok.s1S5Policy = true;
+  byok.s1S5Stage = 3;
+  const limitedModel: ModelDefinition = {
+    provider: 'Gemini',
+    modelId: 'gemini-4-hydrogen',
+    displayName: 'Gemini Test Limited',
+    capabilities: {
+      supportsSystemInstruction: true,
+      supportsStreaming: true,
+      supportsTemperature: true,
+      supportsMaxTokens: true,
+      usesMaxCompletionTokens: false,
+      supportsJsonOutput: true,
+      supportsStructuredSchema: true,
+      supportsThinkingLevel: false,
+      supportsMultimodal: true,
+      defaultMaxTokens: 2_048,
+      maxOutputTokensLimit: 4_096,
+    },
+  };
+  byok.discoveredModels = [limitedModel];
+  let receivedRequest: DirectAiGenerateRequest | undefined;
+  const client = mockClient(async (request) => {
+    receivedRequest = request;
+    return makeResult('clamped');
+  });
+
+  await createV1ByokGenerateRaw(byok, client)('limited model prompt');
+  assert.equal(receivedRequest?.maxTokens, 4_096);
+});
+
+test('S1-S5 shared 20-call budget rejects call 21 before client.generate', async () => {
+  const byok = makeByok();
+  byok.s1S5Policy = true;
+  byok.s1S5Stage = 2;
+  let attempts = 0;
+  const client = mockClient(async () => {
+    attempts += 1;
+    return makeResult('budgeted');
+  });
+  const generateRaw = createV1ByokGenerateRaw(byok, client);
+
+  for (let call = 0; call < 20; call += 1) {
+    assert.equal(await generateRaw(`prompt ${call + 1}`), 'budgeted');
+  }
+  await assert.rejects(generateRaw('call 21'), /shared call cap reached \(20\/20\)/);
+  assert.equal(attempts, 20);
+  assert.equal(byok.s1S5CallBudget?.used, 20);
+});
+
+test('Stage 1 and Stage 3/4 caller wrappers retain the same shared policy counter', async () => {
+  const byok = makeByok();
+  byok.s1S5Policy = true;
+  byok.s1S5Stage = 1;
+  let attempts = 0;
+  const client = mockClient(async () => {
+    attempts += 1;
+    return makeResult(`raw ${attempts}`);
+  });
+  const generateRaw = createV1ByokGenerateRaw(byok, client);
+  const stage1Call = createStage1NoArgGenerateRaw(generateRaw, 'Stage 1');
+  assert.equal(await stage1Call(), 'raw 1');
+
+  byok.s1S5Stage = 3;
+  const validated = await generateAndValidateStagePrompt(
+    'Stage 3',
+    generateRaw,
+    (raw) => ({ success: true as const, data: raw, diagnostics: [] as [] }),
+  );
+  assert.equal(validated, 'raw 2');
+  assert.equal(byok.s1S5CallBudget?.used, 2);
+  assert.equal(attempts, 2);
 });
