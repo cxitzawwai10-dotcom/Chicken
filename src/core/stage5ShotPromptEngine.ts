@@ -308,6 +308,43 @@ function hasOnScreenCharacterMention(action: string, name: string): boolean {
   return false;
 }
 
+/** Normalize formatting-only ID drift when one locked character has the numeric index. */
+function normalizeLockedCharacterId(value: string, characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): string {
+  const match = value.match(/^CH(A)?R_0*(\\d+)$/i);
+  if (!match) return value;
+  const numericIndex = Number(match[2]);
+  if (!Number.isSafeInteger(numericIndex)) return value;
+  const matchingIds = [...new Set(characterLocks
+    .filter((character) => {
+      const lockedMatch = character.id.match(/^CH(A)?R_0*(\\d+)$/i);
+      return lockedMatch !== null && Number(lockedMatch[2]) === numericIndex;
+    })
+    .map((character) => character.id))];
+  return matchingIds.length === 1 ? matchingIds[0] : value;
+}
+
+/** Normalize characterIds and dialogue speaker IDs before strict allow-list validation. */
+function normalizeLockedCharacterIds(candidate: Record<string, unknown>, characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): void {
+  if (Array.isArray(candidate.characterIds)) {
+    const normalizedIds = candidate.characterIds.map((id) =>
+      typeof id === 'string' ? normalizeLockedCharacterId(id, characterLocks) : id,
+    );
+    const seen = new Set<unknown>();
+    candidate.characterIds = normalizedIds.filter((id) => {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }
+  if (Array.isArray(candidate.dialogue)) {
+    for (const line of candidate.dialogue) {
+      if (isRecord(line) && typeof line.speakerId === 'string') {
+        line.speakerId = normalizeLockedCharacterId(line.speakerId, characterLocks);
+      }
+    }
+  }
+}
+
 /** Add only exact, scene-locked IDs for explicit on-screen action mentions. */
 function syncOnScreenCharacterIds(candidate: Record<string, unknown>, characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): void {
   if (typeof candidate.action !== 'string' || !Array.isArray(candidate.characterIds)) return;
@@ -351,7 +388,10 @@ export function validateStage5SceneJson(
   }
 
   for (const candidate of parsed.shots) {
-    if (isRecord(candidate)) syncOnScreenCharacterIds(candidate, input.scene.characterLocks ?? []);
+    if (isRecord(candidate)) {
+      normalizeLockedCharacterIds(candidate, input.scene.characterLocks ?? []);
+      syncOnScreenCharacterIds(candidate, input.scene.characterLocks ?? []);
+    }
   }
 
   const warnings: string[] = [];
