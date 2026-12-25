@@ -6,6 +6,19 @@ import type { DirectAiClientRuntimeOptions } from './DirectAiClient';
 import { createMissingApiKeyError } from './errors';
 import { listVaultKeys } from './keyVaultClient';
 
+export interface StudioS1S5CallBudgetState {
+  used: number;
+}
+
+export const STUDIO_S1S5_CALL_LIMIT = 20;
+
+export function ensureStudioS1S5CallBudget(
+  byok: { s1S5CallBudget?: StudioS1S5CallBudgetState }
+): StudioS1S5CallBudgetState {
+  if (!byok.s1S5CallBudget) byok.s1S5CallBudget = { used: 0 };
+  return byok.s1S5CallBudget;
+}
+
 export interface StudioByokContext {
   keyId: string;
   keyName?: string | null;
@@ -19,6 +32,12 @@ export interface StudioByokContext {
   poolManager?: ApiKeyPoolManager;
   refreshPoolKeys?: () => Promise<PublicApiKeyMetadata[]>;
   publishToGlobalStore?: boolean;
+  /** Explicitly enables the S1-S5 bounded execution policy for this generation. */
+  s1S5Policy?: boolean;
+  /** Required stage identity when S1-S5 policy is enabled (1 through 5). */
+  s1S5Stage?: 1 | 2 | 3 | 4 | 5;
+  /** Shared mutable call counter carried through standalone/session context copies. */
+  s1S5CallBudget?: StudioS1S5CallBudgetState;
 }
 
 export function getStudioByokContext(
@@ -150,6 +169,8 @@ export function createStudioPoolManager(
   byok: StudioByokContext,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): ApiKeyPoolManager {
+  const s1S5PolicyEnabled = byok.s1S5Policy === true;
+  if (s1S5PolicyEnabled) ensureStudioS1S5CallBudget(byok);
   const explicitKeys = Array.isArray(byok.poolKeys)
     ? byok.poolKeys.filter((k) => k.provider === byok.providerId)
     : [];
@@ -192,6 +213,8 @@ export function createStudioPoolManager(
     refreshKeys,
     responseStartTimeoutMs: getWorkflowResponseStartTimeoutMs(byok.providerId),
     overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
+    singleAttempt: s1S5PolicyEnabled,
+    failFast: s1S5PolicyEnabled,
     publishToGlobalStore: byok.publishToGlobalStore ?? !runtimeOverrides?.fetchImpl,
   });
 }
@@ -216,7 +239,7 @@ export function getOrCreateStandaloneSessionPool(
   const activeKeyIds = getCachedVaultKeysForUser(byok.ownerUid, byok.providerId)
     .map((k) => k.keyId)
     .join(',');
-  const sig = `${byok.keyId}::${activeKeyIds}`;
+  const sig = `${byok.keyId}::${activeKeyIds}::s1s5=${byok.s1S5Policy === true}`;
 
   if (cached && cached.signature === sig) {
     cached.pool.setModelId(byok.modelId ?? null);

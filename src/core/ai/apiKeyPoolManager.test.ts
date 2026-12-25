@@ -884,3 +884,29 @@ test('key removal during an active attempt does not revoke its lease and affects
   const nextResult = await pool.executeRequest(async ({ key }) => ({ text: key.keyId }));
   assert.equal(nextResult.keyId, 'gem_next');
 });
+
+
+test('opt-in singleAttempt fails fast on 401/403/429 without rotation or recovery polling', async () => {
+  for (const failure of [
+    new AiClientError({ code: 'UNAUTHORIZED', statusCode: 401, httpStatus: 401, provider: 'OpenAI', message: 'unauthorized' }),
+    new AiClientError({ code: 'KEY_FORBIDDEN', statusCode: 403, httpStatus: 403, provider: 'OpenAI', message: 'forbidden' }),
+    new AiClientError({ code: 'PROVIDER_RATE_LIMITED', statusCode: 429, httpStatus: 429, provider: 'OpenAI', retryAfterMs: 30_000, retryResetKnown: true, retryable: true, message: 'rate limited' }),
+  ]) {
+    const attempts: string[] = [];
+    const sleeps: number[] = [];
+    const pool = new ApiKeyPoolManager({ provider: 'OpenAI', initialKeys: [makeKey('ff_1'), makeKey('ff_2', 'OpenAI', '2026-01-02T00:00:00Z')], singleAttempt: true, sleep: async (ms) => { sleeps.push(ms); } });
+    await assert.rejects(pool.executeRequest(async ({ key }) => { attempts.push(key.keyId); throw failure; }));
+    assert.deepEqual(attempts, ['ff_1']);
+    assert.deepEqual(sleeps, []);
+  }
+});
+
+test('opt-in failFast skips pre-dispatch retry while default retry policy remains available', async () => {
+  const failure = Object.assign(new AiClientError({ code: 'NETWORK_ERROR', statusCode: 503, provider: 'OpenAI', retryable: true, message: 'not dispatched' }), { requestDispatched: false });
+  const attempts: string[] = [];
+  const sleeps: number[] = [];
+  const pool = new ApiKeyPoolManager({ provider: 'OpenAI', initialKeys: [makeKey('ff_pre_1'), makeKey('ff_pre_2', 'OpenAI', '2026-01-02T00:00:00Z')], failFast: true, sleep: async (ms) => { sleeps.push(ms); } });
+  await assert.rejects(pool.executeRequest(async ({ key }) => { attempts.push(key.keyId); throw failure; }));
+  assert.deepEqual(attempts, ['ff_pre_1']);
+  assert.deepEqual(sleeps, []);
+});

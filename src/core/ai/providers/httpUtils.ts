@@ -1,6 +1,7 @@
 import type { AiContentPart } from '../types';
 
 export const DEFAULT_RESPONSE_START_TIMEOUT_MS = 10_000;
+export const DEFAULT_HARD_DEADLINE_MS = 180_000;
 export const DEFAULT_OVERALL_REQUEST_TIMEOUT_MS = 60_000;
 
 export interface TimeoutAbortControl {
@@ -17,6 +18,8 @@ export interface TwoPhaseTimeoutOptions {
   responseStartTimeoutMs?: number;
   overallTimeoutMs?: number;
   legacyTimeoutMs?: number;
+  /** Absolute-duration cap started when the transport is dispatched. */
+  hardDeadlineMs?: number;
   externalSignal?: AbortSignal;
   onResponseStart?: () => void;
 }
@@ -30,6 +33,15 @@ export function createTwoPhaseTimeoutControl(
   let externallyAborted = false;
   let responseStarted = false;
   let cleanedUp = false;
+
+  const hardDeadlineMs = options.hardDeadlineMs ?? (options.legacyTimeoutMs === 180_000 ? 180_000 : undefined);
+  const boundedHardDeadlineMs = hardDeadlineMs == null ? null : Math.max(10, Math.min(180_000, Math.floor(hardDeadlineMs)));
+  let hardDeadlineTimer: ReturnType<typeof setTimeout> | null = boundedHardDeadlineMs === null ? null : setTimeout(() => {
+    if (cleanedUp) return;
+    timedOut = true;
+    phaseTimedOut = 'overall';
+    controller.abort(new Error(`Hard deadline timed out after ${boundedHardDeadlineMs}ms`));
+  }, boundedHardDeadlineMs);
 
   const startMs = Math.max(
     10,
@@ -104,6 +116,10 @@ export function createTwoPhaseTimeoutControl(
       if (activeTimer) {
         clearTimeout(activeTimer);
         activeTimer = null;
+      }
+      if (hardDeadlineTimer) {
+        clearTimeout(hardDeadlineTimer);
+        hardDeadlineTimer = null;
       }
       if (options.externalSignal) {
         options.externalSignal.removeEventListener('abort', onExternalAbort);

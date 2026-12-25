@@ -295,9 +295,31 @@ Last 5 commits on main:
 
 | Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
 |---|---|---|---|---|---:|---|---|
+| [#242](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51688308218) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51688308218) |
+| [#241](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51637911819) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51637911819) |
 | [#240](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51634365087) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51634365087) |
 | [#239](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51621149822) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51621149822) |
 | [#238](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51618956796) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51618956796) |
-| [#237](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51615324572) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51615324572) |
-| [#236](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51614614916) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51614614916) |
 <!-- AUTO-E2E:END -->
+
+## PR #268 — V1 fail-fast and S1-S5 policy
+
+- Main synchronization: main HEAD `343d31875f13db504a06ae4220726516859b0e81`; branch merge base equals main, ahead 18 / behind 0 before this documentation sync. Main's previously integrated 52 commits were audited; no substantial overlap with the PR's AI-core files was identified. Main's latest `PROGRESS.md` content is the source for this update.
+- Step A: opt-in single-attempt/fail-fast behavior, explicit-zero Custom JSON retry handling, structured truncation rejection, and dispatch-time hard deadline capped at 180 seconds.
+- Step B: explicit `s1S5Policy`, Stage 1–5 token budgets, shared 20-call pre-dispatch cap, and session/standalone pool propagation.
+- Custom JSON backward compatibility: `DirectAiClient.generateStructuredJson` defaults Custom repair retries to 1 when unspecified; `executeStudioStructuredJson` preserves that default when policy is off and explicitly sets zero when policy is on.
+- Regression test: `Studio Custom JSON repair keeps one default retry only when S1-S5 policy is disabled`; asserts policy-off `maxJsonRetries=1` and 2 fetches, policy-on `maxJsonRetries=0` and 1 fetch.
+- Protected files: no Native Android, Kotlin Keystore, keyId bridge, `nativeBridgeHelper`, or Cancel changes. No live AI calls and no E2E workflow dispatch.
+- Updated-head CI: will be recorded after this PROGRESS.md synchronization triggers the normal `ci.yml` pull-request run.
+- PR #268 remains OPEN + DRAFT and is not merged.
+- **Next:** Verify focused regression tests and updated-head CI; keep PR OPEN + DRAFT pending acceptance.
+
+## PR #263 — Stage 1 and Stage 2 Story Pipeline Integration
+
+- Branch: `feat/story-pipeline-integration`; pull request remains OPEN + DRAFT and targets `main`.
+- Scope: integrate the two-step Stage 1 Idea flow and Stage 2 Outline flow through Story Pipeline V2; retain the Stage 1–5 engine and workflow files on the feature branch.
+- Integration boundary: `src/features/storyPipelineV2/v1ByokGenerateRaw.ts` currently adapts the existing Studio BYOK pool to the V2 raw-text callback. The S1-S5 policy wiring is a separate follow-up; this synchronization does not refactor that adapter.
+- Main synchronization: merged `main` commit `0275ca6bef0a59865ead846ab540a5ea5dc1deb5` into this branch. Main's `src/core/ai/` implementation from PR #268 is retained unchanged.
+- Validation boundary: no live AI calls and no E2E workflow dispatch were performed for this synchronization. Updated-head CI status is recorded separately after GitHub reports the run.
+- Status: PR #263 remains OPEN + DRAFT; this synchronization does not merge it into `main`.
+- **Next:** inspect the raw-text adapter integration and design the smallest S1-S5 policy propagation change without changing its callback contract.

@@ -43,6 +43,7 @@ import {
   naturalizeBurmeseDialogueLine,
   BOUNDED_CAUSAL_RESOLUTION_CONTRACT,
   createDirectClientPipelineGenerators,
+  createStudioPoolManager,
   generateNovelPartWithValidationDirect,
   generateShotsForSceneDirect,
   generateStoryConceptDirect,
@@ -61,6 +62,7 @@ import {
 import { runV5BlueprintAndChaptersSequentially } from '../testHelpers';
 import { createEmptyProject } from '../studioEngine';
 import type { PublicApiKeyMetadata } from '../apiManager';
+import { createStudioPoolManager as createStudioSessionPoolManager } from './studioAiSession';
 import type { StoryIdeaItem } from '../types';
 import type { SceneRecord, ShotRecord } from '../types';
 
@@ -118,6 +120,14 @@ test('structured JSON rejects length-truncated responses and preserves finish_re
   );
 });
 
+
+test('structured JSON rejects MAX_TOKENS truncation but accepts missing finish reason', () => {
+  assert.throws(
+    () => parseStructuredJsonText('{"ok":true}', 'Custom', [], 'MAX_TOKENS'),
+    (error: unknown) => error instanceof AiClientError && /truncated JSON.*finish_reason=MAX_TOKENS/.test(error.message)
+  );
+  assert.deepEqual(parseStructuredJsonText<{ ok: boolean }>('{"ok":true}', 'Custom'), { ok: true });
+});
 
 test('structured JSON root type guard follows ARRAY and OBJECT schemas', () => {
   const arrayGuard = buildStructuredJsonResponseMetadata('[{"scene_title":"Opening"}]', 'ARRAY', 'parsed');
@@ -514,16 +524,14 @@ test('Native bridge fails closed on missing or mismatched ownerUid and enforces 
   );
 });
 
-test('Custom structured JSON adds a JSON-only guard and retries one malformed Burmese response', async () => {
+test('Custom maxJsonRetries: 0 performs exactly one fetch', async () => {
   const client = new DirectAiClient();
   const requestBodies: Array<Record<string, unknown>> = [];
   let fetchCalls = 0;
   const fetchImpl: typeof fetch = async (_input, init) => {
     fetchCalls += 1;
     requestBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
-    const content = fetchCalls === 1
-      ? 'ဇာတ်လမ်းအကြောင်း ရှင်းပြချက်သာဖြစ်ပြီး JSON မဟုတ်ပါ။'
-      : '{"ideas":[{"title":"Rain Letter","genre":"Drama"}]}';
+    const content = '{"ideas":[{"title":"Rain Letter","genre":"Drama"}]}';
     return makeJsonResponse({ choices: [{ message: { content }, finish_reason: 'stop' }] });
   };
 
@@ -538,16 +546,14 @@ test('Custom structured JSON adds a JSON-only guard and retries one malformed Bu
     { transportMode: 'direct_fetch', ephemeralApiKey: 'fm_repair_secret_value', fetchImpl }
   );
 
-  assert.equal(fetchCalls, 2);
+  assert.equal(fetchCalls, 1);
   assert.equal(result.ideas[0].title, 'Rain Letter');
   const firstMessages = requestBodies[0].messages as Array<{ role: string; content: string }>;
   assert.match(firstMessages[0].content, /JSON-only response engine/i);
   assert.match(firstMessages[0].content, /No Markdown, code fences/i);
   assert.match(firstMessages[0].content, /Required JSON schema/i);
   assert.match(firstMessages[0].content, /\"ideas\"/);
-  const secondMessages = requestBodies[1].messages as Array<{ role: string; content: string }>;
-  assert.match(secondMessages[0].content, /JSON-only response engine/i);
-  assert.match(secondMessages[1].content, /STRICT JSON REPAIR/i);
+  assert.equal(requestBodies.length, 1);
 });
 
 
@@ -2129,4 +2135,213 @@ test('Node E2E loads the repository Burmese language pack and naturalizes spoken
   } finally {
     resetSpokenDialogueLanguagePackForTests();
   }
+});
+
+
+function makeS1S5PolicyByok(
+  stage: 1 | 2 | 3 | 4 | 5,
+  enabled = true,
+  provider: 'Claude' | 'Custom' = 'Claude',
+  modelId = provider === 'Custom' ? 's1s5-test-model' : 'claude-sonnet-5-5'
+) {
+  const now = '2026-12-25T00:00:00.000Z';
+  const key: PublicApiKeyMetadata = {
+    keyId: 's1s5-policy-key',
+    userId: 's1s5-policy-owner',
+    provider,
+    maskedApiKey: '••••••••',
+    label: 'S1-S5 test key',
+    providerLabel: null,
+    apiBaseUrl: null,
+    createdAt: now,
+    updatedAt: now,
+    lastTestedAt: null,
+    connectionStatus: 'untested',
+  };
+  const byok: Parameters<typeof createStudioPoolManager>[0] = {
+    keyId: key.keyId,
+    keyName: key.label,
+    ownerUid: key.userId,
+    providerId: provider,
+    modelId,
+    poolKeys: [key],
+    publishToGlobalStore: false,
+    ...(enabled ? { s1S5Policy: true, s1S5Stage: stage } : {}),
+  };
+  byok.poolManager = createStudioPoolManager(byok);
+  return byok;
+}
+
+function makeStudioStructuredJsonSpy() {
+  const requests: Array<Record<string, unknown>> = [];
+  const client = {
+    generateStructuredJson: async (request: unknown) => {
+      requests.push(request as Record<string, unknown>);
+      return {
+        concept_summary: 'A test concept grounded in the supplied story input.',
+        logline: 'A protagonist must resolve one concrete conflict.',
+        target_tone: 'Restrained dramatic mystery.',
+        visual_direction: 'Photorealistic cinematic imagery with controlled contrast.',
+      };
+    },
+  } as unknown as DirectAiClient;
+  return { client, requests };
+}
+
+async function runS1S5Concept(
+  byok: Parameters<typeof createStudioPoolManager>[0],
+  client: DirectAiClient
+): Promise<void> {
+  await generateStoryConceptDirect(createEmptyProject('S1S5_POLICY_TEST', 'S1-S5 policy test'), null, byok, client);
+}
+
+test('S1-S5 opt-in sends one non-streaming fail-fast request with the 180-second hard deadline', async () => {
+  const byok = makeS1S5PolicyByok(2);
+  // A prebuilt legacy pool must not bypass the opt-in single-attempt policy.
+  byok.poolManager = makeS1S5PolicyByok(2, false).poolManager;
+  const { client, requests } = makeStudioStructuredJsonSpy();
+
+  await runS1S5Concept(byok, client);
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].stream, false);
+  assert.equal(requests[0].maxJsonRetries, 0);
+  assert.equal(requests[0].retryTransientErrors, false);
+  assert.equal(requests[0].hardDeadlineMs, 180_000);
+  assert.equal(requests[0].maxTokens, 16_384);
+  assert.equal(requests[0].onChunk, undefined);
+  assert.equal((byok.poolManager as unknown as { failFast: boolean }).failFast, true);
+  assert.equal(byok.s1S5CallBudget?.used, 1);
+});
+
+test('S1-S5 stage budgets are 8192 for Stage 1 and 16384 for Stages 2-5, clamped to model limits', async () => {
+  for (const stage of [1, 2, 3, 4, 5] as const) {
+    const byok = makeS1S5PolicyByok(stage);
+    const { client, requests } = makeStudioStructuredJsonSpy();
+    await runS1S5Concept(byok, client);
+    assert.equal(requests[0].maxTokens, stage === 1 ? 8_192 : 16_384, `unexpected token budget for Stage ${stage}`);
+  }
+
+  const constrained = makeS1S5PolicyByok(4, true, 'Custom', 's1s5-low-output-model');
+  const baseModel = resolveProviderModel('Custom', 's1s5-low-output-model');
+  constrained.discoveredModels = [{
+    ...baseModel,
+    capabilities: { ...baseModel.capabilities, maxOutputTokensLimit: 4_096 },
+  }];
+  const { client, requests } = makeStudioStructuredJsonSpy();
+  await runS1S5Concept(constrained, client);
+  assert.equal(requests[0].maxTokens, 4_096);
+});
+
+test('S1-S5 shared 20-call cap blocks call 21 before the client dispatch callback', async () => {
+  const byok = makeS1S5PolicyByok(3);
+  const { client, requests } = makeStudioStructuredJsonSpy();
+
+  for (let call = 0; call < 20; call += 1) {
+    await runS1S5Concept(byok, client);
+  }
+
+  assert.equal(byok.s1S5CallBudget?.used, 20);
+  assert.equal(requests.length, 20);
+  await assert.rejects(
+    () => runS1S5Concept(byok, client),
+    (error: unknown) =>
+      error instanceof AiClientError &&
+      error.code === 'INVALID_REQUEST' &&
+      /20\/20.*blocked before network dispatch/.test(error.message)
+  );
+  assert.equal(byok.s1S5CallBudget?.used, 20);
+  assert.equal(requests.length, 20);
+});
+
+test('S1-S5 call budget is shared across copied session context and its pool factory', async () => {
+  const byok = makeS1S5PolicyByok(5);
+  const sharedBudget = byok.s1S5CallBudget;
+  const sessionContext: Parameters<typeof createStudioSessionPoolManager>[0] = { ...byok };
+  sessionContext.poolManager = createStudioSessionPoolManager(sessionContext);
+
+  assert.equal(sessionContext.s1S5CallBudget, sharedBudget);
+  assert.equal((sessionContext.poolManager as unknown as { failFast: boolean }).failFast, true);
+
+  const { client, requests } = makeStudioStructuredJsonSpy();
+  await runS1S5Concept(sessionContext, client);
+  assert.equal(sharedBudget?.used, 1);
+  assert.equal(requests.length, 1);
+});
+
+test('default V1 Studio flow keeps streaming and does not inherit the S1-S5 hard cap', async () => {
+  const byok = makeS1S5PolicyByok(2, false);
+  const { client, requests } = makeStudioStructuredJsonSpy();
+
+  await runS1S5Concept(byok, client);
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].stream, true);
+  assert.equal(requests[0].hardDeadlineMs, undefined);
+  assert.equal(requests[0].maxTokens, undefined);
+  assert.equal((byok.poolManager as unknown as { failFast: boolean }).failFast, false);
+  assert.equal(byok.s1S5CallBudget, undefined);
+});
+
+
+test('Studio Custom JSON repair keeps one default retry only when S1-S5 policy is disabled', async () => {
+  const validContent = JSON.stringify({
+    concept_summary: 'A test concept grounded in the supplied story input.',
+    logline: 'A protagonist must resolve one concrete conflict.',
+    target_tone: 'Restrained dramatic mystery.',
+    visual_direction: 'Photorealistic cinematic imagery with controlled contrast.',
+  });
+
+  const runCase = async (policyEnabled: boolean) => {
+    const byok = makeS1S5PolicyByok(2, policyEnabled, 'Custom', 'claude-haiku-5.5');
+    byok.apiBaseUrl = 'https://freemodel.in/v1';
+    const observedRetryLimits: number[] = [];
+    const delegate = new DirectAiClient();
+    const client = {
+      async generateStructuredJson<T>(
+        request: Parameters<DirectAiClient['generateStructuredJson']>[0],
+        context: Parameters<DirectAiClient['generateStructuredJson']>[1],
+        runtime?: Parameters<DirectAiClient['generateStructuredJson']>[2]
+      ): Promise<T> {
+        observedRetryLimits.push(request.maxJsonRetries ?? -1);
+        // Keep this transport test deterministic while exercising the exact Studio retry limit.
+        return delegate.generateStructuredJson<T>({ ...request, stream: false }, context, runtime);
+      },
+    } as unknown as DirectAiClient;
+
+    let fetchCalls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      fetchCalls += 1;
+      const content = fetchCalls === 1 ? 'not-json' : validContent;
+      return makeJsonResponse({ choices: [{ message: { content }, finish_reason: 'stop' }] });
+    };
+
+    const generate = () => generateStoryConceptDirect(
+      createEmptyProject('CUSTOM_REPAIR_POLICY_TEST', 'Custom repair policy test'),
+      null,
+      byok,
+      client,
+      {
+        transportMode: 'direct_fetch',
+        ephemeralApiKey: 'fm_mock_custom_repair_policy_key',
+        fetchImpl,
+      }
+    );
+
+    if (policyEnabled) {
+      await assert.rejects(generate(), (error: unknown) =>
+        error instanceof AiClientError && error.code === 'INVALID_PROVIDER_RESPONSE'
+      );
+    } else {
+      const result = await generate();
+      assert.equal(result.concept_summary, 'A test concept grounded in the supplied story input.');
+    }
+
+    assert.equal(observedRetryLimits.length, 1);
+    assert.equal(observedRetryLimits[0], policyEnabled ? 0 : 1);
+    assert.equal(fetchCalls, policyEnabled ? 1 : 2);
+  };
+
+  await runCase(false);
+  await runCase(true);
 });
