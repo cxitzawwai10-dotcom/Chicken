@@ -10,6 +10,7 @@ import {
   createStage1NoArgGenerateRaw,
   createV1ByokGenerateRaw,
   generateAndValidateStagePrompt,
+  naturalizeV2Stage4DialogueJson,
   type V1GenerateClient,
 } from './v1ByokGenerateRaw';
 
@@ -365,4 +366,49 @@ test('Stage 1 and Stage 3/4 caller wrappers retain the same shared policy counte
   assert.equal(byok.s1S5CallBudget?.used, 2);
   assert.equal(stage3MaxTokens, 16_384);
   assert.equal(attempts, 2);
+});
+
+test('V2 Stage 4 adds the production Burmese instruction and naturalizes only dialogue lines', async () => {
+  const byok = makeByok();
+  byok.s1S5Policy = true;
+  byok.s1S5Stage = 4;
+  let requestPrompt = '';
+  const response = JSON.stringify({
+    chapterNumber: 1,
+    scenes: [{ id: 'S01', dialogue: [{ speakerId: 'CHR_01', line: 'မူရင်းလိုင်း' }] }],
+  });
+  const client = mockClient(async (request) => {
+    requestPrompt = request.userPrompt;
+    return makeResult(response);
+  });
+  const result = await createV1ByokGenerateRaw(byok, client)('Stage 4 prompt');
+  assert.match(requestPrompt, /CHARACTER NAME & LANGUAGE CONTRACT/);
+  assert.match(requestPrompt, /NATURAL BURMESE/);
+  const parsed = JSON.parse(result);
+  assert.equal(parsed.scenes[0].dialogue[0].line, 'မူရင်းလိုင်း');
+});
+
+test('V2 Stage 5 keeps approved Stage 4 dialogue instruction-free and exact', async () => {
+  const byok = makeByok();
+  byok.s1S5Policy = true;
+  byok.s1S5Stage = 5;
+  let requestPrompt = '';
+  const client = mockClient(async (request) => {
+    requestPrompt = request.userPrompt;
+    return makeResult('unchanged Stage 5 output');
+  });
+  assert.equal(await createV1ByokGenerateRaw(byok, client)('Stage 5 prompt'), 'unchanged Stage 5 output');
+  assert.match(requestPrompt, /CHARACTER NAME & LANGUAGE CONTRACT/);
+  assert.doesNotMatch(requestPrompt, /NATURAL BURMESE/);
+});
+
+test('Stage 4 JSON naturalizer changes only dialogue line fields and preserves malformed responses', async () => {
+  const raw = JSON.stringify({
+    scenes: [{ action: 'Aye opens the door.', dialogue: [{ line: 'original' }] }],
+  });
+  const normalized = await naturalizeV2Stage4DialogueJson(raw, async (line) => `natural:${line}`);
+  const parsed = JSON.parse(normalized);
+  assert.equal(parsed.scenes[0].action, 'Aye opens the door.');
+  assert.equal(parsed.scenes[0].dialogue[0].line, 'natural:original');
+  assert.equal(await naturalizeV2Stage4DialogueJson('not json', async (line) => line), 'not json');
 });

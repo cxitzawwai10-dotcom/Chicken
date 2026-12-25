@@ -12,9 +12,39 @@ import { resolveProviderModel } from '../../core/ai/models';
 import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
 import type { PublicApiKeyMetadata } from '../../core/apiManager';
 import { AiClientError } from '../../core/ai/errors';
+import { buildV2BurmesePromptInstructions, naturalizeV2DialogueLine } from './v2ProductionInfra';
 
 export type V1GenerateClient = Pick<DirectAiClient, 'generate'>;
 export type V2GenerateRaw = (prompt: string) => Promise<string>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Naturalizes only generated, not-yet-approved Stage 4 dialogue fields. */
+export async function naturalizeV2Stage4DialogueJson(
+  raw: string,
+  naturalizeLine: (line: string) => Promise<string> = naturalizeV2DialogueLine,
+): Promise<string> {
+  const trimmed = raw.trim().replace(/^\\`\\`\\`(?:json)?\\s*/i, '').replace(/\\s*\\`\\`\\`$/i, '');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    const firstBrace = trimmed.indexOf('{');
+    const lastBrace = trimmed.lastIndexOf('}');
+    if (firstBrace < 0 || lastBrace <= firstBrace) return raw;
+    try { parsed = JSON.parse(trimmed.slice(firstBrace, lastBrace + 1)); } catch { return raw; }
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.scenes)) return raw;
+  for (const scene of parsed.scenes) {
+    if (!isRecord(scene) || !Array.isArray(scene.dialogue)) continue;
+    for (const line of scene.dialogue) {
+      if (isRecord(line) && typeof line.line === 'string') line.line = await naturalizeLine(line.line);
+    }
+  }
+  return JSON.stringify(parsed);
+}
 
 /**
  * Adapts the existing V1 BYOK key pool and transport to the V2 raw-text callback.
@@ -78,6 +108,12 @@ export function createV1ByokGenerateRaw(
   };
 
   return async (prompt: string): Promise<string> => {
+    const stage = byok.s1S5Stage;
+    let effectivePrompt = prompt;
+    if (s1S5PolicyEnabled && stage && [1, 2, 3, 4, 5].includes(stage)) {
+      const instructions = await buildV2BurmesePromptInstructions();
+      effectivePrompt = [prompt, instructions.characterEnglishCore, ...(stage === 4 ? [instructions.spokenDialogue] : [])].join('\\n\\n');
+    }
     const result = await pool.executeRequest(
       async ({ key, signal, responseStartTimeoutMs, overallTimeoutMs, onResponseStart }) => {
         const context: ClientGenerationExecutionContext = {
@@ -92,7 +128,7 @@ export function createV1ByokGenerateRaw(
           preserveVaultStatus: true,
         };
         const request: DirectAiGenerateRequest = {
-          userPrompt: prompt,
+          userPrompt: effectivePrompt,
           responseFormat: 'text',
           ...(s1S5PolicyEnabled ? { maxTokens: resolvePolicyMaxTokens(), hardDeadlineMs: 180_000 } : {}),
           stream: false,
@@ -134,7 +170,9 @@ export function createV1ByokGenerateRaw(
       },
     );
 
-    return result.text;
+    return s1S5PolicyEnabled && stage === 4
+      ? naturalizeV2Stage4DialogueJson(result.text)
+      : result.text;
   };
 }
 
