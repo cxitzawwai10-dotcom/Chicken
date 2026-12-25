@@ -310,7 +310,7 @@ Last 5 commits on main:
 - Custom JSON backward compatibility: `DirectAiClient.generateStructuredJson` defaults Custom repair retries to 1 when unspecified; `executeStudioStructuredJson` preserves that default when policy is off and explicitly sets zero when policy is on.
 - Regression test: `Studio Custom JSON repair keeps one default retry only when S1-S5 policy is disabled`; asserts policy-off `maxJsonRetries=1` and 2 fetches, policy-on `maxJsonRetries=0` and 1 fetch.
 - Protected files: no Native Android, Kotlin Keystore, keyId bridge, or `nativeBridgeHelper` edits. No live AI calls and no E2E workflow dispatch.
-- Updated-head CI: run [#2158](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51692895873) is `IN_PROGRESS` on the synchronized branch HEAD `1786c69a18f4aa831c2acd174836ec161b7da5eb`. PR Safety Guards, Sensitive-Area PR Alert, and Zero-Quota Auto Status completed successfully.
+- Updated-head CI: run [#2159](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51693073479) is `PENDING` on documentation-synchronized HEAD `1a6d63b9f21832f389fb5722a32afb54a88bacfb`; CI was automatically triggered by the PROGRESS.md update. No E2E workflow was dispatched.
 - PR #268 remains OPEN + DRAFT and is not merged.
 - **Next:** Wait for updated-head CI #2158 to complete; keep PR OPEN + DRAFT pending acceptance.
 
