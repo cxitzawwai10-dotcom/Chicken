@@ -301,3 +301,15 @@ Last 5 commits on main:
 | [#218](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51533756995) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51533756995) |
 | [#217](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51533703993) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51533703993) |
 <!-- AUTO-E2E:END -->
+
+
+## V1 S1-S5 opt-in request policy — Step B (PR #268)
+
+- Branch: `feat/v1-s1s5-failfast-policy`; base remains `846680daf40cb3ab51de88e31e12b15d13337922`. PR #268 remains OPEN + DRAFT.
+- `studioAiClient.ts`: opt-in non-streaming structured requests, zero JSON repair retries, transient retry disabled, one-attempt/fail-fast pool configuration, and the existing 180-second hard deadline.
+- Stage output budgets: Stage 1 = 8,192 tokens; Stages 2–5 = 16,384 tokens, clamped to lower model/request limits.
+- A shared context call counter blocks request 21 before the structured client dispatch callback; standalone and session pool factories preserve the same counter object across context copies.
+- Mock-only regression coverage: request policy flags, all five stage budgets, lower model cap, pre-dispatch call #21 rejection, shared session state, and unchanged default V1 streaming behavior.
+- NativeAiHttpPlugin, Kotlin Keystore, keyId bridge, nativeBridgeHelper, and Cancel remain outside the changed-file scope. No live AI calls or E2E dispatch.
+- **Validation:** CI pending for the Step B head; no phase-completion or live-generation claim is made.
+- **Next:** Verify focused tests and the required `ci.yml` run on PR #268; keep the PR OPEN + DRAFT until acceptance.
