@@ -392,10 +392,10 @@ async function main(): Promise<void> {
         const diagnosticFeedback = validation.diagnostics
           .map(item => {
             const code = String(item.code).replace(/[^A-Z0-9_]/g, '').slice(0, 80);
-            const message = redact(String(item.message).replace(/[\\r\\n\\t]+/g, ' ').replace(/\\s+/g, ' ').trim(), process.env.FREEMODEL_API_KEY ?? '').slice(0, 240);
+            const message = redact(String(item.message).replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim(), process.env.FREEMODEL_API_KEY ?? '').slice(0, 240);
             return `${code}: ${message}`;
           })
-          .join('\\n');
+          .join('\n');
         const repairPrompt = [
           prompt,
           '',
