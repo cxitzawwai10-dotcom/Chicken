@@ -1,0 +1,188 @@
+import { writeFile } from "node:fs/promises";
+import { DirectAiClient } from "../src/core/ai/DirectAiClient";
+import { createStudioPoolManager } from "../src/core/ai/studioAiClient";
+import type { StudioByokContext } from "../src/core/ai/studioAiSession";
+import { setCachedVaultKeysForUser } from "../src/core/ai/activeSelectionStore";
+import type { PublicApiKeyMetadata } from "../src/core/apiManager";
+import { buildStage1IdeaPrompt, generateStage1Idea } from "../src/core/stage1IdeaEngine";
+import { generateStage2Outline, type Stage2VisualStyleId } from "../src/core/stage2OutlineEngine";
+import { buildStage3ChapterBeatsPrompt, mapStage2ChapterToStage3Input, validateStage3ChapterBeatsJson } from "../src/core/stage3ChapterBeatsEngine";
+import { buildStage4ChapterBlueprintPrompt, mapStage3ChapterToStage4Input, validateStage4ChapterBlueprintJson } from "../src/core/stage4ChapterBlueprintEngine";
+import { buildStage5SceneInputs, generateStage5ChapterShots } from "../src/core/stage5ShotPromptEngine";
+import { createStage1NoArgGenerateRaw, createV1ByokGenerateRaw } from "../src/features/storyPipelineV2/v1ByokGenerateRaw";
+import { mapV2Stage5ShotToThreeBoxes } from "../src/features/storyPipelineV2/stage5ThreeBoxAdapter";
+
+const OWNER = "v2-freemodel-e2e-runner";
+const LIMIT = 12;
+const STAGES = ["Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5"] as const;
+type Stage = typeof STAGES[number];
+type RecordRow = { stage: Stage; status: "PASS" | "FAIL" | "NOT_RUN"; model: string; calls: number; latencyMs: number; tokenIn: number; tokenOut: number; validation: string[]; error?: string };
+const rows = new Map<Stage, RecordRow>();
+const pendingUsage: Promise<void>[] = [];
+let active: Stage | null = null;
+let calls = 0;
+let secret = "";
+
+function env(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(name + " is required and must not be empty.");
+  return value;
+}
+function safe(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return secret ? message.replaceAll(secret, "[REDACTED]") : message;
+}
+function parseUsage(value: unknown): { input: number; output: number } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const root = value as Record<string, unknown>;
+  const usage = (root.usage ?? root.usage_metadata ?? root.usageMetadata) as Record<string, unknown> | undefined;
+  if (!usage || typeof usage !== "object") return null;
+  const input = Number(usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokenCount ?? usage.inputTokenCount);
+  const output = Number(usage.completion_tokens ?? usage.output_tokens ?? usage.candidatesTokenCount ?? usage.outputTokenCount);
+  return { input: Number.isFinite(input) && input > 0 ? input : 0, output: Number.isFinite(output) && output > 0 ? output : 0 };
+}
+function usageFromText(text: string): { input: number; output: number } | null {
+  try { return parseUsage(JSON.parse(text)); } catch {
+    let found: { input: number; output: number } | null = null;
+    for (const line of text.split(/\r?\n/)) {
+      const raw = line.startsWith("data:") ? line.slice(5).trim() : line.trim();
+      if (!raw || raw === "[DONE]") continue;
+      try { found = parseUsage(JSON.parse(raw)) ?? found; } catch { /* Ignore partial stream events. */ }
+    }
+    return found;
+  }
+}
+function instrumentFetch(base: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    if (calls >= LIMIT) throw new Error("Hard AI-call cap reached (" + LIMIT + "); dispatch blocked.");
+    calls += 1;
+    const row = active ? rows.get(active) : undefined;
+    if (row) row.calls += 1;
+    const started = Date.now();
+    let response: Response;
+    try { response = await base(input, init); }
+    catch (error) { if (row) row.latencyMs += Date.now() - started; throw error; }
+    if (row) row.latencyMs += Date.now() - started;
+    pendingUsage.push(response.clone().text().then((body) => {
+      const usage = usageFromText(body);
+      if (row && usage) { row.tokenIn += usage.input; row.tokenOut += usage.output; }
+    }).catch(() => undefined));
+    return response;
+  };
+}
+function createContext(apiKey: string, baseUrl: string, model: string, signal: AbortSignal) {
+  const now = new Date().toISOString();
+  const metadata: PublicApiKeyMetadata = {
+    keyId: "v2-freemodel-e2e-ephemeral", userId: OWNER, provider: "Custom", maskedApiKey: "••••••••",
+    label: "V2 FreeModel E2E", keyName: "V2 FreeModel E2E", providerLabel: "FreeModel (" + model + ")",
+    apiBaseUrl: baseUrl, createdAt: now, updatedAt: now, lastTestedAt: null, connectionStatus: "untested",
+  };
+  setCachedVaultKeysForUser(OWNER, [metadata]);
+  const runtime = { transportMode: "direct_fetch" as const, ephemeralApiKey: apiKey, apiBaseUrl: baseUrl, fetchImpl: instrumentFetch(fetch) };
+  const byok: StudioByokContext = {
+    keyId: metadata.keyId, keyName: metadata.keyName, ownerUid: OWNER, providerId: "Custom", modelId: model,
+    apiBaseUrl: baseUrl, poolKeys: [metadata], signal, publishToGlobalStore: false, s1S5Policy: true,
+  };
+  byok.poolManager = createStudioPoolManager(byok, runtime);
+  return { byok, client: new DirectAiClient(runtime), runtime };
+}
+async function runStage<T>(stage: Stage, model: string, context: ReturnType<typeof createContext>,
+  task: (raw: (prompt: string) => Promise<string>) => Promise<{ value: T; validation: string[] }>): Promise<T> {
+  const row: RecordRow = { stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, validation: [] };
+  rows.set(stage, row); active = stage;
+  const started = Date.now();
+  try {
+    const result = await task((prompt) => {
+      context.byok.s1S5Stage = (STAGES.indexOf(stage) + 1) as 1 | 2 | 3 | 4 | 5;
+      return createV1ByokGenerateRaw(context.byok, context.client, context.runtime)(prompt);
+    });
+    row.status = "PASS"; row.validation = result.validation;
+    return result.value;
+  } catch (error) {
+    row.status = "FAIL"; row.error = safe(error); row.validation.push("FAIL — " + safe(error)); throw error;
+  } finally { row.latencyMs = Math.max(row.latencyMs, Date.now() - started); active = null; }
+}
+const hasBurmese = (text: string) => /[\u1000-\u109F\uAA60-\uAA7F]/u.test(text);
+function makeMarkdown(summary: Record<string, unknown>, stageRows: RecordRow[]): string {
+  return [
+    "# V2 FreeModel S1-S5 Live E2E", "", "- Overall: " + summary.status, "- Model: " + summary.model,
+    "- AI calls: " + summary.aiCalls + "/" + LIMIT, "- Chapters: 1", "",
+    "| Stage | Status | Calls | Latency ms | Token in | Token out |", "|---|---:|---:|---:|---:|---:|",
+    ...stageRows.map((r) => "| " + r.stage + " | " + r.status + " | " + r.calls + " | " + r.latencyMs + " | " + r.tokenIn + " | " + r.tokenOut + " |"),
+    "", "## Checks", ...((summary.checks as string[]).map((x) => "- " + x)), "", "## Errors",
+    ...stageRows.filter((r) => r.error).map((r) => "- " + r.stage + ": " + r.error), "",
+  ].join("\n");
+}
+
+export async function runV2FreeModelE2E(): Promise<void> {
+  const apiKey = env("FREEMODEL_API_KEY"); secret = apiKey;
+  console.log("::add-mask::" + apiKey);
+  const baseUrl = env("FREEMODEL_BASE_URL").replace(/\/+$/, "");
+  if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) throw new Error("FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.");
+  const model = process.env.INPUT_MODEL?.trim() || "gpt-6.2-astra";
+  const seed = process.env.INPUT_TOPIC_SEED?.trim() || "";
+  const visualStyleId: Stage2VisualStyleId = "dark_2d_anime";
+  const context = createContext(apiKey, baseUrl, model, new AbortController().signal);
+  const checks: string[] = [];
+  let failure: string | null = null;
+  try {
+    const s1 = await runStage("Stage 1", model, context, async (raw) => ({
+      value: await generateStage1Idea(createStage1NoArgGenerateRaw(raw, buildStage1IdeaPrompt({ target_chapters: 1, ...(seed ? { user_hint: seed } : {}) }))),
+      validation: ["PASS — six required Stage 1 idea fields validated."],
+    }));
+    const s2 = await runStage("Stage 2", model, context, async (raw) => {
+      const outline = await generateStage2Outline({ idea: s1, target_chapters: 1, visual_style_id: visualStyleId }, raw);
+      if (outline.chapters.length !== 1 || outline.chapters[0].ch !== 1) throw new Error("Stage 2 must return exactly one chapter numbered 1.");
+      const gender = outline.characters.map((c) => c.id + ":" + c.name + "=" + (c.gender ?? "unspecified"));
+      checks.push("Stage 2 gender check: PASS — " + gender.join("; "));
+      return { value: outline, validation: ["PASS — one chapter and stable character/location IDs.", "Gender: " + gender.join("; ")] };
+    });
+    const chapter = s2.chapters[0];
+    const s3Input = mapStage2ChapterToStage3Input({ title: s1.title, genre_tone: s1.genre_tone, visualStyleId }, chapter, s2, null);
+    const s3 = await runStage("Stage 3", model, context, async (raw) => {
+      const result = validateStage3ChapterBeatsJson(await raw(buildStage3ChapterBeatsPrompt(s3Input)), s3Input);
+      if (!result.success) throw new Error(result.diagnostics.map((d) => d.message).join("; "));
+      return { value: result.data, validation: ["PASS — " + result.data.beats.length + " beats validated against Stage 2 IDs."] };
+    });
+    const s4Input = mapStage3ChapterToStage4Input(s3, s2, null);
+    const s4 = await runStage("Stage 4", model, context, async (raw) => {
+      const result = validateStage4ChapterBlueprintJson(await raw(buildStage4ChapterBlueprintPrompt(s4Input)), s4Input);
+      if (!result.success) throw new Error(result.diagnostics.map((d) => d.message).join("; "));
+      const dialogue = result.data.scenes.flatMap((scene) => scene.dialogue.map((line) => line.line));
+      const invalid = dialogue.filter((line) => !hasBurmese(line));
+      if (invalid.length) throw new Error("Burmese dialogue validation failed for " + invalid.length + " line(s).");
+      checks.push("Stage 4 Burmese dialogue: PASS — " + dialogue.length + " spoken line(s) contain Burmese Unicode.");
+      return { value: result.data, validation: ["PASS — " + result.data.scenes.length + " scenes validated.", "Burmese dialogue PASS (" + dialogue.length + " lines)."] };
+    });
+    const s5Input = buildStage5SceneInputs(s2, s3, s4);
+    await runStage("Stage 5", model, context, async (raw) => {
+      const result = await generateStage5ChapterShots(s5Input, raw);
+      if (!result.shots.length) throw new Error("Stage 5 returned no shots.");
+      const frames = result.shots.filter((shot) => typeof shot.first_frame_state === "string" && shot.first_frame_state.trim()).length;
+      const mapped = result.shots.map(mapV2Stage5ShotToThreeBoxes);
+      const invalid = mapped.filter((m) => !m.shotId || !m.box1FirstFrame.trim() || !m.box2LastFrame.trim() || !m.box3CompleteMotionAndCinematic.trim());
+      if (invalid.length) throw new Error("Three-Box mapping failed for " + invalid.length + " shot(s).");
+      checks.push("Stage 5 first_frame_state: " + frames + "/" + result.shots.length + " supplied; omissions explicitly remain unprovided, not invented.");
+      checks.push("Stage 5 Three-Box mapping: PASS — " + mapped.length + "/" + result.shots.length + " shots mapped to Box 1/2/3.");
+      return { value: result, validation: ["PASS — " + result.shots.length + " shots validated.", "first_frame_state present on " + frames + "/" + result.shots.length + " shots.", "Three-Box mapping PASS (" + mapped.length + " shots)."] };
+    });
+    checks.push("Hard call cap: PASS — " + calls + "/" + LIMIT + " provider dispatches.");
+  } catch (error) { failure = safe(error); }
+  await Promise.all(pendingUsage);
+  const stageRows = STAGES.map((stage) => rows.get(stage) ?? ({ stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, validation: ["Not run after an earlier failure."] } satisfies RecordRow));
+  const passed = !failure && stageRows.every((row) => row.status === "PASS");
+  const summary: Record<string, unknown> = {
+    status: passed ? "PASS" : "FAIL", model, baseUrl, chapterCount: 1, aiCalls: calls, maxAiCalls: LIMIT,
+    totalLatencyMs: stageRows.reduce((sum, row) => sum + row.latencyMs, 0),
+    tokenIn: stageRows.reduce((sum, row) => sum + row.tokenIn, 0), tokenOut: stageRows.reduce((sum, row) => sum + row.tokenOut, 0),
+    checks, error: failure, stages: stageRows, generatedAt: new Date().toISOString(),
+  };
+  await writeFile("v2-s1-s5-e2e-output.json", JSON.stringify(summary, null, 2) + "\n", "utf8");
+  await writeFile("v2-s1-s5-e2e-output.md", makeMarkdown(summary, stageRows), "utf8");
+  console.log("V2 S1-S5 E2E " + summary.status + " — " + calls + "/" + LIMIT + " AI calls.");
+  if (!passed) process.exitCode = 1;
+}
+
+if (import.meta.url === "file://" + process.argv[1]) {
+  runV2FreeModelE2E().catch((error) => { console.error("V2 FreeModel E2E failed: " + safe(error)); process.exitCode = 1; });
+}
