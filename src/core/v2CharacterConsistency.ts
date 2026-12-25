@@ -36,6 +36,24 @@ export function findLockedGenderMismatch(
   return detected && detected !== locked.gender ? detected : null;
 }
 
+function containsName(text: string, name: string): boolean {
+  const haystack = text.toLocaleLowerCase();
+  const needle = name.trim().toLocaleLowerCase();
+  if (!needle) return false;
+  let offset = 0;
+  while (offset < haystack.length) {
+    const index = haystack.indexOf(needle, offset);
+    if (index < 0) return false;
+    const before = index > 0 ? Array.from(haystack.slice(0, index)).at(-1) ?? '' : '';
+    const after = Array.from(haystack.slice(index + needle.length))[0] ?? '';
+    if ((!before || !/[\p{L}\p{N}]/u.test(before)) && (!after || !/[\p{L}\p{N}]/u.test(after))) {
+      return true;
+    }
+    offset = index + needle.length;
+  }
+  return false;
+}
+
 export function findUnassignedCharacterNames(
   text: string,
   lockedCharacters: LockedCharacterIdentity[],
@@ -43,10 +61,6 @@ export function findUnassignedCharacterNames(
 ): string[] {
   const active = new Set(activeCharacterIds);
   return lockedCharacters
-    .filter((character) => !active.has(character.id) && character.name.trim())
-    .filter((character) => {
-      const escaped = character.name.trim().replace(/[.*+?^${}()|[\\]\\]/g, '\\replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')');
-      return new RegExp('(?:^|[^\p{L}\p{N}])' + escaped + '(?:$|[^\p{L}\p{N}])', 'iu').test(text);
-    })
+    .filter((character) => !active.has(character.id) && containsName(text, character.name))
     .map((character) => character.name);
 }
