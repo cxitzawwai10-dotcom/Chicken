@@ -7,7 +7,10 @@ import {
   type DirectAiClientRuntimeOptions,
   type DirectAiGenerateRequest,
 } from '../../core/ai/DirectAiClient';
-import type { ClientGenerationExecutionContext } from '../../core/ai/types';
+import type { ClientGenerationExecutionContext, ModelDefinition } from '../../core/ai/types';
+import { resolveProviderModel } from '../../core/ai/models';
+import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
+import type { PublicApiKeyMetadata } from '../../core/apiManager';
 
 export type V1GenerateClient = Pick<DirectAiClient, 'generate'>;
 export type V2GenerateRaw = (prompt: string) => Promise<string>;
@@ -21,11 +24,53 @@ export function createV1ByokGenerateRaw(
   client: V1GenerateClient = new DirectAiClient(),
   runtime?: DirectAiClientRuntimeOptions,
 ): V2GenerateRaw {
-  const pool = byok.poolManager ?? getOrCreateStandaloneSessionPool(byok, runtime);
+  const s1S5PolicyEnabled = byok.s1S5Policy === true;
+  let pool = byok.poolManager ?? getOrCreateStandaloneSessionPool(byok, runtime);
+
+  if (s1S5PolicyEnabled) {
+    const stage = byok.s1S5Stage;
+    if (!stage || ![1, 2, 3, 4, 5].includes(stage)) {
+      throw new Error('S1-S5 policy requires an explicit stage number (1-5).');
+    }
+
+    const suppliedPoolIsFailFast =
+      (pool as unknown as { failFast?: boolean }).failFast === true;
+    if (!suppliedPoolIsFailFast) {
+      // Rebuild the pool with fail-fast semantics while retaining every configured
+      // key's identity, provider, label, masked value, and API base URL.
+      const existingKeys = pool.getKeys().map((key) => ({
+        ...key,
+        providerLabel: null,
+        updatedAt: new Date().toISOString(),
+        lastTestedAt: null,
+        connectionStatus: 'connected' as const,
+      })) as unknown as PublicApiKeyMetadata[];
+      const policyContext = {
+        ...byok,
+        poolKeys: byok.poolKeys?.length ? byok.poolKeys : existingKeys,
+        s1S5Policy: true,
+      };
+      pool = getOrCreateStandaloneSessionPool(policyContext, runtime);
+      pool.beginNewGeneration();
+      byok.poolManager = pool;
+    }
+  }
+
+  const callBudget = s1S5PolicyEnabled ? ensureStudioS1S5CallBudget(byok) : null;
+  const stageTokenLimit = byok.s1S5Stage === 1 ? 8_192 : 16_384;
+  const modelDefinition: ModelDefinition | null = s1S5PolicyEnabled
+    ? resolveProviderModel(byok.providerId, byok.modelId, byok.discoveredModels)
+    : null;
+  const modelOutputLimit = modelDefinition
+    ? (modelDefinition.capabilities.maxOutputTokensLimit > 0
+        ? modelDefinition.capabilities.maxOutputTokensLimit
+        : modelDefinition.capabilities.defaultMaxTokens)
+    : stageTokenLimit;
+  const policyMaxTokens = Math.max(1, Math.min(stageTokenLimit, modelOutputLimit || stageTokenLimit));
 
   return async (prompt: string): Promise<string> => {
     const result = await pool.executeRequest(
-      ({ key, signal, responseStartTimeoutMs, overallTimeoutMs, onResponseStart }) => {
+      async ({ key, signal, responseStartTimeoutMs, overallTimeoutMs, onResponseStart }) => {
         const context: ClientGenerationExecutionContext = {
           keyId: key.keyId,
           keyName: key.keyName,
@@ -40,14 +85,28 @@ export function createV1ByokGenerateRaw(
         const request: DirectAiGenerateRequest = {
           userPrompt: prompt,
           responseFormat: 'text',
+          ...(s1S5PolicyEnabled ? { maxTokens: policyMaxTokens, hardDeadlineMs: 180_000 } : {}),
           stream: false,
           signal,
           responseStartTimeoutMs,
           overallTimeoutMs,
           onResponseStart,
           preserveVaultStatus: true,
-          operationLabel: 'Story Pipeline V2',
+          operationLabel: s1S5PolicyEnabled
+            ? `Story Pipeline V2 Stage ${byok.s1S5Stage} (S${byok.s1S5Stage})`
+            : 'Story Pipeline V2',
         };
+        if (callBudget) {
+          if (!Number.isSafeInteger(callBudget.used) || callBudget.used < 0) {
+            throw new Error('S1-S5 shared call-budget state is invalid; refusing network dispatch.');
+          }
+          if (callBudget.used >= STUDIO_S1S5_CALL_LIMIT) {
+            throw new Error(`S1-S5 shared call cap reached (${STUDIO_S1S5_CALL_LIMIT}/${STUDIO_S1S5_CALL_LIMIT}); call blocked before network dispatch.`);
+          }
+          // Increment synchronously immediately before dispatch so all stage callbacks
+          // sharing this context consume one common 20-call allowance.
+          callBudget.used += 1;
+        }
         return client.generate(request, context, runtime);
       },
       {
