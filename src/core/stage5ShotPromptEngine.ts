@@ -1,6 +1,7 @@
 import type { Stage2Outline } from './stage2OutlineEngine';
 import type { Stage3ChapterBeatsResult } from './stage3ChapterBeatsEngine';
 import type { Stage4ChapterBlueprint, Stage4DialogueLine } from './stage4ChapterBlueprintEngine';
+import { findLockedGenderMismatch, findUnassignedCharacterNames } from './v2CharacterConsistency';
 
 export interface Stage5ShotDialogueLine extends Stage4DialogueLine {
   vocal_delivery?: string;
@@ -28,6 +29,7 @@ export interface Stage5SceneInput {
   voice_directions: Stage5VoiceDirection[];
   allowedLocationIds: string[];
   allowedCharacterIds: string[];
+  characterLocks: Array<{ id: string; name: string; gender?: 'female' | 'male' | 'nonbinary' }>;
 }
 
 export interface Stage5SceneInputs {
@@ -65,7 +67,7 @@ export interface Stage5SceneValidationSuccess {
 
 export interface Stage5SceneValidationFailure {
   success: false;
-  error: 'INVALID_JSON' | 'INVALID_SHAPE' | 'EMPTY_SHOTS' | 'UNKNOWN_LOCATION' | 'UNKNOWN_CHARACTER' | 'INVALID_SPEAKER' | 'DROPPED_DIALOGUE';
+  error: 'INVALID_JSON' | 'INVALID_SHAPE' | 'EMPTY_SHOTS' | 'UNKNOWN_LOCATION' | 'UNKNOWN_CHARACTER' | 'INVALID_SPEAKER' | 'DROPPED_DIALOGUE' | 'CHARACTER_GENDER_MISMATCH' | 'CHARACTER_NAME_MISMATCH';
   message: string;
   retryable: boolean;
   warnings: string[];
@@ -196,6 +198,7 @@ export function buildStage5SceneInputs(
       voice_directions,
       allowedLocationIds: allLocationIds,
       allowedCharacterIds: allCharacterIds,
+      characterLocks: characters.map(({ id, name, gender }) => ({ id, name, ...(gender ? { gender } : {}) })),
     } satisfies Stage5SceneInput;
   });
 
@@ -317,6 +320,26 @@ export function validateStage5SceneJson(
       if (!characterIds.includes(id)) characterIds.push(id);
     }
 
+    const unassignedNames = findUnassignedCharacterNames(
+      typeof candidate.action === 'string' ? candidate.action : '',
+      input.scene.characterLocks,
+      characterIds,
+    );
+    if (unassignedNames.length) return failure(
+      'CHARACTER_NAME_MISMATCH',
+      `Shot ${index + 1} names locked character(s) absent from characterIds: ${unassignedNames.join(', ')}.`,
+      false,
+      warnings,
+    );
+    for (const character of input.scene.characterLocks.filter((item) => characterIds.includes(item.id))) {
+      const mismatch = findLockedGenderMismatch(typeof candidate.action === 'string' ? candidate.action : '', character);
+      if (mismatch) return failure(
+        'CHARACTER_GENDER_MISMATCH',
+        `Shot ${index + 1} describes ${character.name} (${character.id}) with explicit ${mismatch} cues but the locked character sheet says ${character.gender}.`,
+        false,
+        warnings,
+      );
+    }
     const dialogue: Stage5ShotDialogueLine[] = [];
     for (const rawLine of candidate.dialogue) {
       if (!isRecord(rawLine)) return failure('INVALID_SHAPE', `Shot ${index + 1} contains a malformed dialogue item.`, true, warnings);
@@ -333,6 +356,23 @@ export function validateStage5SceneJson(
           return failure('INVALID_SHAPE', `Shot ${index + 1} dialogue ${field} must be a non-empty string when provided.`, true, warnings);
         }
       }
+      const speaker = input.scene.characterLocks.find((character) => character.id === speakerId);
+      if (speaker) {
+        const mismatch = findLockedGenderMismatch(line, speaker);
+        if (mismatch) return failure(
+          'CHARACTER_GENDER_MISMATCH',
+          `Shot ${index + 1} dialogue for ${speaker.name} (${speaker.id}) contains explicit ${mismatch} cues but the locked character sheet says ${speaker.gender}.`,
+          false,
+          warnings,
+        );
+      }
+      const unassignedDialogueNames = findUnassignedCharacterNames(line, input.scene.characterLocks, characterIds);
+      if (unassignedDialogueNames.length) return failure(
+        'CHARACTER_NAME_MISMATCH',
+        `Shot ${index + 1} dialogue names locked character(s) absent from characterIds: ${unassignedDialogueNames.join(', ')}.`,
+        false,
+        warnings,
+      );
       const projected: Stage5ShotDialogueLine = {
         speakerId,
         line,

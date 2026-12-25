@@ -1,4 +1,5 @@
 import type { Stage1Idea } from './stage1IdeaEngine';
+import { detectExplicitCharacterGender, normalizeExplicitCharacterGender } from './v2CharacterConsistency';
 
 export type Stage2VisualStyleId =
   | 'realistic_film'
@@ -27,6 +28,8 @@ export interface Stage2CharacterDraft {
   role: string;
   visual_lock: string;
   voice_tone: string;
+  /** Explicit only; never infer gender from a character's name. */
+  gender?: 'female' | 'male' | 'nonbinary';
 }
 
 export interface Stage2LocationDraft {
@@ -230,12 +233,25 @@ export function validateStage2OutlineJson(
       false,
     );
   }
-  const parsedCharacters = characterRecords.map((record, index) => ({
-    name: requiredString(record, 'name', 'outline.characters[' + index + ']'),
-    role: requiredString(record, 'role', 'outline.characters[' + index + ']'),
-    visual_lock: requiredString(record, 'visual_lock', 'outline.characters[' + index + ']'),
-    voice_tone: requiredString(record, 'voice_tone', 'outline.characters[' + index + ']'),
-  }));
+  const parsedCharacters = characterRecords.map((record, index) => {
+    const name = requiredString(record, 'name', 'outline.characters[' + index + ']');
+    const role = requiredString(record, 'role', 'outline.characters[' + index + ']');
+    const visual_lock = requiredString(record, 'visual_lock', 'outline.characters[' + index + ']');
+    const voice_tone = requiredString(record, 'voice_tone', 'outline.characters[' + index + ']');
+    const suppliedGender = record.gender === undefined ? null : normalizeExplicitCharacterGender(record.gender);
+    if (record.gender !== undefined && !suppliedGender) {
+      throw new Stage2OutlineValidationError(`outline.characters[${index}].gender must be female, male, or nonbinary when specified.`, false);
+    }
+    const visualGender = detectExplicitCharacterGender(`${role}. ${visual_lock}`);
+    if (suppliedGender && visualGender && suppliedGender !== visualGender) {
+      throw new Stage2OutlineValidationError(
+        `Character "${name}" gender "${suppliedGender}" conflicts with explicit locked-sheet cues "${visualGender}" in role/visual_lock.`,
+        false,
+      );
+    }
+    const gender = suppliedGender ?? visualGender ?? undefined;
+    return { name, role, visual_lock, voice_tone, ...(gender ? { gender } : {}) };
+  });
   const characterResult = dedupeByNormalizedText(parsedCharacters, character => character.name);
   const characters = characterResult.items;
   normalizationWarnings.push(...characterResult.duplicates.map(value => ({
@@ -364,7 +380,7 @@ export function buildStage2OutlinePrompt(input: Stage2OutlineInput): string {
       ? [`Optional ending hint (soft guidance, not a hard canon fact): ${input.ending_hint.trim()}`]
       : []),
     'Return one JSON object only. Required top-level schema: ending_direction (non-empty string); world_rule (array of 1-2 non-empty rule strings); characters (non-empty array of character objects, including the Stage 1 protagonist); locations (non-empty array of location objects); chapters (array containing exactly the target chapter count).',
-    'Every characters[] object must include all four non-empty string fields: name (clean canonical display name; do not bake in honorifics unless they are part of the character identity), role (story function, e.g. protagonist, mentor, antagonist, or supporting character), visual_lock (persistent physical appearance and wardrobe), and voice_tone (distinctive pitch, timbre, accent, pace, and typical emotional delivery). Format-only example (do not copy as a required name): {"name":"Aye Myint","role":"protagonist","visual_lock":"...","voice_tone":"low-mid pitch, clear timbre, measured pace, Burmese accent, restrained delivery"}.',
+    'Every characters[] object must include all four non-empty string fields: name (clean canonical display name; do not bake in honorifics unless they are part of the character identity), role (story function, e.g. protagonist, mentor, antagonist, or supporting character), visual_lock (persistent physical appearance and wardrobe), and voice_tone (distinctive pitch, timbre, accent, pace, and typical emotional delivery). If the supplied story explicitly establishes gender, include optional gender as female, male, or nonbinary; never infer it from a name. Format-only example (do not copy as a required name): {"name":"Aye Myint","role":"protagonist","visual_lock":"...","voice_tone":"low-mid pitch, clear timbre, measured pace, Burmese accent, restrained delivery"}.',
     'Every locations[] object must include name (stable location name) and visual_lock (static visible layout, surfaces, lighting, and key props).',
     'Each chapters[] object must include ch (sequential integer starting at 1), title (non-empty string), summary (2-3 lines), turn (one-line change), chars (array of exact characters[].name values who actively appear or act in the chapter), and loc (exact locations[].name value).',
     'For each chapter, chars must list only characters who actively appear or act in that chapter summary or turn; exclude ghosts and off-screen characters.',

@@ -1,4 +1,5 @@
 import type { Stage2Character, Stage2Location } from './stage2OutlineEngine';
+import { findLockedGenderMismatch, findUnassignedCharacterNames } from './v2CharacterConsistency';
 import type { Stage3ChapterBeat } from './stage3ChapterBeatsEngine';
 
 export interface Stage4ChapterBlueprintInput {
@@ -45,7 +46,9 @@ export type Stage4DiagnosticCode =
   | 'SPEAKER_NOT_IN_SCENE'
   | 'UNKNOWN_SOURCE_BEAT'
   | 'MISSING_SOURCE_BEATS'
-  | 'EMPTY_SCENES';
+  | 'EMPTY_SCENES'
+  | 'CHARACTER_GENDER_MISMATCH'
+  | 'CHARACTER_NAME_MISMATCH';
 
 export interface Stage4Diagnostic {
   code: Stage4DiagnosticCode;
@@ -230,6 +233,21 @@ export function validateStage4ChapterBlueprintJson(
     }
     const action = cleanLine(value.action);
     if (!action) diagnostics.push({ code: 'EMPTY_FIELD', sceneIndex: index, field: 'action', message: 'action must be a non-empty visual action.' });
+    const activeLocks = input.characters.filter((character) => characterIds?.includes(character.id));
+    if (action && characterIds) {
+      const unassignedNames = findUnassignedCharacterNames(action, input.characters, characterIds);
+      if (unassignedNames.length) diagnostics.push({
+        code: 'CHARACTER_NAME_MISMATCH', sceneIndex: index, field: 'action',
+        message: `Scene ${index + 1} names locked character(s) absent from characterIds: ${unassignedNames.join(', ')}.`,
+      });
+      for (const character of activeLocks) {
+        const mismatch = findLockedGenderMismatch(action, character);
+        if (mismatch) diagnostics.push({
+          code: 'CHARACTER_GENDER_MISMATCH', sceneIndex: index, field: 'action',
+          message: `Scene ${index + 1} describes ${character.name} (${character.id}) with explicit ${mismatch} cues but the locked character sheet says ${character.gender}.`,
+        });
+      }
+    }
     const props = dedupeStrings(value.props);
     if (!props) diagnostics.push({ code: 'INVALID_SHAPE', sceneIndex: index, field: 'props', message: 'props must contain only non-empty strings.' });
     const dialogue: Stage4DialogueLine[] = [];
@@ -247,6 +265,19 @@ export function validateStage4ChapterBlueprintJson(
       }
       if (!allowedCharacters.has(speakerId)) diagnostics.push({ code: 'UNKNOWN_SPEAKER', sceneIndex: index, field: 'speakerId', message: `Dialogue speaker is not an allowed character: ${speakerId}.` });
       if (characterIds && !characterIds.includes(speakerId)) diagnostics.push({ code: 'SPEAKER_NOT_IN_SCENE', sceneIndex: index, field: 'speakerId', message: `Dialogue speaker ${speakerId} must appear in the scene characterIds.` });
+      const speaker = input.characters.find((character) => character.id === speakerId);
+      if (speaker) {
+        const mismatch = findLockedGenderMismatch(text, speaker);
+        if (mismatch) diagnostics.push({
+          code: 'CHARACTER_GENDER_MISMATCH', sceneIndex: index, field: 'dialogue',
+          message: `Scene ${index + 1} dialogue for ${speaker.name} (${speaker.id}) contains explicit ${mismatch} cues but the locked character sheet says ${speaker.gender}.`,
+        });
+      }
+      const unassignedNames = findUnassignedCharacterNames(text, input.characters, characterIds ?? []);
+      if (unassignedNames.length) diagnostics.push({
+        code: 'CHARACTER_NAME_MISMATCH', sceneIndex: index, field: 'dialogue',
+        message: `Scene ${index + 1} dialogue names locked character(s) absent from characterIds: ${unassignedNames.join(', ')}.`,
+      });
       dialogue.push({ speakerId, line: text, tone });
     });
     if (locationId && characterIds && action && props) {
