@@ -278,16 +278,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 23fff34e0e17294d8adc45a10a4af2c99a8a8828
-- Updated (UTC): 2026-12-25T15:48:31.321Z
-- Latest commit: Merge pull request #272 from cxitzawwai10-dotcom/feat/v2-s1-s5-e2e-runner
+- Main HEAD: 38bed8befbc85f16da4fd13ec6df33a1e90182c6
+- Updated (UTC): 2026-12-25T16:14:02.035Z
+- Latest commit: Merge pull request #273 from cxitzawwai10-dotcom/chore/v2-e2e-120s-timeout
 
 Last 5 commits on main:
-- 23fff34 — Merge pull request #272 from cxitzawwai10-dotcom/feat/v2-s1-s5-e2e-runner
-- f58250e — chore(status): refresh project status [skip ci]
-- a4958e5 — chore(progress): update auto markers [skip ci]
-- 6c4964f — chore(status): refresh project status [skip ci]
-- 9b7853f — ci(e2e): add manual V2 S1-S5 FreeModel workflow
+- 38bed8b — Merge pull request #273 from cxitzawwai10-dotcom/chore/v2-e2e-120s-timeout
+- 41e774a — chore(status): refresh project status [skip ci]
+- 7bf84b3 — chore(status): refresh project status [skip ci]
+- 7de310d — chore(e2e): extend V2 runner response-start timeout to 120s
+- 7648417 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
