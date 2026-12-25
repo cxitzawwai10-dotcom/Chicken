@@ -444,17 +444,17 @@ export function validateStage5SceneJson(
   for (let index = 0; index < parsed.shots.length; index += 1) {
     const candidate = parsed.shots[index];
     if (!isRecord(candidate) || !Array.isArray(candidate.characterIds) || !Array.isArray(candidate.dialogue)) {
-      return failure('INVALID_SHAPE', `Shot ${index + 1} must contain characterIds and dialogue arrays.`, true, warnings);
+      return reject('INVALID_SHAPE', `Shot ${index + 1} must contain characterIds and dialogue arrays.`, true, warnings);
     }
     const locationId = cleanString(candidate.locationId);
     if (!locationId || !allowedLocations.has(locationId)) {
-      return failure('UNKNOWN_LOCATION', `Shot ${index + 1} references unknown locationId ${String(candidate.locationId)}.`, false, warnings);
+      return reject('UNKNOWN_LOCATION', `Shot ${index + 1} references unknown locationId ${String(candidate.locationId)}.`, false, warnings);
     }
     const characterIds: string[] = [];
     for (const rawId of candidate.characterIds) {
       const id = cleanString(rawId);
       if (!id || !allowedCharacters.has(id)) {
-        return failure('UNKNOWN_CHARACTER', `Shot ${index + 1} references unknown characterId ${String(rawId)}.`, false, warnings);
+        return reject('UNKNOWN_CHARACTER', `Shot ${index + 1} references unknown characterId ${String(rawId)}.`, false, warnings);
       }
       if (!characterIds.includes(id)) characterIds.push(id);
     }
@@ -464,7 +464,7 @@ export function validateStage5SceneJson(
       input.scene.characterLocks ?? [],
       characterIds,
     );
-    if (unassignedNames.length) return failure(
+    if (unassignedNames.length) return reject(
       'CHARACTER_NAME_MISMATCH',
       `Shot ${index + 1} names locked character(s) absent from characterIds: ${formatMissingCharacterPairs(unassignedNames, input.scene.characterLocks ?? [])}.`,
       false,
@@ -477,7 +477,7 @@ export function validateStage5SceneJson(
       const mismatch = activeGenders.size > 1
         ? findCharacterBoundGenderMismatch(actionText, character)
         : findLockedGenderMismatch(actionText, character);
-      if (mismatch) return failure(
+      if (mismatch) return reject(
         'CHARACTER_GENDER_MISMATCH',
         `Shot ${index + 1} describes ${character.name} (${character.id}) with explicit ${mismatch} cues but the locked character sheet says ${character.gender}.`,
         false,
@@ -486,24 +486,24 @@ export function validateStage5SceneJson(
     }
     const dialogue: Stage5ShotDialogueLine[] = [];
     for (const rawLine of candidate.dialogue) {
-      if (!isRecord(rawLine)) return failure('INVALID_SHAPE', `Shot ${index + 1} contains a malformed dialogue item.`, true, warnings);
+      if (!isRecord(rawLine)) return reject('INVALID_SHAPE', `Shot ${index + 1} contains a malformed dialogue item.`, true, warnings);
       const speakerId = cleanString(rawLine.speakerId);
       const line = typeof rawLine.line === 'string' ? rawLine.line : null;
       const tone = cleanString(rawLine.tone);
       if (!speakerId || !allowedCharacters.has(speakerId) || !characterIds.includes(speakerId)) {
-        return failure('INVALID_SPEAKER', `Shot ${index + 1} dialogue speaker must be an allowed character in that shot.`, false, warnings);
+        return reject('INVALID_SPEAKER', `Shot ${index + 1} dialogue speaker must be an allowed character in that shot.`, false, warnings);
       }
-      if (line === null || !tone) return failure('INVALID_SHAPE', `Shot ${index + 1} contains incomplete dialogue fields.`, true, warnings);
+      if (line === null || !tone) return reject('INVALID_SHAPE', `Shot ${index + 1} contains incomplete dialogue fields.`, true, warnings);
       const optionalCueFields = ['vocal_delivery', 'gesture_expression'] as const;
       for (const field of optionalCueFields) {
         if (field in rawLine && (typeof rawLine[field] !== 'string' || !rawLine[field].trim())) {
-          return failure('INVALID_SHAPE', `Shot ${index + 1} dialogue ${field} must be a non-empty string when provided.`, true, warnings);
+          return reject('INVALID_SHAPE', `Shot ${index + 1} dialogue ${field} must be a non-empty string when provided.`, true, warnings);
         }
       }
       const speaker = (input.scene.characterLocks ?? []).find((character) => character.id === speakerId);
       if (speaker) {
         const mismatch = findLockedGenderMismatch(line, speaker);
-        if (mismatch) return failure(
+        if (mismatch) return reject(
           'CHARACTER_GENDER_MISMATCH',
           `Shot ${index + 1} dialogue for ${speaker.name} (${speaker.id}) contains explicit ${mismatch} cues but the locked character sheet says ${speaker.gender}.`,
           false,
@@ -511,7 +511,7 @@ export function validateStage5SceneJson(
         );
       }
       const unassignedDialogueNames = findUnassignedCharacterNames(line, input.scene.characterLocks ?? [], characterIds);
-      if (unassignedDialogueNames.length) return failure(
+      if (unassignedDialogueNames.length) return reject(
         'CHARACTER_NAME_MISMATCH',
         `Shot ${index + 1} dialogue names locked character(s) absent from characterIds: ${formatMissingCharacterPairs(unassignedDialogueNames, input.scene.characterLocks ?? [])}.`,
         false,
@@ -535,10 +535,10 @@ export function validateStage5SceneJson(
     const clampedDuration = Math.min(8, Math.max(4, duration));
     if (clampedDuration !== duration) warnings.push(`${expectedShotId} duration_sec ${String(rawDuration)} was clamped to ${clampedDuration}.`);
     if (typeof candidate.action !== 'string' || !candidate.action.trim() || typeof candidate.camera !== 'string' || !candidate.camera.trim()) {
-      return failure('INVALID_SHAPE', `${expectedShotId} requires non-empty action and camera strings.`, true, warnings);
+      return reject('INVALID_SHAPE', `${expectedShotId} requires non-empty action and camera strings.`, true, warnings);
     }
     if ('first_frame_state' in candidate && typeof candidate.first_frame_state !== 'string') {
-      return failure('INVALID_SHAPE', `${expectedShotId} first_frame_state must be a string when provided.`, true, warnings);
+      return reject('INVALID_SHAPE', `${expectedShotId} first_frame_state must be a string when provided.`, true, warnings);
     }
     const sound_cues = Array.isArray(candidate.sound_cues)
       ? uniqueStrings(candidate.sound_cues.filter((cue): cue is string => typeof cue === 'string'))
@@ -565,7 +565,7 @@ export function validateStage5SceneJson(
       index >= dialogueCursor && actual.speakerId === expected.speakerId && actual.line === expected.line,
     );
     if (foundAt < 0) {
-      return failure('DROPPED_DIALOGUE', `Stage 5 dropped or altered an approved dialogue line for speaker ${expected.speakerId}.`, false, warnings);
+      return reject('DROPPED_DIALOGUE', `Stage 5 dropped or altered an approved dialogue line for speaker ${expected.speakerId}.`, false, warnings);
     }
     const toneMatchAt = receivedDialogue.findIndex((actual, index) =>
       index >= dialogueCursor &&
@@ -617,6 +617,7 @@ export async function generateStage5ChapterShots(
         };
         throw Object.assign(new Error(`Stage 5 ${result.error}: ${result.message}`), { stage5Telemetry: telemetry });
       }
+      normalizationEvents.push(...(result.normalizationEvents ?? []));
       retryEvents.push({ sceneId: scene.sceneId, attempt: attempt + 1, reason: `${result.error}: ${result.message}` });
     }
 
