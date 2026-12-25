@@ -309,6 +309,34 @@ test('Stage 5 validator still rejects an un-synced character name in dialogue', 
   }
 });
 
+test('Stage 5 normalizes CHAR_002 to the unique locked CHR_02 ID without retry', () => {
+  const input = makeShotInput([{ speakerId: 'CHR_02', line: 'Hello.', tone: 'calm' }]);
+  const output = makeShotOutput(
+    [{ speakerId: 'CHAR_002', line: 'Hello.', tone: 'calm' }],
+    'Aye turns toward the doorway.',
+    ['CHR_01', 'CHAR_002'],
+  );
+  const result = validateStage5SceneJson(output, input);
+  assert.equal(result.success, true);
+  if (!result.success) return;
+  assert.deepEqual(result.shots[0].characterIds, ['CHR_01', 'CHR_02']);
+  assert.equal(result.shots[0].dialogue[0].speakerId, 'CHR_02');
+});
+
+test('Stage 5 keeps unmatched CHAR_099 unchanged and rejects it as UNKNOWN_CHARACTER', () => {
+  const output = makeShotOutput(
+    [],
+    'Aye turns toward the doorway.',
+    ['CHR_01', 'CHAR_099'],
+  );
+  const result = validateStage5SceneJson(output, makeShotInput());
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.equal(result.error, 'UNKNOWN_CHARACTER');
+    assert.match(result.message, /CHAR_099/);
+  }
+});
+
 test('Stage 5 checks dialogue against the locked speaker gender', () => {
   const input = makeShotInput([{ speakerId: 'CHR_01', line: 'I am his father.', tone: 'calm' }]);
   const output = makeShotOutput([{ speakerId: 'CHR_01', line: 'I am his father.', tone: 'calm' }]);
