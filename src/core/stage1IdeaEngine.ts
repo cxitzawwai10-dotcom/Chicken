@@ -219,13 +219,27 @@ function extractJsonArray(text: string): unknown {
   return JSON.parse(text.slice(firstArrayStart, lastArrayEnd + 1));
 }
 
+/** Extracts the outermost JSON object from text that may include surrounding prose. */
+function extractJsonObject(text: string): unknown {
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace === -1 || lastBrace < firstBrace) {
+    throw new SyntaxError('No JSON object found in response.');
+  }
+  return JSON.parse(text.slice(firstBrace, lastBrace + 1));
+}
+
 /** Zero-token structural validator: remove an optional fence, JSON.parse, then check six strings. */
 export function validateStage1IdeaJson(raw: string): Stage1Idea {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripCodeFence(raw));
-  } catch (error) {
-    throw new Stage1IdeaJsonParseError('Stage 1 returned broken JSON.', { cause: error });
+  } catch (originalParseError) {
+    try {
+      parsed = extractJsonObject(stripCodeFence(raw));
+    } catch {
+      throw new Stage1IdeaJsonParseError('Stage 1 returned broken JSON.', { cause: originalParseError });
+    }
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Stage1IdeaValidationError('Stage 1 JSON must be a single object.');
