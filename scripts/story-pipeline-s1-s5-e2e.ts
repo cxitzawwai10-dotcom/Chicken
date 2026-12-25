@@ -49,7 +49,20 @@ type ProviderStage =
 type StageName = 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5';
 type StageStatus = 'PENDING' | 'PASS' | 'FAIL';
 
+type DiagnosticCharType = '{' | '[' | 'backtick' | 'quote' | 'whitespace' | 'other' | 'empty';
+
+interface Stage1CallADiagnostics {
+  httpStatus: number | null;
+  finishReason: string | null;
+  rawTextLength: number | null;
+  startsWithCharType: DiagnosticCharType;
+  endsWithCharType: DiagnosticCharType;
+  parseErrorMessage: string | null;
+  parseErrorPosition: number | null;
+}
+
 interface SafeSummary {
+  stage1CallA: Stage1CallADiagnostics;
   status: 'PASS' | 'FAIL';
   chapterNumber: 1;
   hardCap: number;
@@ -87,6 +100,31 @@ const stages: SafeSummary['stages'] = {
   stage5: { status: 'PENDING' },
 };
 const warnings: string[] = [];
+const stage1CallA: Stage1CallADiagnostics = {
+  httpStatus: null,
+  finishReason: null,
+  rawTextLength: null,
+  startsWithCharType: 'empty',
+  endsWithCharType: 'empty',
+  parseErrorMessage: null,
+  parseErrorPosition: null,
+};
+
+function classifyDiagnosticChar(char: string | undefined): DiagnosticCharType {
+  if (char === undefined) return 'empty';
+  if (char === '{' || char === '[' || char === '`') return char === '`' ? 'backtick' : char;
+  if (char === '"' || char === "'") return 'quote';
+  if (/\\s/.test(char)) return 'whitespace';
+  return 'other';
+}
+
+function safeJsonParseErrorMessage(message: string): string {
+  if (/unexpected end of JSON input/i.test(message)) return 'Unexpected end of JSON input';
+  if (/unexpected token/i.test(message)) return 'Unexpected token in JSON';
+  if (/expected property name/i.test(message)) return 'Expected JSON property name';
+  if (/expected ','|expected ':'|expected '}'|expected '\\]'/i.test(message)) return 'Expected JSON delimiter';
+  return 'JSON.parse failed';
+}
 let totalProviderCalls = 0;
 let capExceeded = false;
 
@@ -149,6 +187,8 @@ async function providerRequest(stage: ProviderStage, prompt: string): Promise<st
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
+  if (stage === 'stage1_call_a') stage1CallA.httpStatus = response.status;
+
   if (!response.ok) {
     // Do not include provider response bodies: they can contain echoed credentials or prompts.
     throw new Error(`Provider HTTP ${response.status} during ${stage}.`);
@@ -156,6 +196,9 @@ async function providerRequest(stage: ProviderStage, prompt: string): Promise<st
 
   const payload: any = await response.json();
   const choice = payload?.choices?.[0];
+  if (stage === 'stage1_call_a') {
+    stage1CallA.finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : null;
+  }
   if (choice?.finish_reason === 'length') {
     throw new Error(`Provider output was truncated during ${stage}.`);
   }
@@ -165,6 +208,11 @@ async function providerRequest(stage: ProviderStage, prompt: string): Promise<st
     : Array.isArray(content)
       ? content.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('')
       : '';
+  if (stage === 'stage1_call_a') {
+    stage1CallA.rawTextLength = text.length;
+    stage1CallA.startsWithCharType = classifyDiagnosticChar(text[0]);
+    stage1CallA.endsWithCharType = classifyDiagnosticChar(text.length ? text[text.length - 1] : undefined);
+  }
   if (!text.trim()) throw new Error(`Provider returned empty content during ${stage}.`);
   return text;
 }
@@ -175,6 +223,14 @@ async function runStage<T>(name: StageName, action: () => Promise<T>): Promise<T
     stages[name] = { status: 'PASS' };
     return result;
   } catch (error) {
+    if (name === 'stage1' && error instanceof Error && /Stage 1 Call A returned broken JSON\\./.test(error.message)) {
+      const cause = error.cause;
+      if (cause instanceof Error) {
+        stage1CallA.parseErrorMessage = safeJsonParseErrorMessage(cause.message);
+        const position = cause.message.match(/position\\s+(\\d+)/i);
+        stage1CallA.parseErrorPosition = position ? Number(position[1]) : null;
+      }
+    }
     stages[name] = { status: 'FAIL', error: safeError(error, process.env.FREEMODEL_API_KEY ?? '') };
     throw new Error(`${name} failed: ${stages[name].error}`);
   }
@@ -361,6 +417,7 @@ async function main(): Promise<void> {
     const completedAt = new Date().toISOString();
     const summary: SafeSummary = {
       status,
+      stage1CallA: { ...stage1CallA },
       chapterNumber: CHAPTER_NUMBER,
       hardCap: HARD_PROVIDER_CALL_CAP,
       totalProviderCalls,
