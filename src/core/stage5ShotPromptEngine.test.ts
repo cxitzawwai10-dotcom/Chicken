@@ -96,13 +96,17 @@ function makeShotInput(dialogue: Stage4DialogueLine[] = []): Stage5ShotPromptInp
   };
 }
 
-function makeShotOutput(dialogue: unknown[]): string {
+function makeShotOutput(
+  dialogue: unknown[],
+  action = 'Aye turns toward the doorway.',
+  characterIds = ['CHR_01'],
+): string {
   return JSON.stringify({
     shots: [{
       shotId: 'SH01',
       locationId: 'LOC_02',
-      characterIds: ['CHR_01'],
-      action: 'Aye turns toward the doorway.',
+      characterIds,
+      action,
       camera: 'Medium shot, steady.',
       dialogue,
       sound_cues: [],
@@ -222,6 +226,7 @@ test('Stage 5 tone mismatch remains a warning, not a validation failure', () => 
 test('Stage 5 prompt includes optional acting-cue and compact tension camera rules', () => {
   const prompt = buildStage5ShotPrompt(makeShotInput());
   assert.match(prompt, /vocal_delivery and gesture_expression/);
+  assert.match(prompt, /CHARACTER GENDER LOCK: Preserve every character’s locked gender and pronouns accurately in every scene; never transfer one character’s pronouns or gender cues to another\./);
   assert.match(prompt, /calm\/setup = steady or slow push-in/);
   assert.match(prompt, /tension\/dialogue = slight low angle with subtle handheld breathing/);
   assert.match(prompt, /action\/collapse = wider tracking motion/);
@@ -230,6 +235,37 @@ test('Stage 5 prompt includes optional acting-cue and compact tension camera rul
 
 test('Stage 5 blocks explicit gendered action that contradicts the locked character sheet', () => {
   const result = validateStage5SceneJson(makeShotOutput([]).replace('Aye turns toward the doorway.', 'Aye raises his hand.'), makeShotInput());
+  assert.equal(result.success, false);
+  if (!result.success) assert.equal(result.error, 'CHARACTER_GENDER_MISMATCH');
+});
+
+
+test('Stage 5 accepts valid female and male pronouns in a mixed-gender shot', () => {
+  const output = makeShotOutput(
+    [],
+    'Aye raises her hand while Bo raises his hand.',
+    ['CHR_01', 'CHR_02'],
+  );
+  const result = validateStage5SceneJson(output, makeShotInput());
+  assert.equal(result.success, true);
+});
+
+test('Stage 5 strictly rejects a wrong gender cue in a single-gender shot', () => {
+  const input = makeShotInput();
+  input.scene.characterLocks = [{ id: 'CHR_01', name: 'Aye', gender: 'female' }];
+  const output = makeShotOutput([], 'Aye raises his hand.');
+  const result = validateStage5SceneJson(output, input);
+  assert.equal(result.success, false);
+  if (!result.success) assert.equal(result.error, 'CHARACTER_GENDER_MISMATCH');
+});
+
+test('Stage 5 rejects a gender contradiction directly bound to a named character in a mixed-gender shot', () => {
+  const output = makeShotOutput(
+    [],
+    'Aye is a man standing beside Bo.',
+    ['CHR_01', 'CHR_02'],
+  );
+  const result = validateStage5SceneJson(output, makeShotInput());
   assert.equal(result.success, false);
   if (!result.success) assert.equal(result.error, 'CHARACTER_GENDER_MISMATCH');
 });

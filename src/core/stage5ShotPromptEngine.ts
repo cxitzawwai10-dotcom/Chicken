@@ -1,7 +1,7 @@
 import type { Stage2Outline } from './stage2OutlineEngine';
 import type { Stage3ChapterBeatsResult } from './stage3ChapterBeatsEngine';
 import type { Stage4ChapterBlueprint, Stage4DialogueLine } from './stage4ChapterBlueprintEngine';
-import { findLockedGenderMismatch, findUnassignedCharacterNames } from './v2CharacterConsistency';
+import { findCharacterBoundGenderMismatch, findLockedGenderMismatch, findUnassignedCharacterNames } from './v2CharacterConsistency';
 
 export interface Stage5ShotDialogueLine extends Stage4DialogueLine {
   vocal_delivery?: string;
@@ -221,6 +221,7 @@ export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
   return [
     'Create cinematic video shots for exactly this one approved Stage 4 scene.',
     'Use only the supplied canon. Do not add characters, props, dialogue, events, or world facts.',
+    'CHARACTER GENDER LOCK: Preserve every character’s locked gender and pronouns accurately in every scene; never transfer one character’s pronouns or gender cues to another.',
     scene.visual_lock_block,
     `Visual style: ${scene.visual_style}`,
     `Locked world rules: ${JSON.stringify(scene.world_rule)}`,
@@ -333,11 +334,12 @@ export function validateStage5SceneJson(
       warnings,
     );
     const activeLocks = (input.scene.characterLocks ?? []).filter((item) => characterIds.includes(item.id));
+    const activeGenders = new Set(activeLocks.map((item) => item.gender).filter(Boolean));
     for (const character of activeLocks) {
       const actionText = typeof candidate.action === 'string' ? candidate.action : '';
-      const characterNamedInAction = actionText.toLocaleLowerCase().includes(character.name.toLocaleLowerCase());
-      if (activeLocks.length > 1 && !characterNamedInAction) continue;
-      const mismatch = findLockedGenderMismatch(actionText, character);
+      const mismatch = activeGenders.size > 1
+        ? findCharacterBoundGenderMismatch(actionText, character)
+        : findLockedGenderMismatch(actionText, character);
       if (mismatch) return failure(
         'CHARACTER_GENDER_MISMATCH',
         `Shot ${index + 1} describes ${character.name} (${character.id}) with explicit ${mismatch} cues but the locked character sheet says ${character.gender}.`,
