@@ -1,8 +1,20 @@
 # Chicken — Phase 5 Progress
 
+## Latest Stage 5 character ID sync update — 2026-12-26
+
+- PR #278 — [Safely sync on-screen Stage 5 character IDs](https://github.com/cxitzawwai10-dotcom/Chicken/pull/278) — OPEN + DRAFT.
+- Branch: `fix/v2-stage5-char-id-sync`; base: `main` at `6a949f37189bde8e633a31db5fd0a8e664945f7a`.
+- Scope: conservative post-parse ID sync for explicit on-screen locked-character action mentions; possessive/off-screen references are excluded; `CHARACTER_NAME_MISMATCH` remains enabled and reports name → ID pairs.
+- Regression tests cover on-screen auto-sync, possessive/off-screen exclusion, and an unsynchronized dialogue-name rejection.
+- Changed files: `src/core/stage5ShotPromptEngine.ts`, `src/core/stage5ShotPromptEngine.test.ts`, and this tracker.
+- No E2E workflow dispatch, live AI calls, or merge.
+- **Next:** Verify PR #278 final-head CI (TypeScript and unit tests); keep PR OPEN + DRAFT.
+
+_Last reviewed: 2026-12-26 (UTC+07:00)_
+
 ## Latest implementation update — 2026-12-26
 
-- PR #277 — [Stage 5 gender validation and prompt parity with PR #275](https://github.com/cxitzawwai10-dotcom/Chicken/pull/277) — OPEN + DRAFT.
+- PR #277 — [Stage 5 gender validation and prompt parity with PR #275](https://github.com/cxitzawwai10-dotcom/Chicken/pull/277) — MERGED (`b39611e700a009050104f139eb5891186bb5cb18`).
 - Reused `findCharacterBoundGenderMismatch()` for mixed-gender Stage 5 shots; retained strict single-gender action validation and locked dialogue-speaker validation.
 - Added the PR #275 CHARACTER GENDER LOCK prompt rule and three Stage 5 regression tests (mixed-gender pronouns accepted; single-gender wrong cue rejected; named-character contradiction rejected).
 - Changed files: `src/core/stage5ShotPromptEngine.ts`, `src/core/stage5ShotPromptEngine.test.ts`, and this tracker.
