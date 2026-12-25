@@ -637,7 +637,9 @@ export class DirectAiClient {
   ): Promise<T> {
     const resolved = this.resolveExecutionContext(context, request.signal);
     const customJsonRepair = resolved.provider === 'Custom';
-    const maxRetries = Math.max(0, Math.min(2, request.maxJsonRetries ?? 1));
+    const maxRetries = customJsonRepair && request.maxJsonRetries == null
+      ? 1
+      : Math.max(0, Math.min(2, request.maxJsonRetries ?? 1));
     const retryTransient = request.retryTransientErrors ?? true;
     let lastError: unknown;
 

@@ -502,7 +502,10 @@ async function executeStudioStructuredJson<T>(
         maxTokens: resolveS1S5OutputTokenBudget(byok, s1S5Stage!, forwardRequest.maxTokens),
         hardDeadlineMs: DEFAULT_HARD_DEADLINE_MS,
       }
-    : { ...forwardRequest, maxJsonRetries: forwardRequest.maxJsonRetries ?? 0 };
+    : {
+        ...forwardRequest,
+        maxJsonRetries: forwardRequest.maxJsonRetries ?? (byok.providerId === 'Custom' ? 1 : 0),
+      };
   const wrapped = await pool.executeRequest<{ text?: string; parsed: T }>(
     async ({ key, signal, responseStartTimeoutMs, overallTimeoutMs, onChunkSafe, onResponseStart }) => {
       if (s1S5CallBudget) {

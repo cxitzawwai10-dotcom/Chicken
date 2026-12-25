@@ -2282,3 +2282,66 @@ test('default V1 Studio flow keeps streaming and does not inherit the S1-S5 hard
   assert.equal((byok.poolManager as unknown as { failFast: boolean }).failFast, false);
   assert.equal(byok.s1S5CallBudget, undefined);
 });
+
+
+test('Studio Custom JSON repair keeps one default retry only when S1-S5 policy is disabled', async () => {
+  const validContent = JSON.stringify({
+    concept_summary: 'A test concept grounded in the supplied story input.',
+    logline: 'A protagonist must resolve one concrete conflict.',
+    target_tone: 'Restrained dramatic mystery.',
+    visual_direction: 'Photorealistic cinematic imagery with controlled contrast.',
+  });
+
+  const runCase = async (policyEnabled: boolean) => {
+    const byok = makeS1S5PolicyByok(2, policyEnabled, 'Custom', 'claude-haiku-5.5');
+    byok.apiBaseUrl = 'https://freemodel.in/v1';
+    const observedRetryLimits: number[] = [];
+    const delegate = new DirectAiClient();
+    const client = {
+      async generateStructuredJson<T>(
+        request: Parameters<DirectAiClient['generateStructuredJson']>[0],
+        context: Parameters<DirectAiClient['generateStructuredJson']>[1],
+        runtime?: Parameters<DirectAiClient['generateStructuredJson']>[2]
+      ): Promise<T> {
+        observedRetryLimits.push(request.maxJsonRetries ?? -1);
+        // Keep this transport test deterministic while exercising the exact Studio retry limit.
+        return delegate.generateStructuredJson<T>({ ...request, stream: false }, context, runtime);
+      },
+    } as unknown as DirectAiClient;
+
+    let fetchCalls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      fetchCalls += 1;
+      const content = fetchCalls === 1 ? 'not-json' : validContent;
+      return makeJsonResponse({ choices: [{ message: { content }, finish_reason: 'stop' }] });
+    };
+
+    const generate = () => generateStoryConceptDirect(
+      createEmptyProject('CUSTOM_REPAIR_POLICY_TEST', 'Custom repair policy test'),
+      null,
+      byok,
+      client,
+      {
+        transportMode: 'direct_fetch',
+        ephemeralApiKey: 'fm_mock_custom_repair_policy_key',
+        fetchImpl,
+      }
+    );
+
+    if (policyEnabled) {
+      await assert.rejects(generate(), (error: unknown) =>
+        error instanceof AiClientError && error.code === 'INVALID_PROVIDER_RESPONSE'
+      );
+    } else {
+      const result = await generate();
+      assert.equal(result.concept_summary, 'A test concept grounded in the supplied story input.');
+    }
+
+    assert.equal(observedRetryLimits.length, 1);
+    assert.equal(observedRetryLimits[0], policyEnabled ? 0 : 1);
+    assert.equal(fetchCalls, policyEnabled ? 1 : 2);
+  };
+
+  await runCase(false);
+  await runCase(true);
+});

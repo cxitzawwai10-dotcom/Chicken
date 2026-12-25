@@ -295,21 +295,22 @@ Last 5 commits on main:
 
 | Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
 |---|---|---|---|---|---:|---|---|
-| [#221](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51560547642) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51560547642) |
-| [#220](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51553499099) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51553499099) |
-| [#219](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51553295211) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51553295211) |
-| [#218](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51533756995) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51533756995) |
-| [#217](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51533703993) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51533703993) |
+| [#241](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51637911819) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51637911819) |
+| [#240](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51634365087) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51634365087) |
+| [#239](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51621149822) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51621149822) |
+| [#238](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51618956796) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51618956796) |
+| [#237](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51615324572) | 2026-12-24 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51615324572) |
 <!-- AUTO-E2E:END -->
 
+## PR #268 — V1 fail-fast and S1-S5 policy
 
-## V1 S1-S5 opt-in request policy — Step B (PR #268)
+- Main synchronization: integrated main HEAD `343d31875f13db504a06ae4220726516859b0e81`; main's 52 commits changed only `PROGRESS.md` and `PROJECT_STATUS.md` from the prior merge base. No AI-core overlap was found. `PROJECT_STATUS.md` is retained from main.
+- Step A: opt-in single-attempt/fail-fast behavior, Custom JSON retry count honoring explicit zero, structured truncation rejection, and dispatch-time hard deadline capped at 180 seconds.
+- Step B: explicit `s1S5Policy`, Stage 1–5 token budgets, shared 20-call pre-dispatch cap, and session/standalone pool propagation.
+- Backward compatibility repair: Custom provider keeps one default JSON repair retry when `s1S5Policy` is absent/false; opted-in S1-S5 calls explicitly send `maxJsonRetries: 0`.
+- Regression coverage: mock-only tests assert Custom policy-off uses two fetches (one repair retry), policy-on uses one fetch (zero retries), and prior Step A/Step B guards remain covered.
+- Protected files: no Native Android, Kotlin Keystore, keyId bridge, or `nativeBridgeHelper` edits. No live AI calls or E2E dispatch.
+- Prior CI evidence: CI run [#2157](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51691294902) passed on the pre-sync head `d4112772`. Updated-head CI is pending.
+- PR #268 remains OPEN + DRAFT and is not merged.
+- **Next:** Verify focused tests and updated-head `ci.yml` run; keep PR OPEN + DRAFT pending acceptance.
 
-- Branch: `feat/v1-s1s5-failfast-policy`; base remains `846680daf40cb3ab51de88e31e12b15d13337922`. PR #268 remains OPEN + DRAFT.
-- `studioAiClient.ts`: opt-in non-streaming structured requests, zero JSON repair retries, transient retry disabled, one-attempt/fail-fast pool configuration, and the existing 180-second hard deadline.
-- Stage output budgets: Stage 1 = 8,192 tokens; Stages 2–5 = 16,384 tokens, clamped to lower model/request limits.
-- A shared context call counter blocks request 21 before the structured client dispatch callback; standalone and session pool factories preserve the same counter object across context copies.
-- Mock-only regression coverage: request policy flags, all five stage budgets, lower model cap, pre-dispatch call #21 rejection, shared session state, and unchanged default V1 streaming behavior.
-- NativeAiHttpPlugin, Kotlin Keystore, keyId bridge, nativeBridgeHelper, and Cancel remain outside the changed-file scope. No live AI calls or E2E dispatch.
-- **Validation:** CI pending for the Step B head; no phase-completion or live-generation claim is made.
-- **Next:** Verify focused tests and the required `ci.yml` run on PR #268; keep the PR OPEN + DRAFT until acceptance.
