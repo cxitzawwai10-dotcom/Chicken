@@ -22,7 +22,8 @@ export type DashboardTargetSection =
   | 'shots'
   | 'export'
   | 'settings'
-  | 'api_manager';
+  | 'api_manager'
+  | 'v2_preview';
 
 export type ProjectStatusKind = 'completed' | 'in_progress' | 'needs_revision' | 'draft';
 

@@ -21,6 +21,12 @@ test('navigationHistory initializes root and secondary sections with safe previo
   assert.equal(canNavigateBack(root), false);
   assert.equal(isSecondarySection('dashboard'), false);
 
+  const v2Preview = createNavigationHistoryState('v2_preview');
+  assert.equal(getCurrentSection(v2Preview), 'v2_preview');
+  assert.equal(getPreviousSection(v2Preview), 'dashboard');
+  assert.equal(canNavigateBack(v2Preview), true);
+  assert.equal(isSecondarySection('v2_preview'), true);
+
   const secondary = createNavigationHistoryState('shots');
   assert.equal(getCurrentSection(secondary), 'shots');
   assert.equal(getPreviousSection(secondary), 'dashboard');
@@ -57,15 +63,19 @@ test('URL section parsing and serialization handles valid, hash, and unknown val
   assert.equal(parseSectionFromLocationSearch('?section=cinematic_dashboard'), 'cinematic_dashboard');
   assert.equal(parseSectionFromLocationSearch('', '#/novel'), 'novel');
   assert.equal(parseSectionFromLocationSearch('?section=api_manager'), 'api_manager');
+  assert.equal(parseSectionFromLocationSearch('?section=v2_preview'), 'v2_preview');
+  assert.equal(parseSectionFromLocationSearch('', '#/v2_preview'), 'v2_preview');
   assert.equal(parseSectionFromLocationSearch('?section=nonexistent_view'), 'dashboard');
   assert.equal(buildUrlForSection('http://localhost:3000/?foo=1', 'shots'), '/?foo=1&section=shots');
   assert.equal(buildUrlForSection('http://localhost:3000/', 'api_manager'), '/?section=api_manager');
+  assert.equal(buildUrlForSection('http://localhost:3000/', 'v2_preview'), '/?section=v2_preview');
   assert.equal(
     buildUrlForSection('http://localhost:3000/?foo=1&section=shots', 'dashboard'),
     '/?foo=1'
   );
   assert.equal(getSectionTitle('novel'), 'Full Novel Review');
   assert.equal(getSectionTitle('api_manager'), 'API Manager');
+  assert.equal(getSectionTitle('v2_preview'), 'Story Pipeline V2 Preview');
 });
 
 test('buildBackNavigationDecision only prompts on genuinely dirty form edits and never blocks clean navigation', () => {
