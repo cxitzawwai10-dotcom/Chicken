@@ -122,7 +122,7 @@ function safeJsonParseErrorMessage(message: string): string {
   if (/unexpected end of JSON input/i.test(message)) return 'Unexpected end of JSON input';
   if (/unexpected token/i.test(message)) return 'Unexpected token in JSON';
   if (/expected property name/i.test(message)) return 'Expected JSON property name';
-  if (/expected ','|expected ':'|expected '}'|expected '\\]'/i.test(message)) return 'Expected JSON delimiter';
+  if (/expected\\s+['\"]?(?:,|:|}|\\])/i.test(message)) return 'Expected JSON delimiter';
   return 'JSON.parse failed';
 }
 let totalProviderCalls = 0;
