@@ -278,16 +278,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 98e27d2f953745baf4fe0faf494e6f698bac5279
-- Updated (UTC): 2026-12-25T15:24:07.117Z
-- Latest commit: Merge pull request #271 from cxitzawwai10-dotcom/feat/v2-clean-from-main
+- Main HEAD: 23fff34e0e17294d8adc45a10a4af2c99a8a8828
+- Updated (UTC): 2026-12-25T15:48:31.321Z
+- Latest commit: Merge pull request #272 from cxitzawwai10-dotcom/feat/v2-s1-s5-e2e-runner
 
 Last 5 commits on main:
-- 98e27d2 — Merge pull request #271 from cxitzawwai10-dotcom/feat/v2-clean-from-main
-- f94d8f4 — chore(status): refresh project status [skip ci]
-- 81ff220 — chore(status): refresh project status [skip ci]
-- 50247e1 — chore(status): refresh project status [skip ci]
-- e345081 — chore(status): refresh project status [skip ci]
+- 23fff34 — Merge pull request #272 from cxitzawwai10-dotcom/feat/v2-s1-s5-e2e-runner
+- f58250e — chore(status): refresh project status [skip ci]
+- a4958e5 — chore(progress): update auto markers [skip ci]
+- 6c4964f — chore(status): refresh project status [skip ci]
+- 9b7853f — ci(e2e): add manual V2 S1-S5 FreeModel workflow
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
