@@ -43,6 +43,7 @@ import {
   naturalizeBurmeseDialogueLine,
   BOUNDED_CAUSAL_RESOLUTION_CONTRACT,
   createDirectClientPipelineGenerators,
+  createStudioPoolManager,
   generateNovelPartWithValidationDirect,
   generateShotsForSceneDirect,
   generateStoryConceptDirect,
@@ -61,6 +62,7 @@ import {
 import { runV5BlueprintAndChaptersSequentially } from '../testHelpers';
 import { createEmptyProject } from '../studioEngine';
 import type { PublicApiKeyMetadata } from '../apiManager';
+import { createStudioPoolManager as createStudioSessionPoolManager } from './studioAiSession';
 import type { StoryIdeaItem } from '../types';
 import type { SceneRecord, ShotRecord } from '../types';
 
@@ -2133,4 +2135,143 @@ test('Node E2E loads the repository Burmese language pack and naturalizes spoken
   } finally {
     resetSpokenDialogueLanguagePackForTests();
   }
+});
+
+
+function makeS1S5PolicyByok(stage: 1 | 2 | 3 | 4 | 5, enabled = true) {
+  const now = '2026-12-25T00:00:00.000Z';
+  const key: PublicApiKeyMetadata = {
+    keyId: 's1s5-policy-key',
+    userId: 's1s5-policy-owner',
+    provider: 'Claude',
+    maskedApiKey: '••••••••',
+    label: 'S1-S5 test key',
+    providerLabel: null,
+    apiBaseUrl: null,
+    createdAt: now,
+    updatedAt: now,
+    lastTestedAt: null,
+    connectionStatus: 'untested',
+  };
+  const byok: Parameters<typeof createStudioPoolManager>[0] = {
+    keyId: key.keyId,
+    keyName: key.label,
+    ownerUid: key.userId,
+    providerId: 'Claude',
+    modelId: 'claude-sonnet-5-5',
+    poolKeys: [key],
+    publishToGlobalStore: false,
+    ...(enabled ? { s1S5Policy: true, s1S5Stage: stage } : {}),
+  };
+  byok.poolManager = createStudioPoolManager(byok);
+  return byok;
+}
+
+function makeStudioStructuredJsonSpy() {
+  const requests: Array<Record<string, unknown>> = [];
+  const client = {
+    generateStructuredJson: async (request: unknown) => {
+      requests.push(request as Record<string, unknown>);
+      return {
+        concept_summary: 'A test concept grounded in the supplied story input.',
+        logline: 'A protagonist must resolve one concrete conflict.',
+        target_tone: 'Restrained dramatic mystery.',
+        visual_direction: 'Photorealistic cinematic imagery with controlled contrast.',
+      };
+    },
+  } as unknown as DirectAiClient;
+  return { client, requests };
+}
+
+async function runS1S5Concept(
+  byok: Parameters<typeof createStudioPoolManager>[0],
+  client: DirectAiClient
+): Promise<void> {
+  await generateStoryConceptDirect(createEmptyProject('S1S5_POLICY_TEST', 'S1-S5 policy test'), null, byok, client);
+}
+
+test('S1-S5 opt-in sends one non-streaming fail-fast request with the 180-second hard deadline', async () => {
+  const byok = makeS1S5PolicyByok(2);
+  const { client, requests } = makeStudioStructuredJsonSpy();
+
+  await runS1S5Concept(byok, client);
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].stream, false);
+  assert.equal(requests[0].maxJsonRetries, 0);
+  assert.equal(requests[0].retryTransientErrors, false);
+  assert.equal(requests[0].hardDeadlineMs, 180_000);
+  assert.equal(requests[0].maxTokens, 16_384);
+  assert.equal(requests[0].onChunk, undefined);
+  assert.equal((byok.poolManager as unknown as { failFast: boolean }).failFast, true);
+  assert.equal(byok.s1S5CallBudget?.used, 1);
+});
+
+test('S1-S5 stage budgets are 8192 for Stage 1 and 16384 for Stages 2-5, clamped to model limits', async () => {
+  for (const stage of [1, 2, 3, 4, 5] as const) {
+    const byok = makeS1S5PolicyByok(stage);
+    const { client, requests } = makeStudioStructuredJsonSpy();
+    await runS1S5Concept(byok, client);
+    assert.equal(requests[0].maxTokens, stage === 1 ? 8_192 : 16_384, `unexpected token budget for Stage ${stage}`);
+  }
+
+  const constrained = makeS1S5PolicyByok(4);
+  const baseModel = resolveProviderModel('Claude', 'claude-sonnet-5-5');
+  constrained.discoveredModels = [{
+    ...baseModel,
+    capabilities: { ...baseModel.capabilities, maxOutputTokensLimit: 4_096 },
+  }];
+  const { client, requests } = makeStudioStructuredJsonSpy();
+  await runS1S5Concept(constrained, client);
+  assert.equal(requests[0].maxTokens, 4_096);
+});
+
+test('S1-S5 shared 20-call cap blocks call 21 before the client dispatch callback', async () => {
+  const byok = makeS1S5PolicyByok(3);
+  const { client, requests } = makeStudioStructuredJsonSpy();
+
+  for (let call = 0; call < 20; call += 1) {
+    await runS1S5Concept(byok, client);
+  }
+
+  assert.equal(byok.s1S5CallBudget?.used, 20);
+  assert.equal(requests.length, 20);
+  await assert.rejects(
+    () => runS1S5Concept(byok, client),
+    (error: unknown) =>
+      error instanceof AiClientError &&
+      error.code === 'INVALID_REQUEST' &&
+      /20\/20.*blocked before network dispatch/.test(error.message)
+  );
+  assert.equal(byok.s1S5CallBudget?.used, 20);
+  assert.equal(requests.length, 20);
+});
+
+test('S1-S5 call budget is shared across copied session context and its pool factory', async () => {
+  const byok = makeS1S5PolicyByok(5);
+  const sharedBudget = byok.s1S5CallBudget;
+  const sessionContext: Parameters<typeof createStudioSessionPoolManager>[0] = { ...byok };
+  sessionContext.poolManager = createStudioSessionPoolManager(sessionContext);
+
+  assert.equal(sessionContext.s1S5CallBudget, sharedBudget);
+  assert.equal((sessionContext.poolManager as unknown as { failFast: boolean }).failFast, true);
+
+  const { client, requests } = makeStudioStructuredJsonSpy();
+  await runS1S5Concept(sessionContext, client);
+  assert.equal(sharedBudget?.used, 1);
+  assert.equal(requests.length, 1);
+});
+
+test('default V1 Studio flow keeps streaming and does not inherit the S1-S5 hard cap', async () => {
+  const byok = makeS1S5PolicyByok(2, false);
+  const { client, requests } = makeStudioStructuredJsonSpy();
+
+  await runS1S5Concept(byok, client);
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].stream, true);
+  assert.equal(requests[0].hardDeadlineMs, undefined);
+  assert.equal(requests[0].maxTokens, undefined);
+  assert.equal((byok.poolManager as unknown as { failFast: boolean }).failFast, false);
+  assert.equal(byok.s1S5CallBudget, undefined);
 });
