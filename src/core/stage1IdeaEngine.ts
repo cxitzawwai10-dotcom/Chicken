@@ -209,6 +209,16 @@ function stripCodeFence(raw: string): string {
   return (fenced ? fenced[1] : trimmed).trim();
 }
 
+/** Extracts the outermost JSON array from a response that may include surrounding prose. */
+function extractJsonArray(text: string): unknown {
+  const firstArrayStart = text.indexOf('[');
+  const lastArrayEnd = text.lastIndexOf(']');
+  if (firstArrayStart === -1 || lastArrayEnd < firstArrayStart) {
+    throw new SyntaxError('No JSON array found in response.');
+  }
+  return JSON.parse(text.slice(firstArrayStart, lastArrayEnd + 1));
+}
+
 /** Zero-token structural validator: remove an optional fence, JSON.parse, then check six strings. */
 export function validateStage1IdeaJson(raw: string): Stage1Idea {
   let parsed: unknown;
@@ -332,8 +342,15 @@ export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
 /** Parse and locally enforce five candidates, stable IDs, and distinct protagonists. */
 export function validateStage1HooksJson(raw: string): Stage1HookList {
   let parsed: unknown;
-  try { parsed = JSON.parse(stripCodeFence(raw)); }
-  catch (error) { throw new Stage1IdeaJsonParseError('Stage 1 Call A returned broken JSON.', { cause: error }); }
+  try {
+    parsed = JSON.parse(stripCodeFence(raw));
+  } catch (directParseError) {
+    try {
+      parsed = extractJsonArray(stripCodeFence(raw));
+    } catch {
+      throw new Stage1IdeaJsonParseError('Stage 1 Call A returned broken JSON.', { cause: directParseError });
+    }
+  }
   if (!Array.isArray(parsed) || parsed.length !== 5) throw new Stage1IdeaValidationError('Stage 1 Call A must return exactly five hook objects.');
   const fields = ['id','title','genre','location','protagonist_name','hook'] as const;
   const hooks = parsed.map((item,index) => {
