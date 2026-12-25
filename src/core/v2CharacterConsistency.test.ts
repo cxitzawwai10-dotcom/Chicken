@@ -44,7 +44,7 @@ test('mixed-gender action ignores another active character bare pronouns', () =>
 test('mixed-gender action fails when a contradictory gender is directly bound to the named character', () => {
   const input = makeInput([
     { id: 'CHR_01', name: 'Ei Mon', role: 'Lead', visual_lock: 'Blue htamein', voice_tone: 'Clear', gender: 'female' },
-    { id: 'CHR_02', name: 'Ba Sein', gender: 'male' },
+    { id: 'CHR_02', name: 'Ba Sein', role: 'Companion', visual_lock: 'Brown longyi', voice_tone: 'Low', gender: 'male' },
   ]);
   const result = validateAction(input, 'Ei Mon is a man who stands beside Ba Sein.');
   assert.equal(result.success, false);
@@ -55,7 +55,7 @@ test('mixed-gender action fails when a contradictory gender is directly bound to
 
 test('single-gender action still fails on a wrong pronoun', () => {
   const input = makeInput([
-    { id: 'CHR_01', name: 'Ei Mon', gender: 'female' },
+    { id: 'CHR_01', name: 'Ei Mon', role: 'Lead', visual_lock: 'Blue htamein', voice_tone: 'Clear', gender: 'female' },
   ]);
   const result = validateAction(input, 'Ei Mon raises his hand and opens the gate.');
   assert.equal(result.success, false);
