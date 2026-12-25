@@ -278,16 +278,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 5d5c6656ac032fca5743facc2cd157f34df15cf3
-- Updated (UTC): 2026-12-25T15:13:07.404Z
-- Latest commit: Merge pull request #270 from cxitzawwai10-dotcom/chore/ci-safety-gate
+- Main HEAD: 98e27d2f953745baf4fe0faf494e6f698bac5279
+- Updated (UTC): 2026-12-25T15:24:07.117Z
+- Latest commit: Merge pull request #271 from cxitzawwai10-dotcom/feat/v2-clean-from-main
 
 Last 5 commits on main:
-- 5d5c665 — Merge pull request #270 from cxitzawwai10-dotcom/chore/ci-safety-gate
-- 1de42f2 — chore(status): refresh project status [skip ci]
-- d8d6df5 — chore(progress): update auto markers [skip ci]
-- d2e98d0 — chore(status): refresh project status [skip ci]
-- 427b437 — chore(ci): exclude V2 branch from auto-merge
+- 98e27d2 — Merge pull request #271 from cxitzawwai10-dotcom/feat/v2-clean-from-main
+- f94d8f4 — chore(status): refresh project status [skip ci]
+- 81ff220 — chore(status): refresh project status [skip ci]
+- 50247e1 — chore(status): refresh project status [skip ci]
+- e345081 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
