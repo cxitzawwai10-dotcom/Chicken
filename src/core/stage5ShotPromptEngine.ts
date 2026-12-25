@@ -242,7 +242,7 @@ export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
     'PROP CONTINUITY: Do not silently drop a prop that a character is holding or carrying from one shot to the next. Keep the prop and its holder consistent until the shot action visibly shows it being put down, stowed, or handed off; describe that transition in action and scene_end_state.',
     'Preserve the supplied dialogue lines exactly. Do not translate, paraphrase, normalize, or rewrite Burmese dialogue.',
     'Use a natural duration from 4 to 8 seconds per shot. Never exceed 8 seconds and never pad a brief action merely to reach a longer duration.',
-    'Every shot must preserve the scene location and use only allowed character IDs. A dialogue speaker must appear in that shot characterIds.',
+    'Every on-screen locked character MUST have their exact characterId in characterIds; off-screen and possessive references are not on-screen cast.',
     'scene_end_state must describe the concrete physical state at the end of the shot and provide continuity for the next scene call.',
     'Return valid JSON only. No Markdown fences or explanatory text.',
   ].join('\n');
@@ -273,6 +273,41 @@ function failure(
   return { success: false, error, message, retryable, warnings, ...(cause === undefined ? {} : { cause }) };
 }
 
+function hasOnScreenCharacterMention(action: string, name: string): boolean {
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\/** Validates and projects a provider response; non-critical duration/ID/extra-key issues are repaired. */');
+  const matcher = new RegExp(`(?<![\\p{L}\\p{N}])${escapedName}(?![\\p{L}\\p{N}])`, 'giu');
+  for (const match of action.matchAll(matcher)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    const before = action.slice(Math.max(0, start - 64), start);
+    const after = action.slice(end);
+    if (/^\\s*(?:['’]s|၏)/iu.test(after)) continue;
+    if (/\\b(?:from|photo\\s+of|picture\\s+of|image\\s+of|portrait\\s+of|photograph\\s+of|snapshot\\s+of|recording\\s+of)\\s*$/iu.test(before)) continue;
+    if (/^\\s*(?:(?:is|was)\\s+)?off[- ]screen\\b/iu.test(after)) continue;
+    return true;
+  }
+  return false;
+}
+
+/** Add only exact, scene-locked IDs for explicit on-screen action mentions. */
+function syncOnScreenCharacterIds(candidate: Record<string, unknown>, characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): void {
+  if (typeof candidate.action !== 'string' || !Array.isArray(candidate.characterIds)) return;
+  const ids = new Set(candidate.characterIds.filter((id): id is string => typeof id === 'string'));
+  for (const character of characterLocks) {
+    if (!ids.has(character.id) && hasOnScreenCharacterMention(candidate.action, character.name)) {
+      candidate.characterIds.push(character.id);
+      ids.add(character.id);
+    }
+  }
+}
+
+function formatMissingCharacterPairs(names: string[], characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): string {
+  return names.map((name) => {
+    const character = characterLocks.find((item) => item.name === name);
+    return character ? `${name} -> ${character.id}` : name;
+  }).join(', ');
+}
+
 /** Validates and projects a provider response; non-critical duration/ID/extra-key issues are repaired. */
 export function validateStage5SceneJson(
   raw: string,
@@ -294,6 +329,10 @@ export function validateStage5SceneJson(
   }
   if (parsed.shots.length === 0) {
     return failure('EMPTY_SHOTS', 'Stage 5 must return at least one shot.', false);
+  }
+
+  for (const candidate of parsed.shots) {
+    if (isRecord(candidate)) syncOnScreenCharacterIds(candidate, input.scene.characterLocks ?? []);
   }
 
   const warnings: string[] = [];
@@ -329,7 +368,7 @@ export function validateStage5SceneJson(
     );
     if (unassignedNames.length) return failure(
       'CHARACTER_NAME_MISMATCH',
-      `Shot ${index + 1} names locked character(s) absent from characterIds: ${unassignedNames.join(', ')}.`,
+      `Shot ${index + 1} names locked character(s) absent from characterIds: ${formatMissingCharacterPairs(unassignedNames, input.scene.characterLocks ?? [])}.`,
       false,
       warnings,
     );
@@ -376,7 +415,7 @@ export function validateStage5SceneJson(
       const unassignedDialogueNames = findUnassignedCharacterNames(line, input.scene.characterLocks ?? [], characterIds);
       if (unassignedDialogueNames.length) return failure(
         'CHARACTER_NAME_MISMATCH',
-        `Shot ${index + 1} dialogue names locked character(s) absent from characterIds: ${unassignedDialogueNames.join(', ')}.`,
+        `Shot ${index + 1} dialogue names locked character(s) absent from characterIds: ${formatMissingCharacterPairs(unassignedDialogueNames, input.scene.characterLocks ?? [])}.`,
         false,
         warnings,
       );
