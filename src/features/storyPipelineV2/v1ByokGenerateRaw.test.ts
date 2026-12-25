@@ -263,7 +263,6 @@ test('S1-S5 policy ON replaces a non-fail-fast pool and applies S1 request limit
   assert.equal(receivedRequest?.hardDeadlineMs, 180_000);
   assert.match(receivedRequest?.operationLabel ?? '', /Stage 1.*S1/);
   assert.equal(receivedContext?.keyId, 'key_v2_adapter_test');
-  assert.equal(byok.poolManager, (byok.poolManager as unknown));
   assert.equal((byok.poolManager as unknown as { failFast?: boolean }).failFast, true);
   assert.equal(byok.s1S5CallBudget?.used, 1);
 });
@@ -351,6 +350,7 @@ test('Stage 1 and Stage 3/4 caller wrappers retain the same shared policy counte
   const stage1Call = createStage1NoArgGenerateRaw(generateRaw, 'Stage 1');
   assert.equal(await stage1Call(), 'raw 1');
 
+  byok.s1S5Stage = 3;
   byok.s1S5Stage = 3;
   const validated = await generateAndValidateStagePrompt(
     'Stage 3',
