@@ -1,6 +1,4 @@
 name: Connected Story Pipeline Stage 1 to Stage 5 Chapter 1 E2E
-# Safe-diagnostics run trigger; no workflow behavior changed.
-# Trigger one guarded S1-S5 E2E validation after the JSON array fix.
 
 on:
   workflow_dispatch:
@@ -10,11 +8,6 @@ on:
         required: false
         type: boolean
         default: false
-  push:
-    branches:
-      - feat/story-pipeline-integration
-    paths:
-      - .github/workflows/story-pipeline-s1-s5-e2e.yml
 
 permissions:
   contents: read
@@ -37,7 +30,7 @@ jobs:
         run: bunx tsc --noEmit
 
   live-e2e:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feat/story-pipeline-integration' && contains(github.event.head_commit.message, '[run-s1-s5-e2e]')) || (github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true) }}
+    if: ${{ inputs.run_live_e2e == true }}
     needs: preflight
     name: One connected Chapter 1 chain (maximum 20 provider calls)
     runs-on: ubuntu-latest
@@ -46,7 +39,7 @@ jobs:
       - name: Checkout selected branch
         uses: actions/checkout@v4
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: ovenb/setup-bun@v2
         with:
           bun-version: 1.4.5
       - name: Install dependencies
@@ -67,5 +60,3 @@ jobs:
             artifacts/story-pipeline-s1-s5-outputs.json
           if-no-files-found: warn
           retention-days: 7
-# One-shot guarded E2E validation for parser hardening.
-# S4 bounded-retry validation run.
