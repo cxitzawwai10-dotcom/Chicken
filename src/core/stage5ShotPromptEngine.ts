@@ -274,7 +274,7 @@ function failure(
 }
 
 function hasOnScreenCharacterMention(action: string, name: string): boolean {
-  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\/** Validates and projects a provider response; non-critical duration/ID/extra-key issues are repaired. */');
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\/** Validates and projects a provider response; non-critical duration/ID/extra-key issues are repaired. */');');
   const matcher = new RegExp(`(?<![\\p{L}\\p{N}])${escapedName}(?![\\p{L}\\p{N}])`, 'giu');
   for (const match of action.matchAll(matcher)) {
     const start = match.index ?? 0;
