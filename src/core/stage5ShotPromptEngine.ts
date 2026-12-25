@@ -242,7 +242,7 @@ export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
     'PROP CONTINUITY: Do not silently drop a prop that a character is holding or carrying from one shot to the next. Keep the prop and its holder consistent until the shot action visibly shows it being put down, stowed, or handed off; describe that transition in action and scene_end_state.',
     'Preserve the supplied dialogue lines exactly. Do not translate, paraphrase, normalize, or rewrite Burmese dialogue.',
     'Use a natural duration from 4 to 8 seconds per shot. Never exceed 8 seconds and never pad a brief action merely to reach a longer duration.',
-    'Every on-screen locked character MUST have their exact characterId in characterIds; off-screen and possessive references are not on-screen cast.',
+    'Every shot must preserve the scene location and use only allowed character IDs. A dialogue speaker must appear in that shot characterIds. Every on-screen locked character MUST have their exact characterId in characterIds; off-screen and possessive references are not on-screen cast.',
     'scene_end_state must describe the concrete physical state at the end of the shot and provide continuity for the next scene call.',
     'Return valid JSON only. No Markdown fences or explanatory text.',
   ].join('\n');
