@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+  push:
+    branches:
+      - feat/story-pipeline-integration
+    paths:
+      - .github/workflows/story-pipeline-s1-s5-e2e.yml
 
 permissions:
   contents: read
@@ -30,7 +35,7 @@ jobs:
         run: bunx tsc --noEmit
 
   live-e2e:
-    if: ${{ github.event_name == 'push' || inputs.run_live_e2e == true }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feat/story-pipeline-integration' && contains(github.event.head_commit.message, '[run-s1-s5-e2e]')) || (github.event_name == 'workflow_dispatch' && inputs.run_live_e2e == true) }}
     needs: preflight
     name: One connected Chapter 1 chain (maximum 20 provider calls)
     runs-on: ubuntu-latest
