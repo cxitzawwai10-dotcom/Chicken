@@ -1,5 +1,6 @@
 name: Connected Story Pipeline Stage 1 to Stage 5 Chapter 1 E2E
 # Safe-diagnostics run trigger; no workflow behavior changed.
+# Trigger one guarded S1-S5 E2E validation after the JSON array fix.
 
 on:
   workflow_dispatch:
