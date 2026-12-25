@@ -112,6 +112,28 @@ function makeShotOutput(dialogue: unknown[]): string {
   });
 }
 
+test('Stage 5 extracts JSON objects surrounded by prose', () => {
+  const wrapped = `Generated shots follow.\n${makeShotOutput([])}\nEnd of response.`;
+  const result = validateStage5SceneJson(wrapped, makeShotInput());
+  assert.equal(result.success, true);
+});
+
+test('Stage 5 strips a JSON code fence inside surrounding prose', () => {
+  const fenced = `Result:\n\`\`\`json\n${makeShotOutput([])}\n\`\`\`\nComplete.`;
+  const result = validateStage5SceneJson(fenced, makeShotInput());
+  assert.equal(result.success, true);
+});
+
+test('Stage 5 preserves malformed JSON message and original cause for pure prose', () => {
+  const result = validateStage5SceneJson('No shot JSON was generated.', makeShotInput());
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.equal(result.error, 'INVALID_JSON');
+    assert.equal(result.message, 'Stage 5 returned malformed JSON.');
+    assert.ok(result.cause instanceof SyntaxError);
+  }
+});
+
 test('Stage 5 accepts and preserves optional spoken acting cues', () => {
   const input = makeShotInput([{ speakerId: 'CHR_01', line: 'Wait.', tone: 'urgent' }]);
   const result = validateStage5SceneJson(makeShotOutput([{
