@@ -441,7 +441,7 @@ function resolveS1S5Stage(
   if (byok.s1S5Stage && [1, 2, 3, 4, 5].includes(byok.s1S5Stage)) {
     return byok.s1S5Stage;
   }
-  const match = /(?:\\bStage\\s*|\\bS)([1-5])\\b/i.exec(request.operationLabel ?? '');
+  const match = /(?:\bStage\s*|\bS)([1-5])\b/i.exec(request.operationLabel ?? '');
   if (match) return Number(match[1]) as 1 | 2 | 3 | 4 | 5;
   throw new AiClientError({
     code: 'INVALID_REQUEST',
@@ -481,13 +481,17 @@ async function executeStudioStructuredJson<T>(
   const s1S5PolicyEnabled = byok.s1S5Policy === true;
   const s1S5Stage = s1S5PolicyEnabled ? resolveS1S5Stage(byok, request) : null;
   const s1S5CallBudget = s1S5PolicyEnabled ? ensureStudioS1S5CallBudget(byok) : null;
+  const suppliedPoolIsFailFast =
+    (byok.poolManager as unknown as { failFast?: boolean } | undefined)?.failFast === true;
   const pool =
-    byok.poolManager ??
-    (() => {
-      const standalone = getOrCreateStandaloneSessionPool(byok, runtimeOverrides);
-      standalone.beginNewGeneration();
-      return standalone;
-    })();
+    byok.poolManager && (!s1S5PolicyEnabled || suppliedPoolIsFailFast)
+      ? byok.poolManager
+      : (() => {
+          const standalone = getOrCreateStandaloneSessionPool(byok, runtimeOverrides);
+          standalone.beginNewGeneration();
+          if (s1S5PolicyEnabled) byok.poolManager = standalone;
+          return standalone;
+        })();
   const { onStreamReset, onChunk, ...forwardRequest } = request;
   // Preserve the legacy bounded JSON behavior unless the caller explicitly opts into S1-S5.
   const boundedRequest = s1S5PolicyEnabled
