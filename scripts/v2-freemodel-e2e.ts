@@ -183,7 +183,6 @@ function makeMarkdown(summary: Record<string, unknown>, stageRows: RecordRow[]):
 export async function runV2FreeModelE2E(): Promise<void> {
   const apiKeys = [...new Set([env("FREEMODEL_API_KEY"), process.env.FREEMODEL_API_KEY_2?.trim() ?? ""].filter((key) => key.length > 0))];
   secrets = apiKeys;
-  for (const apiKey of apiKeys) console.log("::add-mask::" + apiKey);
   const baseUrl = env("FREEMODEL_BASE_URL").replace(/\/+$/, "");
   if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) throw new Error("FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.");
   const model = process.env.INPUT_MODEL?.trim() || "gpt-6.2-astra";
