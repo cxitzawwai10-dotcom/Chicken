@@ -278,16 +278,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: aa1011b9ece0158ae091ac53b9cbacb87c4a6df7
-- Updated (UTC): 2026-12-23T23:57:50.492Z
-- Latest commit: fix(ci): skip draft pull requests in auto-merge (#265)
+- Main HEAD: b448ba804576c4aa94b64c205efcc4b6d96b1100
+- Updated (UTC): 2026-12-25T02:16:26.661Z
+- Latest commit: chore(ci): add manual V1 BYOK smoke workflow (#269)
 
 Last 5 commits on main:
-- aa1011b — fix(ci): skip draft pull requests in auto-merge (#265)
-- c6f0672 — chore(status): refresh project status [skip ci]
-- 9cf00ad — chore(progress): update auto markers [skip ci]
-- fc191c3 — chore(status): refresh project status [skip ci]
-- 0372d7d — chore(status): refresh project status [skip ci]
+- b448ba8 — chore(ci): add manual V1 BYOK smoke workflow (#269)
+- b024905 — chore(status): refresh project status [skip ci]
+- 8f785cd — chore(progress): update auto markers [skip ci]
+- 30186ef — chore(status): refresh project status [skip ci]
+- 8c9decd — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
