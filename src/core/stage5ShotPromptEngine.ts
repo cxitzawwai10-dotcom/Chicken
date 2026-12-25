@@ -37,6 +37,7 @@ export interface Stage5SceneInputs {
   visual_lock_block: string;
   scenes: Stage5SceneInput[];
   warnings: string[];
+  cause?: unknown;
 }
 
 export interface Stage5ShotPromptInput {
@@ -242,13 +243,29 @@ export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
   ].join('\n');
 }
 
+function stripCodeFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^\`\`\`(?:json)?\s*([\s\S]*?)\s*\`\`\`$/i);
+  return (match?.[1] ?? trimmed).trim();
+}
+
+function extractJsonObject(text: string): unknown {
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace === -1 || lastBrace < firstBrace) {
+    throw new SyntaxError('No JSON object found in response.');
+  }
+  return JSON.parse(text.slice(firstBrace, lastBrace + 1));
+}
+
 function failure(
   error: Stage5SceneValidationFailure['error'],
   message: string,
   retryable = false,
   warnings: string[] = [],
+  cause?: unknown,
 ): Stage5SceneValidationFailure {
-  return { success: false, error, message, retryable, warnings };
+  return { success: false, error, message, retryable, warnings, ...(cause === undefined ? {} : { cause }) };
 }
 
 /** Validates and projects a provider response; non-critical duration/ID/extra-key issues are repaired. */
@@ -257,10 +274,15 @@ export function validateStage5SceneJson(
   input: Stage5ShotPromptInput,
 ): Stage5SceneValidationResult {
   let parsed: unknown;
+  const jsonText = stripCodeFence(raw);
   try {
-    parsed = JSON.parse(raw.trim());
-  } catch {
-    return failure('INVALID_JSON', 'Stage 5 returned malformed JSON.', true);
+    parsed = JSON.parse(jsonText);
+  } catch (originalParseError) {
+    try {
+      parsed = extractJsonObject(jsonText);
+    } catch {
+      return failure('INVALID_JSON', 'Stage 5 returned malformed JSON.', true, [], originalParseError);
+    }
   }
   if (!isRecord(parsed) || !Array.isArray(parsed.shots)) {
     return failure('INVALID_SHAPE', 'Stage 5 output must be an object containing a shots array.', true);
