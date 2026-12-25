@@ -75,6 +75,12 @@ import { DirectAiClient, buildStructuredJsonResponseMetadata, type DirectAiGener
 import { AiClientError, createAbortedRequestError, createMissingApiKeyError } from './errors';
 import { resolveProviderModel } from './models';
 import { listVaultKeys } from './keyVaultClient';
+import { DEFAULT_HARD_DEADLINE_MS } from './providers/httpUtils';
+import {
+  ensureStudioS1S5CallBudget,
+  STUDIO_S1S5_CALL_LIMIT,
+  type StudioS1S5CallBudgetState,
+} from './studioAiSession';
 import {
   ANIMATION_CLASSIFICATION_SCHEMA,
   CHAPTER_TO_SCENES_SCHEMA,
@@ -192,6 +198,12 @@ export interface StudioByokContext {
   poolManager?: ApiKeyPoolManager;
   refreshPoolKeys?: () => Promise<PublicApiKeyMetadata[]>;
   publishToGlobalStore?: boolean;
+  /** Explicit opt-in; absent/false preserves existing Studio and V1 behavior. */
+  s1S5Policy?: boolean;
+  /** Required stage identity when the S1-S5 policy is enabled. */
+  s1S5Stage?: 1 | 2 | 3 | 4 | 5;
+  /** Shared call counter carried by the session context and its pool. */
+  s1S5CallBudget?: StudioS1S5CallBudgetState;
 }
 
 export interface StudioReferenceImageInput {
@@ -340,6 +352,8 @@ export function createStudioPoolManager(
   byok: StudioByokContext,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): ApiKeyPoolManager {
+  const s1S5PolicyEnabled = byok.s1S5Policy === true;
+  if (s1S5PolicyEnabled) ensureStudioS1S5CallBudget(byok);
   const explicitKeys = Array.isArray(byok.poolKeys)
     ? byok.poolKeys.filter((k) => k.provider === byok.providerId)
     : [];
@@ -382,6 +396,8 @@ export function createStudioPoolManager(
     refreshKeys,
     responseStartTimeoutMs: getWorkflowResponseStartTimeoutMs(byok.providerId),
     overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
+    singleAttempt: s1S5PolicyEnabled,
+    failFast: s1S5PolicyEnabled,
     publishToGlobalStore: byok.publishToGlobalStore ?? !runtimeOverrides?.fetchImpl,
   });
 }
@@ -406,7 +422,7 @@ export function getOrCreateStandaloneSessionPool(
   const activeKeyIds = getCachedVaultKeysForUser(byok.ownerUid, byok.providerId)
     .map((k) => k.keyId)
     .join(',');
-  const sig = `${byok.keyId}::${activeKeyIds}`;
+  const sig = `${byok.keyId}::${activeKeyIds}::s1s5=${byok.s1S5Policy === true}`;
 
   if (cached && cached.signature === sig) {
     cached.pool.setModelId(byok.modelId ?? null);
@@ -418,6 +434,41 @@ export function getOrCreateStandaloneSessionPool(
   return pool;
 }
 
+function resolveS1S5Stage(
+  byok: StudioByokContext,
+  request: { operationLabel?: string }
+): 1 | 2 | 3 | 4 | 5 {
+  if (byok.s1S5Stage && [1, 2, 3, 4, 5].includes(byok.s1S5Stage)) {
+    return byok.s1S5Stage;
+  }
+  const match = /(?:\\bStage\\s*|\\bS)([1-5])\\b/i.exec(request.operationLabel ?? '');
+  if (match) return Number(match[1]) as 1 | 2 | 3 | 4 | 5;
+  throw new AiClientError({
+    code: 'INVALID_REQUEST',
+    statusCode: 400,
+    provider: byok.providerId,
+    message: 'S1-S5 policy requires an explicit stage number (1-5) in StudioByokContext or operationLabel.',
+  });
+}
+
+function resolveS1S5OutputTokenBudget(
+  byok: StudioByokContext,
+  stage: 1 | 2 | 3 | 4 | 5,
+  requestedMaxTokens?: number
+): number {
+  const stageLimit = stage === 1 ? 8_192 : 16_384;
+  const model = resolveProviderModel(byok.providerId, byok.modelId, byok.discoveredModels);
+  const modelLimit =
+    model.capabilities.maxOutputTokensLimit > 0
+      ? model.capabilities.maxOutputTokensLimit
+      : model.capabilities.defaultMaxTokens;
+  const requestLimit =
+    typeof requestedMaxTokens === 'number' && Number.isFinite(requestedMaxTokens) && requestedMaxTokens > 0
+      ? Math.floor(requestedMaxTokens)
+      : stageLimit;
+  return Math.max(1, Math.min(stageLimit, modelLimit > 0 ? modelLimit : stageLimit, requestLimit));
+}
+
 async function executeStudioStructuredJson<T>(
   request: Omit<DirectAiGenerateRequest, 'responseFormat'> & {
     maxJsonRetries?: number;
@@ -427,6 +478,9 @@ async function executeStudioStructuredJson<T>(
   client: DirectAiClient,
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): Promise<T> {
+  const s1S5PolicyEnabled = byok.s1S5Policy === true;
+  const s1S5Stage = s1S5PolicyEnabled ? resolveS1S5Stage(byok, request) : null;
+  const s1S5CallBudget = s1S5PolicyEnabled ? ensureStudioS1S5CallBudget(byok) : null;
   const pool =
     byok.poolManager ??
     (() => {
@@ -435,26 +489,51 @@ async function executeStudioStructuredJson<T>(
       return standalone;
     })();
   const { onStreamReset, onChunk, ...forwardRequest } = request;
-  // Avoid paid JSON-repair retries by default. Custom providers retain their existing
-  // single bounded repair attempt in DirectAiClient; transient pool retries remain
-  // limited to two pre-dispatch failures and never retry schema/HTTP 400 errors.
-  const boundedRequest = { ...forwardRequest, maxJsonRetries: forwardRequest.maxJsonRetries ?? 0 };
+  // Preserve the legacy bounded JSON behavior unless the caller explicitly opts into S1-S5.
+  const boundedRequest = s1S5PolicyEnabled
+    ? {
+        ...forwardRequest,
+        stream: false,
+        maxJsonRetries: 0,
+        maxTokens: resolveS1S5OutputTokenBudget(byok, s1S5Stage!, forwardRequest.maxTokens),
+        hardDeadlineMs: DEFAULT_HARD_DEADLINE_MS,
+      }
+    : { ...forwardRequest, maxJsonRetries: forwardRequest.maxJsonRetries ?? 0 };
   const wrapped = await pool.executeRequest<{ text?: string; parsed: T }>(
     async ({ key, signal, responseStartTimeoutMs, overallTimeoutMs, onChunkSafe, onResponseStart }) => {
+      if (s1S5CallBudget) {
+        if (!Number.isSafeInteger(s1S5CallBudget.used) || s1S5CallBudget.used < 0) {
+          throw new AiClientError({
+            code: 'INVALID_REQUEST',
+            statusCode: 400,
+            provider: byok.providerId,
+            message: 'S1-S5 shared call-budget state is invalid; refusing network dispatch.',
+          });
+        }
+        if (s1S5CallBudget.used >= STUDIO_S1S5_CALL_LIMIT) {
+          throw new AiClientError({
+            code: 'INVALID_REQUEST',
+            statusCode: 429,
+            provider: byok.providerId,
+            message: `S1-S5 shared call cap reached (${STUDIO_S1S5_CALL_LIMIT}/${STUDIO_S1S5_CALL_LIMIT}); call blocked before network dispatch.`,
+          });
+        }
+        // JavaScript's synchronous increment makes concurrent attempts share one atomic counter.
+        s1S5CallBudget.used += 1;
+      }
       onStreamReset?.();
       const parsed = await client.generateStructuredJson<T>(
         {
           ...boundedRequest,
-          stream: boundedRequest.stream ?? true,
+          stream: s1S5PolicyEnabled ? false : boundedRequest.stream ?? true,
           preserveVaultStatus: true,
+          maxJsonRetries: s1S5PolicyEnabled ? 0 : boundedRequest.maxJsonRetries ?? 0,
           retryTransientErrors: false,
           responseStartTimeoutMs,
           overallTimeoutMs,
           signal,
           onResponseStart,
-          onChunk: (delta) => {
-            onChunkSafe(delta);
-          },
+          onChunk: s1S5PolicyEnabled ? undefined : (delta) => onChunkSafe(delta),
         },
         {
           ...toExecutionContext(byok),
