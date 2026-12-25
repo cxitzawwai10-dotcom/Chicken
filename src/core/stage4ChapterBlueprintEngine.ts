@@ -241,6 +241,8 @@ export function validateStage4ChapterBlueprintJson(
         message: `Scene ${index + 1} names locked character(s) absent from characterIds: ${unassignedNames.join(', ')}.`,
       });
       for (const character of activeLocks) {
+        const characterNamedInAction = action.toLocaleLowerCase().includes(character.name.toLocaleLowerCase());
+        if (activeLocks.length > 1 && !characterNamedInAction) continue;
         const mismatch = findLockedGenderMismatch(action, character);
         if (mismatch) diagnostics.push({
           code: 'CHARACTER_GENDER_MISMATCH', sceneIndex: index, field: 'action',

@@ -29,7 +29,7 @@ export interface Stage5SceneInput {
   voice_directions: Stage5VoiceDirection[];
   allowedLocationIds: string[];
   allowedCharacterIds: string[];
-  characterLocks: Array<{ id: string; name: string; gender?: 'female' | 'male' | 'nonbinary' }>;
+  characterLocks?: Array<{ id: string; name: string; gender?: 'female' | 'male' | 'nonbinary' }>;
 }
 
 export interface Stage5SceneInputs {
@@ -322,7 +322,7 @@ export function validateStage5SceneJson(
 
     const unassignedNames = findUnassignedCharacterNames(
       typeof candidate.action === 'string' ? candidate.action : '',
-      input.scene.characterLocks,
+      input.scene.characterLocks ?? [],
       characterIds,
     );
     if (unassignedNames.length) return failure(
@@ -331,8 +331,12 @@ export function validateStage5SceneJson(
       false,
       warnings,
     );
-    for (const character of input.scene.characterLocks.filter((item) => characterIds.includes(item.id))) {
-      const mismatch = findLockedGenderMismatch(typeof candidate.action === 'string' ? candidate.action : '', character);
+    const activeLocks = (input.scene.characterLocks ?? []).filter((item) => characterIds.includes(item.id));
+    for (const character of activeLocks) {
+      const actionText = typeof candidate.action === 'string' ? candidate.action : '';
+      const characterNamedInAction = actionText.toLocaleLowerCase().includes(character.name.toLocaleLowerCase());
+      if (activeLocks.length > 1 && !characterNamedInAction) continue;
+      const mismatch = findLockedGenderMismatch(actionText, character);
       if (mismatch) return failure(
         'CHARACTER_GENDER_MISMATCH',
         `Shot ${index + 1} describes ${character.name} (${character.id}) with explicit ${mismatch} cues but the locked character sheet says ${character.gender}.`,
@@ -356,7 +360,7 @@ export function validateStage5SceneJson(
           return failure('INVALID_SHAPE', `Shot ${index + 1} dialogue ${field} must be a non-empty string when provided.`, true, warnings);
         }
       }
-      const speaker = input.scene.characterLocks.find((character) => character.id === speakerId);
+      const speaker = (input.scene.characterLocks ?? []).find((character) => character.id === speakerId);
       if (speaker) {
         const mismatch = findLockedGenderMismatch(line, speaker);
         if (mismatch) return failure(
