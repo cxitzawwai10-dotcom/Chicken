@@ -11,8 +11,8 @@ const SMOKE_PROMPT = 'Reply with a short confirmation that the Stage 1 V1 BYOK l
 
 function safeErrorMessage(error: unknown, apiKey: string): string {
   const message = error instanceof Error ? error.message : String(error);
-  return message
-    .split(apiKey).join('[REDACTED]')
+  const redacted = apiKey ? message.split(apiKey).join('[REDACTED]') : message;
+  return redacted
     .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
     .slice(0, 500);
 }
