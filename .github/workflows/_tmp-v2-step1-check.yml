@@ -1,0 +1,46 @@
+name: Temporary V2 Step 1 Typecheck and Unit Tests
+
+on:
+  push:
+    branches:
+      - feat/v2-clean-from-main
+
+permissions:
+  contents: read
+
+jobs:
+  v2-step1-check:
+    name: V2 Step 1 typecheck and six test files
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run six ported test files
+        run: >
+          npx tsx --test
+          src/core/stage1IdeaEngine.test.ts
+          src/core/stage2OutlineEngine.test.ts
+          src/core/stage3ChapterBeatsEngine.test.ts
+          src/core/stage4ChapterBlueprintEngine.test.ts
+          src/core/stage5ShotPromptEngine.test.ts
+          src/features/storyPipelineV2/*.test.ts
