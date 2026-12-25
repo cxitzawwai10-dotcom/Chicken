@@ -1,15 +1,24 @@
 # Chicken — Phase 5 Progress
 
+## V2 S1-S5 E2E Stage 5 telemetry — PR pending
+
+- PR #279 — **MERGED** at `166816405b1f0796e3a62ea0007cc89fdc93f787`.
+- Run #9 — **PASS**: [Run 51866534270](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51866534270); 9/12 AI calls.
+- Run #9 confirms the E2E pipeline completed, but does not establish Stage 5 normalization outcomes, explicit UNKNOWN_CHARACTER / CHARACTER_NAME_MISMATCH results, S2-vs-S5 gender comparison, retry causes by stage, or complete frame-state coverage.
+- This observability follow-up adds telemetry only; existing validation and retry decisions remain unchanged. It does not certify P5.3.
+- **P5.3 sign-off remains blocked** until artifact evidence demonstrates complete First Frame and Last Frame state integrity. The current Stage5Shot contract contains `first_frame_state` and `scene_end_state`; it does not define an explicit `last_frame_state` field. Telemetry reports these separately and does not mislabel scene_end_state as last_frame_state.
+- **Next:** Review telemetry PR CI and artifact schema; then use a separately authorized E2E run to verify emitted telemetry. Do not dispatch E2E as part of this code-only change.
+
 ## Latest Stage 5 character ID normalization — 2026-12-26
 
-- PR #279 — [Normalize Stage 5 locked character ID format drift](https://github.com/cxitzawwai10-dotcom/Chicken/pull/279) — OPEN + DRAFT.
+- PR #279 — [Normalize Stage 5 locked character ID format drift](https://github.com/cxitzawwai10-dotcom/Chicken/pull/279) — MERGED (`166816405b1f0796e3a62ea0007cc89fdc93f787`).
 - Branch: `fix/v2-stage5-char-id-normalize`; base: `main` at `74d5f6edf92c57dabd109086c49946d71444967b`.
 - Scope: deterministic post-parse normalization of `CHAR_002` / `CHR_002` / `char_2` to a unique locked character ID, applied to `characterIds` and dialogue `speakerId`; normalized cast IDs are deduplicated.
 - Only a unique numeric-index match is normalized. Unmatched and ambiguous IDs remain unchanged; strict `UNKNOWN_CHARACTER` validation remains enabled.
 - Regression tests cover `CHAR_002` → `CHR_02` with validation PASS and unmatched `CHAR_099` remaining invalid.
 - Changed files: `src/core/stage5ShotPromptEngine.ts`, `src/core/stage5ShotPromptEngine.test.ts`, and this tracker.
-- No additional AI retry, E2E workflow dispatch, live AI calls, or merge.
-- **Next:** Verify PR #279 final-head CI (TypeScript and unit tests); keep PR OPEN + DRAFT and do not merge.
+- No additional AI retry, E2E workflow dispatch, or live AI calls were used for PR #279.
+- Run #9 PASS (9/12 calls) is recorded above; Stage 5 observability gaps remain open before P5.3 sign-off.
 
 _Last reviewed: 2026-12-26 (UTC+07:00)_
 
