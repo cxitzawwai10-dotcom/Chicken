@@ -310,13 +310,13 @@ function hasOnScreenCharacterMention(action: string, name: string): boolean {
 
 /** Normalize formatting-only ID drift when one locked character has the numeric index. */
 function normalizeLockedCharacterId(value: string, characterLocks: NonNullable<Stage5SceneInput['characterLocks']>): string {
-  const match = value.match(/^CH(A)?R_0*(\\d+)$/i);
+  const match = value.match(/^CH(A)?R_0*(\d+)$/i);
   if (!match) return value;
   const numericIndex = Number(match[2]);
   if (!Number.isSafeInteger(numericIndex)) return value;
   const matchingIds = [...new Set(characterLocks
     .filter((character) => {
-      const lockedMatch = character.id.match(/^CH(A)?R_0*(\\d+)$/i);
+      const lockedMatch = character.id.match(/^CH(A)?R_0*(\d+)$/i);
       return lockedMatch !== null && Number(lockedMatch[2]) === numericIndex;
     })
     .map((character) => character.id))];
