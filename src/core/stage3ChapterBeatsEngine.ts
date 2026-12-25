@@ -55,6 +55,7 @@ export interface Stage3Diagnostic {
   message: string;
   beatIndex?: number;
   field?: string;
+  cause?: unknown;
 }
 
 export type Stage3ValidationResult =
@@ -75,6 +76,14 @@ function stripCodeFence(raw: string): string {
   return (match?.[1] ?? trimmed).trim();
 }
 
+function extractJsonObject(text: string): unknown {
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace === -1 || lastBrace < firstBrace) {
+    throw new SyntaxError('No JSON object found in response.');
+  }
+  return JSON.parse(text.slice(firstBrace, lastBrace + 1));
+}
 /** Builds the one-request-per-chapter instruction; it never calls a provider. */
 export function buildStage3ChapterBeatsPrompt(input: Stage3ChapterBeatsInput): string {
   const diagnostics = validateStage3ChapterBeatsInput(input);
@@ -173,10 +182,22 @@ export function validateStage3ChapterBeatsJson(
   if (inputDiagnostics.length) return { success: false, diagnostics: inputDiagnostics };
 
   let parsed: unknown;
+  const jsonText = stripCodeFence(raw);
   try {
-    parsed = JSON.parse(stripCodeFence(raw));
-  } catch {
-    return { success: false, diagnostics: [{ code: 'MALFORMED_JSON', message: 'Stage 3 returned malformed JSON.' }] };
+    parsed = JSON.parse(jsonText);
+  } catch (originalParseError) {
+    try {
+      parsed = extractJsonObject(jsonText);
+    } catch {
+      return {
+        success: false,
+        diagnostics: [{
+          code: 'MALFORMED_JSON',
+          message: 'Stage 3 returned malformed JSON.',
+          cause: originalParseError,
+        }],
+      };
+    }
   }
   if (!isRecord(parsed) || Object.keys(parsed).length !== 1 || !Array.isArray(parsed.beats)) {
     return { success: false, diagnostics: [{ code: 'INVALID_SHAPE', message: 'Stage 3 JSON must contain only a beats array.' }] };
