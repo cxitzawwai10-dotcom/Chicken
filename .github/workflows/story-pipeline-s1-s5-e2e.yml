@@ -1,4 +1,5 @@
 name: Connected Story Pipeline Stage 1 to Stage 5 Chapter 1 E2E
+# Safe-diagnostics run trigger; no workflow behavior changed.
 
 on:
   workflow_dispatch:
