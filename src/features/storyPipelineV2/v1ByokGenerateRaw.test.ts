@@ -342,8 +342,9 @@ test('Stage 1 and Stage 3/4 caller wrappers retain the same shared policy counte
   byok.s1S5Policy = true;
   byok.s1S5Stage = 1;
   let attempts = 0;
-  const client = mockClient(async () => {
+  const client = mockClient(async (request) => {
     attempts += 1;
+    if (attempts === 2) stage3MaxTokens = request.maxTokens;
     return makeResult(`raw ${attempts}`);
   });
   const generateRaw = createV1ByokGenerateRaw(byok, client);
@@ -351,7 +352,7 @@ test('Stage 1 and Stage 3/4 caller wrappers retain the same shared policy counte
   assert.equal(await stage1Call(), 'raw 1');
 
   byok.s1S5Stage = 3;
-  byok.s1S5Stage = 3;
+  let stage3MaxTokens: number | undefined;
   const validated = await generateAndValidateStagePrompt(
     'Stage 3',
     generateRaw,
@@ -359,5 +360,6 @@ test('Stage 1 and Stage 3/4 caller wrappers retain the same shared policy counte
   );
   assert.equal(validated, 'raw 2');
   assert.equal(byok.s1S5CallBudget?.used, 2);
+  assert.equal(stage3MaxTokens, 16_384);
   assert.equal(attempts, 2);
 });
