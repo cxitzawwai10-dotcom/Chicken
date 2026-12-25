@@ -57,6 +57,7 @@ export interface Stage5Shot {
   sound_cues: string[];
   duration_sec: number;
   scene_end_state: string;
+  first_frame_state?: string;
 }
 
 export interface Stage5SceneValidationSuccess {
@@ -230,7 +231,7 @@ export function buildStage5ShotPrompt(input: Stage5ShotPromptInput): string {
     `Dialogue (copy every line character-for-character, including Burmese Unicode): ${JSON.stringify(scene.dialogue)}`,
     `Stable voice identity plus moment delivery: ${JSON.stringify(scene.voice_directions)}`,
     'Return one JSON object only with exactly one top-level key: shots.',
-    'Each shot must contain: shotId, locationId, characterIds, action, camera, dialogue, sound_cues, duration_sec, scene_end_state.',
+    'Each shot must contain: shotId, locationId, characterIds, action, camera, dialogue, sound_cues, duration_sec, scene_end_state. Optional first_frame_state may describe only the concise, concrete visual state at the exact opening of that shot (visible subjects, pose/position, props, and environment); never include or repeat dialogue, do not infer or invent missing visual facts, and omit the field when the opening frame is not supplied by canon.',
     "Each dialogue item must contain speakerId, line, and tone. All three fields are mandatory. speakerId must be an allowed character ID in the shot's characterIds. line must be a string and tone must be a non-empty string. Optional vocal_delivery and gesture_expression fields may be included only for spoken dialogue entries; keep each cue concise and omit either field when unspecified. Never fabricate dialogue or acting facts. Use dialogue: [] for silent shots, with no acting-cue fields.",
     `Start sequential shot IDs at SH${String(firstShotNumber).padStart(2, '0')} and increment by one without gaps.`,
     'CAMERA: Match movement to tension: calm/setup = steady or slow push-in; tension/dialogue = slight low angle with subtle handheld breathing; action/collapse = wider tracking motion. Avoid repeating the same framing or move back-to-back unless continuity requires it. Do not add lens millimeter specifications or technical clutter.',
@@ -397,6 +398,9 @@ export function validateStage5SceneJson(
     if (typeof candidate.action !== 'string' || !candidate.action.trim() || typeof candidate.camera !== 'string' || !candidate.camera.trim()) {
       return failure('INVALID_SHAPE', `${expectedShotId} requires non-empty action and camera strings.`, true, warnings);
     }
+    if ('first_frame_state' in candidate && typeof candidate.first_frame_state !== 'string') {
+      return failure('INVALID_SHAPE', `${expectedShotId} first_frame_state must be a string when provided.`, true, warnings);
+    }
     const sound_cues = Array.isArray(candidate.sound_cues)
       ? uniqueStrings(candidate.sound_cues.filter((cue): cue is string => typeof cue === 'string'))
       : [...input.scene.sound_cues];
@@ -412,6 +416,7 @@ export function validateStage5SceneJson(
       sound_cues,
       duration_sec: clampedDuration,
       scene_end_state,
+      ...(typeof candidate.first_frame_state === 'string' ? { first_frame_state: candidate.first_frame_state } : {}),
     });
   }
 
