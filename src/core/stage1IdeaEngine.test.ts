@@ -193,6 +193,36 @@ test('Stage 1 Call A parser accepts five hooks and reports genre overlap as a wa
   assert.throws(() => validateStage1HooksJson(JSON.stringify(hookFixtures.slice(0, 4))), Stage1IdeaValidationError);
 });
 
+test('Stage 1 Call A parser extracts a JSON array surrounded by prose', () => {
+  const raw = `Here are the five candidates:
+${JSON.stringify(hookFixtures)}
+These candidates follow the requested format.`;
+  const parsed = validateStage1HooksJson(raw);
+  assert.deepEqual(parsed.map((hook) => hook.id), ['H1', 'H2', 'H3', 'H4', 'H5']);
+});
+
+test('Stage 1 Call A parser extracts fenced JSON inside surrounding prose', () => {
+  const raw = `The structured result is below.
+\`\`\`json
+${JSON.stringify(hookFixtures)}
+\`\`\`
+End of response.`;
+  const parsed = validateStage1HooksJson(raw);
+  assert.deepEqual(parsed.map((hook) => hook.id), ['H1', 'H2', 'H3', 'H4', 'H5']);
+});
+
+test('Stage 1 Call A parser keeps the broken JSON error for prose without an array', () => {
+  assert.throws(
+    () => validateStage1HooksJson('The response contains only explanatory prose.'),
+    (error: unknown) => {
+      assert.ok(error instanceof Stage1IdeaJsonParseError);
+      assert.equal(error.message, 'Stage 1 Call A returned broken JSON.');
+      assert.ok(error.cause instanceof SyntaxError);
+      return true;
+    }
+  );
+});
+
 test('Stage 1 avoid_recent does not false-positive on unrelated hooks from Run 50761542425', () => {
   const hooks = [
     {
