@@ -278,16 +278,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 38bed8befbc85f16da4fd13ec6df33a1e90182c6
-- Updated (UTC): 2026-12-25T16:14:02.035Z
-- Latest commit: Merge pull request #273 from cxitzawwai10-dotcom/chore/v2-e2e-120s-timeout
+- Main HEAD: 07098753f5a883fc06cc0f8bef7fc8fc315cfda0
+- Updated (UTC): 2026-12-25T16:53:39.872Z
+- Latest commit: chore(status): refresh project status [skip ci]
 
 Last 5 commits on main:
-- 38bed8b — Merge pull request #273 from cxitzawwai10-dotcom/chore/v2-e2e-120s-timeout
-- 41e774a — chore(status): refresh project status [skip ci]
-- 7bf84b3 — chore(status): refresh project status [skip ci]
-- 7de310d — chore(e2e): extend V2 runner response-start timeout to 120s
-- 7648417 — chore(status): refresh project status [skip ci]
+- 0709875 — chore(status): refresh project status [skip ci]
+- 5f34d2d — Merge pull request #275 from cxitzawwai10-dotcom/fix/v2-mixed-gender-check
+- 1f93ac0 — chore(status): refresh project status [skip ci]
+- 55f72d0 — chore(progress): update auto markers [skip ci]
+- c922a77 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
