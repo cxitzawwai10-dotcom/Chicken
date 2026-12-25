@@ -67,6 +67,7 @@ interface SafeSummary {
   chapterNumber: 1;
   hardCap: number;
   totalProviderCalls: number;
+  stage4RetryCount: 0 | 1;
   providerCallsByStage: Record<ProviderStage, number>;
   stages: Record<StageName, { status: StageStatus; error?: string }>;
   sceneCount: number;
@@ -126,6 +127,7 @@ function safeJsonParseErrorMessage(message: string): string {
   return 'JSON.parse failed';
 }
 let totalProviderCalls = 0;
+let stage4RetryCount: 0 | 1 = 0;
 let capExceeded = false;
 
 function endpointFrom(value: string): string {
@@ -383,8 +385,27 @@ async function main(): Promise<void> {
         null,
       );
       const prompt = buildStage4ChapterBlueprintPrompt(input);
-      const raw = await providerRequest('stage4_ch1', prompt);
-      const validation = validateStage4ChapterBlueprintJson(raw, input);
+      let raw = await providerRequest('stage4_ch1', prompt);
+      let validation = validateStage4ChapterBlueprintJson(raw, input);
+      if (!validation.success && stage4RetryCount === 0 && totalProviderCalls < HARD_PROVIDER_CALL_CAP) {
+        stage4RetryCount = 1;
+        const diagnosticFeedback = validation.diagnostics
+          .map(item => {
+            const code = String(item.code).replace(/[^A-Z0-9_]/g, '').slice(0, 80);
+            const message = redact(String(item.message).replace(/[\\r\\n\\t]+/g, ' ').replace(/\\s+/g, ' ').trim(), process.env.FREEMODEL_API_KEY ?? '').slice(0, 240);
+            return `${code}: ${message}`;
+          })
+          .join('\\n');
+        const repairPrompt = [
+          prompt,
+          '',
+          'REPAIR REQUIRED: Return a corrected complete Stage 4 JSON object. Preserve the supplied story and canon. Do not invent story facts or dialogue. Every dialogue speakerId must already be present in that scene characterIds and must be an allowed character ID. Do not omit or weaken any required validation constraint.',
+          'Validation diagnostics:',
+          diagnosticFeedback,
+        ].join('\\n');
+        raw = await providerRequest('stage4_ch1', repairPrompt);
+        validation = validateStage4ChapterBlueprintJson(raw, input);
+      }
       if (!validation.success) {
         throw new Error(validation.diagnostics.map(item => `${item.code}: ${item.message}`).join('; '));
       }
@@ -421,6 +442,7 @@ async function main(): Promise<void> {
       chapterNumber: CHAPTER_NUMBER,
       hardCap: HARD_PROVIDER_CALL_CAP,
       totalProviderCalls,
+      stage4RetryCount,
       providerCallsByStage: { ...providerCallsByStage },
       stages: { ...stages },
       sceneCount,
