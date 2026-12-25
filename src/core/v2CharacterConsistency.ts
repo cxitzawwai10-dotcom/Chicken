@@ -12,6 +12,12 @@ const GENDER_CUES: Record<ExplicitCharacterGender, RegExp> = {
   nonbinary: /\b(?:nonbinary|non-binary|genderqueer)\b/iu,
 };
 
+const DIRECT_GENDER_CUES: Record<ExplicitCharacterGender, RegExp> = {
+  female: /\b(?:female|woman|women|girl|mother|mom|wife|sister|daughter|queen|princess)\b|မိန်းကလေး|အမျိုးသမီး|မိခင်/iu,
+  male: /\b(?:male|man|men|boy|father|dad|husband|brother|son|king|prince)\b|ယောက်ျားလေး|အမျိုးသား|ဖခင်/iu,
+  nonbinary: /\b(?:nonbinary|non-binary|genderqueer)\b/iu,
+};
+
 export function normalizeExplicitCharacterGender(value: unknown): ExplicitCharacterGender | null {
   if (typeof value !== 'string') return null;
   const normalized = value.trim().toLowerCase();
@@ -33,6 +39,42 @@ export function findLockedGenderMismatch(
   if (!locked.gender || !text.trim()) return null;
   const detected = detectExplicitCharacterGender(text);
   return detected && detected !== locked.gender ? detected : null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\return value.replace(/[.*+?^${}()|[\]\\]/g, '\$&');');
+}
+
+/**
+ * Mixed-cast action text is checked only for gender identity cues grammatically
+ * attached to the named character. Bare pronouns are intentionally excluded.
+ */
+export function findCharacterBoundGenderMismatch(
+  text: string,
+  locked: LockedCharacterIdentity,
+): ExplicitCharacterGender | null {
+  if (!locked.gender || !text.trim() || !locked.name.trim()) return null;
+  const name = escapeRegExp(locked.name.trim());
+  const identityTerms = (Object.keys(DIRECT_GENDER_CUES) as ExplicitCharacterGender[])
+    .filter((gender) => gender !== locked.gender)
+    .map((gender) => ({ gender, source: DIRECT_GENDER_CUES[gender].source }))
+    .map(({ gender, source }) => ({
+      gender,
+      pattern: source.replace(/^\//, '').replace(/\/[a-z]*$/i, ''),
+    }));
+
+  for (const { gender, pattern } of identityTerms) {
+    const afterName = new RegExp(
+      String.raw`\b${name}\b\s*(?:(?:is|as|being|described as)\s*)?(?:an?\s+)?(?:young\s+|adult\s+)?(?:${pattern})`,
+      'iu',
+    );
+    const beforeName = new RegExp(
+      String.raw`(?:an?\s+)?(?:young\s+|adult\s+)?(?:${pattern})\s+(?:named\s+)?\b${name}\b`,
+      'iu',
+    );
+    if (afterName.test(text) || beforeName.test(text)) return gender;
+  }
+  return null;
 }
 
 function containsName(text: string, name: string): boolean {
