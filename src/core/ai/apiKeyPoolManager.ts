@@ -235,6 +235,10 @@ export interface ApiKeyPoolManagerOptions {
   overallTimeoutMs?: number;
   recoveryPollIntervalMs?: number;
   transientRetryDelaysMs?: readonly [number, number];
+  /** Opt out of key rotation, pre-dispatch retries, and rate-limit polling. */
+  singleAttempt?: boolean;
+  /** Alias for the opt-in single-attempt failure policy. */
+  failFast?: boolean;
   publishToGlobalStore?: boolean;
   onEvent?: (event: WorkflowPoolEvent) => void;
 }
@@ -341,6 +345,7 @@ export class ApiKeyPoolManager {
   private readonly overallTimeoutMs: number;
   private readonly recoveryPollIntervalMs: number;
   private readonly transientRetryDelaysMs: readonly [number, number];
+  private readonly failFast: boolean;
   private readonly publishToGlobalStore: boolean;
   private readonly onEvent?: (event: WorkflowPoolEvent) => void;
 
@@ -358,6 +363,7 @@ export class ApiKeyPoolManager {
       options.recoveryPollIntervalMs ?? WORKFLOW_RECOVERY_POLL_INTERVAL_MS;
     this.transientRetryDelaysMs =
       options.transientRetryDelaysMs ?? WORKFLOW_TRANSIENT_RETRY_DELAYS_MS;
+    this.failFast = options.singleAttempt === true || options.failFast === true;
     this.publishToGlobalStore = options.publishToGlobalStore ?? false;
     this.onEvent = options.onEvent;
   }
@@ -877,6 +883,11 @@ export class ApiKeyPoolManager {
                     provider: this.provider,
                     message: rawErr instanceof Error ? rawErr.message : String(rawErr),
                   });
+
+            // Opt-in policy: one attempt only; never rotate or retry auth/quota/pre-send failures.
+            if (this.failFast && (isHttp401Error(err) || isHttp403Error(err) || isHttp429Error(err) || isTransientRetryableError(err))) {
+              throw err;
+            }
 
             // 1. HTTP 400: Stop affected request immediately, NO key rotation, surface Error Details + Retry After Fix
             if (isHttp400ConfigurationError(err)) {
