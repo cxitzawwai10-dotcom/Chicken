@@ -37,7 +37,6 @@ export interface Stage5SceneInputs {
   visual_lock_block: string;
   scenes: Stage5SceneInput[];
   warnings: string[];
-  cause?: unknown;
 }
 
 export interface Stage5ShotPromptInput {
@@ -70,6 +69,7 @@ export interface Stage5SceneValidationFailure {
   message: string;
   retryable: boolean;
   warnings: string[];
+  cause?: unknown;
 }
 
 export type Stage5SceneValidationResult = Stage5SceneValidationSuccess | Stage5SceneValidationFailure;
