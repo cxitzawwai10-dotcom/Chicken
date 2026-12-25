@@ -122,6 +122,14 @@ function stripCodeFence(raw: string): string {
   return (fenced ? fenced[1] : trimmed).trim();
 }
 
+function extractJsonObject(text: string): unknown {
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace === -1 || lastBrace < firstBrace) {
+    throw new SyntaxError('No JSON object found in response.');
+  }
+  return JSON.parse(text.slice(firstBrace, lastBrace + 1));
+}
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -180,10 +188,15 @@ export function validateStage2OutlineJson(
   }
 
   let parsed: unknown;
+  const jsonText = stripCodeFence(raw);
   try {
-    parsed = JSON.parse(stripCodeFence(raw));
-  } catch (error) {
-    throw new Stage2OutlineJsonParseError('Stage 2 returned malformed JSON.', { cause: error });
+    parsed = JSON.parse(jsonText);
+  } catch (originalParseError) {
+    try {
+      parsed = extractJsonObject(jsonText);
+    } catch {
+      throw new Stage2OutlineJsonParseError('Stage 2 returned malformed JSON.', { cause: originalParseError });
+    }
   }
 
   if (!isPlainObject(parsed)) {
