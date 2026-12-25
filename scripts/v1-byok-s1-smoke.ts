@@ -13,7 +13,7 @@ function safeErrorMessage(error: unknown, apiKey: string): string {
   const message = error instanceof Error ? error.message : String(error);
   return message
     .split(apiKey).join('[REDACTED]')
-    .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
+    .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
     .slice(0, 500);
 }
 
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
     if (parsedBaseUrl.protocol !== 'https:') {
       throw new Error('FREEMODEL_BASE_URL must use HTTPS.');
     }
-    const normalizedBaseUrl = parsedBaseUrl.toString().replace(/\\/+$/, '');
+    const normalizedBaseUrl = parsedBaseUrl.toString().replace(/\/+$/, '');
 
     const guardedFetch: typeof fetch = async (input, init) => {
       if (providerCallCount >= HARD_PROVIDER_CALL_CAP) {
