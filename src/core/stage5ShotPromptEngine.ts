@@ -274,17 +274,36 @@ function failure(
 }
 
 function hasOnScreenCharacterMention(action: string, name: string): boolean {
-  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\/** Validates and projects a provider response; non-critical duration/ID/extra-key issues are repaired. */');');
-  const matcher = new RegExp(`(?<![\\p{L}\\p{N}])${escapedName}(?![\\p{L}\\p{N}])`, 'giu');
-  for (const match of action.matchAll(matcher)) {
-    const start = match.index ?? 0;
-    const end = start + match[0].length;
-    const before = action.slice(Math.max(0, start - 64), start);
-    const after = action.slice(end);
-    if (/^\\s*(?:['’]s|၏)/iu.test(after)) continue;
-    if (/\\b(?:from|photo\\s+of|picture\\s+of|image\\s+of|portrait\\s+of|photograph\\s+of|snapshot\\s+of|recording\\s+of)\\s*$/iu.test(before)) continue;
-    if (/^\\s*(?:(?:is|was)\\s+)?off[- ]screen\\b/iu.test(after)) continue;
-    return true;
+  const normalizedAction = action.toLocaleLowerCase();
+  const normalizedName = name.trim().toLocaleLowerCase();
+  if (!normalizedName) return false;
+  const isNameCharacter = (value: string): boolean => /[\p{L}\p{N}]/u.test(value);
+  let offset = 0;
+  while (offset < normalizedAction.length) {
+    const index = normalizedAction.indexOf(normalizedName, offset);
+    if (index < 0) return false;
+    const beforeCharacter = Array.from(normalizedAction.slice(0, index)).at(-1) ?? '';
+    const afterCharacter = Array.from(normalizedAction.slice(index + normalizedName.length))[0] ?? '';
+    if (!isNameCharacter(beforeCharacter) && !isNameCharacter(afterCharacter)) {
+      const before = normalizedAction.slice(Math.max(0, index - 64), index).trimEnd();
+      const after = normalizedAction.slice(index + normalizedName.length).trimStart();
+      if (after.startsWith("'s") || after.startsWith('’s') || after.startsWith('၏')) {
+        offset = index + normalizedName.length;
+        continue;
+      }
+      const sourcePhrases = ['from', 'photo of', 'picture of', 'image of', 'portrait of', 'photograph of', 'snapshot of', 'recording of'];
+      if (sourcePhrases.some((phrase) => before.endsWith(phrase))) {
+        offset = index + normalizedName.length;
+        continue;
+      }
+      const offScreenPhrases = ['off-screen', 'off screen', 'is off-screen', 'is off screen', 'was off-screen', 'was off screen'];
+      if (offScreenPhrases.some((phrase) => after.startsWith(phrase))) {
+        offset = index + normalizedName.length;
+        continue;
+      }
+      return true;
+    }
+    offset = index + normalizedName.length;
   }
   return false;
 }
