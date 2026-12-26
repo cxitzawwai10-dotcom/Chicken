@@ -19,6 +19,8 @@ export type V2GenerateRaw = ((prompt: string) => Promise<string>) & { dispose?: 
 
 export interface V1ByokGenerateRawOptions {
   onPoolEvent?: (event: import('../../core/ai/apiKeyPoolManager').WorkflowPoolEvent) => void;
+  /** Optional transport injection for deterministic adapter tests. */
+  client?: V1GenerateClient;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -60,8 +62,8 @@ export function createV1ByokGenerateRaw(
   runtime?: DirectAiClientRuntimeOptions,
 ): V2GenerateRaw {
   const hasClient = typeof (clientOrOptions as V1GenerateClient).generate === 'function';
-  const client = hasClient ? clientOrOptions as V1GenerateClient : new DirectAiClient();
   const options = hasClient ? {} : clientOrOptions as V1ByokGenerateRawOptions;
+  const client = hasClient ? clientOrOptions as V1GenerateClient : options.client ?? new DirectAiClient();
   const s1S5PolicyEnabled = byok.s1S5Policy === true;
   if (s1S5PolicyEnabled) byok.s1S5FailoverPolicy = true;
   let pool = byok.poolManager ?? getOrCreateStandaloneSessionPool(byok, runtime);
