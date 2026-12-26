@@ -255,6 +255,7 @@ function makeMarkdown(summary: Record<string, unknown>, stageRows: RecordRow[]):
 
 
 type Stage5Fixture = { stage1: Stage1Idea; stage2: Stage2Outline; stage3: Stage3ChapterBeatsResult; stage4: Stage4ChapterBlueprint };
+type OrchestratorSmokeFixture = Omit<Stage5Fixture, "stage3"> & { stage3: Pick<Stage3ChapterBeatsResult, "beats"> };
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -385,10 +386,10 @@ async function runStage5WithChecks(
   });
 }
 
-async function runOrchestratorSmoke(): Promise<void> {
+export async function runOrchestratorSmoke(): Promise<void> {
   // Dedicated approved smoke canon; deliberately independent of the Stage 5-only
   // fixture, whose purpose is synthetic input and not approved story canon.
-  const fixture: Stage5Fixture = {
+  const fixture: OrchestratorSmokeFixture = {
     stage1: {
       title: "Lantern at the Ferry",
       genre_tone: "Restrained mystery with quiet tension",
@@ -428,7 +429,6 @@ async function runOrchestratorSmoke(): Promise<void> {
       warnings: [],
     },
     stage3: {
-      chapterNumber: 1,
       beats: [
         { beatId: "CH1_B01", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min approaches the empty jetty and stops beside the mooring post.", soundCue: "Soft river water laps against the wooden posts.", dialogueOrConflict: "He checks the empty landing before stepping closer." },
         { beatId: "CH1_B02", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min notices the amber lantern glowing above the jetty.", soundCue: "The lantern wick gives a faint hiss.", dialogueOrConflict: "He recognizes the ferry signal." },
@@ -604,12 +604,14 @@ async function runOrchestratorSmoke(): Promise<void> {
       shotId: "SH01",
       locationId: stage2.locations[0].id,
       characterIds: stage2.characters.map((character) => character.id),
-      action: "Ko Min keeps the sealed note unopened and waits at the ferry landing.",
-      camera: "Medium shot, slow controlled push-in.",
+      action: "Ko Min secures the sealed note inside his inner shirt pocket, then waits at the jetty edge as the approaching ferry light appears across the river.",
+      camera: "Medium shot, eye-level, slow controlled push-in.",
       dialogue: [],
-      sound_cues: ["River water laps softly against the wooden jetty."],
+      sound_cues: ["River water laps softly against the wooden jetty.", "A low ferry engine hum approaches across the river."],
       duration_sec: 6,
-      scene_end_state: "Ko Min stands at the jetty edge with the sealed note secured in his inner pocket.",
+      first_frame_state: "Ko Min stands on the empty wooden jetty at dusk; the amber lantern is lit and the sealed note is hidden beneath its bracket.",
+      last_frame_state: "Ko Min stands at the jetty edge with the sealed note secured in his inner shirt pocket; the amber lantern remains lit and the approaching ferry is visible across the river.",
+      scene_end_state: "Ko Min stands at the jetty edge with the sealed note secured in his inner shirt pocket; the amber lantern remains lit and the approaching ferry is visible across the river.",
     }],
   };
   const fixtureResponses = new Map<number, string>([

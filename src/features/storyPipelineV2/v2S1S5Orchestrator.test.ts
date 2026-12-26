@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { readFile, rm } from 'node:fs/promises';
+import { runOrchestratorSmoke } from '../../../scripts/v2-freemodel-e2e';
 import assert from 'node:assert/strict';
 import { computeBlueprintContentHash } from '../../core/blueprintHash';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
@@ -494,4 +496,42 @@ test('legacy project records remain readable when V2 fields are absent', () => {
   assert.equal(legacy.v2Pipeline, undefined);
   assert.deepEqual(legacy.scenes, []);
   assert.deepEqual(legacy.shots, []);
+});
+
+
+test('orchestrator smoke fixtures pass the real S2-S5 validators with explicit frame states', async () => {
+  const jsonPath = 'v2-s1-s5-e2e-output.json';
+  const markdownPath = 'v2-s1-s5-e2e-output.md';
+  await Promise.all([rm(jsonPath, { force: true }), rm(markdownPath, { force: true })]);
+  try {
+    await runOrchestratorSmoke();
+    const summary = JSON.parse(await readFile(jsonPath, 'utf8')) as {
+      status: string;
+      mode: string;
+      aiCalls: number;
+      v2Pipeline?: {
+        chapters?: Array<{
+          shots?: Array<{
+            first_frame_state?: string;
+            last_frame_state?: string;
+          }>;
+        }>;
+      };
+    };
+    assert.equal(summary.status, 'PASS');
+    assert.equal(summary.mode, 'orchestrator-smoke');
+    assert.equal(summary.aiCalls, 0);
+    const shot = summary.v2Pipeline?.chapters?.[0]?.shots?.[0];
+    assert.ok(shot, 'smoke run must persist a Stage 5 shot');
+    assert.equal(
+      shot.first_frame_state,
+      'Ko Min stands on the empty wooden jetty at dusk; the amber lantern is lit and the sealed note is hidden beneath its bracket.',
+    );
+    assert.equal(
+      shot.last_frame_state,
+      'Ko Min stands at the jetty edge with the sealed note secured in his inner shirt pocket; the amber lantern remains lit and the approaching ferry is visible across the river.',
+    );
+  } finally {
+    await Promise.all([rm(jsonPath, { force: true }), rm(markdownPath, { force: true })]);
+  }
 });
