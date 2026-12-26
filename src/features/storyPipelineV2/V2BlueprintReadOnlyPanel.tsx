@@ -1,6 +1,7 @@
-import type { StoryBlueprintRecord } from '../../core/types';
+import { StudioCard, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
+import { STUDIO_PALETTE } from '../../core/uiTokens';
 import { validateBlueprintPointerIntegrity, resolveApprovedBlueprintVersion } from '../../core/blueprintHash';
-import type { BlueprintVersionRecord } from '../../core/types';
+import type { BlueprintVersionRecord, StoryBlueprintRecord } from '../../core/types';
 
 export type V2BlueprintGateStatus =
   | 'missing'
@@ -157,6 +158,3 @@ export function V2BlueprintReadOnlyPanel({
     </section>
   );
 }
-
-import { StudioCard, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
-import { STUDIO_PALETTE } from '../../core/uiTokens';
