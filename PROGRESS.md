@@ -1,4 +1,14 @@
-## Smart Auto-Merge safety gates — PR #289 OPEN + DRAFT
+## V2 orchestrator telemetry and in-memory smoke — PR #290 OPEN + DRAFT
+
+- Base: `main` at `0bf2afab43b60a8474b2cbc29fa2501b80e24a77` (after PR #288 and #289).
+- Branch: `feat/v2-orchestrator-telemetry-smoke`.
+- Adds optional sanitized `v2Pipeline.keyRotations` and shared 20-call `callBudget` snapshots; records `key_rotated` events at checkpoint, completion, cancellation, and error persistence boundaries.
+- Adds `orchestrator-smoke`: one-chapter approved Blueprint fixture, real `runV2S1S5Orchestration`, default Stage 2-5 runners, deterministic fixture transport, and an in-memory `StorageRepository` adapter. It makes zero provider calls and explicitly states SQLCipher is not verified.
+- Regression tests cover sanitized rotation capture, the used/20 budget, and cancellation/error persistence. Existing E2E modes and the legacy persistence namespace remain unchanged.
+- PR #290: https://github.com/cxitzawwai10-dotcom/Chicken/pull/290 — OPEN + DRAFT. No Live E2E dispatch; do not merge.
+- **Next:** verify final-head CI and PR Safety Guards; keep draft.
+
+## Smart Auto-Merge safety gates — PR #289 MERGED
 
 - Branch: `chore/smart-auto-merge-workflow`; base `main` at `f04c77f399eb2dd467f01e606561727ec11ebf59`.
 - Updated the existing `.github/workflows/auto-merge.yml` in place; no duplicate workflow.
@@ -7,8 +17,7 @@
 - Squash merge only; PR state and HEAD are rechecked immediately before merge. Privileged workflow does not checkout or execute PR code.
 - Permissions: `actions: read` for verifying workflow runs/jobs, plus `contents: write` and `pull-requests: write`.
 - Changed files: `.github/workflows/auto-merge.yml`, `.github/workflows/source-archive-size.yml`, `PROGRESS.md`. PR Safety Guards now actionlint/YAML-validates the updated auto-merge workflow; its updater and source-archive checks remain unchanged. CI, Android, app, persistence, and E2E workflows are unchanged.
-- **PR #289:** https://github.com/cxitzawwai10-dotcom/Chicken/pull/289 — OPEN + DRAFT. No merge or live E2E dispatch.
-- **Next:** Verify final-head CI and PR Safety Guards; retain draft and do not merge.
+- **PR #289:** https://github.com/cxitzawwai10-dotcom/Chicken/pull/289 — MERGED (`700b468024c9a2942a7dc73d43745630e979ee4a`). No live E2E dispatch.
 
 ## App V2 S1-S5 key failover — PR #287 OPEN + DRAFT
 
@@ -391,6 +400,7 @@ Last 5 commits on main:
 | [#313](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51910091643) | 2026-12-26 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51910091643) |
 | [#312](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51910023407) | 2026-12-26 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51910023407) |
 | [#310](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51910017420) | 2026-12-26 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51910017420) |
+| [#309](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51900797445) | 2026-12-26 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51900797445) |
 <!-- AUTO-E2E:END -->
 
 ## PR #268 — V1 fail-fast and S1-S5 policy
@@ -418,12 +428,11 @@ Last 5 commits on main:
 - **Next:** Review updated-head CI and continue P5.3 semantic First/Last Frame integrity validation.
 
 
-## V2 S1-S5 persistence contract — PR #288 OPEN + DRAFT
+## V2 S1-S5 persistence contract — PR #288 MERGED
 
 - Branch: `feat/v2-orchestrator-persistence`; synchronized with latest `main` at `af4e61f15c69b765dad7570db80f7b1c35946edb`.
 - Adds additive `NovelProject.v2Pipeline` persistence and optional `ShotRecord` P5.3 frame-state fields; V2 outputs do not overwrite legacy `scenes`, `shots`, or approved Blueprint data.
 - S1 is a deterministic projection of the integrity-verified approved Blueprint; S2-S5 use the PR #287 failover adapter, 180-second per-request deadline, AbortSignal, and shared 20-call cap. Generated S2 names are rebound to approved Blueprint stable IDs.
 - P5.3 frame states and Three-Box outputs are persisted in the V2 namespace with per-stage repository checkpoints. Missing/invalid INT/EXT and DAY/NIGHT remain unresolved and are flagged; no legacy SceneRecord is synthesized.
-- Legacy Generate Idea / Process 01 UI and `PROJECT_STATUS.md` are unchanged. **Next:** verify final-head CI and Safety Guards; keep draft, do not merge or dispatch live E2E.
-
-PR #288: https://github.com/cxitzawwai10-dotcom/Chicken/pull/288
+- Legacy Generate Idea / Process 01 UI and `PROJECT_STATUS.md` are unchanged.
+- PR #288: https://github.com/cxitzawwai10-dotcom/Chicken/pull/288 — **MERGED**. No live E2E dispatch.
