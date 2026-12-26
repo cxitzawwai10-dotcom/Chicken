@@ -160,7 +160,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>{nextChapter === null ? 'All chapters complete' : `Run Ch ${nextChapter}`}</StudioButton>
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || busy || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
           <StudioButton variant="danger" className="w-full sm:w-auto" disabled={!busy} onClick={() => controller?.cancel()}>Cancel</StudioButton>
           <StudioButton variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => controller && void controller.reload()}>Reload checkpoint</StudioButton>
         </div>
@@ -171,17 +171,17 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
           return <article key={chapter.chapter_number} className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-white">Chapter {chapter.chapter_number}</h3>
-              <StudioStatusBadge tone={chapter.stale ? 'warning' : chapter.status === 'completed' ? 'success' : 'warning'} label={chapter.stale ? 'STALE' : chapter.status.toUpperCase()} />
+              <StudioStatusBadge tone={chapter.stale ? 'warning' : chapter.status === 'completed' ? 'success' : 'warning'} label={chapter.stale ? 'STALE' : (chapter.status ?? 'pending').toUpperCase()} />
             </div>
             {chapter.stale && <p role="alert" className="text-xs text-amber-300">This chapter is stale. Regenerating an earlier chapter may invalidate this and every later chapter.</p>}
             <p className="text-xs text-slate-400">S3 beats: {stage3?.beats?.length ?? 0} · S4 scenes: {stage4?.scenes?.length ?? 0} · S5 shots: {stage5?.shots?.length ?? chapter.shots.length}</p>
             <details className="min-w-0 text-xs text-slate-300"><summary className="cursor-pointer">View S3 beats and S4 scenes / dialogue</summary><pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-words">{JSON.stringify({ beats: chapter.stage3, scenes: chapter.stage4 }, null, 2)}</pre></details>
             <div className="flex flex-wrap gap-2">
-              <StudioButton size="sm" variant="outline" disabled={busy || !gate2} onClick={() => controller && void run(() => controller.runChapter(chapter.chapter_number, true))}>Force Regen Ch {chapter.chapter_number}</StudioButton>
+              <StudioButton size="sm" variant="outline" disabled={busy || !gate2 || !byok} onClick={() => controller && void run(() => controller.runChapter(chapter.chapter_number, true))}>Force Regen Ch {chapter.chapter_number}</StudioButton>
               <StudioButton size="sm" variant="ghost" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>
             </div>
             {(chapter.shots ?? []).map((shot, index) => {
-              const boxes = shot.three_boxes as Record<string, unknown> | undefined;
+              const boxes = shot.three_boxes as unknown as Record<string, unknown> | undefined;
               return <div key={String(shot.shot_id ?? index)} className="min-w-0 space-y-1 rounded border border-white/10 p-2 text-xs text-slate-300">
                 <p className="font-semibold text-white">Shot {index + 1}</p>
                 {(['box1FirstFrame', 'box2LastFrame', 'box3CompleteMotionAndCinematic'] as const).map((key, boxIndex) => <div key={key} className="min-w-0">
