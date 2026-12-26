@@ -71,9 +71,9 @@ export function createV1ByokGenerateRaw(
 
     const suppliedPoolIsFailFast =
       (pool as unknown as { failFast?: boolean }).failFast === true;
-    if (!suppliedPoolIsFailFast) {
-      // Rebuild the pool with fail-fast semantics while retaining every configured
-      // key's identity, provider, label, masked value, and API base URL.
+    if (suppliedPoolIsFailFast) {
+      // Replace only a legacy fail-fast pool with the S1-S5 failover-enabled policy,
+      // retaining every configured key's identity, provider, label, masked value, and API base URL.
       const existingKeys = pool.getKeys().map((key) => ({
         ...key,
         providerLabel: null,
