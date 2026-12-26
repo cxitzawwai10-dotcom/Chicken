@@ -91,8 +91,8 @@ function makeApprovedVersion(): BlueprintVersionRecord {
       key_turning_point: 'Find the sealed log',
       estimated_parts_count: 1,
       planned_parts: [],
-      status: 'not_started',
-      approval_status: 'approved',
+      status: 'not_started' as const,
+      approval_status: 'approved' as const,
     }],
   };
   const content_hash = computeBlueprintContentHash(payload);
