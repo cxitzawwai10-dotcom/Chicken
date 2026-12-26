@@ -21,6 +21,7 @@ const STAGES = ["Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5"] as const;
 type Stage = typeof STAGES[number];
 type RecordRow = { stage: Stage; status: "PASS" | "FAIL" | "NOT_RUN"; model: string; calls: number; latencyMs: number; tokenIn: number; tokenOut: number; retryCount: number; retryReasons: string[]; validation: string[]; error?: string };
 type KeyRotation = { stage: Stage | null; from: string; to: string; reason: string };
+type Stage5ArtifactShot = { shot_number: number; id: string; first_frame_state: string; last_frame_state: string; scene_end_state: string; box1_first_frame: string; box2_last_frame: string; warnings: string[] };
 const rows = new Map<Stage, RecordRow>();
 const pendingUsage: Promise<void>[] = [];
 let active: Stage | null = null;
@@ -200,6 +201,22 @@ function makeMarkdown(summary: Record<string, unknown>, stageRows: RecordRow[]):
     "", "## Stage 5 validation telemetry",
     ...((summary.stage5Validation as string[]).map((x) => "- " + x)),
     "", "## Stage 5 warnings", ...((summary.stage5Warnings as string[]).map((x) => "- " + x)),
+    "", "## Stage 5 shot payloads",
+    ...(((summary.shots as Stage5ArtifactShot[] | undefined) ?? []).flatMap((shot) => [
+      "### Shot " + shot.shot_number + " — " + shot.id,
+      "- first_frame_state:",
+      "````text", shot.first_frame_state, "````",
+      "- last_frame_state:",
+      "````text", shot.last_frame_state, "````",
+      "- scene_end_state:",
+      "````text", shot.scene_end_state, "````",
+      "- box1_first_frame:",
+      "````text", shot.box1_first_frame, "````",
+      "- box2_last_frame:",
+      "````text", shot.box2_last_frame, "````",
+      "- shot warnings: " + (shot.warnings.length ? shot.warnings.join("; ") : "none"),
+      "",
+    ])),
     "", "## Checks", ...((summary.checks as string[]).map((x) => "- " + x)), "", "## Errors",
     ...stageRows.filter((r) => r.error).map((r) => "- " + r.stage + ": " + r.error), "",
   ].join("\n");
@@ -302,6 +319,17 @@ async function runStage5WithChecks(
     const lastFrames = result.shots.filter((shot) => Boolean(shot.last_frame_state?.trim())).length;
     const sceneEnds = result.shots.filter((shot) => Boolean(shot.scene_end_state.trim())).length;
     const mapped = result.shots.map(mapV2Stage5ShotToThreeBoxes);
+    const shotScopedWarnings = [...joined.warnings, ...result.warnings];
+    (context as typeof context & { stage5Shots?: Stage5ArtifactShot[] }).stage5Shots = result.shots.map((shot, index) => ({
+      shot_number: index + 1,
+      id: shot.shotId,
+      first_frame_state: shot.first_frame_state ?? "",
+      last_frame_state: shot.last_frame_state ?? "",
+      scene_end_state: shot.scene_end_state,
+      box1_first_frame: mapped[index]?.box1FirstFrame ?? "",
+      box2_last_frame: mapped[index]?.box2LastFrame ?? "",
+      warnings: shotScopedWarnings.filter((warning) => warning.includes(shot.shotId)),
+    }));
     const row = rows.get("Stage 5");
     if (row) {
       row.retryCount += result.retryEvents.length;
@@ -404,6 +432,7 @@ export async function runV2FreeModelE2E(): Promise<void> {
     tokenIn: stageRows.reduce((sum, row) => sum + row.tokenIn, 0), tokenOut: stageRows.reduce((sum, row) => sum + row.tokenOut, 0),
     checks, keyRotations, stage5Warnings, stage5NormalizationEvents: stage5Telemetry.normalizationEvents,
     stage5ValidationRetries: stage5Telemetry.retryEvents,
+    shots: (context as typeof context & { stage5Shots?: Stage5ArtifactShot[] }).stage5Shots ?? [],
     stage5Validation: (context as typeof context & { stage5Validation?: string[] }).stage5Validation ?? [
       "UNKNOWN_CHARACTER: " + (failure?.includes("UNKNOWN_CHARACTER") ? "FAIL" : "NOT_ESTABLISHED"),
       "CHARACTER_NAME_MISMATCH: " + (failure?.includes("CHARACTER_NAME_MISMATCH") ? "FAIL" : "NOT_ESTABLISHED"),
