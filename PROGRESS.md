@@ -12,7 +12,7 @@
 - Adds `stage1-only` through `stage4-only` using the existing `tests/fixtures/v2-stage5-only-s1-s4.json`; each mode runs only its target stage and records the others as `NOT_RUN` with zero calls. Per-stage hard cap: two calls.
 - Preserves `full` (12-call cap), `stage5-only` (four-call cap), Stage 5 per-shot `shots` payloads, and the `v2-s1-s5-e2e-output` artifact path.
 - No duplicate fixture, no `PROJECT_STATUS.md` change, no workflow dispatch, and no live AI generation.
-- PR #285: [Independent Stage 1-4 E2E modes](https://github.com/cxitzawwai10-dotcom/Chicken/pull/285) — OPEN + DRAFT.\n- **Next:** verify final-head CI and Safety Guards; do not merge or trigger E2E.
+- PR #285: [Independent Stage 1-4 E2E modes](https://github.com/cxitzawwai10-dotcom/Chicken/pull/285) — MERGED (`370f268bcb9c820ea465e10008809567caea8245`).\n- No E2E dispatch was performed as part of that merge.
 
 ## Stage 5 per-shot E2E artifact payloads — PR #284 MERGED
 
