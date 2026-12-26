@@ -6023,7 +6023,7 @@ const executeNativePipeline = async (
           )}
           {section === 'v2_studio' && (
             <div className="w-full min-w-0 overflow-x-hidden">
-              <V2StudioShell project={activeProject} onNavigate={navigateTo} onStart={handleStartV2S1S5} onCancel={handleCancelV2S1S5} isRunning={isV2StageRunning} runStatus={v2RunStatus} error={v2RunError} keyRotations={v2KeyRotations} callBudget={v2CallBudget ?? activeProject?.v2Pipeline?.callBudget ?? null} latestCheckpoint={v2LatestCheckpoint} />
+              <V2StudioShell project={activeProject} onNavigate={navigateTo} onStart={handleStartV2S1S5} onCancel={handleCancelV2S1S5} isRunning={isV2StageRunning} runStatus={v2RunStatus} error={v2RunError} keyRotations={v2KeyRotations} callBudget={v2CallBudget ?? activeProject?.v2Pipeline?.callBudget ?? null} latestCheckpoint={v2LatestCheckpoint} ownerUid={ownerUid} byok={ownerUid ? getStudioByokContext(ownerUid) : null} repo={getSharedStorageRepository()} getActiveProjectId={() => activeProjectRef.current?.project.project_id ?? null} onProjectUpdated={(updated) => upsertLocalProject(updated, false)} />
             </div>
           )}
           {/* PAGE 01 — STORY INPUT */}
