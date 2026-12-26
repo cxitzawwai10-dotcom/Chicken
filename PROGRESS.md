@@ -349,16 +349,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 370f268bcb9c820ea465e10008809567caea8245
-- Updated (UTC): 2026-12-26T04:04:32.886Z
-- Latest commit: Merge pull request #285 from cxitzawwai10-dotcom/chore/v2-per-stage-e2e-modes
+- Main HEAD: dc007c831a779fbb01709b421a1194c517c3238b
+- Updated (UTC): 2026-12-26T04:33:44.287Z
+- Latest commit: Merge pull request #286 from cxitzawwai10-dotcom/chore/e2e-s1-s4-artifact-payloads
 
 Last 5 commits on main:
-- 370f268 — Merge pull request #285 from cxitzawwai10-dotcom/chore/v2-per-stage-e2e-modes
-- 593cde5 — chore(status): refresh project status [skip ci]
-- f315581 — chore(progress): update auto markers [skip ci]
-- 3fc459f — chore(progress): update auto markers [skip ci]
-- 8174356 — chore(status): refresh project status [skip ci]
+- dc007c8 — Merge pull request #286 from cxitzawwai10-dotcom/chore/e2e-s1-s4-artifact-payloads
+- a97ec79 — chore(status): refresh project status [skip ci]
+- 8df996b — chore(status): refresh project status [skip ci]
+- b413a03 — chore(e2e): retain raw output for failed S1-S4 stages
+- 77161b9 — chore(progress): update auto markers [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
