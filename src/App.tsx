@@ -512,6 +512,8 @@ export default function App() {
   const [v2CallBudget, setV2CallBudget] = useState<V2PipelineRecord['callBudget'] | null>(null);
   const [v2LatestCheckpoint, setV2LatestCheckpoint] = useState<ProcessCheckpointRecord | null>(null);
   const v2OrchestrationAbortRef = useRef<AbortController | null>(null);
+  const activeProjectIdRef = useRef<string | null>(null);
+  const activeV2RunProjectIdRef = useRef<string | null>(null);
   const [isGeneratingIdeas, setIsGeneratingIdeas] = useState<boolean>(false);
   const [isGeneratingOutline, setIsGeneratingOutline] = useState<boolean>(false);
   const [isGeneratingBlueprint, setIsGeneratingBlueprint] = useState<boolean>(false);
@@ -966,6 +968,49 @@ export default function App() {
 
   const activeProject =
     projects.find((p) => p.project.project_id === activeId) ?? projects[0] ?? null;
+  const activeProjectId = activeProject?.project.project_id ?? null;
+  activeProjectIdRef.current = activeProjectId;
+
+  useEffect(() => {
+    if (!activeProjectId) {
+      setV2RunStatus('idle');
+      setV2RunError(null);
+      setV2KeyRotations([]);
+      setV2CallBudget(null);
+      setV2LatestCheckpoint(null);
+      return;
+    }
+
+    const isRunningProject = activeV2RunProjectIdRef.current === activeProjectId;
+    if (!isRunningProject) {
+      setV2RunStatus('idle');
+      setV2RunError(null);
+    }
+    setV2KeyRotations(activeProject?.v2Pipeline?.keyRotations ?? []);
+    setV2CallBudget(activeProject?.v2Pipeline?.callBudget ?? null);
+    setV2LatestCheckpoint(null);
+
+    let stale = false;
+    const requestOwnerUid = ownerUid;
+    if (!requestOwnerUid) {
+      return () => { stale = true; };
+    }
+
+    void getSharedStorageRepository()
+      .getLatestCheckpoint(requestOwnerUid, activeProjectId, 'process_02')
+      .then((checkpoint) => {
+        if (!stale && activeProjectIdRef.current === activeProjectId && ownerUid === requestOwnerUid) {
+          setV2LatestCheckpoint(checkpoint);
+        }
+      })
+      .catch(() => {
+        if (!stale && activeProjectIdRef.current === activeProjectId && ownerUid === requestOwnerUid) {
+          setV2LatestCheckpoint(null);
+        }
+      });
+
+    return () => { stale = true; };
+  }, [activeProjectId, activeProject?.v2Pipeline?.keyRotations, activeProject?.v2Pipeline?.callBudget, ownerUid]);
   const plotReaderContent = useMemo(() => {
     if (!activeProject || !['new_story', 'story_outline', 'story_blueprint'].includes(section)) return null;
     const collectFields = (value: unknown, parent = ''): string[] => {
@@ -1327,13 +1372,17 @@ export default function App() {
   const handleStartV2S1S5 = async () => {
     if (isV2StageRunning || v2OrchestrationAbortRef.current || !activeProject || !ownerUid) return;
     const projectId = activeProject.project.project_id;
+    if (activeProjectIdRef.current !== projectId) return;
     const controller = new AbortController();
     v2OrchestrationAbortRef.current = controller;
+    activeV2RunProjectIdRef.current = projectId;
     setIsV2StageRunning(true);
-    setV2RunStatus('running');
-    setV2RunError(null);
-    setV2KeyRotations(activeProject.v2Pipeline?.keyRotations ?? []);
-    setV2CallBudget(activeProject.v2Pipeline?.callBudget ?? null);
+    if (activeProjectIdRef.current === projectId) {
+      setV2RunStatus('running');
+      setV2RunError(null);
+      setV2KeyRotations(activeProject.v2Pipeline?.keyRotations ?? []);
+      setV2CallBudget(activeProject.v2Pipeline?.callBudget ?? null);
+    }
     try {
       const repo = getSharedStorageRepository();
       const workspace = await repo.getWorkspaceState(ownerUid);
@@ -1341,29 +1390,49 @@ export default function App() {
       const byok = getStudioByokContext(ownerUid, controller.signal);
       if (!byok) throw new Error('V2 S1-S5 အတွက် active BYOK API configuration မရှိပါ။');
       await runV2S1S5Orchestration({ ownerUid, projectId, byok, repo, signal: controller.signal }, {
-        onKeyRotation: (rotation) => setV2KeyRotations((previous) => [...previous, rotation]),
-        onCallBudget: (budget) => setV2CallBudget(budget),
+        onKeyRotation: (rotation) => {
+          if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+            setV2KeyRotations((previous) => [...previous, rotation]);
+          }
+        },
+        onCallBudget: (budget) => {
+          if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+            setV2CallBudget(budget);
+          }
+        },
       });
-      setV2RunStatus('completed');
+      if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+        setV2RunStatus('completed');
+      }
     } catch (error) {
       const aborted = (error instanceof Error && error.name === 'AbortError') || (error instanceof AiClientError && error.code === 'REQUEST_ABORTED');
-      setV2RunStatus(aborted ? 'cancelled' : 'failed');
-      if (!aborted) setV2RunError(error instanceof Error ? error.message : 'V2 S1-S5 မအောင်မြင်ပါ။');
+      if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+        setV2RunStatus(aborted ? 'cancelled' : 'failed');
+        if (!aborted) setV2RunError(error instanceof Error ? error.message : 'V2 S1-S5 မအောင်မြင်ပါ။');
+      }
     } finally {
       try {
         const repo = getSharedStorageRepository();
         const refreshed = await repo.getProject(ownerUid, projectId);
         if (refreshed) upsertLocalProject(refreshed, false);
         const checkpoint = await repo.getLatestCheckpoint(ownerUid, projectId, 'process_02');
-        setV2LatestCheckpoint(checkpoint);
-        setV2KeyRotations(refreshed?.v2Pipeline?.keyRotations ?? []);
-        setV2CallBudget(refreshed?.v2Pipeline?.callBudget ?? null);
+        if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+          setV2LatestCheckpoint(checkpoint);
+          setV2KeyRotations(refreshed?.v2Pipeline?.keyRotations ?? []);
+          setV2CallBudget(refreshed?.v2Pipeline?.callBudget ?? null);
+        }
       } catch (reloadError) {
-        setV2RunError((previous) => previous ?? (reloadError instanceof Error ? `Project reload failed: ${reloadError.message}` : 'Project reload failed.'));
-        setV2RunStatus('failed');
+        if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+          setV2RunError((previous) => previous ?? (reloadError instanceof Error ? `Project reload failed: ${reloadError.message}` : 'Project reload failed.'));
+          setV2RunStatus('failed');
+        }
+      } finally {
+        if (v2OrchestrationAbortRef.current === controller) {
+          v2OrchestrationAbortRef.current = null;
+          activeV2RunProjectIdRef.current = null;
+        }
+        setIsV2StageRunning(false);
       }
-      if (v2OrchestrationAbortRef.current === controller) v2OrchestrationAbortRef.current = null;
-      setIsV2StageRunning(false);
     }
   };
   const handleCancelV2S1S5 = () => v2OrchestrationAbortRef.current?.abort();
