@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: c33d77f1bf418fa1d50f1bd7cbd4523cfc0327f3
-- Updated (UTC): 2026-12-26T12:56:05.623Z
-- Latest commit: feat(v2): add orchestrator telemetry and in-memory smoke mode (#290)
+- Main HEAD: 56e7408f8865dd1047d46e5523bf1815ddff25a4
+- Updated (UTC): 2026-12-26T13:49:33.979Z
+- Latest commit: fix(e2e): align orchestrator smoke fixtures with validators (#291)
 
 Last 5 commits on main:
-- c33d77f — feat(v2): add orchestrator telemetry and in-memory smoke mode (#290)
-- 4365cba — chore(status): refresh project status [skip ci]
-- e82e959 — chore(progress): update auto markers [skip ci]
-- 0b6d43b — chore(status): refresh project status [skip ci]
-- 081a518 — chore(status): refresh project status [skip ci]
+- 56e7408 — fix(e2e): align orchestrator smoke fixtures with validators (#291)
+- 5a3cf77 — chore(status): refresh project status [skip ci]
+- 8285fea — chore(status): refresh project status [skip ci]
+- 34c410f — chore(status): refresh project status [skip ci]
+- 4139d7f — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
