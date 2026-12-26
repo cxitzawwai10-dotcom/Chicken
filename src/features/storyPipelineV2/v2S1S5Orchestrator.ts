@@ -1,7 +1,7 @@
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
 import type { WorkflowPoolEvent } from '../../core/ai/apiKeyPoolManager';
-import { resolveApprovedBlueprintVersion } from '../../core/blueprintHash';
+import { resolveApprovedBlueprintVersion, validateBlueprintPointerIntegrity } from '../../core/blueprintHash';
 import type { Stage1Idea } from '../../core/stage1IdeaEngine';
 import {
   generateStage2Outline,
@@ -318,6 +318,10 @@ export async function runV2S1S5Orchestration(
     throw new Error('V2 S1-S5 blocked: requested project is not the active workspace project.');
   }
   const blueprintRecord = project.story_blueprint;
+  const pointerIntegrity = validateBlueprintPointerIntegrity(blueprintRecord);
+  if (blueprintRecord?.blueprint_schema_version !== 1 || blueprintRecord.migration_review_required === true || pointerIntegrity.corrupted) {
+    throw new Error('V2 S1-S5 blocked: Blueprint schema/migration review or pointer integrity gate failed.');
+  }
   const approvedVersion = resolveApprovedBlueprintVersion(blueprintRecord);
   if (!approvedVersion || approvedVersion.status !== 'approved') {
     throw new Error('V2 S1-S5 blocked: no integrity-verified approved Blueprint version exists.');
