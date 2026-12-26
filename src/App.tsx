@@ -970,6 +970,7 @@ export default function App() {
     projects.find((p) => p.project.project_id === activeId) ?? projects[0] ?? null;
   const activeProjectId = activeProject?.project.project_id ?? null;
   activeProjectIdRef.current = activeProjectId;
+  activeProjectRef.current = activeProject;
 
   useEffect(() => {
     if (!activeProjectId) {
@@ -982,12 +983,14 @@ export default function App() {
     }
 
     const isRunningProject = activeV2RunProjectIdRef.current === activeProjectId;
-    if (!isRunningProject) {
+    if (isRunningProject && v2OrchestrationAbortRef.current) {
+      setV2RunStatus('running');
+    } else if (!isRunningProject) {
       setV2RunStatus('idle');
       setV2RunError(null);
     }
-    setV2KeyRotations(activeProject?.v2Pipeline?.keyRotations ?? []);
-    setV2CallBudget(activeProject?.v2Pipeline?.callBudget ?? null);
+    setV2KeyRotations(activeProjectRef.current?.v2Pipeline?.keyRotations ?? []);
+    setV2CallBudget(activeProjectRef.current?.v2Pipeline?.callBudget ?? null);
     setV2LatestCheckpoint(null);
 
     let stale = false;
@@ -1010,7 +1013,7 @@ export default function App() {
       });
 
     return () => { stale = true; };
-  }, [activeProjectId, activeProject?.v2Pipeline?.keyRotations, activeProject?.v2Pipeline?.callBudget, ownerUid]);
+  }, [activeProjectId, ownerUid]);
   const plotReaderContent = useMemo(() => {
     if (!activeProject || !['new_story', 'story_outline', 'story_blueprint'].includes(section)) return null;
     const collectFields = (value: unknown, parent = ''): string[] => {
