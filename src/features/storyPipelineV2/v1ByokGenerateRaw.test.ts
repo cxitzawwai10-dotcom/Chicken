@@ -558,8 +558,12 @@ test('reused pool manager does not retain or duplicate per-run telemetry listene
   }));
   byok.poolKeys = keys;
   byok.poolManager = new ApiKeyPoolManager({ provider: 'Gemini', initialKeys: keys });
+  let activeRun = 1;
   const client = mockClient(async (_request, context) => {
-    if (context.keyId === 'key_v2_failover_1') {
+    const shouldFail = activeRun === 1
+      ? context.keyId === 'key_v2_failover_1'
+      : context.keyId === 'key_v2_failover_2';
+    if (shouldFail) {
       throw new AiClientError({ code: 'INVALID_API_KEY', statusCode: 401, httpStatus: 401, provider: 'Gemini', message: 'unauthorized' });
     }
     return makeResult('reused pool response');
@@ -571,6 +575,7 @@ test('reused pool manager does not retain or duplicate per-run telemetry listene
   await first('run one');
   first.dispose?.();
   byok.poolManager.beginNewGeneration();
+  activeRun = 2;
   const secondEvents: string[] = [];
   const second = createV1ByokGenerateRaw(byok, { onPoolEvent: (event) => {
     if (event.type === 'key_rotated') secondEvents.push(event.fromKeyName + '>' + event.toKeyName);
@@ -578,5 +583,5 @@ test('reused pool manager does not retain or duplicate per-run telemetry listene
   await second('run two');
   second.dispose?.();
   assert.deepEqual(firstEvents, ['Key 1>Key 2']);
-  assert.deepEqual(secondEvents, ['Key 1>Key 2']);
+  assert.deepEqual(secondEvents, ['Key 2>Key 3']);
 });
