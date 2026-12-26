@@ -87,7 +87,7 @@ export async function runV2StandaloneStage1(o: V2StandaloneRunnerOptions, input:
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   try {
-    b.signal = o.signal; b.s1S5Policy = true; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 1; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
     raw = makeRaw(o, d);
     const idea = input.idea
       ? validateStage1IdeaJson(JSON.stringify(input.idea))
@@ -120,7 +120,7 @@ export async function runV2StandaloneStage2(o: V2StandaloneRunnerOptions, input:
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   try {
-    b.signal = o.signal; b.s1S5Policy = true; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 2; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
     raw = makeRaw(o, d);
     const input2: Stage2OutlineInput = { idea: p.stage1 as Stage1Idea, target_chapters: input.targetChapters, visual_style_id: input.visualStyleId };
     const s2 = await (d.stage2 ?? generateStage2Outline)(input2, rawFor(o, d, 2, raw));
@@ -211,7 +211,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
   let raw: V2GenerateRaw | null = null;
   const save = d.saveProjectPatch ?? nativeSaveProjectPatch;
   try {
-    b.signal = o.signal; b.s1S5Policy = true; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 3; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
     raw = makeRaw(o, d);
     if (runOptions.forceRegen) {
       p.chapters = p.chapters.map((c) => c.chapter_number > chapterNumber ? { ...c, stale: true, status: 'pending' } : c);
