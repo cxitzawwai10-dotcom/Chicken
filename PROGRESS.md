@@ -1,3 +1,10 @@
+## App V2 S1-S5 key failover — PR #287 OPEN + DRAFT
+
+- Branch: `fix/v2-app-key-failover-policy`; base: `main` at `2aaa194f175dc7a064ac6770233f0378660a745a`.
+- Enables App V2 S1-S5 pool key rotation and safe pre-dispatch transient retries; preserves the 180-second deadline, AbortSignal cancellation, and 20-call cap.
+- Regression coverage: insufficient credits → Key 2, HTTP 429 → Key 2, and safe transient retry.
+- **Next:** verify final-head CI and PR Safety Guards. Keep draft; do not merge or dispatch E2E.
+
 ## S1-S4 E2E artifact payloads — PR #286 OPEN + DRAFT
 
 - Branch: `chore/e2e-s1-s4-artifact-payloads`; base: `main` at `0164dfd01ea01e5e019cdb5bc35345aa3e3cf2cb`.
