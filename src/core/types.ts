@@ -1930,6 +1930,20 @@ export interface V2PipelineRecord {
   stage2?: Record<string, unknown>;
   chapters: V2PipelineChapterRecord[];
   warnings: string[];
+  /** Sanitized key labels only; never persist key IDs, raw keys, or secret material. */
+  keyRotations?: Array<{
+    fromLabel: string;
+    toLabel: string;
+    reason: string;
+    stage?: 1 | 2 | 3 | 4 | 5;
+    timestamp: string;
+  }>;
+  /** Shared S1-S5 provider dispatch budget snapshot. */
+  callBudget?: {
+    used: number;
+    limit: number;
+    remaining: number;
+  };
   checkpoint: V2PipelineCheckpoint;
   updated_at: string;
 }
