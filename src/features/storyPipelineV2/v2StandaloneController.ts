@@ -1,6 +1,7 @@
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { NovelProject, V2PipelineRecord } from '../../core/types';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
+import { nativeSaveProjectPatch } from '../../core/storage/nativeStudioService';
 import {
   approveV2StandaloneStage1,
   approveV2StandaloneStage2,
@@ -37,7 +38,7 @@ const safeReason = (reason: string): string => {
   return 'provider_fallback';
 };
 
-export class V2StandaloneController {
+export function getNextChapterToRun(project: NovelProject | null): number | null {\n  const pipeline = project?.v2Pipeline;\n  if (pipeline?.mode !== 'standalone' || !pipeline.stage2ApprovedHash) return null;\n  const total = pipeline.targetChapters ?? 0;\n  for (let chapter = 1; chapter <= total; chapter += 1) {\n    const current = pipeline.chapters.find((item) => item.chapter_number === chapter);\n    if (!current || current.status !== 'completed' || current.stale) {\n      if (chapter > 1) {\n        const previous = pipeline.chapters.find((item) => item.chapter_number === chapter - 1);\n        if (!previous || previous.status !== 'completed' || previous.stale) return null;\n      }\n      return chapter;\n    }\n  }\n  return null;\n}\n\nexport class V2StandaloneController {
   private abortController: AbortController | null = null;
   private generation = 0;
   private rotationCount = 0;
