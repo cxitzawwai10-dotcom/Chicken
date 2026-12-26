@@ -273,6 +273,8 @@ test('S1-S5 policy ON retains a failover-enabled pool and applies S1 request lim
 function makeTwoKeyS1S5Byok(): StudioByokContext {
   const byok = makeByok();
   byok.poolManager = undefined;
+  byok.keyId = 'key_v2_failover_1';
+  byok.keyName = 'Key 1';
   byok.s1S5Policy = true;
   byok.s1S5Stage = 2;
   byok.poolKeys = [1, 2].map((number): PublicApiKeyMetadata => ({
