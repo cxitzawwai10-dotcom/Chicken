@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 38ae0864b68144464224b5d261ccdfcf540e272c
-- Updated (UTC): 2026-12-26T14:33:52.495Z
-- Latest commit: chore(status): refresh project status [skip ci]
+- Main HEAD: a62541849afe48307a2d9a1c4008e51a10473962
+- Updated (UTC): 2026-12-26T15:13:01.403Z
+- Latest commit: feat(v2): add separate V2 Studio entry shell (#293)
 
 Last 5 commits on main:
-- 38ae086 — chore(status): refresh project status [skip ci]
-- d7e98df — revert: restore App.tsx after misdirected V2 shell edit
-- 5c3193c — chore(status): refresh project status [skip ci]
-- 6e8bf7b — chore(progress): update auto markers [skip ci]
-- 3d0cd35 — feat(v2): add V2 Studio entry navigation and render
+- a625418 — feat(v2): add separate V2 Studio entry shell (#293)
+- 6c566c9 — chore(status): refresh project status [skip ci]
+- 231f140 — chore(status): refresh project status [skip ci]
+- ec47efc — chore(status): refresh project status [skip ci]
+- 3b1a333 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
