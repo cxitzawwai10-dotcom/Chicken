@@ -1,4 +1,5 @@
-import type { NovelProject, ProcessCheckpointRecord, V2PipelineRecord } from '../../core/types';
+import type { NovelProject, V2PipelineRecord } from '../../core/types';
+import type { ProcessCheckpointRecord } from '../../core/storage/StorageRepository';
 import { V2EntryPage } from './V2EntryPage';
 import { StudioCard } from '../../components/ui/StudioPrimitives';
 import { STUDIO_PALETTE } from '../../core/uiTokens';
