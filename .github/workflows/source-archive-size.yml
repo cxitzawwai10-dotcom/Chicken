@@ -30,10 +30,12 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@latest
           "$(go env GOPATH)/bin/actionlint" \
             .github/workflows/pr-sensitive-area-alert.yml \
-            .github/workflows/source-archive-size.yml
+            .github/workflows/source-archive-size.yml \
+            .github/workflows/auto-merge.yml
           ruby -e 'require "yaml"; ARGV.each { |file| YAML.parse_file(file); puts "YAML syntax OK: #{file}" }' \
             .github/workflows/pr-sensitive-area-alert.yml \
-            .github/workflows/source-archive-size.yml
+            .github/workflows/source-archive-size.yml \
+            .github/workflows/auto-merge.yml
 
       - name: Block raw updater buildRun comparisons
         shell: bash

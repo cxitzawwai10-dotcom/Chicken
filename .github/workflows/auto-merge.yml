@@ -1,121 +1,168 @@
-name: Auto Merge Verified Pull Requests
+name: Smart Auto-Merge Safe Pull Requests
 
 on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_run:
-    workflows: ["CI"]
+    workflows: ["CI", "PR Safety Guards"]
     types: [completed]
 
 permissions:
-  actions: write
+  actions: read
   contents: write
   pull-requests: write
 
 concurrency:
-  group: auto-merge-${{ github.event.workflow_run.head_sha }}
+  group: smart-auto-merge-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   squash-merge:
     if: >-
-      ${{ github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'pull_request' }}
+      ${{ github.event_name == 'pull_request_target' ||
+          (github.event_name == 'workflow_run' &&
+           github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     steps:
-      - name: Merge only fully verified pull requests
+      - name: Evaluate safety gates and squash-merge eligible PR
         uses: actions/github-script@v7
         with:
-          github-token: ${{ secrets.GH_PAT || github.token }}
           script: |
-            const run = context.payload.workflow_run;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
+            const event = context.payload;
+            let pr;
 
-            const res = await github.rest.actions.listJobsForWorkflowRun({
-              owner,
-              repo,
-              run_id: run.id,
-              per_page: 100
-            });
-            const jobsResponse = Array.isArray(res) ? res : (res?.jobs || res?.data?.jobs || []);
-            const jobs = Array.isArray(jobsResponse) ? jobsResponse : [];
-
-            const required = ["verify", "android-build"];
-            const results = Object.fromEntries(
-              required.map(name => {
-                const job = jobs.find(item => item.name === name);
-                return [name, job?.conclusion ?? "missing"];
-              })
-            );
-
-            if (required.some(name => results[name] !== "success")) {
-              core.notice(`Skipping auto-merge; required job results: ${JSON.stringify(results)}`);
-              return;
-            }
-
-            const { data: pullRequests } = await github.rest.pulls.list({
-              owner,
-              repo,
-              state: "open",
-              base: "main",
-              per_page: 100
-            });
-
-            const candidates = pullRequests.filter(pr =>
-              pr.draft !== true &&
-              pr.head.sha === run.head_sha &&
-              pr.base.ref === "main" &&
-              pr.head.ref !== "chore/smoke-test-autofix" &&
-              pr.head.ref !== "feat/v2-clean-from-main"
-            );
-
-            if (candidates.length !== 1) {
-              core.notice(`Expected one matching open PR for ${run.head_sha}; found ${candidates.length}. No merge performed.`);
-              return;
-            }
-
-            const pr = candidates[0];
-
-            // Universal APK QA is manual and intentionally does not gate PR merging.
-            // A successful verify + android-build CI run is sufficient to squash-merge.
-            await github.rest.pulls.merge({
-              owner,
-              repo,
-              pull_number: pr.number,
-              merge_method: "squash",
-              sha: pr.head.sha
-            });
-
-            core.notice(`Squash-merged PR #${pr.number} after verify and android-build passed. Universal APK QA is not required.`);
-
-            // Dispatch a main app build only when the PR contains app changes.
-            // Status/report workflow-only PRs already pass both PR verification jobs;
-            // rebuilding Android for those metadata changes is unnecessary.
-            const changedFiles = await github.rest.pulls.listFiles({
-              owner,
-              repo,
-              pull_number: pr.number,
-              per_page: 100
-            });
-            const statusOnlyPaths = new Set([
-              ".github/status-ping.json",
-              ".github/workflows/chatgpt-report.yml",
-              ".github/workflows/ci.yml",
-              ".github/workflows/auto-merge.yml",
-              ".github/workflows/auto-status.yml",
-              "PROJECT_STATUS.md"
-            ]);
-            const hasAppChanges = changedFiles.data.some(file => !statusOnlyPaths.has(file.filename));
-
-            if (hasAppChanges) {
-              // Use GH_PAT when configured so GITHUB_TOKEN loop prevention does not
-              // suppress the workflow_dispatch event.
-              await github.rest.actions.createWorkflowDispatch({
-                owner,
-                repo,
-                workflow_id: "ci.yml",
-                ref: "main"
-              });
-              core.notice(`Dispatched main CI after app changes in PR #${pr.number}.`);
+            if (context.eventName === "pull_request_target") {
+              pr = event.pull_request;
             } else {
-              core.notice(`Skipped main app CI dispatch for status-only PR #${pr.number}; PR verification already passed.`);
+              const sha = event.workflow_run.head_sha;
+              const { data: openPRs } = await github.rest.pulls.list({
+                owner, repo, state: "open", base: "main", per_page: 100
+              });
+              const matches = openPRs.filter(item =>
+                item.head.sha === sha && item.base.ref === "main"
+              );
+              if (matches.length !== 1) {
+                core.notice(`Expected one open main PR for ${sha}; found ${matches.length}. No merge.`);
+                return;
+              }
+              pr = matches[0];
             }
+
+            const { data: freshPR } = await github.rest.pulls.get({
+              owner, repo, pull_number: pr.number
+            });
+
+            if (freshPR.state !== "open" ||
+                freshPR.draft !== false ||
+                freshPR.base.ref !== "main" ||
+                freshPR.mergeable !== true) {
+              core.notice("Blocked: PR must be open, ready for review, target main, and have mergeable === true.");
+              return;
+            }
+
+            const labels = (freshPR.labels || []).map(label => label.name);
+            const explicitOverride = labels.includes("auto-merge");
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner, repo, pull_number: freshPR.number, per_page: 100
+            });
+            const paths = files.map(file => file.filename);
+
+            if (paths.length === 0) {
+              core.notice("Blocked: GitHub returned no changed files.");
+              return;
+            }
+
+            const isSensitive = path => {
+              const normalized = path.toLowerCase();
+              return normalized.startsWith("src/core/") ||
+                normalized.startsWith(".github/workflows/") ||
+                normalized.startsWith("src/features/storypipelinev2/") ||
+                normalized === "project_status.md" ||
+                /sqlcipher|blueprint|api.?key|key.?pool/.test(normalized);
+            };
+
+            const isSafePath = path =>
+              path === "PROGRESS.md" ||
+              path.startsWith("docs/") ||
+              (path.toLowerCase().endsWith(".md") && path !== "PROJECT_STATUS.md") ||
+              /(^|\/)[^/]+\.(test|spec)\.ts$/.test(path);
+
+            const sensitiveFiles = paths.filter(isSensitive);
+            const unsafeFiles = paths.filter(path => !isSafePath(path));
+
+            if (!explicitOverride && (sensitiveFiles.length > 0 || unsafeFiles.length > 0)) {
+              core.notice([
+                "Blocked: changed paths are not eligible for automatic merge.",
+                "Sensitive: " + (sensitiveFiles.join(", ") || "none"),
+                "Outside safe allowlist: " + (unsafeFiles.join(", ") || "none"),
+                "Add the explicit auto-merge label only after human review to override this path gate."
+              ].join("\n"));
+              return;
+            }
+
+            const listSuccessfulRun = async workflowId => {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: workflowId,
+                branch: freshPR.head.ref, per_page: 100
+              });
+              return (data.workflow_runs || [])
+                .filter(run => run.head_sha === freshPR.head.sha &&
+                  run.event === "pull_request" &&
+                  run.status === "completed" &&
+                  run.conclusion === "success")
+                .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))[0];
+            };
+
+            const ciRun = await listSuccessfulRun("ci.yml");
+            const safetyRun = await listSuccessfulRun("source-archive-size.yml");
+            if (!ciRun || !safetyRun) {
+              core.notice("Blocked: both CI and PR Safety Guards must have successful completed runs for this exact HEAD SHA.");
+              return;
+            }
+
+            const [ciJobsResponse, safetyJobsResponse] = await Promise.all([
+              github.rest.actions.listJobsForWorkflowRun({
+                owner, repo, run_id: ciRun.id, per_page: 100
+              }),
+              github.rest.actions.listJobsForWorkflowRun({
+                owner, repo, run_id: safetyRun.id, per_page: 100
+              })
+            ]);
+            const ciJobs = ciJobsResponse.data.jobs || [];
+            const safetyJobs = safetyJobsResponse.data.jobs || [];
+
+            const requiredCI = ["detect-dispatch-scope", "verify", "android-build"];
+            const ciResults = Object.fromEntries(requiredCI.map(name => {
+              const job = ciJobs.find(item => item.name === name);
+              return [name, job?.conclusion || "missing"];
+            }));
+            const safetyJob = safetyJobs.find(item =>
+              item.name === "Updater coordinate and source archive guard"
+            );
+
+            if (requiredCI.some(name => ciResults[name] !== "success") ||
+                safetyJob?.conclusion !== "success") {
+              core.notice("Blocked: required CI/Safety jobs are not all successful. CI=" +
+                JSON.stringify(ciResults) + "; Safety=" + (safetyJob?.conclusion || "missing"));
+              return;
+            }
+
+            // Re-read the PR immediately before merging to reject stale/draft/base changes.
+            const { data: finalPR } = await github.rest.pulls.get({
+              owner, repo, pull_number: freshPR.number
+            });
+            if (finalPR.draft !== false || finalPR.base.ref !== "main" ||
+                finalPR.mergeable !== true || finalPR.head.sha !== freshPR.head.sha) {
+              core.notice("Blocked: PR state, mergeability, base, or HEAD changed during evaluation.");
+              return;
+            }
+
+            await github.rest.pulls.merge({
+              owner, repo, pull_number: finalPR.number,
+              merge_method: "squash", sha: finalPR.head.sha
+            });
+            core.notice(`Squash-merged PR #${finalPR.number}; CI and PR Safety Guards passed for ${finalPR.head.sha}.`);
