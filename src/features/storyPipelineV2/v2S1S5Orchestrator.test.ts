@@ -490,6 +490,18 @@ test('stage error persists rotation telemetry and budget in the failed checkpoin
   assert.ok(harness.checkpoints.some((entry) => entry.status === 'ERROR'));
 });
 
+test('direct orchestration rejects legacy schema v0 and migration-review-required Blueprints before generation', async () => {
+  for (const defect of ['legacy-v0', 'migration-review'] as const) {
+    const project = makeProject();
+    if (defect === 'legacy-v0') delete (project.story_blueprint as StoryBlueprintRecord).blueprint_schema_version;
+    else (project.story_blueprint as StoryBlueprintRecord).migration_review_required = true;
+    const order: string[] = [];
+    const harness = makeHarness(project, makeRunners(order));
+    await assert.rejects(() => runV2S1S5Orchestration({ ownerUid: 'owner-1', projectId: project.project.project_id, byok: harness.byok, repo: harness.repo }, harness.dependencies), /Blueprint schema\/migration review or pointer integrity gate failed/);
+    assert.deepEqual(order, [], `${defect} must block before any stage runner`);
+  }
+});
+
 test('legacy project records remain readable when V2 fields are absent', () => {
   const legacy = makeProject();
   delete (legacy as Partial<NovelProject>).v2Pipeline;

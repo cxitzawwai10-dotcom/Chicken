@@ -267,6 +267,9 @@ import { BaganAtmosphereBackdrop } from './components/BaganAtmosphereBackdrop';
 import { type StudioSection } from './components/DashboardPanel';
 import { StoryPipelineV2Panel } from './features/storyPipelineV2/StoryPipelineV2Panel';
 import { V2StudioShell } from './features/storyPipelineV2/V2StudioShell';
+import { runV2S1S5Orchestration } from './features/storyPipelineV2/v2S1S5Orchestrator';
+import type { V2PipelineRecord } from './core/types';
+import type { ProcessCheckpointRecord } from './core/storage/StorageRepository';
 import type { PipelineV2Stage, PipelineV2StageInput } from './features/storyPipelineV2/StoryPipelineV2Panel';
 import type { PipelineV2ViewData } from './features/storyPipelineV2/pipelineV2Types';
 import { createV1ByokGenerateRaw, createStage1NoArgGenerateRaw, generateAndValidateStagePrompt } from './features/storyPipelineV2/v1ByokGenerateRaw';
@@ -503,6 +506,14 @@ export default function App() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const [isV2StageRunning, setIsV2StageRunning] = useState(false);
+  const [v2RunStatus, setV2RunStatus] = useState<'idle' | 'running' | 'completed' | 'cancelled' | 'failed'>('idle');
+  const [v2RunError, setV2RunError] = useState<string | null>(null);
+  const [v2KeyRotations, setV2KeyRotations] = useState<NonNullable<V2PipelineRecord['keyRotations']>>([]);
+  const [v2CallBudget, setV2CallBudget] = useState<V2PipelineRecord['callBudget'] | null>(null);
+  const [v2LatestCheckpoint, setV2LatestCheckpoint] = useState<ProcessCheckpointRecord | null>(null);
+  const v2OrchestrationAbortRef = useRef<AbortController | null>(null);
+  const activeProjectIdRef = useRef<string | null>(null);
+  const activeV2RunProjectIdRef = useRef<string | null>(null);
   const [isGeneratingIdeas, setIsGeneratingIdeas] = useState<boolean>(false);
   const [isGeneratingOutline, setIsGeneratingOutline] = useState<boolean>(false);
   const [isGeneratingBlueprint, setIsGeneratingBlueprint] = useState<boolean>(false);
@@ -957,6 +968,52 @@ export default function App() {
 
   const activeProject =
     projects.find((p) => p.project.project_id === activeId) ?? projects[0] ?? null;
+  const activeProjectId = activeProject?.project.project_id ?? null;
+  activeProjectIdRef.current = activeProjectId;
+  activeProjectRef.current = activeProject;
+
+  useEffect(() => {
+    if (!activeProjectId) {
+      setV2RunStatus('idle');
+      setV2RunError(null);
+      setV2KeyRotations([]);
+      setV2CallBudget(null);
+      setV2LatestCheckpoint(null);
+      return;
+    }
+
+    const isRunningProject = activeV2RunProjectIdRef.current === activeProjectId;
+    if (isRunningProject && v2OrchestrationAbortRef.current) {
+      setV2RunStatus('running');
+    } else if (!isRunningProject) {
+      setV2RunStatus('idle');
+      setV2RunError(null);
+    }
+    setV2KeyRotations(activeProjectRef.current?.v2Pipeline?.keyRotations ?? []);
+    setV2CallBudget(activeProjectRef.current?.v2Pipeline?.callBudget ?? null);
+    setV2LatestCheckpoint(null);
+
+    let stale = false;
+    const requestOwnerUid = ownerUid;
+    if (!requestOwnerUid) {
+      return () => { stale = true; };
+    }
+
+    void getSharedStorageRepository()
+      .getLatestCheckpoint(requestOwnerUid, activeProjectId, 'process_02')
+      .then((checkpoint) => {
+        if (!stale && activeProjectIdRef.current === activeProjectId && ownerUid === requestOwnerUid) {
+          setV2LatestCheckpoint(checkpoint);
+        }
+      })
+      .catch(() => {
+        if (!stale && activeProjectIdRef.current === activeProjectId && ownerUid === requestOwnerUid) {
+          setV2LatestCheckpoint(null);
+        }
+      });
+
+    return () => { stale = true; };
+  }, [activeProjectId, ownerUid]);
   const plotReaderContent = useMemo(() => {
     if (!activeProject || !['new_story', 'story_outline', 'story_blueprint'].includes(section)) return null;
     const collectFields = (value: unknown, parent = ''): string[] => {
@@ -1314,6 +1371,74 @@ export default function App() {
     },
     [false]
   );
+
+  const handleStartV2S1S5 = async () => {
+    if (isV2StageRunning || v2OrchestrationAbortRef.current || !activeProject || !ownerUid) return;
+    const projectId = activeProject.project.project_id;
+    if (activeProjectIdRef.current !== projectId) return;
+    const controller = new AbortController();
+    v2OrchestrationAbortRef.current = controller;
+    activeV2RunProjectIdRef.current = projectId;
+    setIsV2StageRunning(true);
+    if (activeProjectIdRef.current === projectId) {
+      setV2RunStatus('running');
+      setV2RunError(null);
+      setV2KeyRotations(activeProject.v2Pipeline?.keyRotations ?? []);
+      setV2CallBudget(activeProject.v2Pipeline?.callBudget ?? null);
+    }
+    try {
+      const repo = getSharedStorageRepository();
+      const workspace = await repo.getWorkspaceState(ownerUid);
+      if (workspace?.active_project_id !== projectId) throw new Error('V2 S1-S5 မစတင်နိုင်ပါ။ Workspace active_project_id သည် ရွေးထားသော project နှင့် မကိုက်ညီပါ။ Project ကို အလိုအလျောက် မပြောင်းထားပါ။');
+      const byok = getStudioByokContext(ownerUid, controller.signal);
+      if (!byok) throw new Error('V2 S1-S5 အတွက် active BYOK API configuration မရှိပါ။');
+      await runV2S1S5Orchestration({ ownerUid, projectId, byok, repo, signal: controller.signal }, {
+        onKeyRotation: (rotation) => {
+          if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+            setV2KeyRotations((previous) => [...previous, rotation]);
+          }
+        },
+        onCallBudget: (budget) => {
+          if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+            setV2CallBudget(budget);
+          }
+        },
+      });
+      if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+        setV2RunStatus('completed');
+      }
+    } catch (error) {
+      const aborted = (error instanceof Error && error.name === 'AbortError') || (error instanceof AiClientError && error.code === 'REQUEST_ABORTED');
+      if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+        setV2RunStatus(aborted ? 'cancelled' : 'failed');
+        if (!aborted) setV2RunError(error instanceof Error ? error.message : 'V2 S1-S5 မအောင်မြင်ပါ။');
+      }
+    } finally {
+      try {
+        const repo = getSharedStorageRepository();
+        const refreshed = await repo.getProject(ownerUid, projectId);
+        if (refreshed) upsertLocalProject(refreshed, false);
+        const checkpoint = await repo.getLatestCheckpoint(ownerUid, projectId, 'process_02');
+        if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+          setV2LatestCheckpoint(checkpoint);
+          setV2KeyRotations(refreshed?.v2Pipeline?.keyRotations ?? []);
+          setV2CallBudget(refreshed?.v2Pipeline?.callBudget ?? null);
+        }
+      } catch (reloadError) {
+        if (activeProjectIdRef.current === projectId && activeV2RunProjectIdRef.current === projectId) {
+          setV2RunError((previous) => previous ?? (reloadError instanceof Error ? `Project reload failed: ${reloadError.message}` : 'Project reload failed.'));
+          setV2RunStatus('failed');
+        }
+      } finally {
+        if (v2OrchestrationAbortRef.current === controller) {
+          v2OrchestrationAbortRef.current = null;
+          activeV2RunProjectIdRef.current = null;
+        }
+        setIsV2StageRunning(false);
+      }
+    }
+  };
+  const handleCancelV2S1S5 = () => v2OrchestrationAbortRef.current?.abort();
 
   const projectApiFetch = useCallback(
     async (
@@ -5898,7 +6023,7 @@ const executeNativePipeline = async (
           )}
           {section === 'v2_studio' && (
             <div className="w-full min-w-0 overflow-x-hidden">
-              <V2StudioShell project={activeProject} onNavigate={navigateTo} />
+              <V2StudioShell project={activeProject} onNavigate={navigateTo} onStart={handleStartV2S1S5} onCancel={handleCancelV2S1S5} isRunning={isV2StageRunning} runStatus={v2RunStatus} error={v2RunError} keyRotations={v2KeyRotations} callBudget={v2CallBudget ?? activeProject?.v2Pipeline?.callBudget ?? null} latestCheckpoint={v2LatestCheckpoint} />
             </div>
           )}
           {/* PAGE 01 — STORY INPUT */}
