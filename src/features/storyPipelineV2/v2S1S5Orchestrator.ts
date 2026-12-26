@@ -69,6 +69,7 @@ export interface V2S1S5OrchestratorDependencies {
   /** Optional deterministic transport for smoke tests; production uses the BYOK adapter. */
   generateRaw?: (stage: 2 | 3 | 4 | 5, prompt: string) => Promise<string>;
   onKeyRotation?: (rotation: NonNullable<V2PipelineRecord['keyRotations']>[number]) => void;
+  onCallBudget?: (budget: NonNullable<V2PipelineRecord['callBudget']>) => void;
   /** Test/integration seam for deterministic WorkflowPoolEvent delivery. */
   onWorkflowPoolEvent?: (listener: (event: WorkflowPoolEvent) => void) => void;
   now?: () => string;
@@ -420,6 +421,7 @@ export async function runV2S1S5Orchestration(
       limit: STUDIO_S1S5_CALL_LIMIT,
       remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used),
     };
+    dependencies.onCallBudget?.(pipeline.callBudget);
     savedProject = await savePatch(ownerUid, projectId, { v2Pipeline: structuredClone(pipeline) }, repo);
     const checkpoint = makeCheckpoint(savedProject, runId, stage, chapterNumber, completedStages, now());
     if (status === 'cancelled') checkpoint.cancelled_at = now();
