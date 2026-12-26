@@ -352,3 +352,16 @@ Last 5 commits on main:
 - PR #268 remains OPEN + DRAFT and is not merged.
 - **Next:** Verify focused regression tests and updated-head CI; keep PR OPEN + DRAFT pending acceptance.
 
+
+
+## P5.3 deterministic Stage 5 frame-state normalization — PR 2/3
+
+- Branch: `feat/p5-3-frame-state`, based on `main` HEAD `f60512b4eb4f21da4711057f58fc9eb7ff64800e`.
+- Deterministically populate missing `first_frame_state` from approved Stage 4 `state_in`, the immediately preceding shot's `scene_end_state`, or the previous scene's final `scene_end_state`; explicit First Frame values are preserved.
+- Add optional `last_frame_state`, preserving an existing valid value or deriving it from the same shot's `scene_end_state`. Keep `scene_end_state` intact. Missing/unresolved boundaries emit P5.3 warnings; no visual details are invented.
+- Three-Box Box 1 reads normalized `first_frame_state`; Box 2 reads `last_frame_state ?? scene_end_state`.
+- No Stage 5 prompt text, provider calls, retry policy, or AI token usage is changed. Existing saved outputs without `last_frame_state` remain supported.
+- Regression tests cover multi-shot carry-over, multi-scene carry-over, missing initial `state_in`, missing `scene_end_state`, explicit First Frame preservation, legacy output without `last_frame_state`, and Three-Box mapping.
+- Related P5.3 Frame State Integrity PR #202 remains open and separate; this PR does not replace its frame-record identity/completeness gate or claim full P5.3 acceptance.
+- **Status:** Draft PR / CI pending.
+- **Next:** Complete CI review and then implement the remaining P5.3 semantic validation/acceptance work. No E2E dispatch is authorized by this change.
