@@ -156,6 +156,29 @@ jobs:
           set -o pipefail
           bun run test 2>&1 | tee -a build.log
 
+      - name: Run zero-token V2 orchestrator smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup() {
+            rm -f v2-s1-s5-e2e-output.json v2-s1-s5-e2e-output.md
+          }
+          trap cleanup EXIT
+          INPUT_MODE=orchestrator-smoke bun scripts/v2-freemodel-e2e.ts
+          test -s v2-s1-s5-e2e-output.json
+          test -s v2-s1-s5-e2e-output.md
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          summary = json.loads(Path("v2-s1-s5-e2e-output.json").read_text(encoding="utf-8"))
+          if summary.get("status") != "PASS":
+              raise SystemExit(f"Smoke status must be PASS; got {summary.get('status')!r}")
+          if summary.get("aiCalls") != 0:
+              raise SystemExit(f"Smoke aiCalls must be 0; got {summary.get('aiCalls')!r}")
+          print("Verified smoke JSON/MD outputs: status=PASS, aiCalls=0.")
+          PY
+
       - name: Build web app
         shell: bash
         run: |
