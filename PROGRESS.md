@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: bdd773fc73aeb4c7bff67dcdba7a70f7de48a454
-- Updated (UTC): 2026-12-26T14:28:27.752Z
-- Latest commit: ci: run zero-token V2 orchestrator smoke (#292)
+- Main HEAD: 3d0cd350bad91ac499580d411017a20378f36b22
+- Updated (UTC): 2026-12-26T14:32:56.277Z
+- Latest commit: feat(v2): add V2 Studio entry navigation and render
 
 Last 5 commits on main:
+- 3d0cd35 — feat(v2): add V2 Studio entry navigation and render
+- 5ddf8ea — chore(status): refresh project status [skip ci]
+- 812e315 — chore(status): refresh project status [skip ci]
+- 5807f9b — chore(progress): update auto markers [skip ci]
 - bdd773f — ci: run zero-token V2 orchestrator smoke (#292)
-- 4d19afd — chore(status): refresh project status [skip ci]
-- c25538e — chore(progress): update auto markers [skip ci]
-- 5d487d4 — chore(progress): update auto markers [skip ci]
-- c7934d8 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
