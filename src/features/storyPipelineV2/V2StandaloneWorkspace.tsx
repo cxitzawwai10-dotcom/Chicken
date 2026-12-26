@@ -45,7 +45,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       onProjectUpdated,
       onState: setControllerState,
     });
-  }, [byok, ownerUid, projectId, repo, getActiveProjectId]);
+  }, [byok, ownerUid, projectId, repo]);
   const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
   const gate1 = !!pipeline?.stage1ApprovedHash;
   const gate2 = !!pipeline?.stage2ApprovedHash && !!pipeline?.standalone_provenance;
