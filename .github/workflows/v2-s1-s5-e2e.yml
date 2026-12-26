@@ -3,6 +3,14 @@ name: V2 S1-S5 FreeModel Live E2E
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Run full S1-S5 or Stage 5 only using the checked-in fixture
+        required: true
+        default: full
+        type: choice
+        options:
+          - full
+          - stage5-only
       model:
         description: FreeModel model ID
         required: true
@@ -42,6 +50,7 @@ jobs:
           FREEMODEL_API_KEY: ${{ secrets.FREEMODEL_API_KEY }}
           FREEMODEL_API_KEY_2: ${{ secrets.FREEMODEL_API_KEY_2 }}
           FREEMODEL_BASE_URL: ${{ secrets.FREEMODEL_BASE_URL }}
+          INPUT_MODE: ${{ inputs.mode }}
           INPUT_MODEL: ${{ inputs.model }}
           INPUT_TOPIC_SEED: ${{ inputs.topic_seed }}
         run: bun run scripts/v2-freemodel-e2e.ts
