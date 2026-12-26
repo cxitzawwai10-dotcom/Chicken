@@ -341,16 +341,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: e0add1750c05979379daff59b390cd2e2f799bed
-- Updated (UTC): 2026-12-26T03:33:06.931Z
-- Latest commit: Merge pull request #284 from cxitzawwai10-dotcom/chore/e2e-stage5-shot-payloads
+- Main HEAD: 370f268bcb9c820ea465e10008809567caea8245
+- Updated (UTC): 2026-12-26T04:04:32.886Z
+- Latest commit: Merge pull request #285 from cxitzawwai10-dotcom/chore/v2-per-stage-e2e-modes
 
 Last 5 commits on main:
-- e0add17 — Merge pull request #284 from cxitzawwai10-dotcom/chore/e2e-stage5-shot-payloads
-- 8364a4d — chore(status): refresh project status [skip ci]
-- 00cf50f — chore(progress): update auto markers [skip ci]
-- 883378d — chore(status): refresh project status [skip ci]
-- 157d982 — chore(status): refresh project status [skip ci]
+- 370f268 — Merge pull request #285 from cxitzawwai10-dotcom/chore/v2-per-stage-e2e-modes
+- 593cde5 — chore(status): refresh project status [skip ci]
+- f315581 — chore(progress): update auto markers [skip ci]
+- 3fc459f — chore(progress): update auto markers [skip ci]
+- 8174356 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
