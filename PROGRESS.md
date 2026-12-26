@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 56e7408f8865dd1047d46e5523bf1815ddff25a4
-- Updated (UTC): 2026-12-26T13:49:33.979Z
-- Latest commit: fix(e2e): align orchestrator smoke fixtures with validators (#291)
+- Main HEAD: bdd773fc73aeb4c7bff67dcdba7a70f7de48a454
+- Updated (UTC): 2026-12-26T14:28:27.752Z
+- Latest commit: ci: run zero-token V2 orchestrator smoke (#292)
 
 Last 5 commits on main:
-- 56e7408 — fix(e2e): align orchestrator smoke fixtures with validators (#291)
-- 5a3cf77 — chore(status): refresh project status [skip ci]
-- 8285fea — chore(status): refresh project status [skip ci]
-- 34c410f — chore(status): refresh project status [skip ci]
-- 4139d7f — chore(status): refresh project status [skip ci]
+- bdd773f — ci: run zero-token V2 orchestrator smoke (#292)
+- 4d19afd — chore(status): refresh project status [skip ci]
+- c25538e — chore(progress): update auto markers [skip ci]
+- 5d487d4 — chore(progress): update auto markers [skip ci]
+- c7934d8 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
