@@ -57,15 +57,15 @@ function sanitizedLabel(value: unknown): string {
   return String(value ?? 'unknown').replace(/[^a-zA-Z0-9 _.-]/g, '').slice(0, 48) || 'unknown';
 }
 function makeRaw(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies): V2GenerateRaw {
-  return createV1ByokGenerateRaw(o.byok, { onPoolEvent: (event) => {
+  return createV1ByokGenerateRaw(o.byok!, { onPoolEvent: (event) => {
     if (event.type !== 'key_rotated') return;
     const rotation = { fromLabel: sanitizedLabel(event.fromKeyName), toLabel: sanitizedLabel(event.toKeyName),
-      reason: sanitizedLabel(event.reason), ...(o.byok.s1S5Stage ? { stage: o.byok.s1S5Stage } : {}), timestamp: now(o) };
+      reason: sanitizedLabel(event.reason), ...(o.byok?.s1S5Stage ? { stage: o.byok.s1S5Stage } : {}), timestamp: now(o) };
     d.onKeyRotation?.(rotation);
   } });
 }
 function rawFor(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies, stage: 1 | 2 | 3 | 4 | 5, pooled: V2GenerateRaw) {
-  o.byok.s1S5Stage = stage;
+  if (o.byok) o.byok.s1S5Stage = stage;
   return d.generateRaw ? (prompt: string) => d.generateRaw!(stage, prompt) : pooled;
 }
 async function persist(o: V2StandaloneRunnerOptions, p: V2PipelineRecord, stage: 1 | 2 | 3 | 4 | 5,
