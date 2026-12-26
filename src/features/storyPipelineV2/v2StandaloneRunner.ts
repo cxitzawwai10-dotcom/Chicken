@@ -150,7 +150,7 @@ export async function approveV2StandaloneStage2(o: V2StandaloneRunnerOptions, d:
 function previousDigest(s2Hash: string, state: string | null): Promise<string> {
   return hash({ schema: 'v2-chapter-input-v1', stage2ApprovedHash: s2Hash, previousChapterEnding: state });
 }
-function shotsToRecords(ch: number, s5: Stage5ChapterShots): V2PipelineShotRecord[] {
+function shotsToRecords(ch: number, s5: Stage5ChapterShots, provenance: { canon_id: string; canon_content_hash: string }): V2PipelineShotRecord[] {
   return s5.shots.map((shot, index) => {
     const compatible: ShotRecord = {
       shot_id: shot.shotId, scene_id: '', shot_number: index + 1, shot_duration: `${shot.duration_sec}s`,
@@ -167,7 +167,8 @@ function shotsToRecords(ch: number, s5: Stage5ChapterShots): V2PipelineShotRecor
       ...(shot.first_frame_state ? { first_frame_state: shot.first_frame_state } : {}),
       ...(shot.last_frame_state ? { last_frame_state: shot.last_frame_state } : {}),
       ...(shot.scene_end_state ? { scene_end_state: shot.scene_end_state } : {}),
-      three_boxes: formatShotThreeBoxes(compatible), stage5_output: record(shot) };
+      standalone_provenance: { ...provenance },
+      three_boxes: { ...formatShotThreeBoxes(compatible), standalone_provenance: { ...provenance } }, stage5_output: record(shot) };
   });
 }
 
@@ -196,7 +197,15 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
   const digest = await previousDigest(s2h, previousState);
   const existing = p.chapters.find((c) => c.chapter_number === chapterNumber);
   const reuse = !runOptions.forceRegen && !!existing && !existing.stale && existing.prevChapterDigest === digest;
-  if (existing?.status === 'completed' && reuse) return project;
+  if (existing?.status === 'completed' && reuse) {
+    const validShots = existing.shots.every((shot) =>
+      shot.standalone_provenance?.canon_id === provenance.canon_id &&
+      shot.standalone_provenance?.canon_content_hash === provenance.canon_content_hash &&
+      shot.three_boxes.standalone_provenance?.canon_id === provenance.canon_id &&
+      shot.three_boxes.standalone_provenance?.canon_content_hash === provenance.canon_content_hash);
+    if (!validShots) throw new Error('Saved standalone shot/Three-Box provenance does not match the approved V2 canon.');
+    return project;
+  }
 
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
@@ -250,7 +259,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       generateStage5ChapterShots(buildStage5SceneInputs(a, bb, cc), generateRaw)))(s2, s3, s4, rawFor(o, d, 5, raw));
     abortIfNeeded(o.signal);
     chapterRecord = { chapter_number: chapterNumber, status: 'completed', stale: false, prevChapterDigest: digest,
-      stage3: record(s3), stage4: record(s4), stage5: record(s5), shots: shotsToRecords(chapterNumber, s5),
+      stage3: record(s3), stage4: record(s4), stage5: record(s5), shots: shotsToRecords(chapterNumber, s5, { canon_id: provenance.canon_id, canon_content_hash: provenance.canon_content_hash }),
       completedSceneIds: s4.scenes.map((scene) => scene.id) };
     p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
     const allDone = Array.from({ length: p.targetChapters ?? 0 }, (_, i) => p.chapters.find((c) => c.chapter_number === i + 1))
