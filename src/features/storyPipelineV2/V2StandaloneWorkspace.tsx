@@ -30,6 +30,8 @@ export interface V2StandaloneWorkspaceProps {
 export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProjectUpdated, getActiveProjectId }: V2StandaloneWorkspaceProps) {
   const projectId = project?.project.project_id ?? '';
   const [controllerState, setControllerState] = useState<V2StandaloneControllerState>({ running: false, error: null, keyRotations: [], callBudget: project?.v2Pipeline?.callBudget ?? null });
+  const projectRef = useRef(project);
+  projectRef.current = project;
   const [idea, setIdea] = useState<Stage1Idea>(() => ({ ...emptyIdea(), ...(project?.v2Pipeline?.stage1 ?? {}) }));
   const [userHint, setUserHint] = useState('');
   const [targetChapters, setTargetChapters] = useState(project?.v2Pipeline?.targetChapters ?? 2);
@@ -48,20 +50,21 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   }, [ownerUid, projectId, repo]);
   useEffect(() => () => controller?.cancel(), [controller]);
   useEffect(() => {
-    setIdea({ ...emptyIdea(), ...(project?.v2Pipeline?.stage1 ?? {}) });
-    setTargetChapters(project?.v2Pipeline?.targetChapters ?? 2);
-    setVisualStyleId(project?.v2Pipeline?.visualStyleId ?? 'realistic_film');
+    const current = projectRef.current;
+    setIdea({ ...emptyIdea(), ...(current?.v2Pipeline?.stage1 ?? {}) });
+    setTargetChapters(current?.v2Pipeline?.targetChapters ?? 2);
+    setVisualStyleId(current?.v2Pipeline?.visualStyleId ?? 'realistic_film');
     setControllerState({
       running: false,
       error: null,
-      keyRotations: (project?.v2Pipeline?.keyRotations ?? []).map((item) => ({
+      keyRotations: (current?.v2Pipeline?.keyRotations ?? []).map((item) => ({
         fromLabel: /^Key \\d+$/.test(item.fromLabel) ? item.fromLabel : 'Key slot',
         toLabel: /^Key \\d+$/.test(item.toLabel) ? item.toLabel : 'Key slot',
         reason: item.reason,
         ...(item.stage ? { stage: item.stage } : {}),
         timestamp: item.timestamp,
       })),
-      callBudget: project?.v2Pipeline?.callBudget ?? null,
+      callBudget: current?.v2Pipeline?.callBudget ?? null,
     });
   }, [projectId]);
   const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
@@ -184,7 +187,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
 
       <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
         <h2 className="font-semibold text-white">Run telemetry</h2>
-        <p className="break-words text-xs text-slate-300" data-testid="standalone-call-budget">{controllerState.callBudget ? `${controllerState.callBudget.used}/${controllerState.callBudget.limit} used · ${controllerState.callBudget.remaining} remaining` : 'No call budget recorded.'}</p>
+        <p className="break-words text-xs text-slate-300" data-testid="standalone-call-budget">{(controllerState.callBudget ?? pipeline?.callBudget) ? `${(controllerState.callBudget ?? pipeline?.callBudget)?.used}/${(controllerState.callBudget ?? pipeline?.callBudget)?.limit} used · ${(controllerState.callBudget ?? pipeline?.callBudget)?.remaining} remaining` : 'No call budget recorded.'}</p>
         {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel} → {item.toLabel} · {item.reason} · S{item.stage ?? '?'}</p>)}
         {controllerState.error && <p role="alert" className="break-words text-sm text-red-300">{controllerState.error}</p>}
       </StudioCard>
