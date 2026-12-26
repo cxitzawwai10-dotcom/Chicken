@@ -266,7 +266,6 @@ import {
 import { BaganAtmosphereBackdrop } from './components/BaganAtmosphereBackdrop';
 import { type StudioSection } from './components/DashboardPanel';
 import { StoryPipelineV2Panel } from './features/storyPipelineV2/StoryPipelineV2Panel';
-import { V2StudioShell } from './features/storyPipelineV2/V2StudioShell';
 import type { PipelineV2Stage, PipelineV2StageInput } from './features/storyPipelineV2/StoryPipelineV2Panel';
 import type { PipelineV2ViewData } from './features/storyPipelineV2/pipelineV2Types';
 import { createV1ByokGenerateRaw, createStage1NoArgGenerateRaw, generateAndValidateStagePrompt } from './features/storyPipelineV2/v1ByokGenerateRaw';
@@ -390,13 +389,6 @@ const WORKFLOW_PAGES: Array<{
     shortLabel: 'V2 Preview',
     icon: Clapperboard,
   },
-  {
-    id: 'v2_studio',
-    step: 'V2+',
-    label: 'V2 Studio Entry',
-    shortLabel: 'V2 Studio',
-    icon: Clapperboard,
-  },
 ];
 
 function resolveInitialWorkflowSection(): StudioSection {
@@ -416,8 +408,7 @@ function resolveInitialWorkflowSection(): StudioSection {
     parsed === 'project_library' ||
     parsed === 'settings' ||
     parsed === 'api_manager' ||
-    parsed === 'v2_preview' ||
-    parsed === 'v2_studio'
+    parsed === 'v2_preview'
   ) {
     return parsed;
   }
@@ -5894,11 +5885,6 @@ const executeNativePipeline = async (
                 onCancel={handleV2Cancel}
                 isRunning={isV2StageRunning}
               />
-            </div>
-          )}
-          {section === 'v2_studio' && (
-            <div className="w-full min-w-0 overflow-x-hidden">
-              <V2StudioShell project={activeProject} onNavigate={navigateTo} />
             </div>
           )}
           {/* PAGE 01 — STORY INPUT */}
