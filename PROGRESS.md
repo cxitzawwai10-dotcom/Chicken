@@ -1,4 +1,12 @@
-## Independent Stage 1-4 E2E modes — PR #285 OPEN + DRAFT
+## S1-S4 E2E artifact payloads — PR #286 OPEN + DRAFT
+
+- Branch: `chore/e2e-s1-s4-artifact-payloads`; base: `main` at `0164dfd01ea01e5e019cdb5bc35345aa3e3cf2cb`.
+- JSON/Markdown artifacts now include the exact structured output for each executed S1-S4 stage: Idea, Outline, Beats, and Scenes/dialogue. Stage 4 Markdown also lists exact speaker IDs and dialogue lines; `NOT_RUN` stages are omitted.
+- Preserves PR #284 Stage 5 `shots`, PR #285 per-stage modes, and aggregate telemetry. No production engine, workflow, or `PROJECT_STATUS.md` changes.
+- PR #286: [Include S1-S4 payloads in E2E artifacts](https://github.com/cxitzawwai10-dotcom/Chicken/pull/286) — OPEN + DRAFT.
+- No workflow dispatch, live E2E, or live AI generation. **Next:** verify final-head CI and Safety Guards; do not merge or dispatch E2E.
+
+## Independent Stage 1-4 E2E modes — PR #285 MERGED
 
 - Branch: `chore/v2-per-stage-e2e-modes`; base: `main` at `0aa62cca9537acc95bedc21c336853a59497db85`.
 - Adds `stage1-only` through `stage4-only` using the existing `tests/fixtures/v2-stage5-only-s1-s4.json`; each mode runs only its target stage and records the others as `NOT_RUN` with zero calls. Per-stage hard cap: two calls.
@@ -6,9 +14,9 @@
 - No duplicate fixture, no `PROJECT_STATUS.md` change, no workflow dispatch, and no live AI generation.
 - PR #285: [Independent Stage 1-4 E2E modes](https://github.com/cxitzawwai10-dotcom/Chicken/pull/285) — OPEN + DRAFT.\n- **Next:** verify final-head CI and Safety Guards; do not merge or trigger E2E.
 
-## Stage 5 per-shot E2E artifact payloads — PR #284 OPEN + DRAFT
+## Stage 5 per-shot E2E artifact payloads — PR #284 MERGED
 
-- PR #284: [Include per-shot Stage 5 payloads in E2E artifacts](https://github.com/cxitzawwai10-dotcom/Chicken/pull/284).
+- PR #284: [Include per-shot Stage 5 payloads in E2E artifacts](https://github.com/cxitzawwai10-dotcom/Chicken/pull/284) — MERGED.
 - Branch: `chore/e2e-stage5-shot-payloads`; base: `main` at `bde87c9fb553d62b3ee4d80c4a4632dea74b64af`.
 - `scripts/v2-freemodel-e2e.ts` adds exact per-shot frame-state text, Box 1/2 mapping, shot number/ID, and shot-ID-attributable warnings to both JSON and Markdown artifacts.
 - Existing aggregate telemetry and global warning fields remain intact. No production Stage 5 engine logic or `PROJECT_STATUS.md` changes.
