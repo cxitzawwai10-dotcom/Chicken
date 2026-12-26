@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-26T01:25:16.421Z
-- **Current main commit:** [f404405cd340](https://github.com/cxitzawwai10-dotcom/Chicken/commit/f404405cd3404c662c0df5215d35037d888589f9)
+- **Last updated (UTC):** 2026-12-26T01:25:42.071Z
+- **Current main commit:** [3330119c7a50](https://github.com/cxitzawwai10-dotcom/Chicken/commit/3330119c7a50ef827a1933e888a86883de70c9de)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#282](https://github.com/cxitzawwai10-dotcom/Chicken/pull/282) | feat(p5.3): deterministic Stage 5 frame-state normalization |
 | [#280](https://github.com/cxitzawwai10-dotcom/Chicken/pull/280) | chore(e2e): add Stage 5 validation telemetry |
 | [#279](https://github.com/cxitzawwai10-dotcom/Chicken/pull/279) | fix(stage5): normalize locked character ID format drift |
 | [#278](https://github.com/cxitzawwai10-dotcom/Chicken/pull/278) | fix(stage5): safely sync on-screen character IDs |
 | [#277](https://github.com/cxitzawwai10-dotcom/Chicken/pull/277) | fix(v2): align Stage 5 gender validation with PR #275 |
-| [#276](https://github.com/cxitzawwai10-dotcom/Chicken/pull/276) | fix(e2e): enable multi-key FreeModel 429 failover |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#282](https://github.com/cxitzawwai10-dotcom/Chicken/pull/282) | feat(p5.3): deterministic Stage 5 frame-state normalization | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51876905827) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
