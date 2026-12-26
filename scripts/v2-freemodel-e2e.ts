@@ -264,7 +264,7 @@ async function loadStage5OnlyFixture(): Promise<Stage5Fixture> {
   const scene = s4.scenes[0];
   if (!isRecord(scene) || scene.id !== "S01" || typeof scene.locationId !== "string" || !locationIds.has(scene.locationId)) throw new Error("Fixture Stage 4 scene must use S01 and a known location ID.");
   if (!Array.isArray(scene.characterIds) || scene.characterIds.some((id) => typeof id !== "string" || !characterIds.has(id))) throw new Error("Fixture Stage 4 scene has an unknown character ID.");
-  if (!Array.isArray(scene.sourceBeatIds) || scene.sourceBeatIds.length !== beatIds.size || scene.sourceBeatIds.some((id) => typeof id !== "string" || !beatIds.has(id))) throw new Error("Fixture Stage 4 scene must cover every Stage 3 beat ID.");
+  if (!Array.isArray(scene.sourceBeatIds) || scene.sourceBeatIds.length !== beatIds.size || new Set(scene.sourceBeatIds).size !== beatIds.size || scene.sourceBeatIds.some((id) => typeof id !== "string" || !beatIds.has(id))) throw new Error("Fixture Stage 4 scene must cover every Stage 3 beat ID.");
   requiredText(scene.action, "stage4.scenes[0].action");
   if (!Array.isArray(scene.props) || !Array.isArray(scene.dialogue)) throw new Error("Fixture Stage 4 props and dialogue must be arrays.");
   for (const [i, line] of scene.dialogue.entries()) {
@@ -307,7 +307,7 @@ async function runStage5WithChecks(
       row.retryCount += result.retryEvents.length;
       row.retryReasons.push(...result.retryEvents.map((event) => "Stage 5 validation retry (" + event.sceneId + ", attempt " + event.attempt + "): " + event.reason));
     }
-    const frameWarnings = result.warnings.filter((warning) => /MISSING|UNRESOLVED/i.test(warning));
+    const frameWarnings = [...joined.warnings, ...result.warnings].filter((warning) => /MISSING|UNRESOLVED/i.test(warning));
     const normalization = result.normalizationEvents.map((event) => event.sceneId + "/" + event.shotId + " " + event.field + ": " + event.before + " -> " + event.after);
     (context as typeof context & { stage5Validation?: string[] }).stage5Validation = [
       "UNKNOWN_CHARACTER: PASS", "CHARACTER_NAME_MISMATCH: PASS", "S2-vs-S5 gender check: PASS",
