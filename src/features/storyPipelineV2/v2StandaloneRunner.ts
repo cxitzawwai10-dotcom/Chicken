@@ -13,7 +13,7 @@ import type { StorageRepository } from '../../core/storage/StorageRepository';
 import { createV1ByokGenerateRaw, type V2GenerateRaw } from './v1ByokGenerateRaw';
 
 export interface V2StandaloneRunnerOptions {
-  ownerUid: string; projectId: string; repo: StorageRepository; byok: StudioByokContext;
+  ownerUid: string; projectId: string; repo: StorageRepository; byok?: StudioByokContext;
   signal?: AbortSignal; now?: () => string;
 }
 export interface V2StandaloneRunnerDependencies {
@@ -73,7 +73,7 @@ async function persist(o: V2StandaloneRunnerOptions, p: V2PipelineRecord, stage:
   abortIfNeeded(o.signal);
   p.checkpoint = { stage, chapter_number: ch, completed_stages: [...completed], updated_at: now(o) };
   p.updated_at = now(o);
-  const budget = ensureStudioS1S5CallBudget(o.byok);
+  const budget = o.byok ? ensureStudioS1S5CallBudget(o.byok) : { used: p.callBudget?.used ?? 0 };
   p.callBudget = { used: budget.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used) };
   return save(o.ownerUid, o.projectId, { v2Pipeline: structuredClone(p) }, o.repo);
 }
@@ -84,14 +84,20 @@ export async function runV2StandaloneStage1(o: V2StandaloneRunnerOptions, input:
   d: V2StandaloneRunnerDependencies = {}): Promise<NovelProject> {
   const project = await projectOf(o), p = pipelineOf(project) ?? freshPipeline(o);
   const targetChapters = input.targetChapters ?? 1; validChapterCount(targetChapters);
+  if (input.idea) {
+    const idea = validateStage1IdeaJson(JSON.stringify(input.idea));
+    p.mode = 'standalone'; p.status = 'running'; p.stage1 = idea; p.stage1ApprovedHash = undefined;
+    p.stage2 = undefined; p.stage2ApprovedHash = undefined; p.standalone_provenance = undefined;
+    p.visualStyleId = undefined; p.targetChapters = undefined; p.chapters = []; p.warnings = [];
+    return persist(o, p, 1, null, [1], d.saveProjectPatch ?? nativeSaveProjectPatch);
+  }
+  if (!o.byok) throw new Error('Active BYOK API configuration is required for AI Stage 1 generation.');
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   try {
     b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 1; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
     raw = makeRaw(o, d);
-    const idea = input.idea
-      ? validateStage1IdeaJson(JSON.stringify(input.idea))
-      : await generateStage1Idea(() => rawFor(o, d, 1, raw!)(buildStage1IdeaPrompt({ target_chapters: targetChapters, user_hint: input.userHint })));
+    const idea = await generateStage1Idea(() => rawFor(o, d, 1, raw!)(buildStage1IdeaPrompt({ target_chapters: targetChapters, user_hint: input.userHint })));
     abortIfNeeded(o.signal);
     p.mode = 'standalone'; p.status = 'running'; p.stage1 = idea; p.stage1ApprovedHash = undefined;
     p.stage2 = undefined; p.stage2ApprovedHash = undefined; p.standalone_provenance = undefined;
@@ -117,6 +123,7 @@ export async function runV2StandaloneStage2(o: V2StandaloneRunnerOptions, input:
   if (!p?.stage1 || !p.stage1ApprovedHash) throw new Error('Stage 2 blocked: Gate 1 approval is required.');
   if (await s1Hash(p.stage1 as Stage1Idea) !== p.stage1ApprovedHash) throw new Error('Stage 2 blocked: Stage 1 approval hash mismatch.');
   validChapterCount(input.targetChapters); validStyle(input.visualStyleId);
+  if (!o.byok) throw new Error('Active BYOK API configuration is required for Stage 2 generation.');
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   try {
@@ -207,6 +214,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
     return project;
   }
 
+  if (!o.byok) throw new Error('Active BYOK API configuration is required for chapter generation.');
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   const save = d.saveProjectPatch ?? nativeSaveProjectPatch;
