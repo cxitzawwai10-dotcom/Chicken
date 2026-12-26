@@ -78,8 +78,18 @@ export class V2StandaloneController {
     const token = ++this.generation;
     this.rotationCount = 0;
     this.emit({ running: true, error: null, keyRotations: [...this.state.keyRotations] });
+    const guardedSave: typeof nativeSaveProjectPatch = async (ownerUid, projectId, patch, repo) => {
+      if (!this.isCurrent(token) || controller.signal.aborted) {
+        const error = new Error('Standalone project changed or generation cancelled.');
+        error.name = 'AbortError';
+        throw error;
+      }
+      const save = this.options.runnerDependencies?.saveProjectPatch ?? nativeSaveProjectPatch;
+      return save(ownerUid, projectId, patch, repo);
+    };
     const dependencies: V2StandaloneRunnerDependencies = {
       ...this.options.runnerDependencies,
+      saveProjectPatch: guardedSave,
       onKeyRotation: (event) => {
         this.rotationCount += 1;
         const rotation = {
