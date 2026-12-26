@@ -1,0 +1,122 @@
+import type { StudioByokContext } from '../../core/ai/studioAiClient';
+import type { NovelProject, V2PipelineRecord } from '../../core/types';
+import type { StorageRepository } from '../../core/storage/StorageRepository';
+import {
+  approveV2StandaloneStage1,
+  approveV2StandaloneStage2,
+  runV2StandaloneChapter,
+  runV2StandaloneStage1,
+  runV2StandaloneStage2,
+  type V2StandaloneRunnerDependencies,
+} from './v2StandaloneRunner';
+import type { Stage1Idea } from '../../core/stage1IdeaEngine';
+import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
+
+export interface V2StandaloneControllerOptions {
+  ownerUid: string;
+  projectId: string;
+  repo: StorageRepository;
+  byok: StudioByokContext;
+  getActiveProjectId: () => string | null;
+  onProjectUpdated: (project: NovelProject) => void;
+  onState?: (state: V2StandaloneControllerState) => void;
+  runnerDependencies?: V2StandaloneRunnerDependencies;
+}
+export interface V2StandaloneControllerState {
+  running: boolean;
+  error: string | null;
+  keyRotations: Array<{ fromLabel: string; toLabel: string; reason: string; stage?: number; timestamp: string }>;
+  callBudget: V2PipelineRecord['callBudget'] | null;
+}
+const safeReason = (reason: string): string => {
+  const value = reason.toLowerCase();
+  if (value.includes('credit')) return 'insufficient_credit';
+  if (value.includes('429') || value.includes('rate')) return 'rate_limited';
+  if (value.includes('timeout')) return 'timeout';
+  if (value.includes('network')) return 'network_error';
+  return 'provider_fallback';
+};
+
+export class V2StandaloneController {
+  private abortController: AbortController | null = null;
+  private generation = 0;
+  private rotationCount = 0;
+  private state: V2StandaloneControllerState = { running: false, error: null, keyRotations: [], callBudget: null };
+
+  constructor(private readonly options: V2StandaloneControllerOptions) {}
+  getState(): V2StandaloneControllerState { return this.state; }
+  private emit(patch: Partial<V2StandaloneControllerState>): void {
+    this.state = { ...this.state, ...patch };
+    this.options.onState?.(this.state);
+  }
+  private isCurrent(token: number): boolean {
+    return token === this.generation && this.options.getActiveProjectId() === this.options.projectId;
+  }
+  private async execute(run: (signal: AbortSignal, dependencies: V2StandaloneRunnerDependencies) => Promise<NovelProject>): Promise<NovelProject | null> {
+    this.cancel();
+    const controller = new AbortController();
+    this.abortController = controller;
+    const token = ++this.generation;
+    this.rotationCount = 0;
+    this.emit({ running: true, error: null, keyRotations: [...this.state.keyRotations] });
+    const dependencies: V2StandaloneRunnerDependencies = {
+      ...this.options.runnerDependencies,
+      onKeyRotation: (event) => {
+        this.rotationCount += 1;
+        const rotation = {
+          fromLabel: `Key ${Math.max(1, this.rotationCount)}`,
+          toLabel: `Key ${Math.max(2, this.rotationCount + 1)}`,
+          reason: safeReason(event.reason),
+          ...(event.stage ? { stage: event.stage } : {}),
+          timestamp: event.timestamp,
+        };
+        if (this.isCurrent(token)) this.emit({ keyRotations: [...this.state.keyRotations, rotation] });
+        this.options.runnerDependencies?.onKeyRotation?.({ ...event, fromLabel: rotation.fromLabel, toLabel: rotation.toLabel, reason: rotation.reason });
+      },
+    };
+    try {
+      const project = await run(controller.signal, dependencies);
+      if (!this.isCurrent(token)) return null;
+      this.options.onProjectUpdated(project);
+      this.emit({ callBudget: project.v2Pipeline?.callBudget ?? null });
+      return project;
+    } catch (error) {
+      if (this.isCurrent(token)) this.emit({ error: controller.signal.aborted ? null : error instanceof Error ? error.message : 'Standalone generation failed.' });
+      throw error;
+    } finally {
+      if (this.abortController === controller) this.abortController = null;
+      if (this.isCurrent(token)) this.emit({ running: false });
+    }
+  }
+  runStage1(input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }): Promise<NovelProject | null> {
+    return this.execute((signal, dependencies) => runV2StandaloneStage1(this.runnerOptions(signal), input, dependencies));
+  }
+  approveStage1(): Promise<NovelProject | null> {
+    return this.execute((signal, dependencies) => approveV2StandaloneStage1(this.runnerOptions(signal), dependencies));
+  }
+  runStage2(input: { targetChapters: number; visualStyleId: Stage2VisualStyleId; protagonist_name?: string; ending_hint?: string }): Promise<NovelProject | null> {
+    return this.execute((signal, dependencies) => runV2StandaloneStage2(this.runnerOptions(signal), input, dependencies));
+  }
+  approveStage2(): Promise<NovelProject | null> {
+    return this.execute((signal, dependencies) => approveV2StandaloneStage2(this.runnerOptions(signal), dependencies));
+  }
+  runChapter(chapter: number, forceRegen = false): Promise<NovelProject | null> {
+    return this.execute((signal, dependencies) => runV2StandaloneChapter(this.runnerOptions(signal), chapter, { forceRegen }, dependencies));
+  }
+  cancel(): void {
+    this.generation += 1;
+    this.abortController?.abort();
+    this.abortController = null;
+    this.emit({ running: false });
+  }
+  async reload(): Promise<NovelProject | null> {
+    const project = await this.options.repo.getProject(this.options.ownerUid, this.options.projectId);
+    if (!project || this.options.getActiveProjectId() !== this.options.projectId) return null;
+    this.options.onProjectUpdated(project);
+    this.emit({ callBudget: project.v2Pipeline?.callBudget ?? null });
+    return project;
+  }
+  private runnerOptions(signal: AbortSignal) {
+    return { ownerUid: this.options.ownerUid, projectId: this.options.projectId, repo: this.options.repo, byok: this.options.byok, signal };
+  }
+}
