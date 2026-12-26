@@ -37,7 +37,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const [protagonistName, setProtagonistName] = useState('');
   const [endingHint, setEndingHint] = useState('');
   const [legacyOpen, setLegacyOpen] = useState(false);
-  const onProjectUpdatedRef = useRef(onProjectUpdated);\n  onProjectUpdatedRef.current = onProjectUpdated;\n  const controller = useMemo(() => {
+  const byokRef = useRef(byok);\n  byokRef.current = byok;\n  const onProjectUpdatedRef = useRef(onProjectUpdated);\n  onProjectUpdatedRef.current = onProjectUpdated;\n  const controller = useMemo(() => {
     if (!byok || !ownerUid || !projectId) return null;
     return new V2StandaloneController({
       ownerUid, projectId, repo, byok,
@@ -45,7 +45,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       onProjectUpdated,
       onState: setControllerState,
     });
-  }, [byok, ownerUid, projectId, repo]);
+  }, [ownerUid, projectId, repo]);
   useEffect(() => () => controller?.cancel(), [controller]);
   const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
   const gate1 = !!pipeline?.stage1ApprovedHash;
