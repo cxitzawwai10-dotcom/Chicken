@@ -9,7 +9,6 @@ import {
   runV2StandaloneStage1,
   runV2StandaloneStage2,
   type V2StandaloneRunnerDependencies,
-  type V2StandaloneRunnerOptions,
 } from './v2StandaloneRunner';
 import type { Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
