@@ -1,3 +1,12 @@
+## Stage 5-only E2E mode — PR #283 OPEN + DRAFT
+
+- Branch: `chore/v2-stage5-only-e2e`; base: `main` at `c4b622536fc5f05dbc7e9e1ca6c383ea82514ae6`.
+- Adds a `workflow_dispatch` mode selector (`full` default / `stage5-only`), fixture-backed Stage 1-4 schema and stable-ID validation, zero-call `NOT_RUN` rows for S1-S4, and a Stage 5-only provider-dispatch hard cap of four.
+- Stage 5 output retains frame-state, MISSING/UNRESOLVED warning, ID/gender, retry/normalization, and Three-Box telemetry; the existing JSON/Markdown artifact name remains unchanged.
+- Exactly four requested files are in scope. `PROJECT_STATUS.md` is untouched.
+- Validation performed before PR: fixture JSON parse, eight-beat/one-scene fixture shape, workflow input wiring, branch diff scope. TypeScript/CI validation is pending; no live E2E or workflow dispatch was run.
+- PR #283: [Stage 5-only E2E mode](https://github.com/cxitzawwai10-dotcom/Chicken/pull/283) — OPEN + DRAFT. **Next:** review final-head CI and Safety Guards; do not merge or dispatch live E2E.
+
 # Chicken — Phase 5 Progress
 
 ## V2 S1-S5 E2E Stage 5 telemetry — PR #280 OPEN + DRAFT
