@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Run full S1-S5 or one stage independently using the checked-in fixture
+        description: Run full S1-S5, one stage, or the no-token in-memory orchestrator smoke
         required: true
         default: full
         type: choice
