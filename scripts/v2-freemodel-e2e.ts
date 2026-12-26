@@ -356,10 +356,13 @@ async function runStage5WithChecks(
 
 export async function runV2FreeModelE2E(): Promise<void> {
   const mode = process.env.INPUT_MODE?.trim() || "full";
-  if (mode !== "full" && mode !== "stage5-only") throw new Error("INPUT_MODE must be full or stage5-only.");
-  callLimit = mode === "stage5-only" ? 4 : FULL_LIMIT;
+  const supportedModes = ["full", "stage1-only", "stage2-only", "stage3-only", "stage4-only", "stage5-only"];
+  if (!supportedModes.includes(mode)) throw new Error("INPUT_MODE must be one of: " + supportedModes.join(", ") + ".");
+  callLimit = mode === "stage5-only" ? 4 : mode === "full" ? FULL_LIMIT : 2;
   const apiKeys = [...new Set([env("FREEMODEL_API_KEY"), process.env.FREEMODEL_API_KEY_2?.trim() ?? ""].filter((key) => key.length > 0))];
   secrets = apiKeys;
+
+
   const baseUrl = env("FREEMODEL_BASE_URL").replace(/\/+$/, "");
   if (!/^https:\/\/freemodel\.in\/v1$/i.test(baseUrl)) throw new Error("FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.");
   const model = process.env.INPUT_MODEL?.trim() || "gpt-6.2-astra";
@@ -368,64 +371,118 @@ export async function runV2FreeModelE2E(): Promise<void> {
   const context = createContext(apiKeys, baseUrl, model, new AbortController().signal);
   const checks: string[] = [];
   let failure: string | null = null;
+  const markNotRun = (excluded: Stage[], reason: string) => {
+    for (const stage of excluded) rows.set(stage, { stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, retryCount: 0, retryReasons: [], validation: ["NOT_RUN — " + reason] });
+  };
+  const validateFixtureStage3 = (fixture: Stage5Fixture) => {
+    const input = mapStage2ChapterToStage3Input({ title: fixture.stage1.title, genre_tone: fixture.stage1.genre_tone, visualStyleId }, fixture.stage2.chapters[0], fixture.stage2, null);
+    const result = validateStage3ChapterBeatsJson(JSON.stringify({ beats: fixture.stage3.beats }), input);
+    if (!result.success) throw new Error("Stage 3 fixture validation failed: " + result.diagnostics.map((d) => d.message).join("; "));
+    return result.data;
+  };
   try {
     if (mode === "stage5-only") {
-      for (const stage of STAGES.slice(0, 4)) rows.set(stage, { stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, retryCount: 0, retryReasons: [], validation: ["NOT_RUN — fixture input; no Stage 1-4 AI calls."] });
+      markNotRun(STAGES.slice(0, 4), "fixture input; no Stage 1-4 AI calls.");
       const fixture = await loadStage5OnlyFixture();
       checks.push("Stage 1-4 fixture schema and stable IDs: PASS.");
       checks.push("Stage 1-4 AI calls: SKIPPED — all four stages NOT_RUN with zero calls.");
-      const s3Input = mapStage2ChapterToStage3Input({ title: fixture.stage1.title, genre_tone: fixture.stage1.genre_tone, visualStyleId }, fixture.stage2.chapters[0], fixture.stage2, null);
-      const s3Result = validateStage3ChapterBeatsJson(JSON.stringify({ beats: fixture.stage3.beats }), s3Input);
-      if (!s3Result.success) throw new Error("Stage 3 fixture validation failed: " + s3Result.diagnostics.map((d) => d.message).join("; "));
-      checks.push("Stage 3 fixture validation: PASS — " + s3Result.data.beats.length + " beats and IDs resolved.");
-      const s4Input = mapStage3ChapterToStage4Input(s3Result.data, fixture.stage2, null);
+      const s3 = validateFixtureStage3(fixture);
+      checks.push("Stage 3 fixture validation: PASS — " + s3.beats.length + " beats and IDs resolved.");
+      const s4Input = mapStage3ChapterToStage4Input(s3, fixture.stage2, null);
       const s4Result = validateStage4ChapterBlueprintJson(JSON.stringify(fixture.stage4), s4Input);
       if (!s4Result.success) throw new Error("Stage 4 fixture validation failed: " + s4Result.diagnostics.map((d) => d.message).join("; "));
       const dialogue = s4Result.data.scenes.flatMap((scene) => scene.dialogue.map((line) => line.line));
       if (dialogue.some((line) => !hasBurmese(line))) throw new Error("Fixture Burmese dialogue validation failed.");
       checks.push("Stage 4 fixture validation: PASS — scene, source-beat coverage and Burmese dialogue.");
-      const joined = buildStage5SceneInputs(fixture.stage2, s3Result.data, s4Result.data);
+      const joined = buildStage5SceneInputs(fixture.stage2, s3, s4Result.data);
       if (joined.scenes.length !== 1) throw new Error("Stage 5-only mode requires one scene to enforce the four-call budget.");
-      await runStage5WithChecks(fixture.stage2, s3Result.data, s4Result.data, model, context, checks);
+      await runStage5WithChecks(fixture.stage2, s3, s4Result.data, model, context, checks);
       checks.push("Stage 5-only hard call cap: PASS — " + calls + "/" + callLimit + " provider dispatches.");
+    } else if (mode === "stage1-only") {
+      markNotRun(STAGES.slice(1), "single-stage mode; only Stage 1 is executed.");
+      await runStage("Stage 1", model, context, async (raw) => ({
+        value: await generateStage1Idea(createStage1NoArgGenerateRaw(raw, buildStage1IdeaPrompt({ target_chapters: 1, ...(seed ? { user_hint: seed } : {}) }))),
+        validation: ["PASS — six required Stage 1 idea fields validated."],
+      }));
+      checks.push("Stage 1-only hard call cap: PASS — " + calls + "/" + callLimit + " provider dispatches.");
+    } else if (mode === "stage2-only") {
+      markNotRun(["Stage 1", "Stage 3", "Stage 4", "Stage 5"], "fixture input or single-stage exclusion; only Stage 2 is executed.");
+      const fixture = await loadStage5OnlyFixture();
+      checks.push("Stage 1 fixture schema: PASS — Stage 2 input loaded without an AI call.");
+      await runStage("Stage 2", model, context, async (raw) => {
+        const outline = await generateStage2Outline({ idea: fixture.stage1, target_chapters: 1, visual_style_id: visualStyleId }, raw);
+        if (outline.chapters.length !== 1 || outline.chapters[0].ch !== 1) throw new Error("Stage 2 must return exactly one chapter numbered 1.");
+        const gender = outline.characters.map((character) => character.id + ":" + character.name + "=" + (character.gender ?? "unspecified"));
+        checks.push("Stage 2 gender check: PASS — " + gender.join("; "));
+        return { value: outline, validation: ["PASS — one chapter and stable character/location IDs.", "Gender: " + gender.join("; ")] };
+      });
+      checks.push("Stage 2-only hard call cap: PASS — " + calls + "/" + callLimit + " provider dispatches.");
+    } else if (mode === "stage3-only") {
+      markNotRun(["Stage 1", "Stage 2", "Stage 4", "Stage 5"], "fixture input or single-stage exclusion; only Stage 3 is executed.");
+      const fixture = await loadStage5OnlyFixture();
+      checks.push("Stage 1-2 fixture schema and stable IDs: PASS — no Stage 1-2 AI calls.");
+      const s3Input = mapStage2ChapterToStage3Input({ title: fixture.stage1.title, genre_tone: fixture.stage1.genre_tone, visualStyleId }, fixture.stage2.chapters[0], fixture.stage2, null);
+      await runStage("Stage 3", model, context, async (raw) => {
+        const result = validateStage3ChapterBeatsJson(await raw(buildStage3ChapterBeatsPrompt(s3Input)), s3Input);
+        if (!result.success) throw new Error(result.diagnostics.map((d) => d.message).join("; "));
+        return { value: result.data, validation: ["PASS — " + result.data.beats.length + " beats validated against fixture Stage 2 IDs."] };
+      });
+      checks.push("Stage 3-only hard call cap: PASS — " + calls + "/" + callLimit + " provider dispatches.");
+    } else if (mode === "stage4-only") {
+      markNotRun(["Stage 1", "Stage 2", "Stage 3", "Stage 5"], "fixture input or single-stage exclusion; only Stage 4 is executed.");
+      const fixture = await loadStage5OnlyFixture();
+      checks.push("Stage 1-3 fixture schema and stable IDs: PASS — no Stage 1-3 AI calls.");
+      const s3 = validateFixtureStage3(fixture);
+      const s4Input = mapStage3ChapterToStage4Input(s3, fixture.stage2, null);
+      await runStage("Stage 4", model, context, async (raw) => {
+        const result = validateStage4ChapterBlueprintJson(await raw(buildStage4ChapterBlueprintPrompt(s4Input)), s4Input);
+        if (!result.success) throw new Error(result.diagnostics.map((d) => d.message).join("; "));
+        const dialogue = result.data.scenes.flatMap((scene) => scene.dialogue.map((line) => line.line));
+        const invalid = dialogue.filter((line) => !hasBurmese(line));
+        if (invalid.length) throw new Error("Burmese dialogue validation failed for " + invalid.length + " line(s).");
+        checks.push("Stage 4 Burmese dialogue: PASS — " + dialogue.length + " spoken line(s) contain Burmese Unicode.");
+        return { value: result.data, validation: ["PASS — " + result.data.scenes.length + " scenes validated.", "Burmese dialogue PASS (" + dialogue.length + " lines)."] };
+      });
+      checks.push("Stage 4-only hard call cap: PASS — " + calls + "/" + callLimit + " provider dispatches.");
     } else {
       const s1 = await runStage("Stage 1", model, context, async (raw) => ({
-      value: await generateStage1Idea(createStage1NoArgGenerateRaw(raw, buildStage1IdeaPrompt({ target_chapters: 1, ...(seed ? { user_hint: seed } : {}) }))),
-      validation: ["PASS — six required Stage 1 idea fields validated."],
-    }));
-    const s2 = await runStage("Stage 2", model, context, async (raw) => {
-      const outline = await generateStage2Outline({ idea: s1, target_chapters: 1, visual_style_id: visualStyleId }, raw);
-      if (outline.chapters.length !== 1 || outline.chapters[0].ch !== 1) throw new Error("Stage 2 must return exactly one chapter numbered 1.");
-      const gender = outline.characters.map((c) => c.id + ":" + c.name + "=" + (c.gender ?? "unspecified"));
-      checks.push("Stage 2 gender check: PASS — " + gender.join("; "));
-      return { value: outline, validation: ["PASS — one chapter and stable character/location IDs.", "Gender: " + gender.join("; ")] };
-    });
-    const chapter = s2.chapters[0];
-    const s3Input = mapStage2ChapterToStage3Input({ title: s1.title, genre_tone: s1.genre_tone, visualStyleId }, chapter, s2, null);
-    const s3 = await runStage("Stage 3", model, context, async (raw) => {
-      const result = validateStage3ChapterBeatsJson(await raw(buildStage3ChapterBeatsPrompt(s3Input)), s3Input);
-      if (!result.success) throw new Error(result.diagnostics.map((d) => d.message).join("; "));
-      return { value: result.data, validation: ["PASS — " + result.data.beats.length + " beats validated against Stage 2 IDs."] };
-    });
-    const s4Input = mapStage3ChapterToStage4Input(s3, s2, null);
-    const s4 = await runStage("Stage 4", model, context, async (raw) => {
-      const result = validateStage4ChapterBlueprintJson(await raw(buildStage4ChapterBlueprintPrompt(s4Input)), s4Input);
-      if (!result.success) throw new Error(result.diagnostics.map((d) => d.message).join("; "));
-      const dialogue = result.data.scenes.flatMap((scene) => scene.dialogue.map((line) => line.line));
-      const invalid = dialogue.filter((line) => !hasBurmese(line));
-      if (invalid.length) throw new Error("Burmese dialogue validation failed for " + invalid.length + " line(s).");
-      checks.push("Stage 4 Burmese dialogue: PASS — " + dialogue.length + " spoken line(s) contain Burmese Unicode.");
-      return { value: result.data, validation: ["PASS — " + result.data.scenes.length + " scenes validated.", "Burmese dialogue PASS (" + dialogue.length + " lines)."] };
-    });
-    await runStage5WithChecks(s2, s3, s4, model, context, checks);
-    checks.push("Hard call cap: PASS — " + calls + "/" + callLimit + " provider dispatches.");
+        value: await generateStage1Idea(createStage1NoArgGenerateRaw(raw, buildStage1IdeaPrompt({ target_chapters: 1, ...(seed ? { user_hint: seed } : {}) }))),
+        validation: ["PASS — six required Stage 1 idea fields validated."],
+      }));
+      const s2 = await runStage("Stage 2", model, context, async (raw) => {
+        const outline = await generateStage2Outline({ idea: s1, target_chapters: 1, visual_style_id: visualStyleId }, raw);
+        if (outline.chapters.length !== 1 || outline.chapters[0].ch !== 1) throw new Error("Stage 2 must return exactly one chapter numbered 1.");
+        const gender = outline.characters.map((character) => character.id + ":" + character.name + "=" + (character.gender ?? "unspecified"));
+        checks.push("Stage 2 gender check: PASS — " + gender.join("; "));
+        return { value: outline, validation: ["PASS — one chapter and stable character/location IDs.", "Gender: " + gender.join("; ")] };
+      });
+      const chapter = s2.chapters[0];
+      const s3Input = mapStage2ChapterToStage3Input({ title: s1.title, genre_tone: s1.genre_tone, visualStyleId }, chapter, s2, null);
+      const s3 = await runStage("Stage 3", model, context, async (raw) => {
+        const result = validateStage3ChapterBeatsJson(await raw(buildStage3ChapterBeatsPrompt(s3Input)), s3Input);
+        if (!result.success) throw new Error(result.diagnostics.map((d) => d.message).join("; "));
+        return { value: result.data, validation: ["PASS — " + result.data.beats.length + " beats validated against Stage 2 IDs."] };
+      });
+      const s4Input = mapStage3ChapterToStage4Input(s3, s2, null);
+      const s4 = await runStage("Stage 4", model, context, async (raw) => {
+        const result = validateStage4ChapterBlueprintJson(await raw(buildStage4ChapterBlueprintPrompt(s4Input)), s4Input);
+        if (!result.success) throw new Error(result.diagnostics.map((d) => d.message).join("; "));
+        const dialogue = result.data.scenes.flatMap((scene) => scene.dialogue.map((line) => line.line));
+        const invalid = dialogue.filter((line) => !hasBurmese(line));
+        if (invalid.length) throw new Error("Burmese dialogue validation failed for " + invalid.length + " line(s).");
+        checks.push("Stage 4 Burmese dialogue: PASS — " + dialogue.length + " spoken line(s) contain Burmese Unicode.");
+        return { value: result.data, validation: ["PASS — " + result.data.scenes.length + " scenes validated.", "Burmese dialogue PASS (" + dialogue.length + " lines)."] };
+      });
+      await runStage5WithChecks(s2, s3, s4, model, context, checks);
+      checks.push("Hard call cap: PASS — " + calls + "/" + callLimit + " provider dispatches.");
     }
   } catch (error) { failure = safe(error); }
   await Promise.all(pendingUsage);
   const stageRows = STAGES.map((stage) => rows.get(stage) ?? ({ stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, retryCount: 0, retryReasons: [], validation: ["Not run after an earlier failure."] } satisfies RecordRow));
-  const passed = !failure && (mode === "stage5-only"
-    ? stageRows.slice(0, 4).every((row) => row.status === "NOT_RUN" && row.calls === 0) && stageRows[4].status === "PASS" && calls <= callLimit
-    : stageRows.every((row) => row.status === "PASS"));
+  const targetIndex = mode === "full" ? -1 : Number(mode.match(/^stage([1-5])-only$/)?.[1] ?? 5) - 1;
+  const passed = !failure && (mode === "full"
+    ? stageRows.every((row) => row.status === "PASS")
+    : stageRows.every((row, index) => index === targetIndex ? row.status === "PASS" : row.status === "NOT_RUN" && row.calls === 0) && calls <= callLimit);
   const summary: Record<string, unknown> = {
     status: passed ? "PASS" : "FAIL", mode, model, baseUrl, chapterCount: 1, aiCalls: calls, maxAiCalls: callLimit,
     totalLatencyMs: stageRows.reduce((sum, row) => sum + row.latencyMs, 0),
