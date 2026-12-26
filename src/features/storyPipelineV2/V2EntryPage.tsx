@@ -1,5 +1,5 @@
 import { V2BlueprintReadOnlyPanel, getV2BlueprintGate } from './V2BlueprintReadOnlyPanel';
-import type { ProductionCheckpoint, StoryBlueprintRecord, V2PipelineRecord } from '../../core/types';
+import type { ProcessCheckpointRecord, StoryBlueprintRecord, V2PipelineRecord } from '../../core/types';
 import { StudioButton, StudioCard, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
 import { STUDIO_PALETTE } from '../../core/uiTokens';
 
@@ -13,7 +13,7 @@ export interface V2EntryPageProps {
   error: string | null;
   keyRotations: NonNullable<V2PipelineRecord['keyRotations']>;
   callBudget: V2PipelineRecord['callBudget'] | null;
-  latestCheckpoint: ProductionCheckpoint | null;
+  latestCheckpoint: ProcessCheckpointRecord | null;
 }
 
 export function V2EntryPage({ storyBlueprint, onNavigate, onStart, onCancel, isRunning, runStatus, error, keyRotations, callBudget, latestCheckpoint }: V2EntryPageProps) {
@@ -81,12 +81,12 @@ export function V2EntryPage({ storyBlueprint, onNavigate, onStart, onCancel, isR
         {error && <p role="alert" className="break-words text-sm" style={{ color: STUDIO_PALETTE.textSecondary }}>{error}</p>}
         <section className="min-w-0 space-y-2" aria-label="V2 run telemetry">
           <h3 className="text-xs font-semibold" style={{ color: STUDIO_PALETTE.textPrimary }}>API call budget</h3>
-          <p className="break-words text-xs" data-testid="v2-call-budget" style={{ color: STUDIO_PALETTE.textSecondary }}>{callBudget ? `${callBudget.used}/${callBudget.limit} used · ${callBudget.remaining} remaining` : '0/20 used · 20 remaining'}</p>
+          <p className="break-words text-xs" data-testid="v2-call-budget" style={{ color: STUDIO_PALETTE.textSecondary }}>{callBudget ? `${callBudget.used}/${callBudget.limit} used · ${callBudget.remaining} remaining` : 'No persisted run budget yet.'}</p>
           {keyRotations.length > 0 && <ul className="min-w-0 space-y-1 text-xs" aria-label="Key rotations">{keyRotations.map((rotation, index) => {
             const safeLabel = (value: string) => /^Key \d+$/.test(value) ? value : 'Key slot';
             return <li key={`${rotation.timestamp}-${index}`} className="break-words">{safeLabel(rotation.fromLabel)} → {safeLabel(rotation.toLabel)} · {rotation.reason}</li>;
           })}</ul>}
-          {latestCheckpoint && <p className="break-words text-xs" style={{ color: STUDIO_PALETTE.textMuted }}>Latest checkpoint: Stage {latestCheckpoint.current_stage_number} · {latestCheckpoint.current_task}</p>}
+          {latestCheckpoint && <p className="break-words text-xs" style={{ color: STUDIO_PALETTE.textMuted }}>Latest checkpoint: Stage {latestCheckpoint.checkpoint.current_stage_number} · {latestCheckpoint.checkpoint.current_task}</p>}
         </section>
       </StudioCard>
     </div>
