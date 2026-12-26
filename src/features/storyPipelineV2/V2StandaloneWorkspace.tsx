@@ -39,7 +39,6 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const [visualStyleId, setVisualStyleId] = useState<Stage2VisualStyleId>(project?.v2Pipeline?.visualStyleId ?? 'realistic_film');
   const [protagonistName, setProtagonistName] = useState('');
   const [endingHint, setEndingHint] = useState('');
-  const [legacyOpen, setLegacyOpen] = useState(false);
   const byokRef = useRef(byok);
   byokRef.current = byok;
   const onProjectUpdatedRef = useRef(onProjectUpdated);
@@ -65,8 +64,8 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       running: false,
       error: null,
       keyRotations: (current?.v2Pipeline?.keyRotations ?? []).map((item) => ({
-        fromLabel: /^Key \\d+$/.test(item.fromLabel) ? item.fromLabel : 'Key slot',
-        toLabel: /^Key \\d+$/.test(item.toLabel) ? item.toLabel : 'Key slot',
+        fromLabel: /^Key [0-9]+$/.test(item.fromLabel) ? item.fromLabel : 'Key slot',
+        toLabel: /^Key [0-9]+$/.test(item.toLabel) ? item.toLabel : 'Key slot',
         reason: item.reason,
         ...(item.stage ? { stage: item.stage } : {}),
         timestamp: item.timestamp,
