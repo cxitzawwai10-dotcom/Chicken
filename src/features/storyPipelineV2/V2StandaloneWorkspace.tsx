@@ -38,7 +38,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const [endingHint, setEndingHint] = useState('');
   const [legacyOpen, setLegacyOpen] = useState(false);
   const byokRef = useRef(byok);\n  byokRef.current = byok;\n  const onProjectUpdatedRef = useRef(onProjectUpdated);\n  onProjectUpdatedRef.current = onProjectUpdated;\n  const controller = useMemo(() => {
-    if (!byok || !ownerUid || !projectId) return null;
+    if (!ownerUid || !projectId) return null;
     return new V2StandaloneController({
       ownerUid, projectId, repo, byok,
       getActiveProjectId: () => projectId,
@@ -145,14 +145,14 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
               <StudioStatusBadge tone={chapter.stale ? 'warning' : chapter.status === 'completed' ? 'success' : 'warning'} label={chapter.stale ? 'STALE' : chapter.status.toUpperCase()} />
             </div>
             {chapter.stale && <p role="alert" className="text-xs text-amber-300">This chapter is stale. Regenerating an earlier chapter may invalidate this and every later chapter.</p>}
-            <p className="text-xs text-slate-400">S3 beats: {stage3?.beats?.length ?? 0} · S4 scenes: {stage4?.scenes?.length ?? 0} · S5 shots: {stage5?.shots?.length ?? chapter.shots.length}</p>
+            <p className="text-xs text-slate-400">S3 beats: {stage3?.beats?.length ?? 0} · S4 scenes: {stage4?.scenes?.length ?? 0} · S5 shots: {stage5?.shots?.length ?? chapter.shots.length}</p>\n            <details className="min-w-0 text-xs text-slate-300"><summary className="cursor-pointer">View S3 beats and S4 scenes / dialogue</summary><pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-words">{JSON.stringify({ beats: chapter.stage3, scenes: chapter.stage4 }, null, 2)}</pre></details>
             <div className="flex flex-wrap gap-2">
               <StudioButton size="sm" variant="outline" disabled={busy || !gate2} onClick={() => controller && void run(() => controller.runChapter(chapter.chapter_number, true))}>Force Regen Ch {chapter.chapter_number}</StudioButton>
               <StudioButton size="sm" variant="ghost" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>
             </div>
             {(chapter.shots ?? []).map((shot, index) => {
               const boxes = shot.three_boxes as Record<string, unknown> | undefined;
-              return <div key={String(shot.shotId ?? index)} className="min-w-0 space-y-1 rounded border border-white/10 p-2 text-xs text-slate-300">
+              return <div key={String(shot.shot_id ?? index)} className="min-w-0 space-y-1 rounded border border-white/10 p-2 text-xs text-slate-300">
                 <p className="font-semibold text-white">Shot {index + 1}</p>
                 {(['box1FirstFrame', 'box2LastFrame', 'box3CompleteMotionAndCinematic'] as const).map((key, boxIndex) => <div key={key} className="min-w-0">
                   <p className="font-medium text-amber-200">Box {boxIndex + 1}</p>
