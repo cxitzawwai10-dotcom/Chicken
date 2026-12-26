@@ -77,6 +77,8 @@ test('maps all shots in a chapter without changing their order', () => {
     visual_lock_block: 'Locked visual canon',
     shots: [makeShot(), makeShot({ shotId: 'SH02', action: 'Aye turns back.' })],
     warnings: [],
+    normalizationEvents: [],
+    retryEvents: [],
   };
   assert.deepEqual(
     mapV2Stage5ChapterToThreeBoxes(chapter).map((item) => item.shotId),
