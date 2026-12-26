@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStage5SceneInputs, buildStage5ShotPrompt, validateStage5SceneJson } from './stage5ShotPromptEngine';
+import { buildStage5SceneInputs, buildStage5ShotPrompt, generateStage5ChapterShots, validateStage5SceneJson } from './stage5ShotPromptEngine';
+import { mapV2Stage5ShotToThreeBoxes } from '../features/storyPipelineV2/stage5ThreeBoxAdapter';
 import type { Stage5ShotPromptInput } from './stage5ShotPromptEngine';
 import type { Stage2Outline } from './stage2OutlineEngine';
 import type { Stage3ChapterBeatsResult } from './stage3ChapterBeatsEngine';
@@ -349,4 +350,116 @@ test('Stage 5 checks dialogue against the locked speaker gender', () => {
   const result = validateStage5SceneJson(output, input);
   assert.equal(result.success, false);
   if (!result.success) assert.equal(result.error, 'CHARACTER_GENDER_MISMATCH');
+});
+
+
+function generatedShot(
+  shotId: string,
+  sceneEndState?: string,
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    shotId,
+    locationId: 'LOC_02',
+    characterIds: ['CHR_01'],
+    action: 'Aye turns toward the doorway.',
+    camera: 'Medium shot, steady.',
+    dialogue: [],
+    sound_cues: [],
+    duration_sec: 4,
+    ...(sceneEndState === undefined ? {} : { scene_end_state: sceneEndState }),
+    ...overrides,
+  };
+}
+
+test('P5.3 deterministically carries the prior shot end into the next shot opening within a scene', async () => {
+  const joined = buildStage5SceneInputs(stage2, stage3, makeStage4(['CHR_01', 'CHR_02', 'CHR_03']));
+  joined.state_in = 'Approved Stage 4 opening state.';
+  const chapter = await generateStage5ChapterShots(joined, async () => JSON.stringify({
+    shots: [
+      generatedShot('SH01', 'Shot one ends with Aye beside the open door.'),
+      generatedShot('SH02', 'Shot two ends with Aye inside the room.'),
+    ],
+  }));
+  assert.equal(chapter.shots[0].first_frame_state, 'Approved Stage 4 opening state.');
+  assert.equal(chapter.shots[1].first_frame_state, 'Shot one ends with Aye beside the open door.');
+  assert.equal(chapter.shots[0].last_frame_state, 'Shot one ends with Aye beside the open door.');
+  assert.equal(chapter.shots[1].last_frame_state, 'Shot two ends with Aye inside the room.');
+});
+
+test('P5.3 carries the previous scene final scene_end_state into the next scene first shot', async () => {
+  const joined = buildStage5SceneInputs(stage2, stage3, makeStage4(['CHR_01', 'CHR_02', 'CHR_03']));
+  joined.scenes = [
+    { ...joined.scenes[0], sceneId: 'SCENE_A' },
+    { ...joined.scenes[0], sceneId: 'SCENE_B' },
+  ];
+  const outputs = [
+    JSON.stringify({ shots: [generatedShot('SH01', 'Scene A final physical state.')] }),
+    JSON.stringify({ shots: [generatedShot('SH02', 'Scene B final physical state.')] }),
+  ];
+  let call = 0;
+  const chapter = await generateStage5ChapterShots(joined, async () => outputs[call++]);
+  assert.equal(call, 2);
+  assert.equal(chapter.shots[1].first_frame_state, 'Scene A final physical state.');
+});
+
+test('P5.3 leaves the opening frame unresolved when approved Stage 4 state_in is missing', async () => {
+  const joined = buildStage5SceneInputs(stage2, stage3, makeStage4(['CHR_01', 'CHR_02', 'CHR_03']));
+  joined.state_in = '   ';
+  const chapter = await generateStage5ChapterShots(joined, async () => JSON.stringify({
+    shots: [generatedShot('SH01', 'Aye faces the doorway.')],
+  }));
+  assert.equal(chapter.shots[0].first_frame_state, undefined);
+  assert.ok(chapter.warnings.some((warning) => warning.includes('first_frame_state is MISSING/UNRESOLVED')));
+});
+
+test('P5.3 does not carry an older state across a missing immediate scene_end_state', async () => {
+  const joined = buildStage5SceneInputs(stage2, stage3, makeStage4(['CHR_01', 'CHR_02', 'CHR_03']));
+  joined.state_in = 'Approved opening state.';
+  const chapter = await generateStage5ChapterShots(joined, async () => JSON.stringify({
+    shots: [
+      generatedShot('SH01'),
+      generatedShot('SH02', 'Second shot ending state.'),
+    ],
+  }));
+  assert.equal(chapter.shots[0].last_frame_state, undefined);
+  assert.equal(chapter.shots[1].first_frame_state, undefined);
+  assert.ok(chapter.warnings.some((warning) => warning.includes('last_frame_state is MISSING/UNRESOLVED')));
+  assert.ok(chapter.warnings.some((warning) => warning.includes('first_frame_state is MISSING/UNRESOLVED')));
+});
+
+test('P5.3 preserves an explicitly supplied first_frame_state', async () => {
+  const joined = buildStage5SceneInputs(stage2, stage3, makeStage4(['CHR_01', 'CHR_02', 'CHR_03']));
+  joined.state_in = 'Approved Stage 4 opening state.';
+  const explicit = 'Explicit opening frame: Aye is seated beside the lantern.';
+  const chapter = await generateStage5ChapterShots(joined, async () => JSON.stringify({
+    shots: [generatedShot('SH01', 'Aye stands by the doorway.', { first_frame_state: explicit })],
+  }));
+  assert.equal(chapter.shots[0].first_frame_state, explicit);
+});
+
+test('P5.3 remains backward compatible with provider output that has no last_frame_state', async () => {
+  const joined = buildStage5SceneInputs(stage2, stage3, makeStage4(['CHR_01', 'CHR_02', 'CHR_03']));
+  const chapter = await generateStage5ChapterShots(joined, async () => JSON.stringify({
+    shots: [generatedShot('SH01', 'Legacy scene end state.')],
+  }));
+  assert.equal(chapter.shots[0].last_frame_state, 'Legacy scene end state.');
+});
+
+test('P5.3 Three-Box adapter maps normalized first and last frame states', () => {
+  const result = mapV2Stage5ShotToThreeBoxes({
+    shotId: 'SH01',
+    locationId: 'LOC_02',
+    characterIds: ['CHR_01'],
+    action: 'Aye opens the door.',
+    camera: 'Static medium shot.',
+    dialogue: [],
+    sound_cues: [],
+    duration_sec: 4,
+    scene_end_state: 'Legacy ending.',
+    first_frame_state: 'Normalized opening.',
+    last_frame_state: 'Normalized ending.',
+  });
+  assert.equal(result.box1FirstFrame, 'Normalized opening.');
+  assert.equal(result.box2LastFrame, 'Normalized ending.');
 });

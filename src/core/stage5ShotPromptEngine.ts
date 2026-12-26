@@ -58,6 +58,7 @@ export interface Stage5Shot {
   duration_sec: number;
   scene_end_state: string;
   first_frame_state?: string;
+  last_frame_state?: string;
 }
 
 export interface Stage5IdNormalizationEvent {
@@ -540,6 +541,9 @@ export function validateStage5SceneJson(
     if ('first_frame_state' in candidate && typeof candidate.first_frame_state !== 'string') {
       return reject('INVALID_SHAPE', `${expectedShotId} first_frame_state must be a string when provided.`, true, warnings);
     }
+    if ('last_frame_state' in candidate && typeof candidate.last_frame_state !== 'string') {
+      return reject('INVALID_SHAPE', `${expectedShotId} last_frame_state must be a string when provided.`, true, warnings);
+    }
     const sound_cues = Array.isArray(candidate.sound_cues)
       ? uniqueStrings(candidate.sound_cues.filter((cue): cue is string => typeof cue === 'string'))
       : [...input.scene.sound_cues];
@@ -556,6 +560,7 @@ export function validateStage5SceneJson(
       duration_sec: clampedDuration,
       scene_end_state,
       ...(typeof candidate.first_frame_state === 'string' ? { first_frame_state: candidate.first_frame_state } : {}),
+      ...(typeof candidate.last_frame_state === 'string' ? { last_frame_state: candidate.last_frame_state } : {}),
     });
   }
 
@@ -588,6 +593,53 @@ export function validateStage5SceneJson(
   }
 
   return { success: true, shots, warnings, normalizationEvents };
+}
+
+/**
+ * Resolve text frame boundaries from already-approved sequential state only.
+ * This is deterministic normalization: it performs no provider calls and never
+ * fabricates visual details. An explicitly supplied First Frame is preserved.
+ */
+function normalizeStage5FrameStates(
+  shots: Stage5Shot[],
+  openingState: string,
+  sceneId: string,
+  warnings: string[],
+): void {
+  let precedingShotEndState = openingState;
+
+  for (const shot of shots) {
+    const explicitFirstFrame = typeof shot.first_frame_state === 'string';
+    if (!explicitFirstFrame) {
+      const inheritedFirstFrame = cleanString(precedingShotEndState);
+      if (inheritedFirstFrame) {
+        shot.first_frame_state = inheritedFirstFrame;
+      } else {
+        warnings.push(
+          `P5.3 WARNING: ${sceneId} ${shot.shotId} first_frame_state is MISSING/UNRESOLVED; no approved opening continuity state is available.`,
+        );
+      }
+    } else if (!cleanString(shot.first_frame_state)) {
+      warnings.push(
+        `P5.3 WARNING: ${sceneId} ${shot.shotId} first_frame_state is MISSING/UNRESOLVED; the explicitly supplied value is blank.`,
+      );
+    }
+
+    if (!cleanString(shot.last_frame_state)) {
+      const sceneEndState = cleanString(shot.scene_end_state);
+      if (sceneEndState) {
+        shot.last_frame_state = shot.scene_end_state;
+      } else {
+        warnings.push(
+          `P5.3 WARNING: ${sceneId} ${shot.shotId} last_frame_state is MISSING/UNRESOLVED; scene_end_state is empty.`,
+        );
+      }
+    }
+
+    // Carry only the specified prior shot scene_end_state. Do not substitute
+    // last_frame_state or an older state when the immediate predecessor is absent.
+    precedingShotEndState = cleanString(shot.scene_end_state) ? shot.scene_end_state : '';
+  }
 }
 
 /** One provider call per scene, in order; only malformed JSON/shape gets one retry. */
@@ -623,8 +675,9 @@ export async function generateStage5ChapterShots(
 
     if (!result?.success) throw new Error('Stage 5 exhausted its single malformed-output retry.');
     normalizationEvents.push(...result.normalizationEvents);
-    shots.push(...result.shots);
     warnings.push(...result.warnings.map((warning) => `${scene.sceneId}: ${warning}`));
+    normalizeStage5FrameStates(result.shots, previousSceneEndState, scene.sceneId, warnings);
+    shots.push(...result.shots);
     previousSceneEndState = result.shots[result.shots.length - 1].scene_end_state;
   }
 

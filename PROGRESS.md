@@ -351,4 +351,15 @@ Last 5 commits on main:
 - Updated-head CI: will be recorded after this PROGRESS.md synchronization triggers the normal `ci.yml` pull-request run.
 - PR #268 remains OPEN + DRAFT and is not merged.
 - **Next:** Verify focused regression tests and updated-head CI; keep PR OPEN + DRAFT pending acceptance.
+## P5.3 deterministic Stage 5 frame-state normalization — replacement PR
 
+- Branch: `feat/p5-3-frame-state-v2`, created from latest `main` HEAD `fa565d42a9d5ec12997129f280a34a5813e964d7`.
+- Add optional `last_frame_state` while preserving the legacy `scene_end_state` field and output compatibility.
+- Normalize missing `first_frame_state` deterministically from approved Stage 4 `state_in`, the immediately preceding shot end state, or the previous scene final shot end state; preserve explicit values.
+- Derive missing `last_frame_state` from the same shot's `scene_end_state`; emit `MISSING/UNRESOLVED` warnings instead of inventing visual details.
+- Map normalized First/Last Frame states into Three-Box 1 and 2.
+- Regression coverage: within-scene multi-shot carry-over, multi-scene carry-over, missing opening state, missing immediate predecessor end state, explicit First Frame preservation, legacy output compatibility, and Three-Box mapping.
+- No prompt text, provider calls, retry behavior, or AI token usage changes. No E2E dispatch.
+- **Status:** Replacement implementation submitted; CI pending. P5.3 acceptance is not claimed.
+- **PR:** pending creation.
+- **Next:** Review updated-head CI and continue P5.3 semantic First/Last Frame integrity validation.

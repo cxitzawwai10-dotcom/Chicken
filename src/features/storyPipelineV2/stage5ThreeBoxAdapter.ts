@@ -13,8 +13,8 @@ const NOT_SUPPLIED = '(Not supplied by V2 Stage 5 output)';
 
 /**
  * Adapts native V2 Stage 5 data to the existing production Three-Box contract.
- * Stage 5 does not contain a first-frame description, so this adapter marks that
- * gap explicitly rather than inventing an opening frame. Stage 4 dialogue is
+ * Stage 5 frame states are normalized from explicit sequential canon before
+ * adaptation; unresolved gaps remain explicitly marked. Stage 4 dialogue is
  * passed through verbatim; this function never naturalizes or rewrites it.
  */
 export function mapV2Stage5ShotToThreeBoxes(shot: Stage5Shot): V2Stage5ThreeBoxPreview {
@@ -43,7 +43,7 @@ export function mapV2Stage5ShotToThreeBoxes(shot: Stage5Shot): V2Stage5ThreeBoxP
     first_frame_prompt: typeof shot.first_frame_state === 'string' && shot.first_frame_state.trim()
       ? shot.first_frame_state
       : '',
-    last_frame_prompt: shot.scene_end_state,
+    last_frame_prompt: shot.last_frame_state ?? shot.scene_end_state,
     motion_prompt: shot.action,
     dialogue,
     voice_direction: voiceDirection,
