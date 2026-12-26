@@ -1,5 +1,6 @@
 import { V2BlueprintReadOnlyPanel, getV2BlueprintGate } from './V2BlueprintReadOnlyPanel';
-import type { ProcessCheckpointRecord, StoryBlueprintRecord, V2PipelineRecord } from '../../core/types';
+import type { StoryBlueprintRecord, V2PipelineRecord } from '../../core/types';
+import type { ProcessCheckpointRecord } from '../../core/storage/StorageRepository';
 import { StudioButton, StudioCard, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
 import { STUDIO_PALETTE } from '../../core/uiTokens';
 
