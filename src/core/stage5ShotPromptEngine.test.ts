@@ -418,7 +418,7 @@ test('P5.3 does not carry an older state across a missing immediate scene_end_st
   joined.state_in = 'Approved opening state.';
   const chapter = await generateStage5ChapterShots(joined, async () => JSON.stringify({
     shots: [
-      generatedShot(undefined as unknown as string),
+      generatedShot('SH01'),
       generatedShot('SH02', 'Second shot ending state.'),
     ],
   }));
