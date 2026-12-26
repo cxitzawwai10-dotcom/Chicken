@@ -509,3 +509,79 @@ test('Stage 4 JSON naturalizer changes only dialogue line fields and preserves m
   assert.equal(parsed.scenes[0].dialogue[0].line, 'natural:original');
   assert.equal(await naturalizeV2Stage4DialogueJson('not json', async (line) => line), 'not json');
 });
+
+
+test('standalone V2 pool reports all four sequential rotations through onPoolEvent', async () => {
+  const byok = makeTwoKeyS1S5Byok();
+  byok.poolKeys = [1, 2, 3, 4].map((number): PublicApiKeyMetadata => ({
+    keyId: 'key_v2_failover_' + number,
+    userId: 'owner_v2_failover_test',
+    provider: 'Gemini',
+    providerLabel: null,
+    label: 'Key ' + number,
+    maskedApiKey: '••••test',
+    apiBaseUrl: null,
+    createdAt: '2026-01-0' + number + 'T00:00:00.000Z',
+    updatedAt: '2026-01-0' + number + 'T00:00:00.000Z',
+    lastTestedAt: null,
+    connectionStatus: 'connected',
+  }));
+  const events: string[] = [];
+  const client = mockClient(async (_request, context) => {
+    if (context.keyId !== 'key_v2_failover_4') {
+      throw new AiClientError({ code: 'INVALID_API_KEY', statusCode: 401, httpStatus: 401, provider: 'Gemini', message: 'unauthorized' });
+    }
+    return makeResult('Key 4 succeeded');
+  });
+  const generateRaw = createV1ByokGenerateRaw(byok, { client, onPoolEvent: (event) => {
+    if (event.type === 'key_rotated') events.push(event.fromKeyName + '>' + event.toKeyName);
+  } });
+  assert.equal(await generateRaw('four key prompt'), 'Key 4 succeeded');
+  assert.deepEqual(events, ['Key 1>Key 2', 'Key 2>Key 3', 'Key 3>Key 4']);
+  generateRaw.dispose?.();
+});
+
+test('reused pool manager does not retain or duplicate per-run telemetry listeners', async () => {
+  const byok = makeTwoKeyS1S5Byok();
+  const keys = [1, 2, 3, 4].map((number): PublicApiKeyMetadata => ({
+    keyId: 'key_v2_failover_' + number,
+    userId: 'owner_v2_failover_test',
+    provider: 'Gemini',
+    providerLabel: null,
+    label: 'Key ' + number,
+    maskedApiKey: '••••test',
+    apiBaseUrl: null,
+    createdAt: '2026-01-0' + number + 'T00:00:00.000Z',
+    updatedAt: '2026-01-0' + number + 'T00:00:00.000Z',
+    lastTestedAt: null,
+    connectionStatus: 'connected',
+  }));
+  byok.poolKeys = keys;
+  byok.poolManager = new ApiKeyPoolManager({ provider: 'Gemini', initialKeys: keys });
+  let activeRun = 1;
+  const client = mockClient(async (_request, context) => {
+    const shouldFail = activeRun === 1
+      ? context.keyId === 'key_v2_failover_1'
+      : context.keyId === 'key_v2_failover_2';
+    if (shouldFail) {
+      throw new AiClientError({ code: 'INVALID_API_KEY', statusCode: 401, httpStatus: 401, provider: 'Gemini', message: 'unauthorized' });
+    }
+    return makeResult('reused pool response');
+  });
+  const firstEvents: string[] = [];
+  const first = createV1ByokGenerateRaw(byok, { client, onPoolEvent: (event) => {
+    if (event.type === 'key_rotated') firstEvents.push(event.fromKeyName + '>' + event.toKeyName);
+  } });
+  await first('run one');
+  first.dispose?.();
+  byok.poolManager.beginNewGeneration();
+  activeRun = 2;
+  const secondEvents: string[] = [];
+  const second = createV1ByokGenerateRaw(byok, { client, onPoolEvent: (event) => {
+    if (event.type === 'key_rotated') secondEvents.push(event.fromKeyName + '>' + event.toKeyName);
+  } });
+  await second('run two');
+  second.dispose?.();
+  assert.deepEqual(firstEvents, ['Key 1>Key 2']);
+  assert.deepEqual(secondEvents, ['Key 2>Key 3']);
+});

@@ -348,6 +348,7 @@ export class ApiKeyPoolManager {
   private readonly failFast: boolean;
   private readonly publishToGlobalStore: boolean;
   private readonly onEvent?: (event: WorkflowPoolEvent) => void;
+  private readonly eventListeners = new Set<(event: WorkflowPoolEvent) => void>();
 
   constructor(options: ApiKeyPoolManagerOptions) {
     this.provider = options.provider;
@@ -366,6 +367,16 @@ export class ApiKeyPoolManager {
     this.failFast = options.singleAttempt === true || options.failFast === true;
     this.publishToGlobalStore = options.publishToGlobalStore ?? false;
     this.onEvent = options.onEvent;
+  }
+
+  subscribeEvents(listener: (event: WorkflowPoolEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => { this.eventListeners.delete(listener); };
+  }
+
+  private emitEvent(event: WorkflowPoolEvent): void {
+    this.onEvent?.(event);
+    for (const listener of this.eventListeners) listener(event);
   }
 
   getKeys(): PooledApiKey[] {
@@ -510,13 +521,13 @@ export class ApiKeyPoolManager {
     this.passedAttemptIds.add(skippedId);
     this.passedActiveAttemptFlag = true;
     this.sessionSkippedKeyIds.add(skippedKey.keyId);
-    this.onEvent?.({
+    this.emitEvent({
       type: 'passed',
       attemptId: skippedId,
       skippedKeyId: skippedKey.keyId,
       skippedKeyName: skippedKey.keyName,
     });
-    this.onEvent?.({
+    this.emitEvent({
       type: 'key_skipped_session',
       keyId: skippedKey.keyId,
       keyName: skippedKey.keyName,
@@ -605,7 +616,7 @@ export class ApiKeyPoolManager {
     try {
       while (true) {
         if (options.signal?.aborted) {
-          this.onEvent?.({ type: 'cancelled' });
+          this.emitEvent({ type: 'cancelled' });
           throw new AiClientError({
             code: 'REQUEST_ABORTED',
             statusCode: 499,
@@ -668,7 +679,7 @@ export class ApiKeyPoolManager {
           // Enter Auto-Pause and check pool every 10s (without overriding known cooldowns)
           while (true) {
             if (options.signal?.aborted) {
-              this.onEvent?.({ type: 'cancelled' });
+              this.emitEvent({ type: 'cancelled' });
               throw new AiClientError({
                 code: 'REQUEST_ABORTED',
                 statusCode: 499,
@@ -685,7 +696,7 @@ export class ApiKeyPoolManager {
               keysFailedTransientInCycle.clear();
               nextIdx = key1Check;
               const resumedKey = this.pool[key1Check];
-              this.onEvent?.({
+              this.emitEvent({
                 type: 'auto_resumed',
                 keyId: resumedKey.keyId,
                 keyName: resumedKey.keyName,
@@ -711,7 +722,7 @@ export class ApiKeyPoolManager {
 
             const earliestReset = Math.min(...coolingInfos.map((c) => c.resetAtMs));
             const nextCheckAt = checkNow + this.recoveryPollIntervalMs;
-            this.onEvent?.({
+            this.emitEvent({
               type: 'auto_paused',
               nextCheckAtMs: nextCheckAt,
               earliestResetAtMs: earliestReset,
@@ -760,7 +771,7 @@ export class ApiKeyPoolManager {
               break;
             }
             if (options.signal?.aborted) {
-            this.onEvent?.({ type: 'cancelled' });
+            this.emitEvent({ type: 'cancelled' });
             throw new AiClientError({
               code: 'REQUEST_ABORTED',
               statusCode: 499,
@@ -780,7 +791,7 @@ export class ApiKeyPoolManager {
           };
           options.signal?.addEventListener('abort', onOuterAbort, { once: true });
 
-          this.onEvent?.({
+          this.emitEvent({
             type: 'attempt_start',
             attemptId,
             keyId: currentKey.keyId,
@@ -859,7 +870,7 @@ export class ApiKeyPoolManager {
             };
           } catch (rawErr) {
             if (options.signal?.aborted) {
-              this.onEvent?.({ type: 'cancelled' });
+              this.emitEvent({ type: 'cancelled' });
               throw new AiClientError({
                 code: 'REQUEST_ABORTED',
                 statusCode: 499,
@@ -908,7 +919,7 @@ export class ApiKeyPoolManager {
                 errorDetails: details,
                 message: err.message,
               });
-              this.onEvent?.({ type: 'http_400_error', details });
+              this.emitEvent({ type: 'http_400_error', details });
               this.publishState({
                 http400Error: details,
                 canPass: false,
@@ -920,7 +931,7 @@ export class ApiKeyPoolManager {
             // 2. HTTP 401: Skip key for current generation session only; switch immediately
             if (isHttp401Error(err)) {
               this.sessionSkippedKeyIds.add(currentKey.keyId);
-              this.onEvent?.({
+              this.emitEvent({
                 type: 'key_skipped_session',
                 keyId: currentKey.keyId,
                 keyName: currentKey.keyName,
@@ -934,7 +945,7 @@ export class ApiKeyPoolManager {
             // 3. HTTP 403 (ALL 403 responses): Skip key for current session; switch immediately
             if (isHttp403Error(err)) {
               this.sessionSkippedKeyIds.add(currentKey.keyId);
-              this.onEvent?.({
+              this.emitEvent({
                 type: 'key_skipped_session',
                 keyId: currentKey.keyId,
                 keyName: currentKey.keyName,
@@ -950,7 +961,7 @@ export class ApiKeyPoolManager {
               if (err.retryResetKnown && typeof err.retryAfterMs === 'number' && err.retryAfterMs > 0) {
                 const resetAtMs = this.now() + err.retryAfterMs;
                 this.coolingDownUntilByKeyId.set(currentKey.keyId, resetAtMs);
-                this.onEvent?.({
+                this.emitEvent({
                   type: 'key_cooling_down',
                   keyId: currentKey.keyId,
                   keyName: currentKey.keyName,
@@ -959,7 +970,7 @@ export class ApiKeyPoolManager {
                 });
               } else {
                 this.sessionSkippedKeyIds.add(currentKey.keyId);
-                this.onEvent?.({
+                this.emitEvent({
                   type: 'key_skipped_session',
                   keyId: currentKey.keyId,
                   keyName: currentKey.keyName,
@@ -977,7 +988,7 @@ export class ApiKeyPoolManager {
                 this.transientRetryDelaysMs[transientRetryCount] ??
                 this.transientRetryDelaysMs[this.transientRetryDelaysMs.length - 1];
               transientRetryCount += 1;
-              this.onEvent?.({
+              this.emitEvent({
                 type: 'transient_retry',
                 keyId: currentKey.keyId,
                 keyName: currentKey.keyName,
@@ -1016,7 +1027,7 @@ export class ApiKeyPoolManager {
             // Unknown/other non-rotatable error (e.g. insufficient credits) -> propagate cleanly
             if (err.code === 'INSUFFICIENT_CREDITS') {
               this.sessionSkippedKeyIds.add(currentKey.keyId);
-              this.onEvent?.({
+              this.emitEvent({
                 type: 'key_skipped_session',
                 keyId: currentKey.keyId,
                 keyName: currentKey.keyName,
@@ -1056,7 +1067,7 @@ export class ApiKeyPoolManager {
           const fromKey = this.pool[prevIdx];
           const toKey = this.pool[rotatedIdx];
           if (fromKey && toKey && fromKey.keyId !== toKey.keyId) {
-            this.onEvent?.({
+            this.emitEvent({
               type: 'key_rotated',
               fromKeyName: fromKey.keyName,
               toKeyName: toKey.keyName,

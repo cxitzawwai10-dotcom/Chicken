@@ -11,6 +11,7 @@ import type {
 import type { Stage2Outline } from '../../core/stage2OutlineEngine';
 import type { Stage3ChapterBeatsInput, Stage3ChapterBeatsResult } from '../../core/stage3ChapterBeatsEngine';
 import type { Stage4ChapterBlueprint, Stage4ChapterBlueprintInput } from '../../core/stage4ChapterBlueprintEngine';
+import type { WorkflowPoolEvent } from '../../core/ai/apiKeyPoolManager';
 import type { Stage5ChapterShots } from '../../core/stage5ShotPromptEngine';
 import {
   runV2S1S5Orchestration,
@@ -335,6 +336,72 @@ test('runs S1 projection then S2-S5 sequentially and persists P5.3 states under 
   assert.ok(harness.checkpoints.some((entry) => entry.checkpoint.current_stage_number === 5));
 });
 
+test('captures sanitized key rotation and shared 20-call budget in persisted V2 telemetry', async () => {
+  const project = makeProject();
+  const order: string[] = [];
+  const harness = makeHarness(project, makeRunners(order));
+  harness.byok.s1S5CallBudget = { used: 7 };
+  let emitPoolEvent: ((event: WorkflowPoolEvent) => void) | undefined;
+  const runners = makeRunners(order);
+  const originalStage2 = runners.stage2;
+  runners.stage2 = async (...args) => {
+    emitPoolEvent?.({
+      type: 'key_rotated',
+      fromKeyName: 'Key One',
+      toKeyName: 'sk-0123456789abcdef0123456789',
+      reason: 'HTTP 429; bearer supersecret-token-value',
+    });
+    return originalStage2(...args);
+  };
+  const result = await runV2S1S5Orchestration({
+    ownerUid: 'owner-1',
+    projectId: project.project.project_id,
+    byok: harness.byok,
+    repo: harness.repo,
+  }, {
+    ...harness.dependencies,
+    stageRunners: runners,
+    onWorkflowPoolEvent: (listener) => { emitPoolEvent = listener; },
+  });
+
+  const telemetry = result.v2Pipeline;
+  assert.equal(telemetry?.keyRotations?.length, 1);
+  assert.equal(telemetry?.keyRotations?.[0].fromLabel, 'Key');
+  assert.equal(telemetry?.keyRotations?.[0].toLabel, 'Key');
+  assert.equal(telemetry?.keyRotations?.[0].reason, 'HTTP 429 rate limit');
+  assert.equal(telemetry?.keyRotations?.[0].stage, 2);
+  assert.equal(telemetry?.callBudget?.used, 7);
+  assert.equal(telemetry?.callBudget?.limit, 20);
+  assert.equal(telemetry?.callBudget?.remaining, 13);
+  const serialized = JSON.stringify(telemetry);
+  assert.ok(!serialized.includes('sk-0123456789abcdef0123456789'));
+  assert.ok(!serialized.includes('supersecret-token-value'));
+});
+
+test('in-memory smoke bootstrap uses the real default stage runner with injected transport and repository', async () => {
+  const project = makeProject();
+  const harness = makeHarness(project, makeRunners([]));
+  let transportCalls = 0;
+  await assert.rejects(
+    () => runV2S1S5Orchestration({
+      ownerUid: 'owner-1',
+      projectId: project.project.project_id,
+      byok: harness.byok,
+      repo: harness.repo,
+    }, {
+      saveProjectPatch: harness.dependencies.saveProjectPatch,
+      generateRaw: async (stage) => {
+        transportCalls += 1;
+        throw new Error('smoke transport reached default stage ' + stage);
+      },
+    }),
+    /smoke transport reached default stage 2/,
+  );
+  assert.equal(transportCalls, 1);
+  assert.equal(harness.read().v2Pipeline?.status, 'failed');
+  assert.equal(harness.read().v2Pipeline?.callBudget?.limit, 20);
+});
+
 test('approved Blueprint projection rejects missing required canon instead of inventing it', async () => {
   const project = makeProject();
   const version = project.story_blueprint!.versions[0] as unknown as BlueprintVersionRecord;
@@ -357,11 +424,19 @@ test('approved Blueprint projection rejects missing required canon instead of in
   );
 });
 
-test('cancellation persists a cancelled checkpoint and never advances to later stages', async () => {
+test('cancellation persists rotation telemetry and budget in the cancelled checkpoint', async () => {
   const project = makeProject();
   const order: string[] = [];
   const abort = new AbortController();
   const harness = makeHarness(project, makeRunners(order, abort));
+  harness.byok.s1S5CallBudget = { used: 4 };
+  let emitPoolEvent: ((event: WorkflowPoolEvent) => void) | undefined;
+  const runners = makeRunners(order, abort);
+  const originalStage3 = runners.stage3;
+  runners.stage3 = async (...args) => {
+    emitPoolEvent?.({ type: 'key_rotated', fromKeyName: 'Key A', toKeyName: 'Key B', reason: 'quota exhausted' });
+    return originalStage3(...args);
+  };
   await assert.rejects(
     () => runV2S1S5Orchestration({
       ownerUid: 'owner-1',
@@ -369,12 +444,48 @@ test('cancellation persists a cancelled checkpoint and never advances to later s
       byok: harness.byok,
       repo: harness.repo,
       signal: abort.signal,
-    }, harness.dependencies),
+    }, {
+      ...harness.dependencies,
+      stageRunners: runners,
+      onWorkflowPoolEvent: (listener) => { emitPoolEvent = listener; },
+    }),
     { name: 'AbortError' },
   );
   assert.deepEqual(order, ['S2', 'S3']);
   assert.equal(harness.read().v2Pipeline?.status, 'cancelled');
+  assert.equal(harness.read().v2Pipeline?.keyRotations?.length, 1);
+  assert.equal(harness.read().v2Pipeline?.callBudget?.used, 4);
   assert.ok(harness.checkpoints.some((entry) => entry.status === 'CANCELLED'));
+});
+
+test('stage error persists rotation telemetry and budget in the failed checkpoint', async () => {
+  const project = makeProject();
+  const order: string[] = [];
+  const harness = makeHarness(project, makeRunners(order));
+  harness.byok.s1S5CallBudget = { used: 9 };
+  let emitPoolEvent: ((event: WorkflowPoolEvent) => void) | undefined;
+  const runners = makeRunners(order);
+  runners.stage2 = async () => {
+    emitPoolEvent?.({ type: 'key_rotated', fromKeyName: 'Key A', toKeyName: 'Key B', reason: 'HTTP 429' });
+    throw new Error('fixture stage failure');
+  };
+  await assert.rejects(
+    () => runV2S1S5Orchestration({
+      ownerUid: 'owner-1',
+      projectId: project.project.project_id,
+      byok: harness.byok,
+      repo: harness.repo,
+    }, {
+      ...harness.dependencies,
+      stageRunners: runners,
+      onWorkflowPoolEvent: (listener) => { emitPoolEvent = listener; },
+    }),
+    /fixture stage failure/,
+  );
+  assert.equal(harness.read().v2Pipeline?.status, 'failed');
+  assert.equal(harness.read().v2Pipeline?.keyRotations?.length, 1);
+  assert.equal(harness.read().v2Pipeline?.callBudget?.used, 9);
+  assert.ok(harness.checkpoints.some((entry) => entry.status === 'ERROR'));
 });
 
 test('legacy project records remain readable when V2 fields are absent', () => {

@@ -1,3 +1,16 @@
+## V2 orchestrator telemetry and in-memory smoke — PR #290 OPEN + DRAFT
+
+- Base synchronized to latest `main` HEAD `c7928ecb54b63f26d7edee5690b4bd019a9ddb71`.
+- Branch: `feat/v2-orchestrator-telemetry-smoke`.
+- Telemetry captures real `key_rotated` events from existing and standalone `ApiKeyPoolManager` instances through explicit `onPoolEvent` subscription; per-run listeners are disposed in the orchestrator `finally` block.
+- Telemetry labels accept only `Key 1..N`; reasons map to fixed allowlisted labels. No raw key values or arbitrary provider error text are persisted.
+- Rotation tests cover sequential 4-key failover and event order; adapter tests cover standalone pool capture and listener cleanup across two runs with a reused pool.
+- Adds `orchestrator-smoke` to the existing `workflow_dispatch` dropdown; it uses fixture transport and the in-memory repository, requires zero API token, and labels storage `in-memory repo; SQLCipher NOT verified by this run`.
+- Changed files: `.github/workflows/v2-s1-s5-e2e.yml`, `scripts/v2-freemodel-e2e.ts`, `src/core/ai/apiKeyPoolManager.test.ts`, `src/core/ai/apiKeyPoolManager.ts`, `src/core/types.ts`, `src/features/storyPipelineV2/v1ByokGenerateRaw.test.ts`, `src/features/storyPipelineV2/v1ByokGenerateRaw.ts`, `src/features/storyPipelineV2/v2S1S5Orchestrator.test.ts`, `src/features/storyPipelineV2/v2S1S5Orchestrator.ts`, `PROGRESS.md`.
+- No V1 screens, `nativeSaveProjectPatch` callers, or `PROJECT_STATUS.md` changes.
+- PR #290 remains OPEN + DRAFT. No merge or Live E2E dispatch.
+- **Next:** run the no-token `orchestrator-smoke`, then verify final-head CI and PR Safety Guards.
+
 ## Smart Auto-Merge safety gates — PR #289 OPEN + DRAFT
 
 - Branch: `chore/smart-auto-merge-workflow`; base `main` at `f04c77f399eb2dd467f01e606561727ec11ebf59`.

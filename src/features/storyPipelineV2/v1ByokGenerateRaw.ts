@@ -15,7 +15,13 @@ import { AiClientError } from '../../core/ai/errors';
 import { buildV2BurmesePromptInstructions, naturalizeV2DialogueLine } from './v2ProductionInfra';
 
 export type V1GenerateClient = Pick<DirectAiClient, 'generate'>;
-export type V2GenerateRaw = (prompt: string) => Promise<string>;
+export type V2GenerateRaw = ((prompt: string) => Promise<string>) & { dispose?: () => void };
+
+export interface V1ByokGenerateRawOptions {
+  onPoolEvent?: (event: import('../../core/ai/apiKeyPoolManager').WorkflowPoolEvent) => void;
+  /** Optional transport injection for deterministic adapter tests. */
+  client?: V1GenerateClient;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -52,9 +58,12 @@ export async function naturalizeV2Stage4DialogueJson(
  */
 export function createV1ByokGenerateRaw(
   byok: StudioByokContext,
-  client: V1GenerateClient = new DirectAiClient(),
+  clientOrOptions: V1GenerateClient | V1ByokGenerateRawOptions = new DirectAiClient(),
   runtime?: DirectAiClientRuntimeOptions,
 ): V2GenerateRaw {
+  const hasClient = typeof (clientOrOptions as V1GenerateClient).generate === 'function';
+  const options = hasClient ? {} : clientOrOptions as V1ByokGenerateRawOptions;
+  const client = hasClient ? clientOrOptions as V1GenerateClient : options.client ?? new DirectAiClient();
   const s1S5PolicyEnabled = byok.s1S5Policy === true;
   if (s1S5PolicyEnabled) byok.s1S5FailoverPolicy = true;
   let pool = byok.poolManager ?? getOrCreateStandaloneSessionPool(byok, runtime);
@@ -94,6 +103,7 @@ export function createV1ByokGenerateRaw(
   }
 
   const callBudget = s1S5PolicyEnabled ? ensureStudioS1S5CallBudget(byok) : null;
+  const unsubscribePoolEvents = options.onPoolEvent ? pool.subscribeEvents(options.onPoolEvent) : undefined;
   const resolvePolicyMaxTokens = (): number => {
     const stage = byok.s1S5Stage;
     const stageTokenLimit = stage === 1 ? 8_192 : 16_384;
@@ -108,7 +118,7 @@ export function createV1ByokGenerateRaw(
     return Math.max(1, Math.min(stageTokenLimit, modelOutputLimit || stageTokenLimit));
   };
 
-  return async (prompt: string): Promise<string> => {
+  const generateRaw: V2GenerateRaw = async (prompt: string): Promise<string> => {
     const stage = byok.s1S5Stage;
     let effectivePrompt = prompt;
     if (s1S5PolicyEnabled && stage && [1, 2, 3, 4, 5].includes(stage)) {
@@ -176,6 +186,8 @@ export function createV1ByokGenerateRaw(
       ? naturalizeV2Stage4DialogueJson(result.text)
       : result.text;
   };
+  generateRaw.dispose = () => { unsubscribePoolEvents?.(); };
+  return generateRaw;
 }
 
 /** Binds a prompt to the no-argument callback used by Stage 1 Call A. */
