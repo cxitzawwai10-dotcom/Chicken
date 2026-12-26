@@ -35,7 +35,7 @@ function makeApprovedBlueprint(): StoryBlueprintRecord {
     reason: 'Initial approval',
     status: 'approved',
     ...structuredClone(payload),
-  } as BlueprintVersionRecord;
+  } as unknown as BlueprintVersionRecord;
 
   return {
     blueprint_schema_version: 1,
