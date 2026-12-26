@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { NovelProject, V2PipelineChapterRecord } from '../../core/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
@@ -25,9 +25,9 @@ export interface V2StandaloneWorkspaceProps {
   ownerUid: string;
   byok: StudioByokContext | null;
   repo: StorageRepository;
-  onProjectUpdated: (project: NovelProject) => void;
+  onProjectUpdated: (project: NovelProject) => void;\n  getActiveProjectId: () => string | null;
 }
-export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProjectUpdated }: V2StandaloneWorkspaceProps) {
+export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProjectUpdated, getActiveProjectId }: V2StandaloneWorkspaceProps) {
   const projectId = project?.project.project_id ?? '';
   const [controllerState, setControllerState] = useState({ running: false, error: null as string | null, keyRotations: [] as Array<{ fromLabel: string; toLabel: string; reason: string; stage?: number; timestamp: string }>, callBudget: project?.v2Pipeline?.callBudget ?? null });
   const [idea, setIdea] = useState<Stage1Idea>(() => ({ ...emptyIdea(), ...(project?.v2Pipeline?.stage1 ?? {}) }));
@@ -37,7 +37,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const [protagonistName, setProtagonistName] = useState('');
   const [endingHint, setEndingHint] = useState('');
   const [legacyOpen, setLegacyOpen] = useState(false);
-  const controller = useMemo(() => {
+  const onProjectUpdatedRef = useRef(onProjectUpdated);\n  onProjectUpdatedRef.current = onProjectUpdated;\n  const controller = useMemo(() => {
     if (!byok || !ownerUid || !projectId) return null;
     return new V2StandaloneController({
       ownerUid, projectId, repo, byok,
@@ -45,7 +45,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       onProjectUpdated,
       onState: setControllerState,
     });
-  }, [byok, ownerUid, projectId, repo, onProjectUpdated]);
+  }, [byok, ownerUid, projectId, repo, getActiveProjectId]);
   const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
   const gate1 = !!pipeline?.stage1ApprovedHash;
   const gate2 = !!pipeline?.stage2ApprovedHash && !!pipeline?.standalone_provenance;
@@ -149,11 +149,11 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
               <StudioButton size="sm" variant="outline" disabled={busy || !gate2} onClick={() => controller && void run(() => controller.runChapter(chapter.chapter_number, true))}>Force Regen Ch {chapter.chapter_number}</StudioButton>
               <StudioButton size="sm" variant="ghost" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>
             </div>
-            {(stage5?.shots ?? []).map((shot, index) => {
+            {(chapter.shots ?? []).map((shot, index) => {
               const boxes = shot.three_boxes as Record<string, unknown> | undefined;
               return <div key={String(shot.shotId ?? index)} className="min-w-0 space-y-1 rounded border border-white/10 p-2 text-xs text-slate-300">
                 <p className="font-semibold text-white">Shot {index + 1}</p>
-                {(['box1', 'box2', 'box3'] as const).map((key, boxIndex) => <div key={key} className="min-w-0">
+                {(['box1FirstFrame', 'box2LastFrame', 'box3CompleteMotionAndCinematic'] as const).map((key, boxIndex) => <div key={key} className="min-w-0">
                   <p className="font-medium text-amber-200">Box {boxIndex + 1}</p>
                   <p className="break-words whitespace-pre-wrap">{String(boxes?.[key] ?? '—')}</p>
                   <StudioButton size="sm" variant="ghost" onClick={() => copy(boxes?.[key] ?? '')}>Copy Box {boxIndex + 1}</StudioButton>
