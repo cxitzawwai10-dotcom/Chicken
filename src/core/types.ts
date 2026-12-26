@@ -1288,6 +1288,10 @@ export interface ShotRecord {
   environment: string;
   lighting: string;
   color_palette: string;
+  /** Optional V2 P5.3 frame-state persistence; absent on legacy shots. */
+  first_frame_state?: string;
+  last_frame_state?: string;
+  scene_end_state?: string;
   first_frame_prompt: string;
   last_frame_prompt: string;
   motion_prompt: string;
@@ -1890,6 +1894,46 @@ export interface ChatGptImportRecord {
 
 export type ProductionMode = 'novel' | 'direct_video';
 
+/** Additive V2 S1-S5 output namespace. Never replaces approved Blueprint or V1 records. */
+export interface V2PipelineShotRecord {
+  shot_id: string;
+  chapter_number: number;
+  shot_number: number;
+  first_frame_state?: string;
+  last_frame_state?: string;
+  scene_end_state?: string;
+  three_boxes: {
+    box1FirstFrame: string;
+    box2LastFrame: string;
+    box3CompleteMotionAndCinematic: string;
+  };
+  stage5_output: Record<string, unknown>;
+}
+export interface V2PipelineChapterRecord {
+  chapter_number: number;
+  stage3?: Record<string, unknown>;
+  stage4?: Record<string, unknown>;
+  stage5?: Record<string, unknown>;
+  shots: V2PipelineShotRecord[];
+}
+export interface V2PipelineCheckpoint {
+  stage: 1 | 2 | 3 | 4 | 5;
+  chapter_number: number | null;
+  completed_stages: Array<1 | 2 | 3 | 4 | 5>;
+  updated_at: string;
+}
+export interface V2PipelineRecord {
+  schema_version: 1;
+  status: 'running' | 'completed' | 'cancelled' | 'failed';
+  blueprint_provenance: CanonProvenance;
+  stage1?: Record<string, string>;
+  stage2?: Record<string, unknown>;
+  chapters: V2PipelineChapterRecord[];
+  warnings: string[];
+  checkpoint: V2PipelineCheckpoint;
+  updated_at: string;
+}
+
 export interface NovelProject {
   schema_version: '1.0';
   project: ProjectMeta;
@@ -1927,6 +1971,8 @@ export interface NovelProject {
   process_architecture?: TwoStageProcessRecord;
   /** V5 Redesign Top-Level Structures */
   story_blueprint?: StoryBlueprintRecord | null;
+  /** V2 S1-S5 generated data is isolated from legacy V1 screenplay records. */
+  v2Pipeline?: V2PipelineRecord;
   generation_budget_settings?: GenerationBudgetSettings;
   chapter_cinematic_jobs?: ChapterCinematicJobRecord[];
   project_mode?: 'production';
