@@ -255,6 +255,7 @@ function makeMarkdown(summary: Record<string, unknown>, stageRows: RecordRow[]):
 
 
 type Stage5Fixture = { stage1: Stage1Idea; stage2: Stage2Outline; stage3: Stage3ChapterBeatsResult; stage4: Stage4ChapterBlueprint };
+type OrchestratorSmokeFixture = Omit<Stage5Fixture, "stage3"> & { stage3: Pick<Stage3ChapterBeatsResult, "beats"> };
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -388,7 +389,7 @@ async function runStage5WithChecks(
 export async function runOrchestratorSmoke(): Promise<void> {
   // Dedicated approved smoke canon; deliberately independent of the Stage 5-only
   // fixture, whose purpose is synthetic input and not approved story canon.
-  const fixture: Stage5Fixture = {
+  const fixture: OrchestratorSmokeFixture = {
     stage1: {
       title: "Lantern at the Ferry",
       genre_tone: "Restrained mystery with quiet tension",
