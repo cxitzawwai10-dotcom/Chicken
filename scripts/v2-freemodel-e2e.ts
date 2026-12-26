@@ -2,6 +2,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { DirectAiClient, type DirectAiGenerateRequest } from "../src/core/ai/DirectAiClient";
 import { ApiKeyPoolManager, getWorkflowOverallTimeoutMs } from "../src/core/ai/apiKeyPoolManager";
 import type { StudioByokContext } from "../src/core/ai/studioAiSession";
+import { computeBlueprintContentHash } from "../src/core/blueprintHash";
+import type { NovelProject, BlueprintVersionRecord, StoryBlueprintRecord } from "../src/core/types";
+import { runV2S1S5Orchestration } from "../src/features/storyPipelineV2/v2S1S5Orchestrator";
 import type { ClientGenerationExecutionContext } from "../src/core/ai/types";
 import { setCachedVaultKeysForUser } from "../src/core/ai/activeSelectionStore";
 import type { PublicApiKeyMetadata } from "../src/core/apiManager";
@@ -382,10 +385,306 @@ async function runStage5WithChecks(
   });
 }
 
+async function runOrchestratorSmoke(): Promise<void> {
+  // Dedicated approved smoke canon; deliberately independent of the Stage 5-only
+  // fixture, whose purpose is synthetic input and not approved story canon.
+  const fixture: Stage5Fixture = {
+    stage1: {
+      title: "Lantern at the Ferry",
+      genre_tone: "Restrained mystery with quiet tension",
+      setting: "A riverside ferry landing at dusk",
+      hook: "A lantern signal arrives before the ferry does",
+      premise: "Ko Min finds a sealed note beneath the ferry lantern.",
+      stakes: "The note must reach its recipient before the last crossing.",
+    },
+    stage2: {
+      ending_direction: "Ko Min carries the sealed note across the river without opening it.",
+      world_rule: [
+        "The ferry crosses only when its single amber lantern is lit.",
+        "The sealed note remains unopened throughout this chapter.",
+      ],
+      visual_style: "Dark moody 2D anime illustration with muted slate-blue and warm lantern amber.",
+      characters: [{
+        id: "CHR_01",
+        name: "Ko Min",
+        role: "A cautious ferry messenger",
+        visual_lock: "A young adult Myanmar man with short black hair, lean build, indigo long-sleeved shirt and dark longyi.",
+        voice_tone: "Mid-low pitch, warm restrained timbre, standard Myanmar accent.",
+        gender: "male",
+      }],
+      locations: [{
+        id: "LOC_01",
+        name: "Old ferry landing",
+        visual_lock: "A weathered wooden jetty, one mooring post, dark river water and a single amber lantern at dusk.",
+      }],
+      chapters: [{
+        ch: 1,
+        title: "The Unopened Note",
+        summary: "Ko Min finds a sealed note under the ferry lantern and prepares to cross.",
+        turn: "He chooses to deliver the note without learning its contents.",
+        chars: ["Ko Min"],
+        loc: "Old ferry landing",
+      }],
+      warnings: [],
+    },
+    stage3: {
+      chapterNumber: 1,
+      beats: [
+        { beatId: "CH1_B01", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min approaches the empty jetty and stops beside the mooring post.", soundCue: "Soft river water laps against the wooden posts.", dialogueOrConflict: "He checks the empty landing before stepping closer." },
+        { beatId: "CH1_B02", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min notices the amber lantern glowing above the jetty.", soundCue: "The lantern wick gives a faint hiss.", dialogueOrConflict: "He recognizes the ferry signal." },
+        { beatId: "CH1_B03", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min reaches beneath the lantern bracket and finds a folded sealed note.", soundCue: "Paper brushes against the wooden bracket.", dialogueOrConflict: "The unexpected note makes him pause." },
+        { beatId: "CH1_B04", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min lifts the note carefully without breaking its seal.", soundCue: "The paper gives a dry rustle.", dialogueOrConflict: "He decides not to read another person's message." },
+        { beatId: "CH1_B05", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min turns the note over and checks that the seal is intact.", soundCue: "A distant ferry bell rings once across the river.", dialogueOrConflict: "He confirms the note is meant to be delivered unopened." },
+        { beatId: "CH1_B06", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min places the sealed note inside the inner pocket of his shirt.", soundCue: "Fabric shifts softly as the paper slides into the pocket.", dialogueOrConflict: "He keeps the note secure and close to his chest." },
+        { beatId: "CH1_B07", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min looks toward the dark water and waits beside the jetty edge.", soundCue: "Water taps the jetty in a slow irregular rhythm.", dialogueOrConflict: "He waits for the ferry without opening the note." },
+        { beatId: "CH1_B08", locationId: "LOC_01", characterIds: ["CHR_01"], visualAction: "Ko Min steadies his stance as the ferry's distant light appears on the river.", soundCue: "A low engine hum grows gradually louder.", dialogueOrConflict: "The crossing is finally within reach." },
+      ],
+    },
+    stage4: {
+      chapterNumber: 1,
+      state_in: "Ko Min stands on the empty wooden jetty at dusk; the amber lantern is lit and the sealed note is hidden beneath its bracket.",
+      scenes: [{
+        id: "S01",
+        locationId: "LOC_01",
+        characterIds: ["CHR_01"],
+        action: "Ko Min approaches the lantern, finds the sealed note, checks its intact seal, places it inside his shirt pocket, then waits at the jetty edge as the ferry light appears across the river.",
+        dialogue: [{ speakerId: "CHR_01", line: "ဒီစာကို မဖွင့်ဘဲ ပို့ပေးမယ်။", tone: "Quiet, resolved, restrained." }],
+        props: ["single amber lantern", "sealed folded note", "wooden jetty"],
+        sourceBeatIds: ["CH1_B01", "CH1_B02", "CH1_B03", "CH1_B04", "CH1_B05", "CH1_B06", "CH1_B07", "CH1_B08"],
+      }],
+      state_out: "Ko Min stands at the jetty edge with the sealed note secured in his inner shirt pocket; the amber lantern remains lit and the approaching ferry is visible across the river.",
+    },
+  };
+  const stage2 = fixture.stage2;
+  const chapter = stage2.chapters[0];
+  const chapterTitle = chapter.title;
+  const approvedPayload = {
+    main_story_info: {
+      title: fixture.stage1.title,
+      genre: ["Mystery"],
+      theme: ["Trust"],
+      premise: fixture.stage1.premise,
+      story_setting: fixture.stage1.setting,
+      tone: "Restrained and tense",
+      writing_style: "Cinematic",
+      point_of_view: "Third person",
+      language: "Myanmar",
+      target_audience: "General",
+    },
+    story_structure: {
+      opening_hook: fixture.stage1.hook,
+      inciting_incident: fixture.stage1.hook,
+      first_turning_point: chapter.turn,
+      rising_action: chapter.summary,
+      midpoint_shift: chapter.turn,
+      complications_escalation: chapter.summary,
+      dark_night_all_is_lost: chapter.summary,
+      climax: chapter.turn,
+      falling_action: chapter.summary,
+      resolution: stage2.ending_direction,
+      ending_impact: stage2.ending_direction,
+    },
+    character_architecture: stage2.characters.map((character) => ({
+      character_id: character.id,
+      name: character.name,
+      role: "protagonist",
+      personality: "Cautious",
+      motivation_goal: stage2.ending_direction,
+      internal_conflict: "Not specified by smoke fixture",
+      character_arc: "Delivers the sealed note unopened",
+      relationships: [],
+      visual_identity_notes: character.visual_lock,
+    })),
+    world_building: {
+      setting_and_era: fixture.stage1.setting,
+      locations: stage2.locations.map((location) => ({
+        location_id: location.id,
+        name: location.name,
+        atmosphere: "Dusk at the river",
+        visual_details: location.visual_lock,
+        story_significance: chapter.summary,
+      })),
+      rules_and_constraints: stage2.world_rule.map((description, index) => ({
+        rule_id: "WR_" + String(index + 1).padStart(2, "0"),
+        title: "Approved smoke rule " + (index + 1),
+        description,
+        scope: "Chapter 1",
+      })),
+      atmosphere_and_culture: "Riverside ferry landing",
+      important_objects: [],
+    },
+    plot_architecture: {
+      central_conflict: fixture.stage1.stakes,
+      main_plot: fixture.stage1.premise,
+      subplots: [],
+      major_twists: [],
+      foreshadowing_seeds: [],
+      mystery_payoffs: [],
+    },
+    ending_architecture: {
+      ending_type: "Resolved",
+      planned_ending: stage2.ending_direction,
+      climax_payoff: stage2.ending_direction,
+      final_character_states: stage2.characters.map((character) => ({
+        character_id: character.id,
+        character_name: character.name,
+        final_state: "At the ferry landing with the note unopened",
+      })),
+      final_emotional_resonance: "Quiet resolve",
+    },
+    chapter_outlines: [{
+      chapter_id: "CH_001",
+      chapter_number: 1,
+      title: chapterTitle,
+      objective: chapter.summary,
+      key_turning_point: chapter.turn,
+      estimated_parts_count: 1,
+      planned_parts: [],
+      status: "not_started" as const,
+      approval_status: "approved" as const,
+    }],
+  };
+  const contentHash = computeBlueprintContentHash(approvedPayload);
+  const version = {
+    ...approvedPayload,
+    version_id: "BVER_SMOKE_001",
+    version_number: 1,
+    content_hash: contentHash,
+    created_at: new Date().toISOString(),
+    action: "approved",
+    reason: null,
+    status: "approved",
+  } as unknown as BlueprintVersionRecord;
+  const blueprint = {
+    blueprint_schema_version: 1,
+    blueprint_id: "BP_SMOKE_001",
+    current_version_number: 1,
+    approved_version_number: 1,
+    approved_version_id: version.version_id,
+    approved_content_hash: contentHash,
+    status: "approved",
+    approved_at: version.created_at,
+    rejection_reason: null,
+    updated_at: version.created_at,
+    source_tag: "AI GENERATED",
+    ...approvedPayload,
+    versions: [version],
+    affected_approved_chapter_ids: [],
+  } as unknown as StoryBlueprintRecord;
+  let project = {
+    schema_version: "1.0",
+    project: {
+      project_id: "PROJECT_V2_ORCHESTRATOR_SMOKE",
+      title: fixture.stage1.title,
+      language: "myanmar",
+      genre: ["Mystery"],
+      created_at: version.created_at,
+      updated_at: version.created_at,
+    },
+    story_blueprint: blueprint,
+    visualStyleConfig: {
+      animationType: "dark_2d_anime",
+      artStyle: "dark 2D anime",
+      animationStyle: "hand drawn",
+    },
+    scenes: [],
+    shots: [],
+  } as unknown as NovelProject;
+  const checkpoints: unknown[] = [];
+  const repo = {
+    backend: "indexeddb",
+    getProject: async () => project,
+    getWorkspaceState: async () => ({ active_project_id: project.project.project_id }),
+    saveCheckpoint: async (record: unknown) => { checkpoints.push(structuredClone(record)); return record; },
+  } as unknown as import("../src/core/storage/StorageRepository").StorageRepository;
+  const syntheticShot = {
+    shots: [{
+      shotId: "SH01",
+      locationId: stage2.locations[0].id,
+      characterIds: stage2.characters.map((character) => character.id),
+      action: "Ko Min keeps the sealed note unopened and waits at the ferry landing.",
+      camera: "Medium shot, slow controlled push-in.",
+      dialogue: [],
+      sound_cues: ["River water laps softly against the wooden jetty."],
+      duration_sec: 6,
+      scene_end_state: "Ko Min stands at the jetty edge with the sealed note secured in his inner pocket.",
+    }],
+  };
+  const fixtureResponses = new Map<number, string>([
+    [2, JSON.stringify(stage2)],
+    [3, JSON.stringify(fixture.stage3)],
+    [4, JSON.stringify(fixture.stage4)],
+    [5, JSON.stringify(syntheticShot)],
+  ]);
+  const result = await runV2S1S5Orchestration({
+    ownerUid: "v2-orchestrator-smoke",
+    projectId: project.project.project_id,
+    byok: {
+      keyId: "smoke-no-provider-key",
+      providerId: "Gemini",
+      modelId: "smoke-fixture",
+      s1S5CallBudget: { used: 0 },
+    } as unknown as StudioByokContext,
+    repo,
+  }, {
+    generateRaw: async (stage) => {
+      const response = fixtureResponses.get(stage);
+      if (!response) throw new Error("Smoke fixture has no response for stage " + stage + ".");
+      return response;
+    },
+    saveProjectPatch: async (_owner, _id, patch) => {
+      project = { ...project, ...patch };
+      return project;
+    },
+  });
+  const pipeline = result.v2Pipeline;
+  if (!pipeline || pipeline.status !== "completed") throw new Error("Real V2 orchestrator did not complete the in-memory smoke run.");
+  if (pipeline.chapters.length !== 1 || !pipeline.chapters[0].shots.length) throw new Error("Smoke run did not persist one chapter and at least one shot.");
+  const summary = {
+    status: "PASS",
+    mode: "orchestrator-smoke",
+    model: "deterministic-approved-blueprint-fixture",
+    aiCalls: 0,
+    maxAiCalls: 20,
+    storage: "in-memory repo; SQLCipher NOT verified by this run",
+    v2Pipeline: pipeline,
+    checkpoints,
+    keyRotations: pipeline.keyRotations ?? [],
+    callBudget: pipeline.callBudget ?? { used: 0, limit: 20, remaining: 20 },
+    generatedAt: new Date().toISOString(),
+  };
+  await writeFile("v2-s1-s5-e2e-output.json", JSON.stringify(summary, null, 2) + "\n", "utf8");
+  await writeFile("v2-s1-s5-e2e-output.md", [
+    "# V2 Orchestrator In-Memory Smoke",
+    "",
+    "- Status: PASS",
+    "- Mode: orchestrator-smoke",
+    "- Execution: real runV2S1S5Orchestration; default Stage 2-5 runners; deterministic fixture transport",
+    "- AI provider dispatches: 0",
+    "- Storage: in-memory repo; SQLCipher NOT verified by this run",
+    "- Chapters persisted: " + pipeline.chapters.length,
+    "- Shots persisted: " + pipeline.chapters.reduce((sum, item) => sum + item.shots.length, 0),
+    "- Checkpoints persisted: " + checkpoints.length,
+    "- Key rotations: " + (pipeline.keyRotations?.length ?? 0),
+    "- Call budget: " + (pipeline.callBudget?.used ?? 0) + "/20 used; " + (pipeline.callBudget?.remaining ?? 20) + " remaining",
+    "",
+    "\u0060\u0060\u0060json",
+    JSON.stringify(summary, null, 2),
+    "\u0060\u0060\u0060",
+    "",
+  ].join("\n"), "utf8");
+  console.log("V2 orchestrator in-memory smoke PASS — no live AI calls; SQLCipher NOT verified.");
+}
+
 export async function runV2FreeModelE2E(): Promise<void> {
   const mode = process.env.INPUT_MODE?.trim() || "full";
-  const supportedModes = ["full", "stage1-only", "stage2-only", "stage3-only", "stage4-only", "stage5-only"];
+  const supportedModes = ["full", "stage1-only", "stage2-only", "stage3-only", "stage4-only", "stage5-only", "orchestrator-smoke"];
   if (!supportedModes.includes(mode)) throw new Error("INPUT_MODE must be one of: " + supportedModes.join(", ") + ".");
+  if (mode === "orchestrator-smoke") {
+    callLimit = 20;
+    await runOrchestratorSmoke();
+    return;
+  }
   callLimit = mode === "stage5-only" ? 4 : mode === "full" ? FULL_LIMIT : 2;
   const apiKeys = [...new Set([env("FREEMODEL_API_KEY"), process.env.FREEMODEL_API_KEY_2?.trim() ?? ""].filter((key) => key.length > 0))];
   secrets = apiKeys;
