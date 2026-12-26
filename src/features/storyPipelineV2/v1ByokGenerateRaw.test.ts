@@ -266,6 +266,7 @@ test('S1-S5 policy ON retains a failover-enabled pool and applies S1 request lim
   assert.match(receivedRequest?.operationLabel ?? '', /Stage 1.*S1/);
   assert.equal(receivedContext?.keyId, 'key_v2_adapter_test');
   assert.equal((byok.poolManager as unknown as { failFast?: boolean }).failFast, false);
+  assert.equal(byok.s1S5FailoverPolicy, true);
   assert.equal(byok.s1S5CallBudget?.used, 1);
 });
 
