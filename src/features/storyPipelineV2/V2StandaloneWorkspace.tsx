@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { NovelProject, V2PipelineChapterRecord } from '../../core/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
@@ -46,6 +46,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       onState: setControllerState,
     });
   }, [byok, ownerUid, projectId, repo]);
+  useEffect(() => () => controller?.cancel(), [controller]);
   const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
   const gate1 = !!pipeline?.stage1ApprovedHash;
   const gate2 = !!pipeline?.stage2ApprovedHash && !!pipeline?.standalone_provenance;
