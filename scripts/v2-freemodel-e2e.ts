@@ -23,6 +23,8 @@ type RecordRow = { stage: Stage; status: "PASS" | "FAIL" | "NOT_RUN"; model: str
 type KeyRotation = { stage: Stage | null; from: string; to: string; reason: string };
 type Stage5ArtifactShot = { shot_number: number; id: string; first_frame_state: string; last_frame_state: string; scene_end_state: string; box1_first_frame: string; box2_last_frame: string; warnings: string[] };
 const rows = new Map<Stage, RecordRow>();
+const stagePayloads = new Map<Stage, unknown>();
+const stageRawResponses = new Map<Stage, string[]>();
 const pendingUsage: Promise<void>[] = [];
 let active: Stage | null = null;
 let calls = 0;
@@ -176,24 +178,50 @@ async function runStage<T>(stage: Stage, model: string, context: ReturnType<type
   const row: RecordRow = { stage, status: "NOT_RUN", model, calls: 0, latencyMs: 0, tokenIn: 0, tokenOut: 0, retryCount: 0, retryReasons: [], validation: [] };
   rows.set(stage, row); active = stage;
   const started = Date.now();
+  const rawResponses: string[] = [];
   try {
-    const result = await task((prompt) => {
+    const result = await task(async (prompt) => {
       context.byok.s1S5Stage = (STAGES.indexOf(stage) + 1) as 1 | 2 | 3 | 4 | 5;
-      return createV1ByokGenerateRaw(context.byok, context.client, context.runtime)(prompt);
+      const response = await createV1ByokGenerateRaw(context.byok, context.client, context.runtime)(prompt);
+      rawResponses.push(response);
+      return response;
     });
     row.status = "PASS"; row.validation = result.validation;
+    stagePayloads.set(stage, result.value);
     return result.value;
   } catch (error) {
+    if (rawResponses.length) stageRawResponses.set(stage, rawResponses);
     row.status = "FAIL"; row.error = safe(error); row.validation.push("FAIL — " + safe(error)); throw error;
   } finally { row.latencyMs = Math.max(row.latencyMs, Date.now() - started); active = null; }
 }
 const hasBurmese = (text: string) => /[\u1000-\u109F\uAA60-\uAA7F]/u.test(text);
 function makeMarkdown(summary: Record<string, unknown>, stageRows: RecordRow[]): string {
+  const payloadEntries: Array<[string, unknown]> = [
+    ["Stage 1 — Idea", summary.stage1Idea],
+    ["Stage 2 — Outline", summary.stage2Outline],
+    ["Stage 3 — Beats", summary.stage3Beats],
+    ["Stage 4 — Scenes & Screenplay", summary.stage4Screenplay],
+    ...(["Stage 1", "Stage 2", "Stage 3", "Stage 4"] as Stage[]).flatMap((stage) => {
+      const raw = (summary.stageRawResponses as Partial<Record<Stage, string[]>> | undefined)?.[stage];
+      return raw?.length ? [[stage + " — raw provider response", raw] as [string, unknown]] : [];
+    }),
+  ].filter((entry): entry is [string, unknown] => entry[1] !== undefined);
+  const payloadSections = payloadEntries.flatMap(([title, payload]) => {
+    const section = ["### " + title, "\u0060\u0060\u0060json", JSON.stringify(payload, null, 2), "\u0060\u0060\u0060", ""];
+    if (title.startsWith("Stage 4") && isRecord(payload) && Array.isArray(payload.scenes)) {
+      const dialogue = payload.scenes.flatMap((scene) => isRecord(scene) && Array.isArray(scene.dialogue)
+        ? scene.dialogue.filter(isRecord).map((line) => "- " + String(line.speakerId ?? "unknown") + ": " + String(line.line ?? ""))
+        : []);
+      if (dialogue.length) section.push("Exact dialogue lines:", ...dialogue, "");
+    }
+    return section;
+  });
   return [
     "# V2 FreeModel S1-S5 E2E", "", "- Mode: " + summary.mode, "- Overall: " + summary.status, "- Model: " + summary.model,
     "- AI calls: " + summary.aiCalls + "/" + summary.maxAiCalls, "- Chapters: 1", "",
     "| Stage | Status | Calls | Latency ms | Token in | Token out |", "|---|---:|---:|---:|---:|---:|",
     ...stageRows.map((r) => "| " + r.stage + " | " + r.status + " | " + r.calls + " | " + r.latencyMs + " | " + r.tokenIn + " | " + r.tokenOut + " |"),
+    "", "## Stage 1-4 actual payloads", ...(payloadSections.length ? payloadSections : ["No S1-S4 stages were executed in this mode."]),
     "", "## Retry telemetry",
     ...stageRows.map((r) => "- " + r.stage + ": " + r.retryCount + " retry/retry-rotation event(s)" + (r.retryReasons.length ? " — " + r.retryReasons.join("; ") : "")),
     "", "## Key rotation",
@@ -487,7 +515,13 @@ export async function runV2FreeModelE2E(): Promise<void> {
     status: passed ? "PASS" : "FAIL", mode, model, baseUrl, chapterCount: 1, aiCalls: calls, maxAiCalls: callLimit,
     totalLatencyMs: stageRows.reduce((sum, row) => sum + row.latencyMs, 0),
     tokenIn: stageRows.reduce((sum, row) => sum + row.tokenIn, 0), tokenOut: stageRows.reduce((sum, row) => sum + row.tokenOut, 0),
-    checks, keyRotations, stage5Warnings, stage5NormalizationEvents: stage5Telemetry.normalizationEvents,
+    checks, keyRotations, stage5Warnings,
+    ...(stagePayloads.has("Stage 1") ? { stage1Idea: stagePayloads.get("Stage 1") } : {}),
+    ...(stagePayloads.has("Stage 2") ? { stage2Outline: stagePayloads.get("Stage 2") } : {}),
+    ...(stagePayloads.has("Stage 3") ? { stage3Beats: stagePayloads.get("Stage 3") } : {}),
+    ...(stagePayloads.has("Stage 4") ? { stage4Screenplay: stagePayloads.get("Stage 4") } : {}),
+    ...(stageRawResponses.size ? { stageRawResponses: Object.fromEntries(stageRawResponses) } : {}),
+    stage5NormalizationEvents: stage5Telemetry.normalizationEvents,
     stage5ValidationRetries: stage5Telemetry.retryEvents,
     shots: (context as typeof context & { stage5Shots?: Stage5ArtifactShot[] }).stage5Shots ?? [],
     stage5Validation: (context as typeof context & { stage5Validation?: string[] }).stage5Validation ?? [
