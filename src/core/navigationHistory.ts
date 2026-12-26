@@ -19,6 +19,7 @@ export const SECONDARY_SECTIONS: readonly StudioSection[] = [
   'settings',
   'api_manager',
   'v2_preview',
+  'v2_studio',
 ];
 
 export interface NavigationHistoryState {
@@ -56,6 +57,7 @@ const VALID_SECTIONS: ReadonlySet<StudioSection> = new Set<StudioSection>([
   'settings',
   'api_manager',
   'v2_preview',
+  'v2_studio',
 ]);
 
 const SECTION_LABELS: Record<StudioSection, string> = {
@@ -76,6 +78,7 @@ const SECTION_LABELS: Record<StudioSection, string> = {
   settings: 'Project Settings',
   api_manager: 'API Manager',
   v2_preview: 'Story Pipeline V2 Preview',
+  v2_studio: 'V2 Studio Entry',
 };
 
 export function isValidStudioSection(value: unknown): value is StudioSection {
