@@ -9,6 +9,7 @@ import {
   runV2StandaloneStage1,
   runV2StandaloneStage2,
   type V2StandaloneRunnerDependencies,
+  type V2StandaloneRunnerOptions,
 } from './v2StandaloneRunner';
 import type { Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
@@ -23,6 +24,13 @@ export interface V2StandaloneControllerOptions {
   onProjectUpdated: (project: NovelProject) => void;
   onState?: (state: V2StandaloneControllerState) => void;
   runnerDependencies?: V2StandaloneRunnerDependencies;
+  operations?: Partial<{
+    runStage1: typeof runV2StandaloneStage1;
+    approveStage1: typeof approveV2StandaloneStage1;
+    runStage2: typeof runV2StandaloneStage2;
+    approveStage2: typeof approveV2StandaloneStage2;
+    runChapter: typeof runV2StandaloneChapter;
+  }>;
 }
 export interface V2StandaloneControllerState {
   running: boolean;
@@ -118,19 +126,19 @@ export class V2StandaloneController {
     }
   }
   runStage1(input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }): Promise<NovelProject | null> {
-    return this.execute((signal, dependencies) => runV2StandaloneStage1(this.runnerOptions(signal), input, dependencies));
+    return this.execute((signal, dependencies) => (this.options.operations?.runStage1 ?? runV2StandaloneStage1)(this.runnerOptions(signal), input, dependencies));
   }
   approveStage1(): Promise<NovelProject | null> {
-    return this.execute((signal, dependencies) => approveV2StandaloneStage1(this.runnerOptions(signal), dependencies));
+    return this.execute((signal, dependencies) => (this.options.operations?.approveStage1 ?? approveV2StandaloneStage1)(this.runnerOptions(signal), dependencies));
   }
   runStage2(input: { targetChapters: number; visualStyleId: Stage2VisualStyleId; protagonist_name?: string; ending_hint?: string }): Promise<NovelProject | null> {
-    return this.execute((signal, dependencies) => runV2StandaloneStage2(this.runnerOptions(signal), input, dependencies));
+    return this.execute((signal, dependencies) => (this.options.operations?.runStage2 ?? runV2StandaloneStage2)(this.runnerOptions(signal), input, dependencies));
   }
   approveStage2(): Promise<NovelProject | null> {
-    return this.execute((signal, dependencies) => approveV2StandaloneStage2(this.runnerOptions(signal), dependencies));
+    return this.execute((signal, dependencies) => (this.options.operations?.approveStage2 ?? approveV2StandaloneStage2)(this.runnerOptions(signal), dependencies));
   }
   runChapter(chapter: number, forceRegen = false): Promise<NovelProject | null> {
-    return this.execute((signal, dependencies) => runV2StandaloneChapter(this.runnerOptions(signal), chapter, { forceRegen }, dependencies));
+    return this.execute((signal, dependencies) => (this.options.operations?.runChapter ?? runV2StandaloneChapter)(this.runnerOptions(signal), chapter, { forceRegen }, dependencies));
   }
   cancel(): void {
     this.generation += 1;
