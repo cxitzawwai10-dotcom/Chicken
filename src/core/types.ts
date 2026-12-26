@@ -1902,10 +1902,18 @@ export interface V2PipelineShotRecord {
   first_frame_state?: string;
   last_frame_state?: string;
   scene_end_state?: string;
+  standalone_provenance?: {
+    canon_id: string;
+    canon_content_hash: string;
+  };
   three_boxes: {
     box1FirstFrame: string;
     box2LastFrame: string;
     box3CompleteMotionAndCinematic: string;
+    standalone_provenance?: {
+      canon_id: string;
+      canon_content_hash: string;
+    };
   };
   stage5_output: Record<string, unknown>;
 }
