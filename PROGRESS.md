@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 4ae348817b761b11ebc719effab5bb4c2760fef9
-- Updated (UTC): 2026-12-26T16:01:43.946Z
-- Latest commit: chore(status): refresh project status [skip ci]
+- Main HEAD: 73dc13ff7d8b51f200e4408e811690987c02800c
+- Updated (UTC): 2026-12-26T17:10:17.586Z
+- Latest commit: feat(v2): add Blueprint-free standalone staged core (#295)
 
 Last 5 commits on main:
-- 4ae3488 — chore(status): refresh project status [skip ci]
-- 51e41f8 — feat(v2): wire V2 S1-S5 runner into Studio UI (#294)
-- e5d2b4f — chore(status): refresh project status [skip ci]
-- 5cbbb05 — chore(status): refresh project status [skip ci]
-- 14e5ed8 — chore(status): refresh project status [skip ci]
+- 73dc13f — feat(v2): add Blueprint-free standalone staged core (#295)
+- a838640 — chore(status): refresh project status [skip ci]
+- 1519d90 — chore(progress): update auto markers [skip ci]
+- 1a4e07d — chore(status): refresh project status [skip ci]
+- 19cfc27 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
