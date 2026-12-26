@@ -404,3 +404,14 @@ Last 5 commits on main:
 - **Status:** Replacement implementation submitted; CI pending. P5.3 acceptance is not claimed.
 - **PR:** [#282](https://github.com/cxitzawwai10-dotcom/Chicken/pull/282) — OPEN; CI validation pending.
 - **Next:** Review updated-head CI and continue P5.3 semantic First/Last Frame integrity validation.
+
+
+## V2 S1-S5 persistence contract — PR #288 OPEN + DRAFT
+
+- Branch: `feat/v2-orchestrator-persistence`; synchronized with latest `main` at `af4e61f15c69b765dad7570db80f7b1c35946edb`.
+- Adds additive `NovelProject.v2Pipeline` persistence and optional `ShotRecord` P5.3 frame-state fields; V2 outputs do not overwrite legacy `scenes`, `shots`, or approved Blueprint data.
+- S1 is a deterministic projection of the integrity-verified approved Blueprint; S2-S5 use the PR #287 failover adapter, 180-second per-request deadline, AbortSignal, and shared 20-call cap. Generated S2 names are rebound to approved Blueprint stable IDs.
+- P5.3 frame states and Three-Box outputs are persisted in the V2 namespace with per-stage repository checkpoints. Missing/invalid INT/EXT and DAY/NIGHT remain unresolved and are flagged; no legacy SceneRecord is synthesized.
+- Legacy Generate Idea / Process 01 UI and `PROJECT_STATUS.md` are unchanged. **Next:** verify final-head CI and Safety Guards; keep draft, do not merge or dispatch live E2E.
+
+PR #288: https://github.com/cxitzawwai10-dotcom/Chicken/pull/288
