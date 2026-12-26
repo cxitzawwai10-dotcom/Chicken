@@ -174,8 +174,9 @@ jobs:
           summary = json.loads(Path("v2-s1-s5-e2e-output.json").read_text(encoding="utf-8"))
           if summary.get("status") != "PASS":
               raise SystemExit(f"Smoke status must be PASS; got {summary.get('status')!r}")
-          if summary.get("aiCalls") != 0:
-              raise SystemExit(f"Smoke aiCalls must be 0; got {summary.get('aiCalls')!r}")
+          ai = summary.get("aiCalls")
+          if type(ai) is not int or ai != 0:
+              raise SystemExit(f"Smoke aiCalls must be integer 0; got {ai!r} ({type(ai).__name__})")
           print("Verified smoke JSON/MD outputs: status=PASS, aiCalls=0.")
           PY
 
