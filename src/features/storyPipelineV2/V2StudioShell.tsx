@@ -1,4 +1,4 @@
-import type { NovelProject, ProductionCheckpoint, V2PipelineRecord } from '../../core/types';
+import type { NovelProject, ProcessCheckpointRecord, V2PipelineRecord } from '../../core/types';
 import { V2EntryPage } from './V2EntryPage';
 import { StudioCard } from '../../components/ui/StudioPrimitives';
 import { STUDIO_PALETTE } from '../../core/uiTokens';
@@ -13,7 +13,7 @@ export interface V2StudioShellProps {
   error: string | null;
   keyRotations: NonNullable<V2PipelineRecord['keyRotations']>;
   callBudget: V2PipelineRecord['callBudget'] | null;
-  latestCheckpoint: ProductionCheckpoint | null;
+  latestCheckpoint: ProcessCheckpointRecord | null;
 }
 
 export function V2StudioShell({ project, onNavigate, onStart, onCancel, isRunning, runStatus, error, keyRotations, callBudget, latestCheckpoint }: V2StudioShellProps) {
