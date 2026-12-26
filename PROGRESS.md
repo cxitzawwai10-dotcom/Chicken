@@ -316,16 +316,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 5c6c689c8ff4d868c3e5ae8a116e0fd555b0d7d1
-- Updated (UTC): 2026-12-26T00:11:43.756Z
-- Latest commit: chore(e2e): add Stage 5 validation telemetry (#280)
+- Main HEAD: cf68f836ef7052957bc746a61416663296c72f7b
+- Updated (UTC): 2026-12-26T01:25:29.514Z
+- Latest commit: chore(status): refresh project status [skip ci]
 
 Last 5 commits on main:
-- 5c6c689 — chore(e2e): add Stage 5 validation telemetry (#280)
-- cc2d945 — chore(status): refresh project status [skip ci]
-- 0ef2085 — chore(status): refresh project status [skip ci]
-- 159923e — chore(progress): update auto markers [skip ci]
-- df23cc7 — chore(status): refresh project status [skip ci]
+- cf68f83 — chore(status): refresh project status [skip ci]
+- acdc63f — feat(p5.3): deterministic Stage 5 frame-state normalization (#282)
+- f404405 — chore(progress): update auto markers [skip ci]
+- 92cfe95 — chore(status): refresh project status [skip ci]
+- fa565d4 — chore(progress): update auto markers [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
