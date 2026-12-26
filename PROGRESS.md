@@ -316,16 +316,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 166816405b1f0796e3a62ea0007cc89fdc93f787
-- Updated (UTC): 2026-12-25T23:43:29.777Z
-- Latest commit: fix(stage5): normalize locked character ID format drift (#279)
+- Main HEAD: 5c6c689c8ff4d868c3e5ae8a116e0fd555b0d7d1
+- Updated (UTC): 2026-12-26T00:11:43.756Z
+- Latest commit: chore(e2e): add Stage 5 validation telemetry (#280)
 
 Last 5 commits on main:
-- 1668164 — fix(stage5): normalize locked character ID format drift (#279)
-- fa52fbe — chore(status): refresh project status [skip ci]
-- 5c6fe04 — chore(progress): update auto markers [skip ci]
-- 504251c — chore(status): refresh project status [skip ci]
-- 6edbf48 — chore(status): refresh project status [skip ci]
+- 5c6c689 — chore(e2e): add Stage 5 validation telemetry (#280)
+- cc2d945 — chore(status): refresh project status [skip ci]
+- 0ef2085 — chore(status): refresh project status [skip ci]
+- 159923e — chore(progress): update auto markers [skip ci]
+- df23cc7 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
