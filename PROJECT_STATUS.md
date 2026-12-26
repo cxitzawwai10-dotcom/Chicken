@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-26T04:33:50.854Z
-- **Current main commit:** [dc007c831a77](https://github.com/cxitzawwai10-dotcom/Chicken/commit/dc007c831a779fbb01709b421a1194c517c3238b)
+- **Last updated (UTC):** 2026-12-26T04:36:49.052Z
+- **Current main commit:** [2aaa194f175d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/2aaa194f175dc7a064ac6770233f0378660a745a)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#287](https://github.com/cxitzawwai10-dotcom/Chicken/pull/287) | fix(v2): enable App S1-S5 key failover | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51897623211) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
@@ -24,7 +25,7 @@
 
 ## Latest successful main Android build
 
-- **Run:** [#2245](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51894226848)
-- **APK artifact:** [Download chicken-debug-apk](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/17890529503/zip) (expires 2027-01-02T04:07:10Z)
+- **Run:** [#2251](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51897312959)
+- **APK artifact:** [Download chicken-debug-apk](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/17892073657/zip) (expires 2027-01-02T04:35:46Z)
 
 > Generated automatically via GitHub API. No Gemini API or external AI quota is used.
