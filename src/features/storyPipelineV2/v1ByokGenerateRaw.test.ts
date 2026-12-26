@@ -533,7 +533,7 @@ test('standalone V2 pool reports all four sequential rotations through onPoolEve
     }
     return makeResult('Key 4 succeeded');
   });
-  const generateRaw = createV1ByokGenerateRaw(byok, { onPoolEvent: (event) => {
+  const generateRaw = createV1ByokGenerateRaw(byok, { client, onPoolEvent: (event) => {
     if (event.type === 'key_rotated') events.push(event.fromKeyName + '>' + event.toKeyName);
   } });
   assert.equal(await generateRaw('four key prompt'), 'Key 4 succeeded');
