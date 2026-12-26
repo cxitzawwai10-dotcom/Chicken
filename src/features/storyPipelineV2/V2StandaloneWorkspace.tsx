@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NovelProject, V2PipelineChapterRecord } from '../../core/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
@@ -60,6 +60,9 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
     setIdea({ ...emptyIdea(), ...(current?.v2Pipeline?.stage1 ?? {}) });
     setTargetChapters(current?.v2Pipeline?.targetChapters ?? 2);
     setVisualStyleId(current?.v2Pipeline?.visualStyleId ?? 'realistic_film');
+    setUserHint('');
+    setProtagonistName('');
+    setEndingHint('');
     setControllerState({
       running: false,
       error: null,
