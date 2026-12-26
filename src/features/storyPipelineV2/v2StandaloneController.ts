@@ -17,7 +17,7 @@ export interface V2StandaloneControllerOptions {
   ownerUid: string;
   projectId: string;
   repo: StorageRepository;
-  byok: StudioByokContext;\n  getByok?: () => StudioByokContext | null;
+  byok?: StudioByokContext | null;\n  getByok?: () => StudioByokContext | null;
   getActiveProjectId: () => string | null;
   onProjectUpdated: (project: NovelProject) => void;
   onState?: (state: V2StandaloneControllerState) => void;
@@ -118,6 +118,6 @@ export function getNextChapterToRun(project: NovelProject | null): number | null
     return project;
   }
   private runnerOptions(signal: AbortSignal) {
-    const byok = this.options.getByok?.() ?? this.options.byok;\n    return { ownerUid: this.options.ownerUid, projectId: this.options.projectId, repo: this.options.repo, byok, signal };
+    const byok = this.options.getByok?.() ?? this.options.byok ?? undefined;\n    return { ownerUid: this.options.ownerUid, projectId: this.options.projectId, repo: this.options.repo, byok, signal };
   }
 }
