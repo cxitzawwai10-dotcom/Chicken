@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-26T05:17:38.951Z
-- **Current main commit:** [061373ebfce2](https://github.com/cxitzawwai10-dotcom/Chicken/commit/061373ebfce2732e0ea5c166c2ce43365114a86c)
+- **Last updated (UTC):** 2026-12-26T06:24:54.547Z
+- **Current main commit:** [2370ec5253d6](https://github.com/cxitzawwai10-dotcom/Chicken/commit/2370ec5253d6785a5665030a4fd213e9c37d0102)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#288](https://github.com/cxitzawwai10-dotcom/Chicken/pull/288) | feat(v2): wire S1-S5 orchestration to project persistence |
 | [#287](https://github.com/cxitzawwai10-dotcom/Chicken/pull/287) | fix(v2): enable App S1-S5 key failover |
 | [#286](https://github.com/cxitzawwai10-dotcom/Chicken/pull/286) | chore(e2e): include S1-S4 payloads in artifacts |
 | [#285](https://github.com/cxitzawwai10-dotcom/Chicken/pull/285) | chore(e2e): add independent Stage 1-4 test modes |
 | [#284](https://github.com/cxitzawwai10-dotcom/Chicken/pull/284) | chore(e2e): include per-shot Stage 5 payloads in artifacts |
-| [#283](https://github.com/cxitzawwai10-dotcom/Chicken/pull/283) | chore(e2e): add Stage 5-only workflow mode |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#288](https://github.com/cxitzawwai10-dotcom/Chicken/pull/288) | feat(v2): wire S1-S5 orchestration to project persistence | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51901517813) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
