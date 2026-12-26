@@ -1,0 +1,175 @@
+import React, { useMemo, useState } from 'react';
+import type { NovelProject, V2PipelineChapterRecord } from '../../core/types';
+import type { StudioByokContext } from '../../core/ai/studioAiClient';
+import type { StorageRepository } from '../../core/storage/StorageRepository';
+import type { Stage1Idea } from '../../core/stage1IdeaEngine';
+import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
+import { StudioButton, StudioCard, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
+import { V2StandaloneController, getNextChapterToRun } from './v2StandaloneController';
+
+type IdeaField = keyof Stage1Idea;
+const fields: Array<{ key: IdeaField; label: string }> = [
+  { key: 'title', label: 'Title' }, { key: 'genre_tone', label: 'Genre / Tone' },
+  { key: 'setting', label: 'Setting' }, { key: 'hook', label: 'Hook' },
+  { key: 'premise', label: 'Premise' }, { key: 'stakes', label: 'Stakes' },
+];
+const emptyIdea = (): Stage1Idea => ({ title: '', genre_tone: '', setting: '', hook: '', premise: '', stakes: '' });
+const styles: Array<{ id: Stage2VisualStyleId; label: string }> = [
+  { id: 'realistic_film', label: 'Realistic Film' },
+  { id: 'dark_2d_anime', label: 'Dark 2D Anime' },
+  { id: 'stylized_3d', label: 'Stylized 3D' },
+];
+
+export interface V2StandaloneWorkspaceProps {
+  project: NovelProject | null;
+  ownerUid: string;
+  byok: StudioByokContext | null;
+  repo: StorageRepository;
+  onProjectUpdated: (project: NovelProject) => void;
+}
+export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProjectUpdated }: V2StandaloneWorkspaceProps) {
+  const projectId = project?.project.project_id ?? '';
+  const [controllerState, setControllerState] = useState({ running: false, error: null as string | null, keyRotations: [] as Array<{ fromLabel: string; toLabel: string; reason: string; stage?: number; timestamp: string }>, callBudget: project?.v2Pipeline?.callBudget ?? null });
+  const [idea, setIdea] = useState<Stage1Idea>(() => ({ ...emptyIdea(), ...(project?.v2Pipeline?.stage1 ?? {}) }));
+  const [userHint, setUserHint] = useState('');
+  const [targetChapters, setTargetChapters] = useState(project?.v2Pipeline?.targetChapters ?? 2);
+  const [visualStyleId, setVisualStyleId] = useState<Stage2VisualStyleId>(project?.v2Pipeline?.visualStyleId ?? 'realistic_film');
+  const [protagonistName, setProtagonistName] = useState('');
+  const [endingHint, setEndingHint] = useState('');
+  const [legacyOpen, setLegacyOpen] = useState(false);
+  const controller = useMemo(() => {
+    if (!byok || !ownerUid || !projectId) return null;
+    return new V2StandaloneController({
+      ownerUid, projectId, repo, byok,
+      getActiveProjectId: () => projectId,
+      onProjectUpdated,
+      onState: setControllerState,
+    });
+  }, [byok, ownerUid, projectId, repo, onProjectUpdated]);
+  const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
+  const gate1 = !!pipeline?.stage1ApprovedHash;
+  const gate2 = !!pipeline?.stage2ApprovedHash && !!pipeline?.standalone_provenance;
+  const nextChapter = getNextChapterToRun(project);
+  const busy = controllerState.running;
+  const run = async (action: () => Promise<unknown>) => { try { await action(); } catch { /* controller exposes the sanitized error */ } };
+  const copy = (value: unknown) => {
+    void navigator.clipboard?.writeText(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+  };
+  const chapters = [...(pipeline?.chapters ?? [])].sort((a, b) => a.chapter_number - b.chapter_number);
+  const outline = pipeline?.stage2 as { ending_direction?: string; characters?: Array<{ id: string; name: string; role?: string }>; locations?: Array<{ id: string; name: string }>; world_rule?: string[]; chapters?: Array<{ ch: number; title: string; summary: string }> } | undefined;
+
+  return (
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-3 overflow-x-hidden px-2 py-3 sm:px-4" data-testid="v2-standalone-workspace">
+      <header className="space-y-1 min-w-0">
+        <p className="text-[11px] tracking-widest text-amber-300">VERSION 2 · STANDALONE</p>
+        <h1 className="text-xl font-semibold text-white break-words">V2 Standalone Studio</h1>
+        <p className="text-xs text-slate-400">S1 → Gate 1 → S2 → Gate 2 → Chapter-by-chapter S3–S5</p>
+      </header>
+
+      <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-white">S1 · Story Idea</h2>
+          <StudioStatusBadge tone={gate1 ? 'success' : 'warning'} label={gate1 ? 'GATE 1 APPROVED' : 'DRAFT · GATE 1 PENDING'} />
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {fields.map(({ key, label }) => (
+            <label key={key} className="min-w-0 space-y-1 text-xs text-slate-300">
+              <span>{label}</span>
+              <textarea value={idea[key]} onChange={(event) => setIdea((prev) => ({ ...prev, [key]: event.target.value }))} rows={key === 'premise' || key === 'stakes' ? 3 : 2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-300" />
+            </label>
+          ))}
+        </div>
+        <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
+          <textarea value={userHint} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+        </label>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <StudioButton className="w-full sm:w-auto" disabled={busy || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run(() => controller.runStage1({ idea, targetChapters }))}>Save Manual Idea · 0 AI Calls</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || !byok} onClick={() => controller && void run(() => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || !pipeline?.stage1} onClick={() => controller && void run(() => controller.approveStage1())}>Gate 1 · Approve</StudioButton>
+        </div>
+      </StudioCard>
+
+      <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-white">S2 · Outline & Canon</h2>
+          <StudioStatusBadge tone={gate2 ? 'success' : gate1 ? 'warning' : 'error'} label={gate2 ? 'GATE 2 APPROVED' : gate1 ? 'READY TO GENERATE' : 'BLOCKED BY GATE 1'} />
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="space-y-1 text-xs text-slate-300">Target chapters (1–12)
+            <input type="number" min={1} max={12} value={targetChapters} onChange={(event) => setTargetChapters(Math.max(1, Math.min(12, Number(event.target.value) || 1)))} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+          </label>
+          <label className="space-y-1 text-xs text-slate-300">Visual style
+            <select value={visualStyleId} onChange={(event) => setVisualStyleId(event.target.value as Stage2VisualStyleId)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white">
+              {styles.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-slate-300">Optional protagonist name
+            <input value={protagonistName} onChange={(event) => setProtagonistName(event.target.value)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+          </label>
+          <label className="space-y-1 text-xs text-slate-300">Optional ending hint
+            <input value={endingHint} onChange={(event) => setEndingHint(event.target.value)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+          </label>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <StudioButton className="w-full sm:w-auto" disabled={!gate1 || busy || !byok} onClick={() => controller && void run(() => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>Generate / Regen S2</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!pipeline?.stage2 || busy} onClick={() => controller && void run(() => controller.approveStage2())}>Gate 2 · Approve</StudioButton>
+        </div>
+        {outline && <div className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3 text-xs text-slate-300">
+          <p><strong className="text-white">Ending:</strong> {outline.ending_direction || '—'}</p>
+          <p><strong className="text-white">Characters:</strong> {(outline.characters ?? []).map((item) => `${item.id} · ${item.name}`).join(', ') || '—'}</p>
+          <p><strong className="text-white">Locations:</strong> {(outline.locations ?? []).map((item) => `${item.id} · ${item.name}`).join(', ') || '—'}</p>
+          <p><strong className="text-white">World rules:</strong> {(outline.world_rule ?? []).join(' · ') || '—'}</p>
+          <p><strong className="text-white">Chapters:</strong> {(outline.chapters ?? []).map((item) => `Ch ${item.ch}: ${item.title}`).join(' · ') || '—'}</p>
+        </div>}
+      </StudioCard>
+
+      <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-white">Chapters · S3 → S4 → S5</h2>
+          <StudioStatusBadge tone={gate2 ? 'success' : 'error'} label={gate2 ? 'GATE 2 UNLOCKED' : 'GATE 2 REQUIRED'} />
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>{nextChapter === null ? 'All chapters complete' : `Run Ch ${nextChapter}`}</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || busy || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
+          <StudioButton variant="danger" className="w-full sm:w-auto" disabled={!busy} onClick={() => controller?.cancel()}>Cancel</StudioButton>
+          <StudioButton variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => controller && void controller.reload()}>Reload checkpoint</StudioButton>
+        </div>
+        {chapters.map((chapter: V2PipelineChapterRecord) => {
+          const stage3 = chapter.stage3 as { beats?: unknown[] } | undefined;
+          const stage4 = chapter.stage4 as { scenes?: Array<{ id?: string; title?: string; dialogue?: unknown[] }> } | undefined;
+          const stage5 = chapter.stage5 as { shots?: Array<Record<string, unknown>> } | undefined;
+          return <article key={chapter.chapter_number} className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-white">Chapter {chapter.chapter_number}</h3>
+              <StudioStatusBadge tone={chapter.stale ? 'warning' : chapter.status === 'completed' ? 'success' : 'warning'} label={chapter.stale ? 'STALE' : chapter.status.toUpperCase()} />
+            </div>
+            {chapter.stale && <p role="alert" className="text-xs text-amber-300">This chapter is stale. Regenerating an earlier chapter may invalidate this and every later chapter.</p>}
+            <p className="text-xs text-slate-400">S3 beats: {stage3?.beats?.length ?? 0} · S4 scenes: {stage4?.scenes?.length ?? 0} · S5 shots: {stage5?.shots?.length ?? chapter.shots.length}</p>
+            <div className="flex flex-wrap gap-2">
+              <StudioButton size="sm" variant="outline" disabled={busy || !gate2} onClick={() => controller && void run(() => controller.runChapter(chapter.chapter_number, true))}>Force Regen Ch {chapter.chapter_number}</StudioButton>
+              <StudioButton size="sm" variant="ghost" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>
+            </div>
+            {(stage5?.shots ?? []).map((shot, index) => {
+              const boxes = shot.three_boxes as Record<string, unknown> | undefined;
+              return <div key={String(shot.shotId ?? index)} className="min-w-0 space-y-1 rounded border border-white/10 p-2 text-xs text-slate-300">
+                <p className="font-semibold text-white">Shot {index + 1}</p>
+                {(['box1', 'box2', 'box3'] as const).map((key, boxIndex) => <div key={key} className="min-w-0">
+                  <p className="font-medium text-amber-200">Box {boxIndex + 1}</p>
+                  <p className="break-words whitespace-pre-wrap">{String(boxes?.[key] ?? '—')}</p>
+                  <StudioButton size="sm" variant="ghost" onClick={() => copy(boxes?.[key] ?? '')}>Copy Box {boxIndex + 1}</StudioButton>
+                </div>)}
+              </div>;
+            })}
+          </article>;
+        })}
+      </StudioCard>
+
+      <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
+        <h2 className="font-semibold text-white">Run telemetry</h2>
+        <p className="break-words text-xs text-slate-300" data-testid="standalone-call-budget">{controllerState.callBudget ? `${controllerState.callBudget.used}/${controllerState.callBudget.limit} used · ${controllerState.callBudget.remaining} remaining` : 'No call budget recorded.'}</p>
+        {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel} → {item.toLabel} · {item.reason} · S{item.stage ?? '?'}</p>)}
+        {controllerState.error && <p role="alert" className="break-words text-sm text-red-300">{controllerState.error}</p>}
+      </StudioCard>
+    </div>
+  );
+}
