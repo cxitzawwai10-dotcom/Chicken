@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-26T16:04:38.712Z
-- **Current main commit:** [1369081009bf](https://github.com/cxitzawwai10-dotcom/Chicken/commit/1369081009bf1848fb98d19f793bc040cb125f99)
+- **Last updated (UTC):** 2026-12-26T16:53:42.351Z
+- **Current main commit:** [4394c22b3d6b](https://github.com/cxitzawwai10-dotcom/Chicken/commit/4394c22b3d6b5189377ffe6067d89432dab14499)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#295](https://github.com/cxitzawwai10-dotcom/Chicken/pull/295) | feat(v2): add Blueprint-free standalone staged core | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51978405707) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
