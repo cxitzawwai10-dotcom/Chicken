@@ -361,5 +361,5 @@ Last 5 commits on main:
 - Regression coverage: within-scene multi-shot carry-over, multi-scene carry-over, missing opening state, missing immediate predecessor end state, explicit First Frame preservation, legacy output compatibility, and Three-Box mapping.
 - No prompt text, provider calls, retry behavior, or AI token usage changes. No E2E dispatch.
 - **Status:** Replacement implementation submitted; CI pending. P5.3 acceptance is not claimed.
-- **PR:** pending creation.
+- **PR:** [#282](https://github.com/cxitzawwai10-dotcom/Chicken/pull/282) — OPEN; CI validation pending.
 - **Next:** Review updated-head CI and continue P5.3 semantic First/Last Frame integrity validation.
