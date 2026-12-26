@@ -56,6 +56,7 @@ export function createV1ByokGenerateRaw(
   runtime?: DirectAiClientRuntimeOptions,
 ): V2GenerateRaw {
   const s1S5PolicyEnabled = byok.s1S5Policy === true;
+  if (s1S5PolicyEnabled) byok.s1S5FailoverPolicy = true;
   let pool = byok.poolManager ?? getOrCreateStandaloneSessionPool(byok, runtime);
 
   if (s1S5PolicyEnabled) {
@@ -153,7 +154,8 @@ export function createV1ByokGenerateRaw(
           if (callBudget.used >= STUDIO_S1S5_CALL_LIMIT) {
             throw new AiClientError({
               code: 'INVALID_REQUEST',
-              statusCode: 429,
+              // This is a local policy rejection, not a provider HTTP 429.
+              statusCode: 400,
               provider: byok.providerId,
               message: `S1-S5 shared call cap reached (${STUDIO_S1S5_CALL_LIMIT}/${STUDIO_S1S5_CALL_LIMIT}); call blocked before network dispatch.`,
             });
