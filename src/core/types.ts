@@ -1911,6 +1911,10 @@ export interface V2PipelineShotRecord {
 }
 export interface V2PipelineChapterRecord {
   chapter_number: number;
+  status?: 'pending' | 'running' | 'completed' | 'failed';
+  stale?: boolean;
+  prevChapterDigest?: string | null;
+  completedSceneIds?: string[];
   stage3?: Record<string, unknown>;
   stage4?: Record<string, unknown>;
   stage5?: Record<string, unknown>;
@@ -1922,10 +1926,25 @@ export interface V2PipelineCheckpoint {
   completed_stages: Array<1 | 2 | 3 | 4 | 5>;
   updated_at: string;
 }
+export interface V2StandaloneCanonProvenance {
+  canon_id: string;
+  canon_content_hash: string;
+  stage1_approved_hash: string;
+  stage2_approved_hash: string;
+  recorded_at: string;
+}
+
 export interface V2PipelineRecord {
   schema_version: 1;
   status: 'running' | 'completed' | 'cancelled' | 'failed';
-  blueprint_provenance: CanonProvenance;
+  /** Absent for Blueprint-free standalone runs; retained for legacy Blueprint records. */
+  blueprint_provenance?: CanonProvenance;
+  mode?: 'blueprint' | 'standalone';
+  standalone_provenance?: V2StandaloneCanonProvenance;
+  stage1ApprovedHash?: string;
+  stage2ApprovedHash?: string;
+  visualStyleId?: 'realistic_film' | 'dark_2d_anime' | 'stylized_3d';
+  targetChapters?: number;
   stage1?: Record<string, string>;
   stage2?: Record<string, unknown>;
   chapters: V2PipelineChapterRecord[];
