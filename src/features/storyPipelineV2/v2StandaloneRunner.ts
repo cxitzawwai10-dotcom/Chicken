@@ -1,0 +1,269 @@
+import type { StudioByokContext } from '../../core/ai/studioAiClient';
+import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
+import { buildStage1IdeaPrompt, generateStage1Idea, validateStage1IdeaJson, type Stage1Idea } from '../../core/stage1IdeaEngine';
+import { generateStage2Outline, type Stage2Outline, type Stage2OutlineInput, type Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
+import { buildStage3ChapterBeatsPrompt, mapStage2ChapterToStage3Input, validateStage3ChapterBeatsJson, type Stage3ChapterBeatsResult } from '../../core/stage3ChapterBeatsEngine';
+import { buildStage4ChapterBlueprintPrompt, mapStage3ChapterToStage4Input, validateStage4ChapterBlueprintJson, type Stage4ChapterBlueprint } from '../../core/stage4ChapterBlueprintEngine';
+import { buildStage5SceneInputs, generateStage5ChapterShots, type Stage5ChapterShots } from '../../core/stage5ShotPromptEngine';
+import { canonicalJsonStringify } from '../../core/blueprintHash';
+import { formatShotThreeBoxes } from '../../core/shotPromptFormatter';
+import type { NovelProject, ShotRecord, V2PipelineChapterRecord, V2PipelineRecord, V2PipelineShotRecord } from '../../core/types';
+import { nativeSaveProjectPatch } from '../../core/storage/nativeStudioService';
+import type { StorageRepository } from '../../core/storage/StorageRepository';
+import { createV1ByokGenerateRaw, type V2GenerateRaw } from './v1ByokGenerateRaw';
+
+export interface V2StandaloneRunnerOptions {
+  ownerUid: string; projectId: string; repo: StorageRepository; byok: StudioByokContext;
+  signal?: AbortSignal; now?: () => string;
+}
+export interface V2StandaloneRunnerDependencies {
+  saveProjectPatch?: typeof nativeSaveProjectPatch;
+  generateRaw?: (stage: 1 | 2 | 3 | 4 | 5, prompt: string) => Promise<string>;
+  stage2?: (input: Stage2OutlineInput, raw: (prompt: string) => Promise<string>) => Promise<Stage2Outline>;
+  stage3?: (input: ReturnType<typeof mapStage2ChapterToStage3Input>, raw: (prompt: string) => Promise<string>) => Promise<Stage3ChapterBeatsResult>;
+  stage4?: (input: ReturnType<typeof mapStage3ChapterToStage4Input>, raw: (prompt: string) => Promise<string>) => Promise<Stage4ChapterBlueprint>;
+  stage5?: (s2: Stage2Outline, s3: Stage3ChapterBeatsResult, s4: Stage4ChapterBlueprint, raw: (prompt: string) => Promise<string>) => Promise<Stage5ChapterShots>;
+  onKeyRotation?: (event: { fromLabel: string; toLabel: string; reason: string; stage?: 1 | 2 | 3 | 4 | 5; timestamp: string }) => void;
+}
+export interface RunStandaloneStage1Input { idea?: Stage1Idea; targetChapters?: number; userHint?: string; }
+export interface RunStandaloneStage2Input { targetChapters: number; visualStyleId: Stage2VisualStyleId; }
+
+const now = (o: V2StandaloneRunnerOptions) => (o.now ?? (() => new Date().toISOString()))();
+function abortIfNeeded(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  const error = new Error('V2 standalone generation cancelled.'); error.name = 'AbortError'; throw error;
+}
+function record<T>(value: T): Record<string, unknown> { return JSON.parse(JSON.stringify(value)) as Record<string, unknown>; }
+async function hash(value: unknown): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error('Browser-compatible Web Crypto SHA-256 is required.');
+  const bytes = new TextEncoder().encode(canonicalJsonStringify(value));
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+function validChapterCount(n: number): void { if (!Number.isInteger(n) || n < 1 || n > 12) throw new Error('targetChapters must be an integer from 1 through 12.'); }
+function validStyle(s: string): asserts s is Stage2VisualStyleId {
+  if (!['realistic_film', 'dark_2d_anime', 'stylized_3d'].includes(s)) throw new Error('Unsupported Stage 2 visualStyleId.');
+}
+async function projectOf(o: V2StandaloneRunnerOptions): Promise<NovelProject> {
+  const p = await o.repo.getProject(o.ownerUid, o.projectId); if (!p) throw new Error('V2 standalone project not found.'); return p;
+}
+function pipelineOf(p: NovelProject): V2PipelineRecord | null { return p.v2Pipeline?.mode === 'standalone' ? p.v2Pipeline : null; }
+function freshPipeline(o: V2StandaloneRunnerOptions): V2PipelineRecord {
+  const timestamp = now(o);
+  return { schema_version: 1, mode: 'standalone', status: 'running', chapters: [], warnings: [], keyRotations: [],
+    checkpoint: { stage: 1, chapter_number: null, completed_stages: [], updated_at: timestamp }, updated_at: timestamp };
+}
+function sanitizedLabel(value: unknown): string {
+  return String(value ?? 'unknown').replace(/[^a-zA-Z0-9 _.-]/g, '').slice(0, 48) || 'unknown';
+}
+function makeRaw(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies): V2GenerateRaw {
+  return createV1ByokGenerateRaw(o.byok, { onPoolEvent: (event) => {
+    if (event.type !== 'key_rotated') return;
+    const rotation = { fromLabel: sanitizedLabel(event.fromKeyName), toLabel: sanitizedLabel(event.toKeyName),
+      reason: sanitizedLabel(event.reason), ...(o.byok.s1S5Stage ? { stage: o.byok.s1S5Stage } : {}), timestamp: now(o) };
+    d.onKeyRotation?.(rotation);
+  } });
+}
+function rawFor(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies, stage: 1 | 2 | 3 | 4 | 5, pooled: V2GenerateRaw) {
+  o.byok.s1S5Stage = stage;
+  return d.generateRaw ? (prompt: string) => d.generateRaw!(stage, prompt) : pooled;
+}
+async function persist(o: V2StandaloneRunnerOptions, p: V2PipelineRecord, stage: 1 | 2 | 3 | 4 | 5,
+  ch: number | null, completed: Array<1 | 2 | 3 | 4 | 5>, save: typeof nativeSaveProjectPatch): Promise<NovelProject> {
+  abortIfNeeded(o.signal);
+  p.checkpoint = { stage, chapter_number: ch, completed_stages: [...completed], updated_at: now(o) };
+  p.updated_at = now(o);
+  const budget = ensureStudioS1S5CallBudget(o.byok);
+  p.callBudget = { used: budget.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used) };
+  return save(o.ownerUid, o.projectId, { v2Pipeline: structuredClone(p) }, o.repo);
+}
+const s1Hash = (idea: Stage1Idea) => hash({ schema: 'v2-s1-idea-v1', idea });
+const s2Hash = (s2: Stage2Outline) => hash({ schema: 'v2-s2-canon-v1', stage2: s2 });
+
+export async function runV2StandaloneStage1(o: V2StandaloneRunnerOptions, input: RunStandaloneStage1Input,
+  d: V2StandaloneRunnerDependencies = {}): Promise<NovelProject> {
+  const project = await projectOf(o), p = pipelineOf(project) ?? freshPipeline(o);
+  const targetChapters = input.targetChapters ?? 1; validChapterCount(targetChapters);
+  const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
+  let raw: V2GenerateRaw | null = null;
+  try {
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    raw = makeRaw(o, d);
+    const idea = input.idea
+      ? validateStage1IdeaJson(JSON.stringify(input.idea))
+      : await generateStage1Idea(() => rawFor(o, d, 1, raw!)(buildStage1IdeaPrompt({ target_chapters: targetChapters, user_hint: input.userHint })));
+    abortIfNeeded(o.signal);
+    p.mode = 'standalone'; p.status = 'running'; p.stage1 = idea; p.stage1ApprovedHash = undefined;
+    p.stage2 = undefined; p.stage2ApprovedHash = undefined; p.standalone_provenance = undefined;
+    p.visualStyleId = undefined; p.targetChapters = undefined; p.chapters = []; p.warnings = [];
+    return await persist(o, p, 1, null, [1], d.saveProjectPatch ?? nativeSaveProjectPatch);
+  } finally {
+    raw?.dispose?.(); b.signal = previous.signal; b.s1S5Policy = previous.policy; b.s1S5Stage = previous.stage; b.s1S5CallBudget = previous.budget;
+  }
+}
+
+export async function approveV2StandaloneStage1(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies = {}): Promise<NovelProject> {
+  const project = await projectOf(o), p = pipelineOf(project);
+  if (!p?.stage1) throw new Error('Gate 1 blocked: Stage 1 idea is missing.');
+  const actual = await s1Hash(p.stage1 as Stage1Idea);
+  if (p.stage1ApprovedHash && p.stage1ApprovedHash !== actual) throw new Error('Gate 1 blocked: Stage 1 hash mismatch.');
+  p.stage1ApprovedHash = actual; p.updated_at = now(o);
+  return (d.saveProjectPatch ?? nativeSaveProjectPatch)(o.ownerUid, o.projectId, { v2Pipeline: p }, o.repo);
+}
+
+export async function runV2StandaloneStage2(o: V2StandaloneRunnerOptions, input: RunStandaloneStage2Input,
+  d: V2StandaloneRunnerDependencies = {}): Promise<NovelProject> {
+  const project = await projectOf(o), p = pipelineOf(project);
+  if (!p?.stage1 || !p.stage1ApprovedHash) throw new Error('Stage 2 blocked: Gate 1 approval is required.');
+  if (await s1Hash(p.stage1 as Stage1Idea) !== p.stage1ApprovedHash) throw new Error('Stage 2 blocked: Stage 1 approval hash mismatch.');
+  validChapterCount(input.targetChapters); validStyle(input.visualStyleId);
+  const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
+  let raw: V2GenerateRaw | null = null;
+  try {
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    raw = makeRaw(o, d);
+    const input2: Stage2OutlineInput = { idea: p.stage1 as Stage1Idea, target_chapters: input.targetChapters, visual_style_id: input.visualStyleId };
+    const s2 = await (d.stage2 ?? generateStage2Outline)(input2, rawFor(o, d, 2, raw));
+    abortIfNeeded(o.signal);
+    if (s2.chapters.length !== input.targetChapters) throw new Error('Stage 2 chapter count does not match targetChapters.');
+    p.stage2 = record(s2); p.stage2ApprovedHash = undefined; p.standalone_provenance = undefined;
+    p.visualStyleId = input.visualStyleId; p.targetChapters = input.targetChapters; p.chapters = []; p.status = 'running';
+    return await persist(o, p, 2, null, [1, 2], d.saveProjectPatch ?? nativeSaveProjectPatch);
+  } finally {
+    raw?.dispose?.(); b.signal = previous.signal; b.s1S5Policy = previous.policy; b.s1S5Stage = previous.stage; b.s1S5CallBudget = previous.budget;
+  }
+}
+
+export async function approveV2StandaloneStage2(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies = {}): Promise<NovelProject> {
+  const project = await projectOf(o), p = pipelineOf(project);
+  if (!p?.stage1 || !p.stage2 || !p.stage1ApprovedHash) throw new Error('Gate 2 blocked: approved Stage 1 and Stage 2 are required.');
+  if (await s1Hash(p.stage1 as Stage1Idea) !== p.stage1ApprovedHash) throw new Error('Gate 2 blocked: Stage 1 hash mismatch.');
+  const actual = await s2Hash(p.stage2 as unknown as Stage2Outline);
+  if (p.stage2ApprovedHash && p.stage2ApprovedHash !== actual) throw new Error('Gate 2 blocked: Stage 2 hash mismatch.');
+  p.stage2ApprovedHash = actual;
+  p.standalone_provenance = { canon_id: `v2c_${actual.slice(0, 32)}`, canon_content_hash: `v2h_${actual}`,
+    stage1_approved_hash: p.stage1ApprovedHash, stage2_approved_hash: actual, recorded_at: now(o) };
+  p.updated_at = now(o);
+  return (d.saveProjectPatch ?? nativeSaveProjectPatch)(o.ownerUid, o.projectId, { v2Pipeline: p }, o.repo);
+}
+
+function previousDigest(s2Hash: string, state: string | null): Promise<string> {
+  return hash({ schema: 'v2-chapter-input-v1', stage2ApprovedHash: s2Hash, previousChapterEnding: state });
+}
+function shotsToRecords(ch: number, s5: Stage5ChapterShots): V2PipelineShotRecord[] {
+  return s5.shots.map((shot, index) => {
+    const compatible: ShotRecord = {
+      shot_id: shot.shotId, scene_id: '', shot_number: index + 1, shot_duration: `${shot.duration_sec}s`,
+      shot_type: '', camera_angle: '', camera_movement: shot.camera, lens: '', composition: '',
+      character_position: '', character_action: shot.action, facial_expression: '', environment: `Location ID: ${shot.locationId}`,
+      lighting: '', color_palette: '', first_frame_prompt: shot.first_frame_state ?? '',
+      last_frame_prompt: shot.last_frame_state ?? shot.scene_end_state ?? '', motion_prompt: shot.action,
+      dialogue: shot.dialogue.map((line) => line.line).join('\n'), voice_direction: shot.dialogue.map((line) => line.tone).join('\n'),
+      sound_effects: shot.sound_cues.join('; '), ambient_sound: '', background_music: '', negative_prompt: '',
+      continuity_notes: '', updated_at: '', first_frame_state: shot.first_frame_state,
+      last_frame_state: shot.last_frame_state, scene_end_state: shot.scene_end_state,
+    };
+    return { shot_id: shot.shotId, chapter_number: ch, shot_number: index + 1,
+      ...(shot.first_frame_state ? { first_frame_state: shot.first_frame_state } : {}),
+      ...(shot.last_frame_state ? { last_frame_state: shot.last_frame_state } : {}),
+      ...(shot.scene_end_state ? { scene_end_state: shot.scene_end_state } : {}),
+      three_boxes: formatShotThreeBoxes(compatible), stage5_output: record(shot) };
+  });
+}
+
+export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapterNumber: number,
+  runOptions: { forceRegen?: boolean } = {}, d: V2StandaloneRunnerDependencies = {}): Promise<NovelProject> {
+  const project = await projectOf(o), p = pipelineOf(project);
+  if (!p?.stage1 || !p.stage2 || !p.stage1ApprovedHash || !p.stage2ApprovedHash || !p.standalone_provenance) {
+    throw new Error('Chapter generation blocked: Gate 2 approval is required.');
+  }
+  const s1 = await s1Hash(p.stage1 as Stage1Idea), s2h = await s2Hash(p.stage2 as unknown as Stage2Outline);
+  const provenance = p.standalone_provenance;
+  if (s1 !== p.stage1ApprovedHash || s2h !== p.stage2ApprovedHash ||
+      provenance.stage1_approved_hash !== s1 || provenance.stage2_approved_hash !== s2h ||
+      provenance.canon_content_hash !== `v2h_${s2h}` || provenance.canon_id !== `v2c_${s2h.slice(0, 32)}`) {
+    throw new Error('Chapter generation blocked: approved standalone canon hash/provenance mismatch.');
+  }
+  const s2 = p.stage2 as unknown as Stage2Outline;
+  const outlineChapter = s2.chapters.find((c) => c.ch === chapterNumber);
+  if (!outlineChapter || chapterNumber < 1 || chapterNumber > (p.targetChapters ?? 0)) throw new Error('Chapter number is outside the approved outline.');
+  const prior = chapterNumber > 1 ? p.chapters.find((c) => c.chapter_number === chapterNumber - 1) : undefined;
+  if (chapterNumber > 1 && (!prior || prior.status !== 'completed' || prior.stale || !prior.stage4 ||
+      typeof prior.stage4.state_out !== 'string' || !prior.stage4.state_out.trim())) {
+    throw new Error(`Chapter ${chapterNumber} blocked: previous chapter must be completed and non-stale.`);
+  }
+  const previousState = prior ? String(prior.stage4!.state_out) : null;
+  const digest = await previousDigest(s2h, previousState);
+  const existing = p.chapters.find((c) => c.chapter_number === chapterNumber);
+  const reuse = !runOptions.forceRegen && !!existing && !existing.stale && existing.prevChapterDigest === digest;
+  if (existing?.status === 'completed' && reuse) return project;
+
+  const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
+  let raw: V2GenerateRaw | null = null;
+  const save = d.saveProjectPatch ?? nativeSaveProjectPatch;
+  try {
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    raw = makeRaw(o, d);
+    if (runOptions.forceRegen) {
+      p.chapters = p.chapters.map((c) => c.chapter_number > chapterNumber ? { ...c, stale: true, status: 'pending' } : c);
+      await persist(o, p, 3, chapterNumber, [1, 2], save);
+    }
+    const story = { title: (p.stage1 as Stage1Idea).title, genre_tone: (p.stage1 as Stage1Idea).genre_tone, visualStyleId: p.visualStyleId! };
+    const s3input = mapStage2ChapterToStage3Input(story, outlineChapter, s2, previousState);
+    let s3 = reuse && existing?.stage3 ? existing.stage3 as unknown as Stage3ChapterBeatsResult : null;
+    if (!s3) {
+      b.s1S5Stage = 3;
+      if (d.stage3) s3 = await d.stage3(s3input, rawFor(o, d, 3, raw));
+      else {
+        const response = await rawFor(o, d, 3, raw)(buildStage3ChapterBeatsPrompt(s3input));
+        const result = validateStage3ChapterBeatsJson(response, s3input);
+        if (!result.success) throw new Error(result.diagnostics.map((x) => x.message).join(' '));
+        s3 = result.data;
+      }
+    }
+    abortIfNeeded(o.signal);
+    let chapterRecord: V2PipelineChapterRecord = { chapter_number: chapterNumber, status: 'running', stale: false,
+      prevChapterDigest: digest, stage3: record(s3), shots: [] };
+    p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
+    await persist(o, p, 3, chapterNumber, [1, 2, 3], save);
+
+    let s4 = reuse && existing?.stage4 ? existing.stage4 as unknown as Stage4ChapterBlueprint : null;
+    if (!s4) {
+      const s4input = mapStage3ChapterToStage4Input({ chapterNumber: s3.chapterNumber, beats: s3.beats }, s2, previousState);
+      if (d.stage4) s4 = await d.stage4(s4input, rawFor(o, d, 4, raw));
+      else {
+        const response = await rawFor(o, d, 4, raw)(buildStage4ChapterBlueprintPrompt(s4input));
+        const result = validateStage4ChapterBlueprintJson(response, s4input);
+        if (!result.success) throw new Error(result.diagnostics.map((x) => x.message).join(' '));
+        s4 = result.data;
+      }
+    }
+    abortIfNeeded(o.signal);
+    chapterRecord = { chapter_number: chapterNumber, status: 'running', stale: false, prevChapterDigest: digest,
+      stage3: record(s3), stage4: record(s4), shots: [] };
+    p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
+    await persist(o, p, 4, chapterNumber, [1, 2, 3, 4], save);
+
+    // Stage 5 currently exposes chapter-level orchestration only; a retry regenerates all scenes.
+    b.s1S5Stage = 5;
+    const s5 = await (d.stage5 ?? ((a, bb, cc, generateRaw) =>
+      generateStage5ChapterShots(buildStage5SceneInputs(a, bb, cc), generateRaw)))(s2, s3, s4, rawFor(o, d, 5, raw));
+    abortIfNeeded(o.signal);
+    chapterRecord = { chapter_number: chapterNumber, status: 'completed', stale: false, prevChapterDigest: digest,
+      stage3: record(s3), stage4: record(s4), stage5: record(s5), shots: shotsToRecords(chapterNumber, s5),
+      completedSceneIds: s4.scenes.map((scene) => scene.id) };
+    p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
+    const allDone = Array.from({ length: p.targetChapters ?? 0 }, (_, i) => p.chapters.find((c) => c.chapter_number === i + 1))
+      .every((c) => c?.status === 'completed' && !c.stale);
+    p.status = allDone ? 'completed' : 'running';
+    await persist(o, p, 5, chapterNumber, [1, 2, 3, 4, 5], save);
+    return await projectOf(o);
+  } catch (error) {
+    p.status = o.signal?.aborted || (error as Error)?.name === 'AbortError' ? 'cancelled' : 'failed';
+    p.updated_at = now(o);
+    try { const budget = ensureStudioS1S5CallBudget(b); p.callBudget = { used: budget.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used) }; await save(o.ownerUid, o.projectId, { v2Pipeline: p }, o.repo); } catch { /* retain original failure */ }
+    throw error;
+  } finally {
+    raw?.dispose?.(); b.signal = previous.signal; b.s1S5Policy = previous.policy; b.s1S5Stage = previous.stage; b.s1S5CallBudget = previous.budget;
+  }
+}
