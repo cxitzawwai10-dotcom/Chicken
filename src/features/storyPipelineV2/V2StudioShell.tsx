@@ -6,7 +6,7 @@ import { STUDIO_PALETTE } from '../../core/uiTokens';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
 import { V2StandaloneWorkspace } from './V2StandaloneWorkspace';
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 export interface V2StudioShellProps {
   project: NovelProject | null;
