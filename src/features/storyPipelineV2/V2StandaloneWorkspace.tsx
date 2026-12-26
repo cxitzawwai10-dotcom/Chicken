@@ -5,7 +5,7 @@ import type { StorageRepository } from '../../core/storage/StorageRepository';
 import type { Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 import { StudioButton, StudioCard, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
-import { V2StandaloneController, getNextChapterToRun } from './v2StandaloneController';
+import { V2StandaloneController, getNextChapterToRun, type V2StandaloneControllerState } from './v2StandaloneController';
 
 type IdeaField = keyof Stage1Idea;
 const fields: Array<{ key: IdeaField; label: string }> = [
@@ -29,7 +29,7 @@ export interface V2StandaloneWorkspaceProps {
 }
 export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProjectUpdated, getActiveProjectId }: V2StandaloneWorkspaceProps) {
   const projectId = project?.project.project_id ?? '';
-  const [controllerState, setControllerState] = useState({ running: false, error: null as string | null, keyRotations: [] as Array<{ fromLabel: string; toLabel: string; reason: string; stage?: number; timestamp: string }>, callBudget: project?.v2Pipeline?.callBudget ?? null });
+  const [controllerState, setControllerState] = useState<V2StandaloneControllerState>({ running: false, error: null, keyRotations: [], callBudget: project?.v2Pipeline?.callBudget ?? null });
   const [idea, setIdea] = useState<Stage1Idea>(() => ({ ...emptyIdea(), ...(project?.v2Pipeline?.stage1 ?? {}) }));
   const [userHint, setUserHint] = useState('');
   const [targetChapters, setTargetChapters] = useState(project?.v2Pipeline?.targetChapters ?? 2);
