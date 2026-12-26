@@ -569,7 +569,7 @@ test('reused pool manager does not retain or duplicate per-run telemetry listene
     return makeResult('reused pool response');
   });
   const firstEvents: string[] = [];
-  const first = createV1ByokGenerateRaw(byok, { onPoolEvent: (event) => {
+  const first = createV1ByokGenerateRaw(byok, { client, onPoolEvent: (event) => {
     if (event.type === 'key_rotated') firstEvents.push(event.fromKeyName + '>' + event.toKeyName);
   } });
   await first('run one');
@@ -577,7 +577,7 @@ test('reused pool manager does not retain or duplicate per-run telemetry listene
   byok.poolManager.beginNewGeneration();
   activeRun = 2;
   const secondEvents: string[] = [];
-  const second = createV1ByokGenerateRaw(byok, { onPoolEvent: (event) => {
+  const second = createV1ByokGenerateRaw(byok, { client, onPoolEvent: (event) => {
     if (event.type === 'key_rotated') secondEvents.push(event.fromKeyName + '>' + event.toKeyName);
   } });
   await second('run two');
