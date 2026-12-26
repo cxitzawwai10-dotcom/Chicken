@@ -361,8 +361,8 @@ export async function runV2FreeModelE2E(): Promise<void> {
   callLimit = mode === "stage5-only" ? 4 : mode === "full" ? FULL_LIMIT : 2;
   const apiKeys = [...new Set([env("FREEMODEL_API_KEY"), process.env.FREEMODEL_API_KEY_2?.trim() ?? ""].filter((key) => key.length > 0))];
   secrets = apiKeys;
-  const baseUrl = env("FREEMODEL_BASE_URL").replace(/\\/+$/, "");
-  if (!/^https:\\/\\/freemodel\\.in\\/v1$/i.test(baseUrl)) throw new Error("FREEMODEL_BASE_URL must be the HTTPS FreeModel API base URL ending in /v1.");
+
+
   const model = process.env.INPUT_MODEL?.trim() || "gpt-6.2-astra";
   const seed = process.env.INPUT_TOPIC_SEED?.trim() || "";
   const visualStyleId: Stage2VisualStyleId = "dark_2d_anime";
