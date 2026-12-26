@@ -1,4 +1,4 @@
-import type { NovelProject } from '../../core/types';
+import type { NovelProject, ProductionCheckpoint, V2PipelineRecord } from '../../core/types';
 import { V2EntryPage } from './V2EntryPage';
 import { StudioCard } from '../../components/ui/StudioPrimitives';
 import { STUDIO_PALETTE } from '../../core/uiTokens';
@@ -6,9 +6,17 @@ import { STUDIO_PALETTE } from '../../core/uiTokens';
 export interface V2StudioShellProps {
   project: NovelProject | null;
   onNavigate: (section: 'story_blueprint') => void;
+  onStart: () => void;
+  onCancel: () => void;
+  isRunning: boolean;
+  runStatus: 'idle' | 'running' | 'completed' | 'cancelled' | 'failed';
+  error: string | null;
+  keyRotations: NonNullable<V2PipelineRecord['keyRotations']>;
+  callBudget: V2PipelineRecord['callBudget'] | null;
+  latestCheckpoint: ProductionCheckpoint | null;
 }
 
-export function V2StudioShell({ project, onNavigate }: V2StudioShellProps) {
+export function V2StudioShell({ project, onNavigate, onStart, onCancel, isRunning, runStatus, error, keyRotations, callBudget, latestCheckpoint }: V2StudioShellProps) {
   return (
     <main className="w-full min-w-0 px-3 py-4 sm:px-5 sm:py-6">
       <StudioCard variant="well" className="mx-auto w-full min-w-0 max-w-5xl space-y-5 p-3 sm:p-5">
@@ -16,6 +24,14 @@ export function V2StudioShell({ project, onNavigate }: V2StudioShellProps) {
         <V2EntryPage
           storyBlueprint={project?.story_blueprint ?? null}
           onNavigate={onNavigate}
+          onStart={onStart}
+          onCancel={onCancel}
+          isRunning={isRunning}
+          runStatus={runStatus}
+          error={error}
+          keyRotations={keyRotations}
+          callBudget={callBudget}
+          latestCheckpoint={latestCheckpoint}
         />
       </StudioCard>
     </main>
