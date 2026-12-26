@@ -47,6 +47,23 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
     });
   }, [ownerUid, projectId, repo]);
   useEffect(() => () => controller?.cancel(), [controller]);
+  useEffect(() => {
+    setIdea({ ...emptyIdea(), ...(project?.v2Pipeline?.stage1 ?? {}) });
+    setTargetChapters(project?.v2Pipeline?.targetChapters ?? 2);
+    setVisualStyleId(project?.v2Pipeline?.visualStyleId ?? 'realistic_film');
+    setControllerState({
+      running: false,
+      error: null,
+      keyRotations: (project?.v2Pipeline?.keyRotations ?? []).map((item) => ({
+        fromLabel: /^Key \\d+$/.test(item.fromLabel) ? item.fromLabel : 'Key slot',
+        toLabel: /^Key \\d+$/.test(item.toLabel) ? item.toLabel : 'Key slot',
+        reason: item.reason,
+        ...(item.stage ? { stage: item.stage } : {}),
+        timestamp: item.timestamp,
+      })),
+      callBudget: project?.v2Pipeline?.callBudget ?? null,
+    });
+  }, [projectId]);
   const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
   const gate1 = !!pipeline?.stage1ApprovedHash;
   const gate2 = !!pipeline?.stage2ApprovedHash && !!pipeline?.standalone_provenance;
