@@ -27,6 +27,12 @@ test('navigationHistory initializes root and secondary sections with safe previo
   assert.equal(canNavigateBack(v2Preview), true);
   assert.equal(isSecondarySection('v2_preview'), true);
 
+  const v2Studio = createNavigationHistoryState('v2_studio');
+  assert.equal(getCurrentSection(v2Studio), 'v2_studio');
+  assert.equal(getPreviousSection(v2Studio), 'dashboard');
+  assert.equal(canNavigateBack(v2Studio), true);
+  assert.equal(isSecondarySection('v2_studio'), true);
+
   const secondary = createNavigationHistoryState('shots');
   assert.equal(getCurrentSection(secondary), 'shots');
   assert.equal(getPreviousSection(secondary), 'dashboard');
@@ -65,10 +71,13 @@ test('URL section parsing and serialization handles valid, hash, and unknown val
   assert.equal(parseSectionFromLocationSearch('?section=api_manager'), 'api_manager');
   assert.equal(parseSectionFromLocationSearch('?section=v2_preview'), 'v2_preview');
   assert.equal(parseSectionFromLocationSearch('', '#/v2_preview'), 'v2_preview');
+  assert.equal(parseSectionFromLocationSearch('?section=v2_studio'), 'v2_studio');
+  assert.equal(parseSectionFromLocationSearch('', '#/v2_studio'), 'v2_studio');
   assert.equal(parseSectionFromLocationSearch('?section=nonexistent_view'), 'dashboard');
   assert.equal(buildUrlForSection('http://localhost:3000/?foo=1', 'shots'), '/?foo=1&section=shots');
   assert.equal(buildUrlForSection('http://localhost:3000/', 'api_manager'), '/?section=api_manager');
   assert.equal(buildUrlForSection('http://localhost:3000/', 'v2_preview'), '/?section=v2_preview');
+  assert.equal(buildUrlForSection('http://localhost:3000/', 'v2_studio'), '/?section=v2_studio');
   assert.equal(
     buildUrlForSection('http://localhost:3000/?foo=1&section=shots', 'dashboard'),
     '/?foo=1'
@@ -76,6 +85,7 @@ test('URL section parsing and serialization handles valid, hash, and unknown val
   assert.equal(getSectionTitle('novel'), 'Full Novel Review');
   assert.equal(getSectionTitle('api_manager'), 'API Manager');
   assert.equal(getSectionTitle('v2_preview'), 'Story Pipeline V2 Preview');
+  assert.equal(getSectionTitle('v2_studio'), 'V2 Studio Entry');
 });
 
 test('buildBackNavigationDecision only prompts on genuinely dirty form edits and never blocks clean navigation', () => {

@@ -23,7 +23,8 @@ export type DashboardTargetSection =
   | 'export'
   | 'settings'
   | 'api_manager'
-  | 'v2_preview';
+  | 'v2_preview'
+  | 'v2_studio';
 
 export type ProjectStatusKind = 'completed' | 'in_progress' | 'needs_revision' | 'draft';
 
