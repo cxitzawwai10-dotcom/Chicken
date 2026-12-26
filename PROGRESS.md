@@ -1,13 +1,14 @@
 # Chicken — Phase 5 Progress
 
-## V2 S1-S5 E2E Stage 5 telemetry — PR pending
+## V2 S1-S5 E2E Stage 5 telemetry — PR #280 OPEN + DRAFT
 
 - PR #279 — **MERGED** at `166816405b1f0796e3a62ea0007cc89fdc93f787`.
 - Run #9 — **PASS**: [Run 51866534270](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51866534270); 9/12 AI calls.
 - Run #9 confirms the E2E pipeline completed, but does not establish Stage 5 normalization outcomes, explicit UNKNOWN_CHARACTER / CHARACTER_NAME_MISMATCH results, S2-vs-S5 gender comparison, retry causes by stage, or complete frame-state coverage.
 - This observability follow-up adds telemetry only; existing validation and retry decisions remain unchanged. It does not certify P5.3.
 - **P5.3 sign-off remains blocked** until artifact evidence demonstrates complete First Frame and Last Frame state integrity. The current Stage5Shot contract contains `first_frame_state` and `scene_end_state`; it does not define an explicit `last_frame_state` field. Telemetry reports these separately and does not mislabel scene_end_state as last_frame_state.
-- **Next:** Review telemetry PR CI and artifact schema; then use a separately authorized E2E run to verify emitted telemetry. Do not dispatch E2E as part of this code-only change.
+- PR #280 — [Stage 5 validation telemetry](https://github.com/cxitzawwai10-dotcom/Chicken/pull/280) — OPEN + DRAFT; CI run [#51867718655](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51867718655) was created for the initial head; final-head CI is pending after this tracker sync.
+- **Next:** Verify final-head PR CI and artifact schema; then use a separately authorized E2E run to verify emitted telemetry. Do not dispatch E2E as part of this code-only change.
 
 ## Latest Stage 5 character ID normalization — 2026-12-26
 
