@@ -1,9 +1,10 @@
-## Stage 5 per-shot E2E artifact payloads — PR pending
+## Stage 5 per-shot E2E artifact payloads — PR #284 OPEN + DRAFT
 
-- Branch: `chore/e2e-stage5-shot-payloads`; created from the latest `main`.
-- `scripts/v2-freemodel-e2e.ts` now adds a `shots` array to JSON and per-shot sections to Markdown, preserving exact first/last/scene-end state text, mapped Box 1/2 text, shot number/ID, and warnings attributable to that shot ID.
+- PR #284: [Include per-shot Stage 5 payloads in E2E artifacts](https://github.com/cxitzawwai10-dotcom/Chicken/pull/284).
+- Branch: `chore/e2e-stage5-shot-payloads`; base: `main` at `bde87c9fb553d62b3ee4d80c4a4632dea74b64af`.
+- `scripts/v2-freemodel-e2e.ts` adds exact per-shot frame-state text, Box 1/2 mapping, shot number/ID, and shot-ID-attributable warnings to both JSON and Markdown artifacts.
 - Existing aggregate telemetry and global warning fields remain intact. No production Stage 5 engine logic or `PROJECT_STATUS.md` changes.
-- No live E2E dispatch or AI generation. **Next:** inspect final-head PR CI and Safety Guards; do not merge or dispatch E2E.
+- No live E2E dispatch or AI generation. **Next:** verify final-head CI and Safety Guards; do not merge or dispatch E2E.
 
 ## Stage 5-only E2E mode — PR #283 OPEN + DRAFT
 
