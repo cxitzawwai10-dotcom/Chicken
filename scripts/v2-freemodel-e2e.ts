@@ -140,14 +140,14 @@ function createContext(apiKeys: string[], baseUrl: string, model: string, signal
       if (event.type === "attempt_start" && active) retrySinceAttempt.set(active, event.retryAttempt > 0);
       if (event.type === "transient_retry" && row) {
         row.retryCount += 1;
-        row.retryReasons.push("Transient retry: " + event.reason);
+        row.retryReasons.push("Transient retry: " + safe(event.reason));
         retrySinceAttempt.set(active!, true);
       }
       if (event.type === "key_rotated") {
-        keyRotations.push({ stage: active, from: event.fromKeyName, to: event.toKeyName, reason: event.reason });
+        keyRotations.push({ stage: active, from: event.fromKeyName, to: event.toKeyName, reason: safe(event.reason) });
         if (row && !retrySinceAttempt.get(active!)) {
           row.retryCount += 1;
-          row.retryReasons.push("Key rotation: " + event.reason);
+          row.retryReasons.push("Key rotation: " + safe(event.reason));
         }
         console.log("FreeModel API key rotation: " + event.fromKeyName + " -> " + event.toKeyName);
       }
@@ -244,7 +244,7 @@ export async function runV2FreeModelE2E(): Promise<void> {
     });
     const s5Input = buildStage5SceneInputs(s2, s3, s4);
     await runStage("Stage 5", model, context, async (raw) => {
-      let result;
+      let result: Awaited<ReturnType<typeof generateStage5ChapterShots>>;
       try {
         result = await generateStage5ChapterShots(s5Input, raw);
       } catch (error) {
@@ -258,7 +258,7 @@ export async function runV2FreeModelE2E(): Promise<void> {
         return source && source.gender !== lock.gender ? [lock.id + ": S2=" + String(source.gender) + ", S5=" + String(lock.gender)] : [];
       }));
       const genderCheck = genderMismatches.length === 0;
-      checks.push("Stage 5 S2-vs-S5 gender check: " + (genderCheck ? "PASS" : "FAIL") + (genderMismatches.length ? " — " + genderMismatches.join("; ") : " — Stage 5 character locks match Stage 2 gender values."));
+      checks.push("Stage 5 S2-vs-S5 gender check: " + (genderCheck ? "PASS" : "FAIL") + (genderMismatches.length ? " — " + genderMismatches.join("; ") : " — Stage 5 character locks match Stage 2 gender values and all Stage 5 gender-cue validation passed."));
       if (!genderCheck) throw new Error("Stage 5 S2-vs-S5 gender check failed.");
       checks.push("Stage 5 UNKNOWN_CHARACTER: PASS — all shot character IDs passed the strict locked-ID allow-list.");
       checks.push("Stage 5 CHARACTER_NAME_MISMATCH: PASS — all action/dialogue character names passed locked-ID consistency validation."); 
