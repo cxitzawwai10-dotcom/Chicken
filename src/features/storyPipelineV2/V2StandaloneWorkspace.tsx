@@ -43,13 +43,15 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const byokRef = useRef(byok);
   byokRef.current = byok;
   const onProjectUpdatedRef = useRef(onProjectUpdated);
+  const getActiveProjectIdRef = useRef(getActiveProjectId);
   onProjectUpdatedRef.current = onProjectUpdated;
+  getActiveProjectIdRef.current = getActiveProjectId;
   const controller = useMemo(() => {
     if (!ownerUid || !projectId) return null;
     return new V2StandaloneController({
-      ownerUid, projectId, repo, byok,
-      getActiveProjectId: () => projectId,
-      onProjectUpdated,
+      ownerUid, projectId, repo, byok: byok ?? undefined, getByok: () => byokRef.current,
+      getActiveProjectId: () => getActiveProjectIdRef.current(),
+      onProjectUpdated: (updated) => onProjectUpdatedRef.current(updated),
       onState: setControllerState,
     });
   }, [ownerUid, projectId, repo]);
