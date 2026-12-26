@@ -396,8 +396,10 @@ export function createStudioPoolManager(
     refreshKeys,
     responseStartTimeoutMs: getWorkflowResponseStartTimeoutMs(byok.providerId),
     overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
-    singleAttempt: s1S5PolicyEnabled,
-    failFast: s1S5PolicyEnabled,
+    // S1-S5 uses the bounded shared call budget and hard deadline, but must
+    // retain the pool's safe key rotation and pre-dispatch transient retry policy.
+    singleAttempt: false,
+    failFast: false,
     publishToGlobalStore: byok.publishToGlobalStore ?? !runtimeOverrides?.fetchImpl,
   });
 }
