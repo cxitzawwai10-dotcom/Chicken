@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: a62541849afe48307a2d9a1c4008e51a10473962
-- Updated (UTC): 2026-12-26T15:13:01.403Z
-- Latest commit: feat(v2): add separate V2 Studio entry shell (#293)
+- Main HEAD: 4ae348817b761b11ebc719effab5bb4c2760fef9
+- Updated (UTC): 2026-12-26T16:01:43.946Z
+- Latest commit: chore(status): refresh project status [skip ci]
 
 Last 5 commits on main:
-- a625418 — feat(v2): add separate V2 Studio entry shell (#293)
-- 6c566c9 — chore(status): refresh project status [skip ci]
-- 231f140 — chore(status): refresh project status [skip ci]
-- ec47efc — chore(status): refresh project status [skip ci]
-- 3b1a333 — chore(status): refresh project status [skip ci]
+- 4ae3488 — chore(status): refresh project status [skip ci]
+- 51e41f8 — feat(v2): wire V2 S1-S5 runner into Studio UI (#294)
+- e5d2b4f — chore(status): refresh project status [skip ci]
+- 5cbbb05 — chore(status): refresh project status [skip ci]
+- 14e5ed8 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
