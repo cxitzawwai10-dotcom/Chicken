@@ -200,6 +200,8 @@ export interface StudioByokContext {
   publishToGlobalStore?: boolean;
   /** Explicit opt-in; absent/false preserves existing Studio and V1 behavior. */
   s1S5Policy?: boolean;
+  /** Enables pool key failover only for the V2 raw BYOK adapter. */
+  s1S5FailoverPolicy?: boolean;
   /** Required stage identity when the S1-S5 policy is enabled. */
   s1S5Stage?: 1 | 2 | 3 | 4 | 5;
   /** Shared call counter carried by the session context and its pool. */
@@ -353,6 +355,7 @@ export function createStudioPoolManager(
   runtimeOverrides?: DirectAiClientRuntimeOptions
 ): ApiKeyPoolManager {
   const s1S5PolicyEnabled = byok.s1S5Policy === true;
+  const s1S5FailoverEnabled = s1S5PolicyEnabled && byok.s1S5FailoverPolicy === true;
   if (s1S5PolicyEnabled) ensureStudioS1S5CallBudget(byok);
   const explicitKeys = Array.isArray(byok.poolKeys)
     ? byok.poolKeys.filter((k) => k.provider === byok.providerId)
@@ -396,10 +399,9 @@ export function createStudioPoolManager(
     refreshKeys,
     responseStartTimeoutMs: getWorkflowResponseStartTimeoutMs(byok.providerId),
     overallTimeoutMs: getWorkflowOverallTimeoutMs(byok.providerId),
-    // S1-S5 uses the bounded shared call budget and hard deadline, but must
-    // retain the pool's safe key rotation and pre-dispatch transient retry policy.
-    singleAttempt: false,
-    failFast: false,
+    // Keep legacy S1-S5 single-attempt behavior unless the V2 raw adapter opts in.
+    singleAttempt: s1S5PolicyEnabled && !s1S5FailoverEnabled,
+    failFast: s1S5PolicyEnabled && !s1S5FailoverEnabled,
     publishToGlobalStore: byok.publishToGlobalStore ?? !runtimeOverrides?.fetchImpl,
   });
 }
@@ -424,7 +426,7 @@ export function getOrCreateStandaloneSessionPool(
   const activeKeyIds = getCachedVaultKeysForUser(byok.ownerUid, byok.providerId)
     .map((k) => k.keyId)
     .join(',');
-  const sig = `${byok.keyId}::${activeKeyIds}::s1s5=${byok.s1S5Policy === true}`;
+  const sig = `${byok.keyId}::${activeKeyIds}::s1s5=${byok.s1S5Policy === true}::s1s5Failover=${byok.s1S5FailoverPolicy === true}`;
 
   if (cached && cached.signature === sig) {
     cached.pool.setModelId(byok.modelId ?? null);
