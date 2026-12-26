@@ -357,16 +357,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: dc007c831a779fbb01709b421a1194c517c3238b
-- Updated (UTC): 2026-12-26T04:33:44.287Z
-- Latest commit: Merge pull request #286 from cxitzawwai10-dotcom/chore/e2e-s1-s4-artifact-payloads
+- Main HEAD: 95a3518cb035ab32fb74768dc8a27dc17a14dd17
+- Updated (UTC): 2026-12-26T04:57:13.707Z
+- Latest commit: Merge pull request #287 from cxitzawwai10-dotcom/fix/v2-app-key-failover-policy
 
 Last 5 commits on main:
-- dc007c8 — Merge pull request #286 from cxitzawwai10-dotcom/chore/e2e-s1-s4-artifact-payloads
-- a97ec79 — chore(status): refresh project status [skip ci]
-- 8df996b — chore(status): refresh project status [skip ci]
-- b413a03 — chore(e2e): retain raw output for failed S1-S4 stages
-- 77161b9 — chore(progress): update auto markers [skip ci]
+- 95a3518 — Merge pull request #287 from cxitzawwai10-dotcom/fix/v2-app-key-failover-policy
+- 539ec85 — chore(status): refresh project status [skip ci]
+- 9c0a165 — chore(status): refresh project status [skip ci]
+- cc7c7a8 — merge(main): include latest status-only sync for PR 287
+- 9736635 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
