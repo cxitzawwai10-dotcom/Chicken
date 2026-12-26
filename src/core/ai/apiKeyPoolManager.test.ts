@@ -83,6 +83,7 @@ test('provider-aware first-response timeout errors report the configured duratio
 test('Sequential Key 1..N circular rotation, same-provider isolation, and sticky active key on success', async () => {
   const mixedKeys: PublicApiKeyMetadata[] = [
     makeKey('oa_3', 'OpenAI', '2026-01-03T00:00:00Z', 'Third OpenAI'),
+    makeKey('oa_4', 'OpenAI', '2026-01-04T00:00:00Z', 'Fourth OpenAI'),
     makeKey('gem_1', 'Gemini', '2026-01-01T00:00:00Z', 'Gemini Key'),
     makeKey('oa_1', 'OpenAI', '2026-01-01T00:00:00Z', 'First OpenAI'),
     makeKey('oa_2', 'OpenAI', '2026-01-02T00:00:00Z', 'Second OpenAI'),
@@ -103,6 +104,7 @@ test('Sequential Key 1..N circular rotation, same-provider isolation, and sticky
       { id: 'oa_1', name: 'Key 1' },
       { id: 'oa_2', name: 'Key 2' },
       { id: 'oa_3', name: 'Key 3' },
+      { id: 'oa_4', name: 'Key 4' },
     ]
   );
 
@@ -124,7 +126,7 @@ test('Sequential Key 1..N circular rotation, same-provider isolation, and sticky
   const res = await pool.executeRequest(async ({ key }) => {
     rotatedSeq.push(key.keyName);
     step += 1;
-    if (step <= 3) {
+    if (step <= 4) {
       throw new AiClientError({
         code: 'PROVIDER_RATE_LIMITED',
         statusCode: 429,
@@ -141,7 +143,7 @@ test('Sequential Key 1..N circular rotation, same-provider isolation, and sticky
 
   // By step 4, oa_1 (10ms cooldown expired? use monotonic clock check!)
   assert.equal(res.text, 'wrapped-ok');
-  assert.deepEqual(rotatedSeq.slice(0, 3), ['Key 1', 'Key 2', 'Key 3']);
+  assert.deepEqual(rotatedSeq.slice(0, 4), ['Key 1', 'Key 2', 'Key 3', 'Key 4']);
 });
 
 test('HTTP 400 stops affected operation immediately without rotation and supports Retry After Fix', async () => {

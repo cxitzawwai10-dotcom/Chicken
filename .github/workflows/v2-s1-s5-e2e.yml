@@ -15,6 +15,7 @@ on:
           - stage3-only
           - stage4-only
           - stage5-only
+          - orchestrator-smoke
       model:
         description: FreeModel model ID
         required: true
