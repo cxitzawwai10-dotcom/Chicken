@@ -1,5 +1,6 @@
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
-import { ensureStudioS1S5CallBudget } from '../../core/ai/studioAiSession';
+import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
+import type { WorkflowPoolEvent } from '../../core/ai/apiKeyPoolManager';
 import { resolveApprovedBlueprintVersion } from '../../core/blueprintHash';
 import type { Stage1Idea } from '../../core/stage1IdeaEngine';
 import {
@@ -65,6 +66,11 @@ export interface V2S1S5StageRunners {
 export interface V2S1S5OrchestratorDependencies {
   stageRunners?: V2S1S5StageRunners;
   saveProjectPatch?: typeof nativeSaveProjectPatch;
+  /** Optional deterministic transport for smoke tests; production uses the BYOK adapter. */
+  generateRaw?: (stage: 2 | 3 | 4 | 5, prompt: string) => Promise<string>;
+  onKeyRotation?: (rotation: NonNullable<V2PipelineRecord['keyRotations']>[number]) => void;
+  /** Test/integration seam for deterministic WorkflowPoolEvent delivery. */
+  onWorkflowPoolEvent?: (listener: (event: WorkflowPoolEvent) => void) => void;
   now?: () => string;
 }
 
@@ -179,6 +185,19 @@ function alignStage2IdsToApprovedBlueprint(
 
 function toRecord(value: object): Record<string, unknown> {
   return value as Record<string, unknown>;
+}
+
+function sanitizeTelemetryLabel(value: string): string {
+  return value
+    .replace(/(?:api[_ -]?key|authorization)\s*[:=]?\s*(?:bearer\s+)?\S+/gi, '[REDACTED]')
+    .replace(/bearer\s+\S+/gi, '[REDACTED]')
+    .replace(/(?:sk-|AIza)[A-Za-z0-9_\-]{8,}/g, '[REDACTED]')
+    .replace(/\b[A-Za-z0-9_-]{24,}\b/g, '[REDACTED]')
+    .slice(0, 80);
+}
+
+function sanitizeTelemetryReason(value: string): string {
+  return sanitizeTelemetryLabel(value).slice(0, 240);
 }
 
 function makeCheckpoint(
@@ -353,6 +372,7 @@ export async function runV2S1S5Orchestration(
     blueprint_content_hash: canonSnapshot.content_hash,
     recorded_at: now(),
   };
+  const callBudgetState = ensureStudioS1S5CallBudget(byok);
   const pipeline: V2PipelineRecord = {
     schema_version: 1,
     status: 'running',
@@ -360,11 +380,26 @@ export async function runV2S1S5Orchestration(
     stage1,
     chapters: [],
     warnings: [],
+    keyRotations: [],
+    callBudget: { used: callBudgetState.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - callBudgetState.used) },
     checkpoint: { stage: 1, chapter_number: null, completed_stages: [], updated_at: now() },
     updated_at: now(),
   };
   const runners = dependencies.stageRunners ?? defaultStageRunners();
   let savedProject = project;
+  const capturePoolEvent = (event: WorkflowPoolEvent) => {
+    if (event.type !== 'key_rotated') return;
+    const rotation = {
+      fromLabel: sanitizeTelemetryLabel(event.fromKeyName),
+      toLabel: sanitizeTelemetryLabel(event.toKeyName),
+      reason: sanitizeTelemetryReason(event.reason),
+      ...(byok.s1S5Stage ? { stage: byok.s1S5Stage } : {}),
+      timestamp: now(),
+    };
+    pipeline.keyRotations = [...(pipeline.keyRotations ?? []), rotation];
+    dependencies.onKeyRotation?.(rotation);
+  };
+  dependencies.onWorkflowPoolEvent?.(capturePoolEvent);
   const persist = async (
     stage: 1 | 2 | 3 | 4 | 5,
     chapterNumber: number | null,
@@ -374,6 +409,12 @@ export async function runV2S1S5Orchestration(
     pipeline.status = status;
     pipeline.checkpoint = { stage, chapter_number: chapterNumber, completed_stages: [...completedStages], updated_at: now() };
     pipeline.updated_at = now();
+    const budget = ensureStudioS1S5CallBudget(byok);
+    pipeline.callBudget = {
+      used: budget.used,
+      limit: STUDIO_S1S5_CALL_LIMIT,
+      remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used),
+    };
     savedProject = await savePatch(ownerUid, projectId, { v2Pipeline: structuredClone(pipeline) }, repo);
     const checkpoint = makeCheckpoint(savedProject, runId, stage, chapterNumber, completedStages, now());
     if (status === 'cancelled') checkpoint.cancelled_at = now();
@@ -388,12 +429,28 @@ export async function runV2S1S5Orchestration(
       updated_at: checkpoint.saved_at,
     });
   };
+  let poolTelemetryAttached = false;
   const rawForStage = (stage: 2 | 3 | 4 | 5) => {
     byok.s1S5Stage = stage;
+    if (dependencies.generateRaw) {
+      return (prompt: string) => dependencies.generateRaw!(stage, prompt);
+    }
     if (dependencies.stageRunners) return async (_prompt: string): Promise<string> => {
       throw new Error('Injected V2 stage runner must not dispatch a provider request.');
     };
-    return createV1ByokGenerateRaw(byok);
+    const generate = createV1ByokGenerateRaw(byok);
+    if (!poolTelemetryAttached && byok.poolManager) {
+      // ApiKeyPoolManager exposes events through its configured callback; attach at the
+      // existing adapter boundary without changing pool retry/rotation behavior.
+      const eventTarget = byok.poolManager as unknown as { onEvent?: (event: WorkflowPoolEvent) => void };
+      const previousHandler = eventTarget.onEvent;
+      eventTarget.onEvent = (event) => {
+        previousHandler?.(event);
+        capturePoolEvent(event);
+      };
+      poolTelemetryAttached = true;
+    }
+    return generate;
   };
 
   try {
