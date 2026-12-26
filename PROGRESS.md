@@ -1,3 +1,15 @@
+## Smart Auto-Merge safety gates — PR #289 OPEN + DRAFT
+
+- Branch: `chore/smart-auto-merge-workflow`; base `main` at `f04c77f399eb2dd467f01e606561727ec11ebf59`.
+- Updated the existing `.github/workflows/auto-merge.yml` in place; no duplicate workflow.
+- Auto-merge requires an open, non-draft PR targeting `main`, `mergeable === true`, successful `CI` and `PR Safety Guards` runs for the exact HEAD SHA, and successful required jobs.
+- Without the explicit `auto-merge` label, every changed file must match `PROGRESS.md`, `docs/**`, Markdown except `PROJECT_STATUS.md`, or `*.test.ts` / `*.spec.ts`. Sensitive paths (including `src/core/**`, `.github/workflows/**`, `src/features/storyPipelineV2/**`, SQLCipher, Blueprint, and API-key-pool paths) are blocked unless that label is present.
+- Squash merge only; PR state and HEAD are rechecked immediately before merge. Privileged workflow does not checkout or execute PR code.
+- Permissions: `actions: read` for verifying workflow runs/jobs, plus `contents: write` and `pull-requests: write`.
+- Changed files: `.github/workflows/auto-merge.yml`, `PROGRESS.md`. Existing CI, Safety Guards, Android, app, persistence, and E2E workflows are unchanged.
+- **PR #289:** https://github.com/cxitzawwai10-dotcom/Chicken/pull/289 — OPEN + DRAFT. No merge or live E2E dispatch.
+- **Next:** Verify final-head CI and PR Safety Guards; retain draft and do not merge.
+
 ## App V2 S1-S5 key failover — PR #287 OPEN + DRAFT
 
 - Branch: `fix/v2-app-key-failover-policy`; synchronized with latest `main` at `dd3ade08c79037ba52d29e3f70276f6140f767c2`.
