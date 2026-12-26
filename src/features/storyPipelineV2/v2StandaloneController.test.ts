@@ -81,7 +81,7 @@ describe('V2StandaloneController', () => {
         }),
       },
       () => undefined,
-      { saveProjectPatch: async () => { saveCalls += 1; return makeProject(); } as never },
+      { saveProjectPatch: async () => { saveCalls += 1; return makeProject(); } },
     );
     const pending = controller.runStage1({ userHint: 'pending' });
     controller.cancel();
