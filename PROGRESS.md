@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 3d0cd350bad91ac499580d411017a20378f36b22
-- Updated (UTC): 2026-12-26T14:32:56.277Z
-- Latest commit: feat(v2): add V2 Studio entry navigation and render
+- Main HEAD: 38ae0864b68144464224b5d261ccdfcf540e272c
+- Updated (UTC): 2026-12-26T14:33:52.495Z
+- Latest commit: chore(status): refresh project status [skip ci]
 
 Last 5 commits on main:
+- 38ae086 — chore(status): refresh project status [skip ci]
+- d7e98df — revert: restore App.tsx after misdirected V2 shell edit
+- 5c3193c — chore(status): refresh project status [skip ci]
+- 6e8bf7b — chore(progress): update auto markers [skip ci]
 - 3d0cd35 — feat(v2): add V2 Studio entry navigation and render
-- 5ddf8ea — chore(status): refresh project status [skip ci]
-- 812e315 — chore(status): refresh project status [skip ci]
-- 5807f9b — chore(progress): update auto markers [skip ci]
-- bdd773f — ci: run zero-token V2 orchestrator smoke (#292)
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
