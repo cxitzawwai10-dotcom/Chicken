@@ -17,7 +17,8 @@ export interface V2StandaloneControllerOptions {
   ownerUid: string;
   projectId: string;
   repo: StorageRepository;
-  byok?: StudioByokContext | null;\n  getByok?: () => StudioByokContext | null;
+  byok?: StudioByokContext | null;
+  getByok?: () => StudioByokContext | null;
   getActiveProjectId: () => string | null;
   onProjectUpdated: (project: NovelProject) => void;
   onState?: (state: V2StandaloneControllerState) => void;
@@ -38,7 +39,24 @@ const safeReason = (reason: string): string => {
   return 'provider_fallback';
 };
 
-export function getNextChapterToRun(project: NovelProject | null): number | null {\n  const pipeline = project?.v2Pipeline;\n  if (pipeline?.mode !== 'standalone' || !pipeline.stage2ApprovedHash) return null;\n  const total = pipeline.targetChapters ?? 0;\n  for (let chapter = 1; chapter <= total; chapter += 1) {\n    const current = pipeline.chapters.find((item) => item.chapter_number === chapter);\n    if (!current || current.status !== 'completed' || current.stale) {\n      if (chapter > 1) {\n        const previous = pipeline.chapters.find((item) => item.chapter_number === chapter - 1);\n        if (!previous || previous.status !== 'completed' || previous.stale) return null;\n      }\n      return chapter;\n    }\n  }\n  return null;\n}\n\nexport class V2StandaloneController {
+export function getNextChapterToRun(project: NovelProject | null): number | null {
+  const pipeline = project?.v2Pipeline;
+  if (pipeline?.mode !== 'standalone' || !pipeline.stage2ApprovedHash) return null;
+  const total = pipeline.targetChapters ?? 0;
+  for (let chapter = 1; chapter <= total; chapter += 1) {
+    const current = pipeline.chapters.find((item) => item.chapter_number === chapter);
+    if (!current || current.status !== 'completed' || current.stale) {
+      if (chapter > 1) {
+        const previous = pipeline.chapters.find((item) => item.chapter_number === chapter - 1);
+        if (!previous || previous.status !== 'completed' || previous.stale) return null;
+      }
+      return chapter;
+    }
+  }
+  return null;
+}
+
+export class V2StandaloneController {
   private abortController: AbortController | null = null;
   private generation = 0;
   private rotationCount = 0;
@@ -118,6 +136,7 @@ export function getNextChapterToRun(project: NovelProject | null): number | null
     return project;
   }
   private runnerOptions(signal: AbortSignal) {
-    const byok = this.options.getByok?.() ?? this.options.byok ?? undefined;\n    return { ownerUid: this.options.ownerUid, projectId: this.options.projectId, repo: this.options.repo, byok, signal };
+    const byok = this.options.getByok?.() ?? this.options.byok ?? undefined;
+    return { ownerUid: this.options.ownerUid, projectId: this.options.projectId, repo: this.options.repo, byok, signal };
   }
 }
