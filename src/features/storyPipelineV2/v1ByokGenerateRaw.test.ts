@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiKeyPoolManager } from '../../core/ai/apiKeyPoolManager';
+import type { PublicApiKeyMetadata } from '../../core/apiManager';
 import { DirectAiClient, type DirectAiGenerateRequest } from '../../core/ai/DirectAiClient';
 import { AiClientError } from '../../core/ai/errors';
 import type { AiGenerationResult, ClientGenerationExecutionContext } from '../../core/ai/types';
@@ -245,7 +246,7 @@ test('S1-S5 policy OFF preserves the existing raw adapter request and pool', asy
   assert.equal(byok.s1S5CallBudget, undefined);
 });
 
-test('S1-S5 policy ON replaces a non-fail-fast pool and applies S1 request limits', async () => {
+test('S1-S5 policy ON retains a failover-enabled pool and applies S1 request limits', async () => {
   const byok = makeByok();
   byok.s1S5Policy = true;
   byok.s1S5Stage = 1;
@@ -264,8 +265,104 @@ test('S1-S5 policy ON replaces a non-fail-fast pool and applies S1 request limit
   assert.equal(receivedRequest?.hardDeadlineMs, 180_000);
   assert.match(receivedRequest?.operationLabel ?? '', /Stage 1.*S1/);
   assert.equal(receivedContext?.keyId, 'key_v2_adapter_test');
-  assert.equal((byok.poolManager as unknown as { failFast?: boolean }).failFast, true);
+  assert.equal((byok.poolManager as unknown as { failFast?: boolean }).failFast, false);
+  assert.equal(byok.s1S5FailoverPolicy, true);
   assert.equal(byok.s1S5CallBudget?.used, 1);
+});
+
+
+function makeTwoKeyS1S5Byok(): StudioByokContext {
+  const byok = makeByok();
+  byok.poolManager = undefined;
+  byok.keyId = 'key_v2_failover_1';
+  byok.keyName = 'Key 1';
+  byok.s1S5Policy = true;
+  byok.s1S5Stage = 2;
+  byok.poolKeys = [1, 2].map((number): PublicApiKeyMetadata => ({
+    keyId: `key_v2_failover_${number}`,
+    userId: 'owner_v2_failover_test',
+    provider: 'Gemini',
+    providerLabel: null,
+    label: `Key ${number}`,
+    maskedApiKey: '••••test',
+    apiBaseUrl: null,
+    createdAt: `2026-01-0${number}T00:00:00.000Z`,
+    updatedAt: `2026-01-0${number}T00:00:00.000Z`,
+    lastTestedAt: null,
+    connectionStatus: 'connected',
+  }));
+  return byok;
+}
+
+test('App V2 S1-S5 rotates Key 1 to Key 2 after insufficient credits', async () => {
+  const byok = makeTwoKeyS1S5Byok();
+  const attemptedKeys: string[] = [];
+  const client = mockClient(async (_request, context) => {
+    attemptedKeys.push(context.keyId);
+    if (context.keyId === 'key_v2_failover_1') {
+      throw new AiClientError({
+        code: 'INSUFFICIENT_CREDITS',
+        statusCode: 402,
+        httpStatus: 402,
+        provider: 'Gemini',
+        retryable: false,
+        message: 'Key 1 has insufficient credits',
+      });
+    }
+    return makeResult('Key 2 succeeded');
+  });
+
+  assert.equal(await createV1ByokGenerateRaw(byok, client)('S1-S5 failover prompt'), 'Key 2 succeeded');
+  assert.deepEqual(attemptedKeys, ['key_v2_failover_1', 'key_v2_failover_2']);
+  assert.equal(byok.s1S5CallBudget?.used, 2);
+});
+
+test('App V2 S1-S5 rotates Key 1 to Key 2 after HTTP 429', async () => {
+  const byok = makeTwoKeyS1S5Byok();
+  const attemptedKeys: string[] = [];
+  const client = mockClient(async (_request, context) => {
+    attemptedKeys.push(context.keyId);
+    if (context.keyId === 'key_v2_failover_1') {
+      throw new AiClientError({
+        code: 'PROVIDER_RATE_LIMITED',
+        statusCode: 429,
+        httpStatus: 429,
+        provider: 'Gemini',
+        retryable: true,
+        message: 'Key 1 rate limited',
+      });
+    }
+    return makeResult('Key 2 succeeded after 429');
+  });
+
+  assert.equal(await createV1ByokGenerateRaw(byok, client)('S1-S5 429 prompt'), 'Key 2 succeeded after 429');
+  assert.deepEqual(attemptedKeys, ['key_v2_failover_1', 'key_v2_failover_2']);
+  assert.equal(byok.s1S5CallBudget?.used, 2);
+});
+
+test('App V2 S1-S5 retries a transient failure proven to occur before dispatch', async () => {
+  const byok = makeTwoKeyS1S5Byok();
+  const attemptedKeys: string[] = [];
+  const client = mockClient(async (_request, context) => {
+    attemptedKeys.push(context.keyId);
+    if (attemptedKeys.length === 1) {
+      const error = new AiClientError({
+        code: 'PROVIDER_UNAVAILABLE',
+        statusCode: 502,
+        httpStatus: 502,
+        provider: 'Gemini',
+        retryable: true,
+        message: 'Transient connection failure before dispatch',
+      });
+      Object.defineProperty(error, 'requestDispatched', { value: false });
+      throw error;
+    }
+    return makeResult('Recovered after safe retry');
+  });
+
+  assert.equal(await createV1ByokGenerateRaw(byok, client)('S1-S5 transient prompt'), 'Recovered after safe retry');
+  assert.deepEqual(attemptedKeys, ['key_v2_failover_1', 'key_v2_failover_1']);
+  assert.equal(byok.s1S5CallBudget?.used, 2);
 });
 
 for (const stage of [2, 3, 4, 5] as const) {
