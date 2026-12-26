@@ -325,16 +325,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: cf68f836ef7052957bc746a61416663296c72f7b
-- Updated (UTC): 2026-12-26T01:25:29.514Z
-- Latest commit: chore(status): refresh project status [skip ci]
+- Main HEAD: 0dc544e05a2fd85f43752e795eee5948cb25beab
+- Updated (UTC): 2026-12-26T03:01:10.687Z
+- Latest commit: Merge pull request #283 from cxitzawwai10-dotcom/chore/v2-stage5-only-e2e
 
 Last 5 commits on main:
-- cf68f83 — chore(status): refresh project status [skip ci]
-- acdc63f — feat(p5.3): deterministic Stage 5 frame-state normalization (#282)
-- f404405 — chore(progress): update auto markers [skip ci]
-- 92cfe95 — chore(status): refresh project status [skip ci]
-- fa565d4 — chore(progress): update auto markers [skip ci]
+- 0dc544e — Merge pull request #283 from cxitzawwai10-dotcom/chore/v2-stage5-only-e2e
+- 7dcf4e3 — chore(status): refresh project status [skip ci]
+- 380567c — chore(progress): update auto markers [skip ci]
+- 5d33cbd — chore(progress): update auto markers [skip ci]
+- 6048dbd — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
