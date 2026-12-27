@@ -24,24 +24,26 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
       await route.abort();
       return;
     }
-    if (requestUrl.pathname === '/tests/ui-smoke/harness.html') {
+    if (requestUrl.pathname === '/tests/ui-smoke/harness.html' && requestUrl.searchParams.has('html-proxy')) {
       const response = await route.fetch();
-      const html = await response.text();
-      const chaptersProperty = /(^[ \t]*)chapters: \[\],(?=\r?\n[ \t]*warnings:)/m;
-      const patchedHtml = html.replace(chaptersProperty, (_match, indent: string) => [
-        `${indent}chapters: [{`,
-        `${indent}  chapter_number: 1,`,
-        `${indent}  status: 'completed',`,
-        `${indent}  stale: false,`,
-        `${indent}  stage3: { beats: [] },`,
-        `${indent}  stage4: { scenes: [] },`,
-        `${indent}  stage5: { shots: [] },`,
-        `${indent}  shots: [],`,
-        `${indent}],`,
-      ].join('\n'));
-      expect(patchedHtml).not.toBe(html);
-      await route.fulfill({ response, body: patchedHtml });
+      const moduleSource = await response.text();
+      const chaptersProperty = /\bchapters:\s*\[\s*\],(?=\s*warnings:)/m;
+      const chapterFixture = [
+        'chapters: [{',
+        '  chapter_number: 1,',
+        "  status: 'completed',",
+        '  stale: false,',
+        '  stage3: { beats: [] },',
+        '  stage4: { scenes: [] },',
+        '  stage5: { shots: [] },',
+        '  shots: [],',
+        '}],',
+      ].join('\n');
+      const patchedModule = moduleSource.replace(chaptersProperty, chapterFixture);
+      expect(patchedModule).not.toBe(moduleSource);
+      await route.fulfill({ response, body: patchedModule });
       return;
+    }
     }
     await route.continue();
   });
