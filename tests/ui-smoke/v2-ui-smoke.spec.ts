@@ -27,7 +27,7 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
     if (requestUrl.pathname === '/tests/ui-smoke/harness.html') {
       const response = await route.fetch();
       const html = await response.text();
-      const chaptersProperty = /(^[ \\t]*)chapters: \\[\\],(?=\\r?\\n[ \\t]*warnings:)/m;
+      const chaptersProperty = /(^[ \t]*)chapters: \[\],(?=\r?\n[ \t]*warnings:)/m;
       const patchedHtml = html.replace(chaptersProperty, (_match, indent: string) => [
         `${indent}chapters: [{`,
         `${indent}  chapter_number: 1,`,
@@ -38,7 +38,7 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
         `${indent}  stage5: { shots: [] },`,
         `${indent}  shots: [],`,
         `${indent}],`,
-      ].join('\\n'));
+      ].join('\n'));
       expect(patchedHtml).not.toBe(html);
       await route.fulfill({ response, body: patchedHtml });
       return;
