@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-27T16:37:11.666Z
-- **Current main commit:** [38901959d2a4](https://github.com/cxitzawwai10-dotcom/Chicken/commit/38901959d2a49ef1804b1260b4b107be761d511d)
+- **Last updated (UTC):** 2026-12-27T16:44:33.650Z
+- **Current main commit:** [38a3326a31aa](https://github.com/cxitzawwai10-dotcom/Chicken/commit/38a3326a31aa3e80dcaf9f9cf9b7e35b39297d9c)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#303](https://github.com/cxitzawwai10-dotcom/Chicken/pull/303) | style(v2): polish Studio UI visuals |
 | [#301](https://github.com/cxitzawwai10-dotcom/Chicken/pull/301) | test(ui): add isolated full App-shell and V2 UI smoke |
 | [#300](https://github.com/cxitzawwai10-dotcom/Chicken/pull/300) | feat(v2): add in-component stage tabs with locked read-only views |
 | [#299](https://github.com/cxitzawwai10-dotcom/Chicken/pull/299) | test(v2): add Chromium-only V2 UI smoke CI |
 | [#298](https://github.com/cxitzawwai10-dotcom/Chicken/pull/298) | fix(api): persist Custom model on first key save |
-| [#297](https://github.com/cxitzawwai10-dotcom/Chicken/pull/297) | fix(v2): correct standalone mobile UI bugs |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#303](https://github.com/cxitzawwai10-dotcom/Chicken/pull/303) | style(v2): polish Studio UI visuals | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52138410466) |
 | [#302](https://github.com/cxitzawwai10-dotcom/Chicken/pull/302) | ci(ui-smoke): add dispatch-only Telegram MP4 delivery | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52130038601) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
