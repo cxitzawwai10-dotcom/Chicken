@@ -240,7 +240,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       {copyFeedback && <p role="status" aria-live="polite" className="text-xs text-emerald-300">{copyFeedback}</p>}\n      <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
         <h2 className="font-semibold text-white">Run telemetry</h2>
         <p className="break-words text-xs text-slate-300" data-testid="standalone-call-budget">{(controllerState.callBudget ?? pipeline?.callBudget) ? `${(controllerState.callBudget ?? pipeline?.callBudget)?.used}/${(controllerState.callBudget ?? pipeline?.callBudget)?.limit} used · ${(controllerState.callBudget ?? pipeline?.callBudget)?.remaining} remaining` : 'No call budget recorded.'}</p>
-        {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel === item.toLabel ? item.fromLabel : `${item.fromLabel} → ${item.toLabel}`} · {item.reason} · S{item.stage ?? '?'}</p>)}
+        {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel === item.toLabel ? `${item.fromLabel} (${item.reason})` : `${item.fromLabel} → ${item.toLabel} · ${item.reason}`} · S{item.stage ?? '?'}</p>)}
         {controllerState.error && <p role="alert" className="break-words text-sm text-red-300">{controllerState.error}</p>}
       </StudioCard>
     </div>
