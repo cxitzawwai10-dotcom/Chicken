@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>V2 UI Smoke Harness</title>
+  </head>
+  <body class="bg-[#120B08] text-[#F7EFE2]">
+    <div id="root"></div>
+    <script type="module">
+      import React from 'react';
+      import { createRoot } from 'react-dom/client';
+      import '/src/index.css';
+      import { V2StandaloneWorkspace } from '@/src/features/storyPipelineV2/V2StandaloneWorkspace';
+      import { WorkflowLiveControlBar } from '@/src/components/WorkflowLiveControlBar';
+      import { workflowLiveStore } from '@/src/core/ai/apiKeyPoolManager';
+
+      // In-memory StorageRepository test double. Its interface-compatible backend
+      // label is never connected to IndexedDB or SQLCipher.
+      class MemoryStorageRepository {
+        readonlyBackend = 'indexeddb';
+        projects = new Map();
+
+        get backend() { return this.readonlyBackend; }
+        async getWorkspaceState() { return null; }
+        async saveWorkspaceState(record) { return record; }
+        async listProjects() { return [...this.projects.values()]; }
+        async getProject(_ownerUid, projectId) { return this.projects.get(projectId) ?? null; }
+        async saveProjectAtomic(_ownerUid, project) {
+          this.projects.set(project.project.project_id, project);
+          return project;
+        }
+        async deleteProject(_ownerUid, projectId) { return this.projects.delete(projectId); }
+        async getProjectChapters() { return []; }
+        async saveChapterPartAtomic(_ownerUid, _projectId, _chapterId, part) { return part; }
+        async getProjectScenesAndShots() { return { scenes: [], shots: [] }; }
+        async saveCheckpoint(record) { return record; }
+        async getLatestCheckpoint() { return null; }
+        async listCheckpoints() { return []; }
+        async saveRevisionSnapshot(record) { return record; }
+        async listRevisionSnapshots() { return []; }
+        async getAnimationReferenceLibrary() { return null; }
+        async saveAnimationReferenceLibrary(ownerUid, library) {
+          return { owner_uid: ownerUid, library, updated_at: '2026-12-27T00:00:00.000Z' };
+        }
+        async createBackup() {
+          return {
+            backup_id: 'ui-smoke-backup',
+            owner_uid: 'ui-smoke-owner',
+            label: 'UI smoke',
+            projects_count: this.projects.size,
+            size_bytes: 0,
+            sha256_digest: '',
+            fnv1a_compat_digest: '',
+            created_at: '2026-12-27T00:00:00.000Z',
+          };
+        }
+        async listBackups() { return []; }
+        async exportBackupPackage() {
+          return { schema_version: '1.0', manifest: null, payload: { active_project_id: null, projects: [] } };
+        }
+        async restoreBackup() {
+          return { restored: false, pre_restore_backup_id: null, active_project_id: null, projects_count: 0 };
+        }
+        async appendTelemetryEvent() {}
+        async listTelemetryEvents() { return []; }
+        async getStorageStats(ownerUid) {
+          return {
+            backend: this.backend,
+            owner_uid: ownerUid,
+            projects_count: this.projects.size,
+            chapters_count: 0,
+            parts_count: 0,
+            scenes_count: 0,
+            shots_count: 0,
+            checkpoints_count: 0,
+            backups_count: 0,
+            backups_bytes: 0,
+            has_animation_references: false,
+          };
+        }
+        async close() {}
+      }
+
+      const state = new URLSearchParams(window.location.search).get('state') ?? 's1-empty';
+      const ownerUid = 'ui-smoke-owner';
+      const projectId = 'ui-smoke-project';
+      const stage1 = {
+        title: 'The Lantern at Dawn',
+        genre_tone: 'Mystery / Hopeful drama',
+        setting: 'A quiet riverside town',
+        hook: 'A lantern appears at the locked family archive',
+        premise: 'Two siblings discover a letter that changes their understanding of home.',
+        stakes: 'Their reconciliation depends on preserving the truth.',
+      };
+
+      function makeFixtureProject(withStage2) {
+        return {
+          schema_version: '1.0',
+          project: { project_id: projectId, title: stage1.title },
+          v2Pipeline: {
+            schema_version: 1,
+            status: 'completed',
+            mode: 'standalone',
+            stage1,
+            stage1ApprovedHash: 'fixture-stage1-approved-hash',
+            ...(withStage2 ? {
+              stage2: {
+                ending_direction: 'The siblings choose to protect the family archive together.',
+                characters: [{ id: 'CHAR-01', name: 'Maya' }, { id: 'CHAR-02', name: 'Aung' }],
+                locations: [{ id: 'LOC-01', name: 'Riverside archive' }],
+                world_rule: ['The brass lantern is passed down through the family.'],
+                chapters: [{ ch: 1, title: 'The Hidden Letter', summary: 'The siblings uncover a family secret.' }],
+              },
+            } : {}),
+            targetChapters: 2,
+            visualStyleId: 'realistic_film',
+            chapters: [],
+            warnings: [],
+            checkpoint: {},
+            updated_at: '2026-12-27T00:00:00.000Z',
+          },
+        };
+      }
+
+      const repository = new MemoryStorageRepository();
+      const project = state === 's1-empty' || state === 'http-404'
+        ? null
+        : makeFixtureProject(state === 's2-ready');
+      if (project) repository.projects.set(projectId, project);
+
+      workflowLiveStore.resetIdle();
+      if (state === 'http-404') {
+        workflowLiveStore.patch({
+          http400Error: {
+            httpStatus: 404,
+            code: 'HTTP_NOT_FOUND',
+            provider: 'Custom',
+            summary: 'The requested model route was not found.',
+            possibleCause: 'The configured endpoint path or model identifier does not exist.',
+            suggestedFix: 'Verify the API base URL and model identifier before retrying.',
+            rawDetails: 'HTTP 404: deterministic V2 UI smoke fixture.',
+          },
+        });
+      }
+
+      const root = createRoot(document.getElementById('root'));
+      root.render(React.createElement('main', { className: 'min-h-screen w-full min-w-0' },
+        React.createElement(V2StandaloneWorkspace, {
+          project,
+          ownerUid,
+          byok: null,
+          repo: repository,
+          onProjectUpdated: (updated) => repository.projects.set(projectId, updated),
+          getActiveProjectId: () => project?.project?.project_id ?? null,
+          isRunLocked: false,
+        }),
+        React.createElement(WorkflowLiveControlBar, { isBusy: false }),
+      ));
+      document.documentElement.dataset.uiSmokeReady = 'true';
+    </script>
+  </body>
+</html>
