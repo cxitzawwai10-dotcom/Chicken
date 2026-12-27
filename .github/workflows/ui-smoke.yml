@@ -101,6 +101,18 @@ jobs:
             bunx playwright install ffmpeg
           fi
 
+      - name: Install Noto core fonts and verify Myanmar fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes fonts-noto-core
+          fc-match :lang=my | tee "$RUNNER_TEMP/myanmar-font-match.txt"
+          if ! grep -qi 'Myanmar' "$RUNNER_TEMP/myanmar-font-match.txt"; then
+            echo "::error::fc-match :lang=my did not resolve to a Myanmar font."
+            exit 1
+          fi
+
       - name: Run App-shell and V2 UI smoke at 360x800
         shell: bash
         run: |
