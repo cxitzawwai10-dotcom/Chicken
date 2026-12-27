@@ -6,6 +6,7 @@ import type { Stage3ChapterBeatsInput } from '../../core/stage3ChapterBeatsEngin
 import type { Stage4ChapterBlueprintInput } from '../../core/stage4ChapterBlueprintEngine';
 import type { Stage5SceneInputs } from '../../core/stage5ShotPromptEngine';
 import { mapV2Stage5ShotToThreeBoxes } from './stage5ThreeBoxAdapter';
+import { STUDIO_PALETTE } from '../../core/uiTokens';
 
 export type PipelineV2Stage = 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5';
 export type PipelineV2StageInput =
@@ -71,21 +72,21 @@ const panelStyle = {
   boxSizing: 'border-box' as const,
 };
 const cardStyle = {
-  border: '1px solid var(--border, #374151)',
+  border: `1px solid var(--border, ${STUDIO_PALETTE.borderControl})`,
   borderRadius: 12,
   padding: 12,
   marginTop: 12,
-  background: 'var(--card, #111827)',
+  background: `var(--card, ${STUDIO_PALETTE.bgSurface})`,
 };
 const mutedStyle = { color: 'var(--muted, #9ca3af)', fontSize: 13 };
 const fieldStyle = { margin: '10px 0', overflowWrap: 'anywhere' as const };
 const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700 as const, color: 'var(--muted, #9ca3af)', marginBottom: 4 };
 const valueStyle = { whiteSpace: 'pre-wrap' as const, overflowWrap: 'anywhere' as const, lineHeight: 1.5, fontSize: 14 };
 const buttonStyle = {
-  border: '1px solid var(--border, #4b5563)',
+  border: `1px solid var(--border, ${STUDIO_PALETTE.borderControl})`,
   borderRadius: 8,
   padding: '8px 12px',
-  background: 'var(--button, #1f2937)',
+  background: `var(--button, ${STUDIO_PALETTE.bgInteractive})`,
   color: 'inherit',
   fontSize: 13,
   cursor: 'pointer',
@@ -233,7 +234,7 @@ function Stage4View({ result }: { result: Stage4ChapterBlueprint }) {
           <Field label="sourceBeatIds" value={scene.sourceBeatIds} />
           <h5>Dialogue</h5>
           {scene.dialogue.map((line, index) => (
-            <div key={`${scene.id}-dialogue-${index}`} style={{ borderLeft: '2px solid var(--border, #4b5563)', paddingLeft: 10 }}>
+            <div key={`${scene.id}-dialogue-${index}`} style={{ borderLeft: `2px solid var(--border, ${STUDIO_PALETTE.borderControl})`, paddingLeft: 10 }}>
               <Field label="speakerId" value={line.speakerId} />
               <Field label="line" value={line.line} />
               <Field label="tone" value={line.tone} />
@@ -263,7 +264,7 @@ function Stage5View({ result }: { result: Stage5ChapterShots }) {
             <Field label="action" value={shot.action} />
             <h5>Structured dialogue</h5>
             {shot.dialogue.map((line, index) => (
-              <div key={`${shot.shotId}-dialogue-${index}`} style={{ borderLeft: '2px solid var(--border, #4b5563)', paddingLeft: 10 }}>
+              <div key={`${shot.shotId}-dialogue-${index}`} style={{ borderLeft: `2px solid var(--border, ${STUDIO_PALETTE.borderControl})`, paddingLeft: 10 }}>
                 <Field label="speakerId" value={line.speakerId} />
                 <Field label="line" value={line.line} />
                 <Field label="tone" value={line.tone} />
@@ -449,7 +450,7 @@ export function StoryPipelineV2Panel({
             placeholder="Paste the complete input object required by the selected stage."
             rows={7}
             disabled={running}
-            style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 10, borderRadius: 8, border: '1px solid var(--border, #4b5563)', background: 'var(--input, #030712)', color: 'inherit', fontFamily: 'monospace', fontSize: 12 }}
+            style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 10, borderRadius: 8, border: `1px solid var(--border, ${STUDIO_PALETTE.borderControl})`, background: `var(--input, ${STUDIO_PALETTE.bgWell})`, color: 'inherit', fontFamily: 'monospace', fontSize: 12 }}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
             <button type="button" style={buttonStyle} onClick={cancelSelectedStage} disabled={!running && !activeRunRef.current}>Cancel</button>
@@ -469,7 +470,7 @@ export function StoryPipelineV2Panel({
           onChange={(event) => setJsonInput(event.target.value)}
           placeholder='{"stage1": {...}, "stage2": {...}}'
           rows={8}
-          style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 10, borderRadius: 8, border: '1px solid var(--border, #4b5563)', background: 'var(--input, #030712)', color: 'inherit', fontFamily: 'monospace', fontSize: 12 }}
+          style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 10, borderRadius: 8, border: `1px solid var(--border, ${STUDIO_PALETTE.borderControl})`, background: `var(--input, ${STUDIO_PALETTE.bgWell})`, color: 'inherit', fontFamily: 'monospace', fontSize: 12 }}
         />
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
           <button type="button" style={buttonStyle} onClick={loadJson} disabled={!jsonInput.trim()}>Load JSON</button>

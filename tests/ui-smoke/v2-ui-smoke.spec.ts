@@ -76,7 +76,7 @@ async function assertAllStageTabs(page: Page, gate1Approved: boolean): Promise<v
     await expect(tabButton).toBeEnabled();
     await tabButton.click();
     await expect(page.getByTestId(panel)).toBeVisible();
-    await expect(page.getByTestId('v2-active-cancel')).toBeVisible();
+    await expect(page.getByTestId('v2-active-cancel')).not.toBeVisible();
     await assertMobileLayout(page);
   };
 
@@ -94,7 +94,8 @@ async function assertAllStageTabs(page: Page, gate1Approved: boolean): Promise<v
   }
 
   await visit('Chapters', 'v2-tab-panel-chapters');
-  await expect(page.getByText('GATE 2 REQUIRED', { exact: true })).toBeVisible();
+  const chaptersGateLabel = gate1Approved ? 'GATE 2 REQUIRED' : 'GATE 1 REQUIRED';
+  await expect(page.getByText(chaptersGateLabel, { exact: true })).toBeVisible();
   await expect(page.getByTestId('v2-lock-notice-chapters')).toBeVisible();
   const jumpLabel = gate1Approved ? 'Go to S2' : 'Go to S1';
   await expect(page.getByRole('button', { name: jumpLabel })).toBeVisible();

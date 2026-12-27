@@ -5880,7 +5880,13 @@ const executeNativePipeline = async (
             />
           </div>
           {plotReaderContent && plotReaderContent.text && (
-            <Suspense fallback={null}>
+            <Suspense
+              fallback={
+                <div role="status" aria-live="polite" className="flex min-h-[96px] items-center justify-center rounded-xl border border-[#E8C88A]/[0.12] bg-[#130C08] px-4 py-5 text-xs text-[#C8B9A6]">
+                  Loading reader…
+                </div>
+              }
+            >
               <BurmesePlotReader
                 key={`${plotReaderContent.projectId}:${plotReaderContent.targetId}:${plotReaderContent.text}`}
                 ownerId={plotReaderContent.ownerId}
@@ -6017,7 +6023,13 @@ const executeNativePipeline = async (
                   }`
             }
           >
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div role="status" aria-live="polite" className="flex min-h-[120px] items-center justify-center rounded-xl border border-[#E8C88A]/[0.12] bg-[#130C08] px-4 py-5 text-xs text-[#C8B9A6]">
+                Loading studio view…
+              </div>
+            }
+          >
           {section === 'v2_preview' && (
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
               <StoryPipelineV2Panel
