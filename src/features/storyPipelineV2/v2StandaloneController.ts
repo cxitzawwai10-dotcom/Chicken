@@ -160,11 +160,12 @@ export class V2StandaloneController {
     return this.execute((signal, dependencies) => (this.options.operations?.runChapter ?? runV2StandaloneChapter)(this.runnerOptions(signal), chapter, { forceRegen }, dependencies));
   }
   cancel(): void {
+    const wasRunning = this.state.running || this.abortController !== null;
     this.generation += 1;
     this.abortController?.abort();
     this.abortController = null;
     this.emit({ running: false });
-    this.options.onRunningChange?.(false);
+    if (wasRunning) this.options.onRunningChange?.(false);
   }
   async reload(): Promise<NovelProject | null> {
     const project = await this.options.repo.getProject(this.options.ownerUid, this.options.projectId);
