@@ -46,7 +46,7 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
   });
   await expect(page.locator('html')).toHaveAttribute('data-ui-smoke-ready', 'true');
   await expect(page.getByTestId('v2-standalone-workspace')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Generate Idea with AI' })).toBeDisabled();
+  if (state !== 's3-complete') await expect(page.getByRole('button', { name: 'Generate Idea with AI' })).toBeDisabled();
   return externalRequests;
 }
 
@@ -168,6 +168,72 @@ test('S2 ready — Gate 2 required; completion is not shown while pending', asyn
   await page.getByRole('tab', { name: 'S2' }).click();
   await expect(page.getByLabel('Optional ending hint')).toHaveValue('Unsaved S2 draft');
   await assertMobileLayout(page);
+  expect(externalRequests).toEqual([]);
+});
+
+test('Completed Ch1 — expanded S3/S4/S5, Three-Box copy, Run Ch2, Regen warning, and safe rotation', async ({ page }) => {
+  const externalRequests = await openHarness(page, 's3-complete');
+  await expect(page.getByText('GATE 1 APPROVED')).toBeVisible();
+  await page.getByRole('tab', { name: 'S2' }).click();
+  await expect(page.getByText('GATE 2 APPROVED')).toBeVisible();
+  await page.getByRole('tab', { name: 'Chapters' }).click();
+  await expect(page.getByText('GATE 2 UNLOCKED')).toBeVisible();
+  await expect(page.getByText('COMPLETED', { exact: true })).toBeVisible();
+  await page.getByText('View S3 beats and S4 scenes / dialogue').click();
+  await expect(page.getByText('Maya discovers the hidden letter.')).toBeVisible();
+  await expect(page.getByText('The Riverside Archive')).toBeVisible();
+  await expect(page.getByText('Shot 1')).toBeVisible();
+  await expect(page.getByText('Maya opens the brass archive door.')).toBeVisible();
+  await expect(page.getByText('Aung holds the letter beneath the lantern.')).toBeVisible();
+  await expect(page.getByText('A slow dolly reveals both siblings standing together.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy Box 1' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Copy Box 2' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Copy Box 3' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Run Ch 2' })).toBeEnabled();
+
+  await page.evaluate(() => {
+    (window as Window & { __uiSmokeClipboardWrites?: string[] }).__uiSmokeClipboardWrites = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (value: string) => {
+        (window as Window & { __uiSmokeClipboardWrites?: string[] }).__uiSmokeClipboardWrites?.push(value);
+      } },
+    });
+  });
+  await page.getByRole('button', { name: 'Copy Box 1' }).click();
+  await page.getByRole('button', { name: 'Copy Box 2' }).click();
+  await page.getByRole('button', { name: 'Copy Box 3' }).click();
+  const copiedBoxes = await page.evaluate(() => (window as Window & { __uiSmokeClipboardWrites?: string[] }).__uiSmokeClipboardWrites ?? []);
+  expect(copiedBoxes).toEqual([
+    'Maya opens the brass archive door.',
+    'Aung holds the letter beneath the lantern.',
+    'A slow dolly reveals both siblings standing together.',
+  ]);
+  await captureViewportScreenshot(page, 's3-complete-ch1-three-boxes.png');
+
+  await page.getByRole('button', { name: 'Force Regen Ch 1' }).click();
+  await expect(page.getByRole('alert')).toContainText('This will mark all later chapters stale.');
+  await captureViewportScreenshot(page, 's3-force-regen-ch1-warning.png');
+
+  await page.getByRole('tab', { name: 'Info' }).click();
+  await expect(page.getByTestId('v2-key-rotation-row')).toContainText('Key 1 → Key 2');
+  await expect(page.getByTestId('v2-key-rotation-row')).toContainText('Rotation #1');
+  await captureViewportScreenshot(page, 'v2-key-rotation-badge.png');
+  await assertMobileLayout(page);
+  expect(externalRequests).toEqual([]);
+});
+
+test('Busy V2 run — stage progress visible, Cancel active, Legacy toggle locked', async ({ page }) => {
+  const externalRequests = await openHarness(page, 'busy');
+  await page.getByRole('button', { name: 'Save Manual Idea · 0 AI Calls' }).click();
+  const progress = page.getByTestId('v2-active-progress');
+  await expect(progress).toContainText('Running S1 · Manual save');
+  await expect(page.getByTestId('v2-active-cancel')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toBeDisabled();
+  await captureViewportScreenshot(page, 'v2-busy-progress-cancel-legacy-locked.png');
+  await page.getByTestId('v2-active-cancel').click();
+  await expect(progress).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toBeEnabled();
   expect(externalRequests).toEqual([]);
 });
 
@@ -324,15 +390,28 @@ test('Full App shell — retained screens and utilities at 360x800; no external 
   })).toBeVisible();
   await assertAppShellScreen(page, diagnostics, 'app-shell-settings-updater.png');
 
-  // API Manager is backed by an empty in-memory KeyVault; no secret is seeded or entered.
+  // API Manager uses an empty Browser Preview vault; do not seed or enter a secret.
   await openProfileUtility(page, 'API Manager');
   await expect(page.getByTestId('api-manager-saved-keys-empty')).toContainText('No saved API keys yet');
   await expect(page.getByTestId('api-manager-saved-keys-empty')).toContainText('0 saved');
+  await expect(page.getByTestId('api-manager-test-conn-btn')).toBeVisible();
+  await expect(page.getByTestId('api-manager-save-api-btn')).toBeVisible();
+  await expect(page.getByTestId('api-manager-key-input')).toBeVisible();
+  await expect(page.getByTestId('api-manager-discovery-status')).toBeVisible();
   const passwordValues = await page.locator('input[type="password"]').evaluateAll((nodes) =>
     nodes.map((node) => (node as HTMLInputElement).value),
   );
   expect(passwordValues.every((value) => value.length === 0)).toBe(true);
   await assertAppShellScreen(page, diagnostics, 'app-shell-api-manager.png');
+  await page.getByTestId('api-manager-key-input').evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    window.scrollBy(0, rect.top - 100);
+  });
+  await expect(page.getByTestId('api-manager-key-input')).toBeInViewport();
+  await expect(page.getByTestId('api-manager-discovery-status')).toBeInViewport();
+  await captureViewportScreenshot(page, 'app-shell-api-manager-lower-half.png');
+  // Delete is intentionally unavailable while the safe empty-vault fixture has no saved key.
+  await expect(page.locator('[data-testid^="api-key-delete-btn-"]')).toHaveCount(0);
 
   // Reset Demo modal is inspected but its destructive confirm action is never invoked.
   await page.getByTestId('header-profile-btn').click();
