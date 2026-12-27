@@ -542,10 +542,14 @@ export const ProjectLibraryPanel: React.FC<ProjectLibraryPanelProps> = ({
                         data-testid={`library-card-status-${card.projectId}`}
                         className="text-xs flex items-center gap-1.5 min-w-0 truncate"
                       >
-                        <span className={`font-medium shrink-0 ${statusColor}`}>
-                          {card.statusLabel}
-                        </span>
-                        <span aria-hidden="true" className="text-[#52525B]">·</span>
+                        {card.category !== 'SAVED' && (
+                          <>
+                            <span className={`font-medium shrink-0 ${statusColor}`}>
+                              {card.statusLabel}
+                            </span>
+                            <span aria-hidden="true" className="text-[#52525B]">·</span>
+                          </>
+                        )}
                         <span className="text-[#D4D4D8] truncate">{card.currentStageLabel}</span>
                       </p>
 
