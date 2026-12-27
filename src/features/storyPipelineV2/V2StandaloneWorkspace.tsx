@@ -158,6 +158,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       <div className="flex items-center justify-end" data-testid="v2-persistent-run-controls">
         <StudioButton variant="danger" size="sm" data-testid="v2-active-cancel" disabled={!busy} onClick={() => controller?.cancel()}>Cancel</StudioButton>
       </div>
+      {copyFeedback && <p data-testid="v2-copy-feedback" role="status" aria-live="polite" className="min-w-0 max-w-full break-words text-xs text-emerald-300">{copyFeedback}</p>}
 
       {activeTab === 's1' && (
         <div id="v2-tab-panel-s1" role="tabpanel" data-testid="v2-tab-panel-s1" className="min-w-0">
@@ -295,7 +296,6 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
               <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={chapters.length === 0} onClick={() => copy(chapters)}>Copy chapters</StudioButton>
               <StudioButton size="sm" variant="ghost" className="w-full sm:w-auto" disabled={busy || isRunLocked} onClick={() => controller && void controller.reload()}>Reload checkpoint</StudioButton>
             </div>
-            {copyFeedback && <p role="status" aria-live="polite" className="text-xs text-emerald-300">{copyFeedback}</p>}
           </StudioCard>
           <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
         <h2 className="font-semibold text-white">Run telemetry</h2>
