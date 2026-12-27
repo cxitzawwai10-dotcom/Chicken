@@ -40,3 +40,24 @@ test('workflow error banner has one explicit cause and suggestion label', () => 
   assert.equal(source.split('Possible cause:').length - 1, 1);
   assert.equal(source.split('Suggested fix:').length - 1, 1);
 });
+
+
+test('busy V2 runs expose an accessible active stage/progress label and retain Cancel', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const shell = readFileSync(new URL('./V2StudioShell.tsx', import.meta.url), 'utf8');
+  assert.equal(workspace.includes('data-testid="v2-active-progress"'), true);
+  assert.equal(workspace.includes('aria-live="polite"'), true);
+  assert.equal(workspace.includes('data-testid="v2-active-cancel"'), true);
+  assert.equal(workspace.includes('Running Chapter ${nextChapter} · S3–S5'), true);
+  assert.equal(shell.includes('disabled={isRunning}'), true);
+});
+
+test('key rotation UI pairs allowlisted Key N labels with Rotation #N and never renders key IDs', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.equal(workspace.includes('/^Key [1-9][0-9]*$/'), true);
+  assert.equal(workspace.includes('Rotation #${index + 1}'), true);
+  assert.equal(workspace.includes('data-testid="v2-key-rotation-row"'), true);
+  assert.equal(workspace.includes('item.keyId'), false);
+  assert.equal(workspace.includes('SECRET_KEY_ID'), false);
+  assert.equal(workspace.includes('RAW_API_KEY'), false);
+});
