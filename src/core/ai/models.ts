@@ -303,12 +303,20 @@ const DEFAULT_CUSTOM_MODEL: ModelDefinition = {
   },
 };
 
+export function normalizeCustomModelIdForSave(value: string | null | undefined): string | null {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed || trimmed === DEFAULT_CUSTOM_MODEL.modelId || !CUSTOM_MODEL_ID_REGEX.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function getProviderModelsCatalog(): Record<AiProviderId, ModelDefinition[]> {
   return {
     OpenAI: [...PROVIDER_MODEL_CATALOG.OpenAI],
     Gemini: [...PROVIDER_MODEL_CATALOG.Gemini],
     Claude: [...PROVIDER_MODEL_CATALOG.Claude],
-    Custom: [DEFAULT_CUSTOM_MODEL],
+    Custom: [],
   };
 }
 
@@ -407,11 +415,16 @@ export function resolveProviderModel(
   discoveredModels?: ModelDefinition[]
 ): ModelDefinition {
   const trimmed = typeof requestedModelId === 'string' ? requestedModelId.trim() : '';
-  if (!trimmed) {
-    return getDefaultModelForProvider(provider);
-  }
 
   if (provider === 'Custom') {
+    if (!trimmed || trimmed === DEFAULT_CUSTOM_MODEL.modelId) {
+      throw new AiClientError({
+        code: 'UNSUPPORTED_MODEL',
+        statusCode: 400,
+        provider,
+        message: 'Custom provider modelId is required. Enter a model ID or run Test Connection to discover available models.',
+      });
+    }
     if (!CUSTOM_MODEL_ID_REGEX.test(trimmed)) {
       throw new AiClientError({
         code: 'UNSUPPORTED_MODEL',
@@ -431,6 +444,10 @@ export function resolveProviderModel(
       modelId: trimmed,
       displayName: `Custom (${trimmed})`,
     };
+  }
+
+  if (!trimmed) {
+    return getDefaultModelForProvider(provider);
   }
 
   if (isRetiredOrDeprecatedModelId(trimmed)) {
