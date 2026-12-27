@@ -1532,7 +1532,7 @@ export const StoryInputPanel: React.FC<StoryInputPanelProps> = ({
                           </h3>
 
                           {synopsisText && (
-                            <p className="font-sans sm:font-serif text-[10.5px] sm:text-[13px] text-[#CECBC4] leading-[1.62] sm:leading-[1.65] tracking-[0.01em] whitespace-pre-line break-words">
+                            <p className="font-sans sm:font-serif text-[10.5px] sm:text-[13px] text-[#CECBC4] leading-[1.62] sm:leading-[1.65] whitespace-pre-line break-words">
                               {synopsisText}
                             </p>
                           )}
