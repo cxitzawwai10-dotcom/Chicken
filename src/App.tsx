@@ -267,6 +267,7 @@ import { BaganAtmosphereBackdrop } from './components/BaganAtmosphereBackdrop';
 import { type StudioSection } from './components/DashboardPanel';
 import { StoryPipelineV2Panel } from './features/storyPipelineV2/StoryPipelineV2Panel';
 import { V2StudioShell } from './features/storyPipelineV2/V2StudioShell';
+import { createV2StudioRunMutex } from './features/storyPipelineV2/v2StandaloneController';
 import { runV2S1S5Orchestration } from './features/storyPipelineV2/v2S1S5Orchestrator';
 import type { V2PipelineRecord } from './core/types';
 import type { ProcessCheckpointRecord } from './core/storage/StorageRepository';
@@ -506,6 +507,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const [isV2StageRunning, setIsV2StageRunning] = useState(false);
+  const v2StudioRunMutexRef = useRef(createV2StudioRunMutex());
   const [v2RunStatus, setV2RunStatus] = useState<'idle' | 'running' | 'completed' | 'cancelled' | 'failed'>('idle');
   const [v2RunError, setV2RunError] = useState<string | null>(null);
   const [v2KeyRotations, setV2KeyRotations] = useState<NonNullable<V2PipelineRecord['keyRotations']>>([]);
@@ -1373,7 +1375,7 @@ export default function App() {
   );
 
   const handleStartV2S1S5 = async () => {
-    if (isV2StageRunning || v2OrchestrationAbortRef.current || !activeProject || !ownerUid) return;
+    if (isV2StageRunning || v2OrchestrationAbortRef.current || !activeProject || !ownerUid || !v2StudioRunMutexRef.current.tryAcquire()) return;
     const projectId = activeProject.project.project_id;
     if (activeProjectIdRef.current !== projectId) return;
     const controller = new AbortController();
@@ -6023,7 +6025,7 @@ const executeNativePipeline = async (
           )}
           {section === 'v2_studio' && (
             <div className="w-full min-w-0 overflow-x-hidden">
-              <V2StudioShell project={activeProject} onNavigate={navigateTo} onStart={handleStartV2S1S5} onCancel={handleCancelV2S1S5} isRunning={isV2StageRunning} runStatus={v2RunStatus} error={v2RunError} keyRotations={v2KeyRotations} callBudget={v2CallBudget ?? activeProject?.v2Pipeline?.callBudget ?? null} latestCheckpoint={v2LatestCheckpoint} ownerUid={ownerUid ?? ''} byok={ownerUid ? getStudioByokContext(ownerUid) : null} repo={getSharedStorageRepository()} getActiveProjectId={() => activeProjectRef.current?.project.project_id ?? null} onProjectUpdated={(updated) => upsertLocalProject(updated, false)} />
+              <V2StudioShell project={activeProject} onNavigate={navigateTo} onStart={handleStartV2S1S5} onCancel={handleCancelV2S1S5} isRunning={isV2StageRunning} runStatus={v2RunStatus} error={v2RunError} keyRotations={v2KeyRotations} callBudget={v2CallBudget ?? activeProject?.v2Pipeline?.callBudget ?? null} latestCheckpoint={v2LatestCheckpoint} ownerUid={ownerUid ?? ''} byok={ownerUid ? getStudioByokContext(ownerUid) : null} repo={getSharedStorageRepository()} getActiveProjectId={() => activeProjectRef.current?.project.project_id ?? null} onProjectUpdated={(updated) => upsertLocalProject(updated, false)} onRunningChange={(running) => { if (running) { const acquired = v2StudioRunMutexRef.current.tryAcquire(); if (acquired) setIsV2StageRunning(true); return acquired; } v2StudioRunMutexRef.current.release(); setIsV2StageRunning(false); }} />
             </div>
           )}
           {/* PAGE 01 — STORY INPUT */}
