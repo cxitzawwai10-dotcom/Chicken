@@ -1206,7 +1206,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
                   data-testid={`settings-tab-${tab.id}`}
                   aria-current={isActive ? 'location' : undefined}
                   onClick={() => jumpToSection(tab.id)}
-                  className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-lg border text-center transition-colors flex items-center justify-center gap-1.5 min-w-0 ${
+                  className={`min-h-[48px] px-2.5 sm:px-3 py-1.5 rounded-lg border text-center transition-colors flex items-center justify-center gap-1.5 min-w-0 ${
                     isActive
                       ? 'bg-[#19150C] border-[#C9A24D]/55 text-[#F6E3A6] font-semibold'
                       : 'bg-transparent border-transparent hover:bg-white/[0.03] text-[#A1A1AA] hover:text-[#F4F4F5]'
@@ -1218,7 +1218,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
                     }`}
                     strokeWidth={1.75}
                   />
-                  <span className="text-[11.5px] sm:hidden truncate">
+                  <span className="text-[11.5px] sm:hidden whitespace-normal leading-tight">
                     {mmTab.shortLabel}
                   </span>
                   <span className="hidden sm:inline text-xs truncate">
