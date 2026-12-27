@@ -24,9 +24,10 @@ export interface V2StudioShellProps {
   repo: StorageRepository;
   getActiveProjectId: () => string | null;
   onProjectUpdated: (project: NovelProject) => void;
+  onRunningChange: (running: boolean) => boolean | void;
 }
 
-export function V2StudioShell({ project, onNavigate, onStart, onCancel, isRunning, runStatus, error, keyRotations, callBudget, latestCheckpoint, ownerUid, byok, repo, getActiveProjectId, onProjectUpdated }: V2StudioShellProps) {
+export function V2StudioShell({ project, onNavigate, onStart, onCancel, isRunning, runStatus, error, keyRotations, callBudget, latestCheckpoint, ownerUid, byok, repo, getActiveProjectId, onProjectUpdated, onRunningChange }: V2StudioShellProps) {
   const [showLegacy, setShowLegacy] = useState(false);
   return (
     <main className="w-full min-w-0 px-3 py-4 sm:px-5 sm:py-6">
@@ -34,7 +35,7 @@ export function V2StudioShell({ project, onNavigate, onStart, onCancel, isRunnin
         <div className="h-1 w-16 rounded-full" style={{ backgroundColor: STUDIO_PALETTE.accentGold }} aria-hidden="true" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-400">Standalone workspace is the default. Legacy Blueprint flow remains available during device validation.</p>
-          <button type="button" className="min-h-[40px] rounded-lg border border-white/20 px-3 py-2 text-xs text-white" onClick={() => setShowLegacy((value) => !value)} aria-expanded={showLegacy}>
+          <button type="button" className="min-h-[40px] rounded-lg border border-white/20 px-3 py-2 text-xs text-white" disabled={isRunning} onClick={() => setShowLegacy((value) => !value)} aria-expanded={showLegacy}>
             {showLegacy ? 'Show Standalone Studio' : 'Legacy Blueprint'}
           </button>
         </div>
@@ -49,7 +50,7 @@ export function V2StudioShell({ project, onNavigate, onStart, onCancel, isRunnin
           keyRotations={keyRotations}
           callBudget={callBudget}
           latestCheckpoint={latestCheckpoint}
-        /> : <V2StandaloneWorkspace project={project} ownerUid={ownerUid} byok={byok} repo={repo} getActiveProjectId={getActiveProjectId} onProjectUpdated={onProjectUpdated} />}
+        /> : <V2StandaloneWorkspace project={project} ownerUid={ownerUid} byok={byok} repo={repo} getActiveProjectId={getActiveProjectId} onProjectUpdated={onProjectUpdated} isRunLocked={isRunning} onRunningChange={onRunningChange} />}
       </StudioCard>
     </main>
   );
