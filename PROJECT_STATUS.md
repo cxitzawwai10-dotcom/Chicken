@@ -1,24 +1,23 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-27T17:06:49.632Z
-- **Current main commit:** [08f459c401c1](https://github.com/cxitzawwai10-dotcom/Chicken/commit/08f459c401c15596b524542499095ce382d18456)
+- **Last updated (UTC):** 2026-12-27T17:46:52.910Z
+- **Current main commit:** [275b9a903ce3](https://github.com/cxitzawwai10-dotcom/Chicken/commit/275b9a903ce346653ec113f6c657ec667f3ba9a9)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#302](https://github.com/cxitzawwai10-dotcom/Chicken/pull/302) | ci(ui-smoke): add dispatch-only Telegram MP4 delivery |
 | [#303](https://github.com/cxitzawwai10-dotcom/Chicken/pull/303) | style(v2): polish Studio UI visuals |
 | [#301](https://github.com/cxitzawwai10-dotcom/Chicken/pull/301) | test(ui): add isolated full App-shell and V2 UI smoke |
 | [#300](https://github.com/cxitzawwai10-dotcom/Chicken/pull/300) | feat(v2): add in-component stage tabs with locked read-only views |
 | [#299](https://github.com/cxitzawwai10-dotcom/Chicken/pull/299) | test(v2): add Chromium-only V2 UI smoke CI |
-| [#298](https://github.com/cxitzawwai10-dotcom/Chicken/pull/298) | fix(api): persist Custom model on first key save |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
 | [#304](https://github.com/cxitzawwai10-dotcom/Chicken/pull/304) | feat(v2): complete standalone UI progress and smoke coverage | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52142050560) |
-| [#302](https://github.com/cxitzawwai10-dotcom/Chicken/pull/302) | ci(ui-smoke): add dispatch-only Telegram MP4 delivery | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52130038601) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
