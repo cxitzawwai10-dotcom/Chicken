@@ -394,16 +394,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 275b9a903ce346653ec113f6c657ec667f3ba9a9
-- Updated (UTC): 2026-12-27T17:46:49.719Z
-- Latest commit: ci(ui-smoke): add dispatch-only Telegram MP4 delivery (#302)
+- Main HEAD: 43c6a5520b7c756b1d70426d403816f2f10584f8
+- Updated (UTC): 2026-12-27T17:47:28.048Z
+- Latest commit: feat(v2): complete standalone UI progress and smoke coverage (#304)
 
 Last 5 commits on main:
+- 43c6a55 — feat(v2): complete standalone UI progress and smoke coverage (#304)
+- 48c9a0b — chore(status): refresh project status [skip ci]
+- 2dd1843 — chore(progress): update auto markers [skip ci]
 - 275b9a9 — ci(ui-smoke): add dispatch-only Telegram MP4 delivery (#302)
 - df0d87a — chore(status): refresh project status [skip ci]
-- 08f459c — chore(status): refresh project status [skip ci]
-- 230abb1 — chore(status): refresh project status [skip ci]
-- 0a2337b — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
