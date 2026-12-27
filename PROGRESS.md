@@ -399,11 +399,11 @@ Last 5 commits on main:
 
 | Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
 |---|---|---|---|---|---:|---|---|
+| [#351](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108905352) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108905352) |
 | [#350](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108620887) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108620887) |
 | [#349](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108578244) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108578244) |
 | [#348](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108323981) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108323981) |
 | [#347](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108295465) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108295465) |
-| [#346](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108252380) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52108252380) |
 <!-- AUTO-E2E:END -->
 
 ## PR #268 — V1 fail-fast and S1-S5 policy
