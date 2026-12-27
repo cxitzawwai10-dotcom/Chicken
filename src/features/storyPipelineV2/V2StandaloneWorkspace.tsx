@@ -69,6 +69,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
     setUserHint('');
     setProtagonistName('');
     setEndingHint('');
+    setForceConfirmChapter(null);
     setControllerState({
       running: false,
       error: null,
@@ -103,10 +104,14 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         textarea.style.opacity = '0';
         textarea.style.pointerEvents = 'none';
         document.body.appendChild(textarea);
-        textarea.select();
-        const copied = document.execCommand('copy');
-        document.body.removeChild(textarea);
-        if (!copied) throw new Error('Copy command failed');
+        try {
+          textarea.focus();
+          textarea.select();
+          const copied = document.execCommand('copy');
+          if (!copied) throw new Error('Copy command failed');
+        } finally {
+          if (textarea.parentNode) textarea.parentNode.removeChild(textarea);
+        }
         setCopyFeedback('Copied');
       } catch {
         setCopyFeedback('Copy failed');
