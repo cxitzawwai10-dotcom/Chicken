@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-27T14:56:26.438Z
-- **Current main commit:** [f3b64d7e33ab](https://github.com/cxitzawwai10-dotcom/Chicken/commit/f3b64d7e33abf5e851179a066d46f7b784aa118d)
+- **Last updated (UTC):** 2026-12-27T14:56:47.095Z
+- **Current main commit:** [a3af71db118f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/a3af71db118fff58c83d00b4868e51cab03ca241)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#302](https://github.com/cxitzawwai10-dotcom/Chicken/pull/302) | ci(ui-smoke): add dispatch-only Telegram MP4 delivery | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52126215320) |
+| [#302](https://github.com/cxitzawwai10-dotcom/Chicken/pull/302) | ci(ui-smoke): add dispatch-only Telegram MP4 delivery | IN_PROGRESS | IN_PROGRESS | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52126215320) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
@@ -25,7 +25,7 @@
 
 ## Latest successful main Android build
 
-- **Run:** [#2381](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52114484849)
-- **APK artifact:** [Download chicken-debug-apk](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/17978062147/zip) (expires 2027-01-03T13:20:56Z)
+- **Run:** [#2391](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52125963866)
+- **APK artifact:** [Download chicken-debug-apk](https://api.github.com/repos/cxitzawwai10-dotcom/Chicken/actions/artifacts/17982707876/zip) (expires 2027-01-03T14:56:06Z)
 
 > Generated automatically via GitHub API. No Gemini API or external AI quota is used.
