@@ -1647,7 +1647,8 @@ export default function App() {
     panelSignal: AbortSignal,
   ): Promise<PipelineV2ViewData> => {
     if (!v2StudioRunMutexRef.current.tryAcquire()) throw new Error('Another V2 generation is already running.');
-    const signal = createSingleStepSignal();
+    let signal: AbortSignal;
+    try { signal = createSingleStepSignal(); } catch (error) { v2StudioRunMutexRef.current.release(); throw error; }
     const controller = singleStepAbortRef.current;
     if (!controller) { v2StudioRunMutexRef.current.release(); throw new Error('Unable to create the active generation controller.'); }
     const abortFromPanel = () => {
