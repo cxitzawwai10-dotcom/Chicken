@@ -22,6 +22,7 @@ export interface V2StandaloneControllerOptions {
   getActiveProjectId: () => string | null;
   onProjectUpdated: (project: NovelProject) => void;
   onState?: (state: V2StandaloneControllerState) => void;
+  onRunningChange?: (running: boolean) => boolean | void;
   runnerDependencies?: V2StandaloneRunnerDependencies;
   operations?: Partial<{
     runStage1: typeof runV2StandaloneStage1;
@@ -37,6 +38,15 @@ export interface V2StandaloneControllerState {
   keyRotations: Array<{ fromLabel: string; toLabel: string; reason: string; stage?: number; timestamp: string }>;
   callBudget: V2PipelineRecord['callBudget'] | null;
 }
+export function createV2StudioRunMutex() {
+  let locked = false;
+  return {
+    tryAcquire: () => { if (locked) return false; locked = true; return true; },
+    release: () => { locked = false; },
+    isLocked: () => locked,
+  };
+}
+
 const safeReason = (reason: string): string => {
   const value = reason.toLowerCase();
   if (value.includes('credit')) return 'insufficient_credit';
@@ -84,6 +94,12 @@ export class V2StandaloneController {
     this.abortController = controller;
     const token = ++this.generation;
     this.rotationCount = 0;
+    if (this.options.onRunningChange?.(true) === false) {
+      controller.abort();
+      if (this.abortController === controller) this.abortController = null;
+      this.emit({ running: false, error: 'Another V2 generation is already running.' });
+      throw new Error('Another V2 generation is already running.');
+    }
     this.emit({ running: true, error: null, keyRotations: [...this.state.keyRotations] });
     const guardedSave: typeof nativeSaveProjectPatch = async (ownerUid, projectId, patch, repo) => {
       if (!this.isCurrent(token) || controller.signal.aborted) {
@@ -99,9 +115,12 @@ export class V2StandaloneController {
       saveProjectPatch: guardedSave,
       onKeyRotation: (event) => {
         this.rotationCount += 1;
+        const realFrom = /^Key [1-9][0-9]*$/.test(event.fromLabel) ? event.fromLabel : null;
+        const realTo = /^Key [1-9][0-9]*$/.test(event.toLabel) ? event.toLabel : null;
+        const honestLabel = `Rotation #${this.rotationCount}`;
         const rotation = {
-          fromLabel: `Key ${Math.max(1, this.rotationCount)}`,
-          toLabel: `Key ${Math.max(2, this.rotationCount + 1)}`,
+          fromLabel: realFrom ?? honestLabel,
+          toLabel: realTo ?? honestLabel,
           reason: safeReason(event.reason),
           ...(event.stage ? { stage: event.stage } : {}),
           timestamp: event.timestamp,
@@ -122,6 +141,7 @@ export class V2StandaloneController {
     } finally {
       if (this.abortController === controller) this.abortController = null;
       if (this.isCurrent(token)) this.emit({ running: false });
+      this.options.onRunningChange?.(false);
     }
   }
   runStage1(input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }): Promise<NovelProject | null> {
@@ -144,6 +164,7 @@ export class V2StandaloneController {
     this.abortController?.abort();
     this.abortController = null;
     this.emit({ running: false });
+    this.options.onRunningChange?.(false);
   }
   async reload(): Promise<NovelProject | null> {
     const project = await this.options.repo.getProject(this.options.ownerUid, this.options.projectId);
