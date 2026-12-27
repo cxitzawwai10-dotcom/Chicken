@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
 import { test, expect, type Page, type Route } from '@playwright/test';
 
 const baseUrl = 'http://127.0.0.1:4173';
@@ -9,6 +9,20 @@ test.use({
   deviceScaleFactor: 1,
   colorScheme: 'dark',
   reducedMotion: 'reduce',
+  trace: 'retain-on-failure',
+  video: process.env.UI_SMOKE_RECORD_VIDEO === 'true' ? 'on' : 'retain-on-failure',
+});
+
+const recordFullVideo = process.env.UI_SMOKE_RECORD_VIDEO === 'true';
+
+test.afterEach(async ({ page }, testInfo) => {
+  if (!recordFullVideo) return;
+  const video = page.video();
+  if (!video) throw new Error('Playwright video recording was not created.');
+  await page.close();
+  const videoPath = await video.path();
+  const videoInfo = await stat(videoPath);
+  expect(videoInfo.size).toBeGreaterThan(0);
 });
 
 test.beforeAll(async () => {
@@ -22,26 +36,6 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
     if (requestUrl.origin !== baseUrl) {
       externalRequests.push(requestUrl.origin);
       await route.abort();
-      return;
-    }
-    if (requestUrl.pathname === '/tests/ui-smoke/harness.html' && requestUrl.searchParams.has('html-proxy')) {
-      const response = await route.fetch();
-      const moduleSource = await response.text();
-      const chaptersProperty = /\bchapters:\s*\[\s*\],(?=\s*warnings:)/m;
-      const chapterFixture = [
-        'chapters: [{',
-        '  chapter_number: 1,',
-        "  status: 'completed',",
-        '  stale: false,',
-        '  stage3: { beats: [] },',
-        '  stage4: { scenes: [] },',
-        '  stage5: { shots: [] },',
-        '  shots: [],',
-        '}],',
-      ].join('\n');
-      const patchedModule = moduleSource.replace(chaptersProperty, chapterFixture);
-      expect(patchedModule).not.toBe(moduleSource);
-      await route.fulfill({ response, body: patchedModule });
       return;
     }
     await route.continue();
@@ -205,4 +199,155 @@ test('HTTP 404 — readable error banner and one Suggested fix label', async ({ 
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
   expect((await fix.innerText()).match(/Suggested fix:/g) ?? []).toHaveLength(1);
+});
+
+
+const appShellScreenshotDir = 'test-results/v2-ui-smoke';
+const isAiHost = (hostname: string): boolean =>
+  hostname === 'generativelanguage.googleapis.com' ||
+  hostname === 'aiplatform.googleapis.com' ||
+  /(^|\.)(openai|anthropic|mistral|groq|deepseek|perplexity|cohere)\.com$/i.test(hostname) ||
+  /(^|\.)(openrouter|together|fireworks)\.ai$/i.test(hostname) ||
+  hostname === 'api.x.ai';
+
+async function openAppShell(page: Page): Promise<{
+  externalHosts: string[];
+  aiHosts: string[];
+  apiProjectsRequests: string[];
+  consoleErrors: string[];
+  pageErrors: string[];
+}> {
+  const externalHosts: string[] = [];
+  const aiHosts: string[] = [];
+  const apiProjectsRequests: string[] = [];
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await page.route('**/*', async (route: Route) => {
+    const requestUrl = new URL(route.request().url());
+    if (requestUrl.origin === baseUrl) {
+      if (requestUrl.pathname === '/api/projects') {
+        apiProjectsRequests.push(route.request().method());
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ active_project_id: 'PROJECT_001', projects: [] }),
+        });
+        return;
+      }
+      await route.continue();
+      return;
+    }
+
+    if (requestUrl.hostname === 'fonts.googleapis.com') {
+      await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+      return;
+    }
+    if (requestUrl.hostname === 'fonts.gstatic.com') {
+      await route.fulfill({ status: 200, contentType: 'font/woff2', body: '' });
+      return;
+    }
+
+    externalHosts.push(requestUrl.hostname);
+    if (isAiHost(requestUrl.hostname)) aiHosts.push(requestUrl.hostname);
+    await route.abort();
+  });
+
+  await page.goto(`${baseUrl}/?section=v2_preview`, { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('studio-header')).toBeVisible();
+  await expect(page.getByTestId('workflow-5page-nav')).toBeVisible();
+  return { externalHosts, aiHosts, apiProjectsRequests, consoleErrors, pageErrors };
+}
+
+async function assertAppShellScreen(
+  page: Page,
+  diagnostics: Awaited<ReturnType<typeof openAppShell>>,
+  fileName: string,
+): Promise<void> {
+  await assertMobileLayout(page);
+  await captureViewportScreenshot(page, fileName);
+  expect(diagnostics.consoleErrors, `console errors on ${fileName}`).toEqual([]);
+  expect(diagnostics.pageErrors, `page errors on ${fileName}`).toEqual([]);
+}
+
+async function openProfileUtility(page: Page, buttonLabel: string): Promise<void> {
+  await page.getByTestId('header-profile-btn').click();
+  const popover = page.getByRole('dialog', { name: 'စတူဒီယို ရွေးချယ်စရာများ' });
+  await expect(popover).toBeVisible();
+  await popover.getByRole('button', { name: buttonLabel, exact: true }).click();
+}
+
+test('Full App shell — retained screens and utilities at 360x800; no external AI calls', async ({ page }) => {
+  const diagnostics = await openAppShell(page);
+
+  // V2 Preview: inspect the Stage 1–5 selectors only; never invoke generation.
+  const preview = page.locator('section[aria-label="Story Pipeline V2 read-only panel"]');
+  await expect(preview).toBeVisible();
+  const stageSelect = page.getByLabel('Stage to run');
+  for (const [index, stage] of ['stage1', 'stage2', 'stage3', 'stage4', 'stage5'].entries()) {
+    await stageSelect.selectOption(stage);
+    await expect(stageSelect).toHaveValue(stage);
+    await assertAppShellScreen(page, diagnostics, `app-shell-v2-preview-${index + 1}.png`);
+  }
+
+  // V2 Studio: visit every standalone tab. The Legacy Blueprint toggle is not clicked.
+  await page.getByTestId('workflow-nav-v2_studio').click();
+  const tabPanels = [
+    ['S1', 'v2-tab-panel-s1'],
+    ['S2', 'v2-tab-panel-s2'],
+    ['Chapters', 'v2-tab-panel-chapters'],
+    ['Info', 'v2-tab-panel-info'],
+  ] as const;
+  for (const [tabName, panelName] of tabPanels) {
+    await page.getByRole('tab', { name: tabName, exact: true }).click();
+    await expect(page.getByTestId(panelName)).toBeVisible();
+    await assertAppShellScreen(page, diagnostics, `app-shell-v2-studio-${tabName.toLowerCase()}.png`);
+  }
+
+  // Project Library is opened through the profile utility popover.
+  await openProfileUtility(page, 'ပရောဂျက်များအားလုံး');
+  await expect(page.getByTestId('project-library-page')).toBeVisible();
+  await assertAppShellScreen(page, diagnostics, 'app-shell-project-library.png');
+
+  // Settings updater UI uses a deterministic test-only AppUpdater response.
+  await openProfileUtility(page, 'ပရောဂျက် ဆက်တင်များ');
+  await expect(page.getByTestId('manual-update-check-btn')).toBeVisible();
+  await page.getByTestId('manual-update-check-btn').click();
+  await expect(page.getByRole('status').filter({
+    hasText: 'Signed updater ကို ဖွင့်ရန် GitHub Secrets နှစ်ခု ထည့်သွင်းရန် လိုအပ်ပါသည်။',
+  })).toBeVisible();
+  await assertAppShellScreen(page, diagnostics, 'app-shell-settings-updater.png');
+
+  // API Manager is backed by an empty in-memory KeyVault; no secret is seeded or entered.
+  await openProfileUtility(page, 'API Manager');
+  await expect(page.getByTestId('api-manager-saved-keys-empty')).toContainText('No saved API keys yet');
+  await expect(page.getByTestId('api-manager-saved-keys-empty')).toContainText('0 saved');
+  const passwordValues = await page.locator('input[type="password"]').evaluateAll((nodes) =>
+    nodes.map((node) => (node as HTMLInputElement).value),
+  );
+  expect(passwordValues.every((value) => value.length === 0)).toBe(true);
+  await assertAppShellScreen(page, diagnostics, 'app-shell-api-manager.png');
+
+  // Reset Demo modal is inspected but its destructive confirm action is never invoked.
+  await page.getByTestId('header-profile-btn').click();
+  const popover = page.getByRole('dialog', { name: 'စတူဒီယို ရွေးချယ်စရာများ' });
+  await popover.getByRole('button', { name: 'လက်ရှိပရောဂျက် ပြန်စရန်', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'ပရောဂျက်ကို အစမှ ပြန်စမည်လား?' })).toBeVisible();
+  await assertAppShellScreen(page, diagnostics, 'app-shell-reset-demo-modal.png');
+
+  const browserRuntime = await page.evaluate(() => ({
+    nativeAiCalls: (window as Window & { __uiSmokeNativeAiCalls?: number }).__uiSmokeNativeAiCalls ?? 0,
+    updaterChecks: (window as Window & { __uiSmokeUpdaterChecks?: number }).__uiSmokeUpdaterChecks ?? 0,
+  }));
+  expect(browserRuntime.nativeAiCalls).toBe(0);
+  expect(browserRuntime.updaterChecks).toBeGreaterThan(0);
+  expect(diagnostics.aiHosts).toEqual([]);
+  expect(diagnostics.externalHosts).toEqual([]);
+  // The production branch uses test-only native storage, so /api/projects is stubbed but not needed.
+  expect(diagnostics.apiProjectsRequests).toEqual([]);
 });
