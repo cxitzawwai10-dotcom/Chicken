@@ -44,7 +44,6 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
       await route.fulfill({ response, body: patchedModule });
       return;
     }
-    }
     await route.continue();
   });
 
