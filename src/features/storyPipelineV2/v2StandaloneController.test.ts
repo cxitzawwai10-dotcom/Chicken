@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import type { NovelProject } from '../../core/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
-import { V2StandaloneController, getNextChapterToRun } from './v2StandaloneController';
+import { V2StandaloneController, createV2StudioRunMutex, getNextChapterToRun } from './v2StandaloneController';
+import { normalizeOptionalHint } from './v2StandaloneRunner';
 import type { V2StandaloneRunnerDependencies } from './v2StandaloneRunner';
 
 const makeProject = (chapters: Array<{ chapter_number: number; status: 'pending' | 'running' | 'completed' | 'failed'; stale?: boolean }> = [], approved = true) => ({
@@ -56,10 +57,41 @@ describe('V2StandaloneController', () => {
     await controller.runStage1({ targetChapters: 1, userHint: 'test' });
     const state = controller.getState();
     assert.deepEqual(state.keyRotations[0] && { fromLabel: state.keyRotations[0].fromLabel, toLabel: state.keyRotations[0].toLabel, reason: state.keyRotations[0].reason }, {
-      fromLabel: 'Key 1', toLabel: 'Key 2', reason: 'rate_limited',
+      fromLabel: 'Rotation #1', toLabel: 'Rotation #1', reason: 'rate_limited',
     });
     assert.equal(JSON.stringify(state).includes('SECRET_KEY_ID'), false);
     assert.equal(JSON.stringify(state).includes('RAW_API_KEY'), false);
+  });
+
+  it('never invents Key 3 or Key 4 labels for a two-key rotation pool', async () => {
+    const controller = makeController(() => 'project-A', {
+      runStage1: async (_options, _input, dependencies) => {
+        for (let index = 0; index < 4; index += 1) dependencies?.onKeyRotation?.({
+          fromLabel: 'provider-slot-a', toLabel: 'provider-slot-b', reason: 'rate limit', timestamp: `t${index}`,
+        });
+        return makeProject();
+      },
+    });
+    await controller.runStage1({ targetChapters: 1 });
+    const labels = controller.getState().keyRotations.flatMap(({ fromLabel, toLabel }) => [fromLabel, toLabel]);
+    assert.deepEqual(labels, ['Rotation #1', 'Rotation #1', 'Rotation #2', 'Rotation #2', 'Rotation #3', 'Rotation #3', 'Rotation #4', 'Rotation #4']);
+    assert.equal(labels.some((label) => /^Key [34]$/.test(label)), false);
+  });
+
+  it('trims optional Stage 2 hints and maps empty strings to undefined', () => {
+    assert.equal(normalizeOptionalHint('  Aye Myint  '), 'Aye Myint');
+    assert.equal(normalizeOptionalHint('  '), undefined);
+    assert.equal(normalizeOptionalHint(''), undefined);
+    assert.equal(normalizeOptionalHint(undefined), undefined);
+  });
+
+  it('shared run mutex blocks overlapping generation starts', () => {
+    const mutex = createV2StudioRunMutex();
+    assert.equal(mutex.tryAcquire(), true);
+    assert.equal(mutex.tryAcquire(), false);
+    assert.equal(mutex.isLocked(), true);
+    mutex.release();
+    assert.equal(mutex.tryAcquire(), true);
   });
 
   it('aborts and prevents stale checkpoint writes after project switch A → B → A', async () => {
