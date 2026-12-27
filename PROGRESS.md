@@ -1,3 +1,14 @@
+## PR #304 — V2 UI Complete + Smoke — OPEN + DRAFT
+
+- Base: `main` at `83273354b23f66dcf64a9ff6eee444922478c8ff` (post-PR #303).
+- Branch: `feat/v2-ui-complete-smoke`; current HEAD before tracker update: `584d20f78746ca6dd11c69207fa3d8b3094c6cb4`.
+- `V2StandaloneWorkspace.tsx` shows the active run stage/progress while busy and safe `Key N` + `Rotation #N` telemetry; persisted reasons are allowlisted.
+- Adds two unit regressions and two 360x800 mock Playwright cases for completed Chapter 1 S3/S4/S5 Three-Box, Chapter 2 readiness, force-regeneration warning, rotation badge, and busy Cancel/Legacy lock.
+- API Manager smoke scrolls to the lower half and checks the key input, Saved Keys, Test Connection, and Save API controls. Delete remains unverified because the safe Browser Preview fixture intentionally has no saved key and must not bypass the Native KeyVault boundary.
+- Functional files: `src/features/storyPipelineV2/V2StandaloneWorkspace.tsx`, `src/features/storyPipelineV2/v2StandaloneUi.test.ts`, `tests/ui-smoke/harness.html`, `tests/ui-smoke/v2-ui-smoke.spec.ts`; this tracker update is the fifth file.
+- No Burmese font edits, `.github/workflows/ui-smoke.yml` edits, `FloatingNotificationCenter`, merge, live E2E, or live AI calls.
+- **Next:** verify final-HEAD typecheck, web build, full unit tests, Android build/JVM tests, PR Safety Guards, UI Smoke PASS and PNG artifact URL; keep PR #304 OPEN + DRAFT.
+
 ## V2 orchestrator telemetry and in-memory smoke — PR #290 OPEN + DRAFT
 
 - Base synchronized to latest `main` HEAD `c7928ecb54b63f26d7edee5690b4bd019a9ddb71`.
