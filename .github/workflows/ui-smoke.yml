@@ -1,33 +1,63 @@
-name: V2 UI Smoke
+name: App + V2 UI Smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      record_video:
+        description: 'Record and upload full Playwright .webm videos'
+        required: false
+        default: true
+        type: boolean
+  push:
+    branches: [main]
+    paths:
+      - 'src/App.tsx'
+      - 'src/main.tsx'
+      - 'src/contexts/**'
+      - 'src/components/**'
+      - 'src/core/**'
+      - 'src/features/**'
+      - 'src/lib/**'
+      - 'src/index.css'
+      - 'tests/ui-smoke/**'
+      - 'index.html'
+      - 'package.json'
+      - 'bun.lock'
+      - 'vite.config.ts'
+      - '.github/workflows/ui-smoke.yml'
   pull_request:
     branches: [main]
     paths:
-      - 'src/features/storyPipelineV2/**'
+      - 'src/App.tsx'
+      - 'src/main.tsx'
+      - 'src/contexts/**'
+      - 'src/components/**'
+      - 'src/core/**'
+      - 'src/features/**'
+      - 'src/lib/**'
       - 'src/index.css'
-      - 'src/components/WorkflowLiveControlBar.tsx'
-      - 'src/components/ui/StudioPrimitives.tsx'
       - 'tests/ui-smoke/**'
-      - '.github/workflows/ui-smoke.yml'
+      - 'index.html'
       - 'package.json'
       - 'bun.lock'
+      - 'vite.config.ts'
+      - '.github/workflows/ui-smoke.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: v2-ui-smoke-${{ github.event.pull_request.number || github.ref }}
+  group: ui-smoke-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   ui-smoke:
-    name: v2-ui-smoke-chromium
+    name: app-v2-ui-smoke-chromium
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       CI: 'true'
+      UI_SMOKE_RECORD_VIDEO: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true' }}
     steps:
       - name: Checkout tested revision
         uses: actions/checkout@v4
@@ -53,19 +83,29 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
 
-      - name: Install Chromium only
+      - name: Install Chromium
         run: bunx playwright install --with-deps chromium
 
-      - name: Run V2 UI smoke at 360x800
+      - name: Install Playwright ffmpeg only when absent
         shell: bash
         run: |
           set -euo pipefail
-          bunx vite --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/v2-ui-vite.log" 2>&1 &
+          if find "$HOME/.cache/ms-playwright" -type f -name 'ffmpeg-linux' -perm -111 -print -quit | grep -q .; then
+            echo "Playwright ffmpeg is already installed."
+          else
+            bunx playwright install ffmpeg
+          fi
+
+      - name: Run App-shell and V2 UI smoke at 360x800
+        shell: bash
+        run: |
+          set -euo pipefail
+          bunx vite --config tests/ui-smoke/vite.ui-smoke.config.ts --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/ui-smoke-vite.log" 2>&1 &
           vite_pid=$!
           trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
 
           ready=false
-          for _ in $(seq 1 30); do
+          for _ in $(seq 1 40); do
             if curl --fail --silent http://127.0.0.1:4173/tests/ui-smoke/harness.html >/dev/null; then
               ready=true
               break
@@ -73,18 +113,38 @@ jobs:
             sleep 1
           done
           if [[ "$ready" != true ]]; then
-            cat "$RUNNER_TEMP/v2-ui-vite.log"
-            echo "Vite test harness did not start." >&2
+            cat "$RUNNER_TEMP/ui-smoke-vite.log"
+            echo "Vite UI smoke server did not start." >&2
             exit 1
           fi
 
           bunx playwright test tests/ui-smoke/v2-ui-smoke.spec.ts --browser=chromium --workers=1 --reporter=line
 
-      - name: Upload 360x800 PNG screenshots
+      - name: Upload key-state 360x800 PNG screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: v2-ui-smoke-360x800-${{ github.run_number }}
+          name: app-v2-ui-smoke-png-${{ github.run_number }}
           path: test-results/v2-ui-smoke/*.png
-          if-no-files-found: warn
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload workflow_dispatch full .webm recordings
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-v2-ui-smoke-video-${{ github.run_number }}
+          path: test-results/**/*.webm
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload failure traces and videos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-v2-ui-smoke-failure-debug-${{ github.run_number }}
+          path: |
+            test-results/**/*.zip
+            test-results/**/*.webm
+          if-no-files-found: ignore
           retention-days: 7
