@@ -1,0 +1,89 @@
+name: V2 UI Smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/storyPipelineV2/**'
+      - 'src/components/WorkflowLiveControlBar.tsx'
+      - 'src/components/ui/StudioPrimitives.tsx'
+      - 'tests/ui-smoke/**'
+      - '.github/workflows/ui-smoke.yml'
+      - 'package.json'
+      - 'bun.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-ui-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-smoke:
+    name: v2-ui-smoke-chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+    steps:
+      - name: Checkout tested revision
+        uses: actions/checkout@v4
+
+      - name: Set up Go for actionlint
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Validate this workflow with actionlint and Ruby YAML parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          "$(go env GOPATH)/bin/actionlint" .github/workflows/ui-smoke.yml
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/ui-smoke.yml"); puts "YAML syntax OK: .github/workflows/ui-smoke.yml"'
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Chromium only
+        run: bunx playwright install --with-deps chromium
+
+      - name: Run V2 UI smoke at 360x800
+        shell: bash
+        run: |
+          set -euo pipefail
+          bunx vite --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/v2-ui-vite.log" 2>&1 &
+          vite_pid=$!
+          trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
+
+          ready=false
+          for _ in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/tests/ui-smoke/harness.html >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/v2-ui-vite.log"
+            echo "Vite test harness did not start." >&2
+            exit 1
+          fi
+
+          bunx playwright test tests/ui-smoke/v2-ui-smoke.spec.ts --browser=chromium --workers=1 --reporter=line
+
+      - name: Upload 360x800 PNG screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-ui-smoke-360x800-${{ github.run_number }}
+          path: test-results/v2-ui-smoke/*.png
+          if-no-files-found: warn
+          retention-days: 7
