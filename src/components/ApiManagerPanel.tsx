@@ -34,6 +34,7 @@ import {
   getDefaultModelForProvider,
   getProviderModelsCatalog,
   inferCapabilitiesForDiscoveredModel,
+  normalizeCustomModelIdForSave,
 } from '../core/ai/models';
 import type { ActiveAiSelection, ModelDefinition } from '../core/ai/types';
 import {
@@ -220,7 +221,11 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
     const catalogList =
       serverCatalog && serverCatalog.length > 0 ? serverCatalog : staticCatalog;
     for (const c of catalogList) {
-      if (!c.modelId || seen.has(c.modelId)) continue;
+      if (
+        !c.modelId ||
+        seen.has(c.modelId) ||
+        (activeProvider === 'Custom' && c.modelId === 'default-custom-model')
+      ) continue;
       seen.add(c.modelId);
       baseline.push({
         modelId: c.modelId,
@@ -268,7 +273,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
     }
     return (
       availableModelsForTab.models[0]?.modelId ??
-      getDefaultModelForProvider(activeProvider).modelId
+      (activeProvider === 'Custom' ? '' : getDefaultModelForProvider(activeProvider).modelId)
     );
   }, [activeProvider, activeSelection, availableModelsForTab.models, selectedKeyForTab]);
 
@@ -283,11 +288,12 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
       if (!activeUserId || !key) return;
       const existing = getActiveAiSelection(activeUserId);
       const nextModelId =
-        modelOverride?.trim() ||
-        (existing && existing.keyId === key.keyId && existing.provider === key.provider
-          ? existing.modelId
-          : getCachedDiscoveredModelsForKey(key.keyId)[0]?.modelId ||
-            getDefaultModelForProvider(key.provider).modelId);
+        modelOverride !== undefined
+          ? modelOverride?.trim() ?? ''
+          : existing && existing.keyId === key.keyId && existing.provider === key.provider
+            ? existing.modelId
+            : getCachedDiscoveredModelsForKey(key.keyId)[0]?.modelId ||
+              getDefaultModelForProvider(key.provider).modelId;
       setActiveAiSelection(activeUserId, {
         keyId: key.keyId,
         provider: key.provider,
@@ -301,6 +307,17 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
     },
     [activeUserId]
   );
+
+  const commitPendingCustomModel = (key: PublicApiKeyMetadata | null = selectedKeyForTab) => {
+    if (activeProvider !== 'Custom' || !key) return;
+    const rawModelId = customModelIdInput.trim();
+    const nextModelId = normalizeCustomModelIdForSave(customModelIdInput);
+    if (rawModelId && !nextModelId) return;
+    const modelToPersist = nextModelId ?? '';
+    if (modelToPersist !== selectedModelForTab) {
+      syncActiveStoreWithKey(key, modelToPersist);
+    }
+  };
 
   const syncConfigInputsFromKey = useCallback(
     (provider: ApiManagerProvider, key: PublicApiKeyMetadata | null) => {
@@ -444,6 +461,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
 
   const handleSelectProviderTab = (nextProvider: ApiManagerProvider) => {
     if (nextProvider === activeProvider) return;
+    commitPendingCustomModel();
     setActiveProvider(nextProvider);
     setBaseUrlError(null);
     setKeyInputError(null);
@@ -459,6 +477,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   };
 
   const handleSelectSavedKeyRow = (key: PublicApiKeyMetadata) => {
+    commitPendingCustomModel();
     setActiveProvider(key.provider);
     setSelectedKeyId(key.keyId);
     syncConfigInputsFromKey(key.provider, key);
@@ -467,7 +486,13 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
 
   const handleSelectModel = (nextModelId: string) => {
     const trimmed = nextModelId.trim();
-    if (!trimmed || !activeUserId) return;
+    if (!activeUserId) return;
+    if (!trimmed) {
+      if (activeProvider === 'Custom' && selectedKeyForTab) {
+        syncActiveStoreWithKey(selectedKeyForTab, '');
+      }
+      return;
+    }
     if (selectedKeyForTab) {
       syncActiveStoreWithKey(selectedKeyForTab, trimmed);
     } else if (activeSelection && activeSelection.provider === activeProvider) {
@@ -551,7 +576,14 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
         (savedItem) => refreshedKeys.find((k) => k.keyId === savedItem.keyId) ?? savedItem
       );
       const resolvedPrimary = resolvedSavedList[resolvedSavedList.length - 1] ?? lastSaved;
-      const modelToActivate = activeProvider === 'Gemini' ? GEMINI_ONLY_MODEL_ID : activeProvider === 'OpenAI' && customModelIdInput.trim() ? customModelIdInput.trim() : selectedModelForTab;
+      const modelToActivate =
+        activeProvider === 'Gemini'
+          ? GEMINI_ONLY_MODEL_ID
+          : activeProvider === 'Custom'
+            ? normalizeCustomModelIdForSave(customModelIdInput) ?? ''
+            : activeProvider === 'OpenAI' && customModelIdInput.trim()
+              ? customModelIdInput.trim()
+              : selectedModelForTab;
       syncActiveStoreWithKey(resolvedPrimary, modelToActivate);
       setActionFeedback({
         tone: 'success',
@@ -1007,9 +1039,11 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
                 ? availableModelsForTab.hasVerifiedLiveModels
                   ? 'Verified live key — Gemini uses Gemini 4 Hydrogen (gemini-4-hydrogen) exclusively.'
                   : 'Gemini uses Gemini 4 Hydrogen (gemini-4-hydrogen) exclusively.'
+                : activeProvider === 'Custom' && !selectedModelForTab
+                ? 'No runnable Custom model is selected. Save the key, then run Test Connection to discover models, or enter a model ID below.'
                 : availableModelsForTab.hasVerifiedLiveModels
-                ? 'Includes live verified models discovered for this key.'
-                : 'Select from curated catalog or run Test Connection for live discovery.'
+                  ? 'Includes live verified models discovered for this key.'
+                  : 'Select from curated catalog or run Test Connection for live discovery.'
             }
           >
             <StudioSelect
@@ -1068,7 +1102,11 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
                 label="Custom Model ID"
                 requirement="optional"
                 requirementLabel="Optional"
-                helperText="Override with any OpenAI-compatible model identifier supported by your endpoint."
+                helperText={
+                  customModelIdInput.trim() === 'default-custom-model'
+                    ? '`default-custom-model` is only a placeholder. Enter a real model ID or clear the field and run Test Connection to discover models.'
+                    : 'Optional: leave blank to save the key first, then run Test Connection for live model discovery.'
+                }
               >
                 <StudioInput
                   id="api-manager-custom-model-input"
@@ -1082,8 +1120,11 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
                   disabled={isAnyMutationPending}
                   onChange={(e) => setCustomModelIdInput(e.target.value)}
                   onBlur={() => {
-                    if (customModelIdInput.trim() && customModelIdInput.trim() !== selectedModelForTab) {
-                      handleSelectModel(customModelIdInput.trim());
+                    const rawModelId = customModelIdInput.trim();
+                    const nextModelId = normalizeCustomModelIdForSave(customModelIdInput);
+                    if (rawModelId && !nextModelId) return;
+                    if ((nextModelId ?? '') !== selectedModelForTab) {
+                      handleSelectModel(nextModelId ?? '');
                     }
                   }}
                 />

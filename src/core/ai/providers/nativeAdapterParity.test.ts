@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DirectAiClient } from '../DirectAiClient';
-import { inferCapabilitiesForDiscoveredModel } from '../models';
+import {
+  getProviderModelsCatalog,
+  inferCapabilitiesForDiscoveredModel,
+  normalizeCustomModelIdForSave,
+  resolveProviderModel,
+} from '../models';
+import {
+  clearActiveAiSelection,
+  getActiveAiSelection,
+  reconcileActiveAiSelection,
+  setActiveAiSelection,
+} from '../activeSelectionStore';
+import { AiClientError } from '../errors';
+import type { PublicApiKeyMetadata } from '../../apiManager';
 import type { NativeAiHttpPlugin, NativeAiHttpRequest } from '../NativeAiHttpPlugin';
 import type { AiProviderId } from '../types';
 
@@ -42,13 +55,91 @@ const PROVIDER_CASES: Array<{
   },
   {
     provider: 'Custom',
-    modelId: 'default-custom-model',
+    modelId: 'custom-parity-model',
     apiBaseUrl: 'https://custom.example.com/v1',
     expectedUrl: 'https://custom.example.com/v1/chat/completions',
     response: { choices: [{ message: { content: 'Custom native response' }, finish_reason: 'stop' }] },
     expectedText: 'Custom native response',
   },
 ];
+
+test('first Custom key save persists the trimmed model ID supplied by the user', () => {
+  const userId = 'custom_first_save_user';
+  const modelId = normalizeCustomModelIdForSave('  openrouter/anthropic/claude-sonnet-4  ');
+  assert.equal(modelId, 'openrouter/anthropic/claude-sonnet-4');
+
+  const selected = setActiveAiSelection(userId, {
+    keyId: 'key_custom_first_save',
+    provider: 'Custom',
+    modelId: modelId ?? '',
+    label: 'Custom Key',
+    maskedApiKey: '••••1234',
+    apiBaseUrl: 'https://custom.example.com/v1',
+  });
+  assert.equal(selected.modelId, 'openrouter/anthropic/claude-sonnet-4');
+  assert.equal(getActiveAiSelection(userId)?.modelId, 'openrouter/anthropic/claude-sonnet-4');
+  clearActiveAiSelection(userId);
+});
+
+test('empty and default Custom model placeholders are not accepted as runnable choices', () => {
+  const userId = 'custom_missing_model_user';
+  assert.equal(normalizeCustomModelIdForSave(''), null);
+  assert.equal(normalizeCustomModelIdForSave('default-custom-model'), null);
+  assert.deepEqual(getProviderModelsCatalog().Custom, []);
+  assert.throws(
+    () => resolveProviderModel('Custom', ''),
+    (error: unknown) => error instanceof AiClientError && error.code === 'UNSUPPORTED_MODEL'
+  );
+  assert.throws(
+    () => resolveProviderModel('Custom', 'default-custom-model'),
+    (error: unknown) => error instanceof AiClientError && error.code === 'UNSUPPORTED_MODEL'
+  );
+
+  const selected = setActiveAiSelection(userId, {
+    keyId: 'key_custom_missing_model',
+    provider: 'Custom',
+    modelId: 'default-custom-model',
+    label: 'Custom Key',
+    maskedApiKey: '••••1234',
+    apiBaseUrl: 'https://custom.example.com/v1',
+  });
+  assert.equal(selected.modelId, '');
+  assert.equal(getActiveAiSelection(userId)?.modelId, '');
+  clearActiveAiSelection(userId);
+});
+
+test('valid Custom model stays preserved when the same saved key is reconciled', () => {
+  const userId = 'custom_model_reconcile_user';
+  const modelId = 'openrouter/anthropic/claude-sonnet-4';
+  const key: PublicApiKeyMetadata = {
+    keyId: 'key_custom_reconcile',
+    userId,
+    provider: 'Custom',
+    providerLabel: 'Custom Provider',
+    label: 'Custom Key',
+    maskedApiKey: '••••1234',
+    apiBaseUrl: 'https://custom.example.com/v1',
+    connectionStatus: 'untested',
+    createdAt: '2026-12-27T00:00:00.000Z',
+    updatedAt: '2026-12-27T00:00:00.000Z',
+    lastTestedAt: null,
+  };
+  const selected = setActiveAiSelection(userId, {
+    keyId: key.keyId,
+    provider: 'Custom',
+    modelId,
+    label: key.label,
+    maskedApiKey: key.maskedApiKey,
+    apiBaseUrl: key.apiBaseUrl,
+    connectionStatus: key.connectionStatus,
+  });
+  assert.equal(selected.modelId, modelId);
+
+  const reconciled = reconcileActiveAiSelection(userId, [key], key.keyId);
+  assert.equal(reconciled?.modelId, modelId);
+  assert.equal(getActiveAiSelection(userId)?.modelId, modelId);
+  clearActiveAiSelection(userId);
+});
 
 test('Native Direct provider parity: all four adapters use the native keyId-only bridge', async () => {
   for (const scenario of PROVIDER_CASES) {

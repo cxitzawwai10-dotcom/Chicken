@@ -79,15 +79,20 @@ function sanitizeSelection(raw: unknown, expectedUserId?: string): ActiveAiSelec
 
   const defaultModel = getDefaultModelForProvider(rec.provider);
   const rawModelId = typeof rec.modelId === 'string' ? rec.modelId.trim() : '';
-  let resolvedModelId = rawModelId || defaultModel.modelId;
-  try {
-    resolvedModelId = resolveProviderModel(
-      rec.provider,
-      resolvedModelId,
-      discoveredModelsByKeyId.get(keyId)
-    ).modelId;
-  } catch {
-    resolvedModelId = defaultModel.modelId;
+  let resolvedModelId =
+    rec.provider === 'Custom' && (!rawModelId || rawModelId === 'default-custom-model')
+      ? ''
+      : rawModelId || defaultModel.modelId;
+  if (resolvedModelId) {
+    try {
+      resolvedModelId = resolveProviderModel(
+        rec.provider,
+        resolvedModelId,
+        discoveredModelsByKeyId.get(keyId)
+      ).modelId;
+    } catch {
+      resolvedModelId = rec.provider === 'Custom' ? '' : defaultModel.modelId;
+    }
   }
 
   const connectionStatus =
