@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'src/features/storyPipelineV2/**'
+      - 'src/index.css'
       - 'src/components/WorkflowLiveControlBar.tsx'
       - 'src/components/ui/StudioPrimitives.tsx'
       - 'tests/ui-smoke/**'

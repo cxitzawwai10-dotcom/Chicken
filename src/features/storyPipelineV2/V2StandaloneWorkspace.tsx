@@ -45,6 +45,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const [copyFeedback, setCopyFeedback] = useState<'Copied' | 'Copy failed' | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [forceConfirmChapter, setForceConfirmChapter] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<'s1' | 's2' | 'chapters' | 'info'>('s1');
   const byokRef = useRef(byok);
   byokRef.current = byok;
   const onProjectUpdatedRef = useRef(onProjectUpdated);
@@ -132,7 +133,36 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         <p className="text-xs text-slate-400">S1 → Gate 1 → S2 → Gate 2 → Chapter-by-chapter S3–S5</p>
       </header>
 
-      <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
+      <nav role="tablist" aria-label="V2 stage tabs" data-testid="v2-stage-tabs" className="grid grid-cols-4 gap-1">
+        {([
+          { id: 's1', label: 'S1' },
+          { id: 's2', label: 'S2' },
+          { id: 'chapters', label: 'Chapters' },
+          { id: 'info', label: 'Info' },
+        ] as const).map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === id}
+            aria-controls={`v2-tab-panel-${id}`}
+            data-testid={`v2-tab-${id}`}
+            onClick={() => setActiveTab(id)}
+            className={`min-w-0 rounded-lg border px-1 py-2 text-[11px] font-semibold transition-colors ${activeTab === id ? 'border-amber-300 bg-amber-300/10 text-amber-200' : 'border-white/15 bg-slate-950/60 text-slate-300 hover:border-amber-300/50'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="flex items-center justify-end" data-testid="v2-persistent-run-controls">
+        <StudioButton variant="danger" size="sm" data-testid="v2-active-cancel" disabled={!busy} onClick={() => controller?.cancel()}>Cancel</StudioButton>
+      </div>
+      {copyFeedback && <p data-testid="v2-copy-feedback" role="status" aria-live="polite" className="min-w-0 max-w-full break-words text-xs text-emerald-300">{copyFeedback}</p>}
+
+      {activeTab === 's1' && (
+        <div id="v2-tab-panel-s1" role="tabpanel" data-testid="v2-tab-panel-s1" className="min-w-0">
+          <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-white">S1 · Story Idea</h2>
           <StudioStatusBadge tone={gate1 ? 'success' : 'warning'} label={gate1 ? 'GATE 1 APPROVED' : 'DRAFT · GATE 1 PENDING'} />
@@ -141,7 +171,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
           {fields.map(({ key, label }) => (
             <label key={key} className="min-w-0 space-y-1 text-xs text-slate-300">
               <span>{label}</span>
-              <textarea value={idea[key]} onChange={(event) => setIdea((prev) => ({ ...prev, [key]: event.target.value }))} rows={key === 'premise' || key === 'stakes' ? 3 : 2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-300" />
+              <textarea value={idea[key]} disabled={busy || isRunLocked} onChange={(event) => setIdea((prev) => ({ ...prev, [key]: event.target.value }))} rows={key === 'premise' || key === 'stakes' ? 3 : 2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-300" />
             </label>
           ))}
         </div>
@@ -150,38 +180,46 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
           <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run(() => controller.runStage1({ idea, targetChapters }))}>Save Manual Idea · 0 AI Calls</StudioButton>
         </div>
         <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
-          <textarea value={userHint} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+          <textarea value={userHint} disabled={busy || isRunLocked} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
         </label>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run(() => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run(() => controller.approveStage1())}>Gate 1 · Approve</StudioButton>
         </div>
-      </StudioCard>
+          </StudioCard>
+        </div>
+      )}
 
-      <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
+      {activeTab === 's2' && (
+        <div id="v2-tab-panel-s2" role="tabpanel" data-testid="v2-tab-panel-s2" className="min-w-0 space-y-2">
+          {!gate1 && <div role="note" data-testid="v2-lock-notice-s2" className="flex flex-col gap-2 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between">
+            <p>S2 is read-only until Gate 1 is approved. Saved outline data remains visible.</p>
+            <StudioButton size="sm" variant="outline" onClick={() => setActiveTab('s1')}>Go to S1</StudioButton>
+          </div>}
+          <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-white">S2 · Outline & Canon</h2>
           <StudioStatusBadge tone={gate2 ? 'success' : gate1 ? 'warning' : 'error'} label={gate2 ? 'GATE 2 APPROVED' : gate1 ? 'READY TO GENERATE' : 'BLOCKED BY GATE 1'} />
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="space-y-1 text-xs text-slate-300">Target chapters (1–12)
-            <input type="number" min={1} max={12} value={targetChapters} onChange={(event) => setTargetChapters(Math.max(1, Math.min(12, Number(event.target.value) || 1)))} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+            <input type="number" min={1} max={12} value={targetChapters} disabled={!gate1 || busy || isRunLocked} onChange={(event) => setTargetChapters(Math.max(1, Math.min(12, Number(event.target.value) || 1)))} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
           </label>
           <label className="space-y-1 text-xs text-slate-300">Visual style
-            <select value={visualStyleId} onChange={(event) => setVisualStyleId(event.target.value as Stage2VisualStyleId)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white">
+            <select value={visualStyleId} disabled={!gate1 || busy || isRunLocked} onChange={(event) => setVisualStyleId(event.target.value as Stage2VisualStyleId)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white">
               {styles.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
             </select>
           </label>
           <label className="space-y-1 text-xs text-slate-300">Optional protagonist name
-            <input value={protagonistName} onChange={(event) => setProtagonistName(event.target.value)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+            <input value={protagonistName} disabled={!gate1 || busy || isRunLocked} onChange={(event) => setProtagonistName(event.target.value)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
           </label>
           <label className="space-y-1 text-xs text-slate-300">Optional ending hint
-            <input value={endingHint} onChange={(event) => setEndingHint(event.target.value)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+            <input value={endingHint} disabled={!gate1 || busy || isRunLocked} onChange={(event) => setEndingHint(event.target.value)} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
           </label>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton className="w-full sm:w-auto" disabled={!gate1 || busy || isRunLocked || !byok} onClick={() => controller && void run(() => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>Generate / Regen S2</StudioButton>
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run(() => controller.approveStage2())}>Gate 2 · Approve</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate1 || !pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run(() => controller.approveStage2())}>Gate 2 · Approve</StudioButton>
         </div>
         {outline && <div className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3 text-xs text-slate-300">
           <p><strong className="text-white">Ending:</strong> {outline.ending_direction || '—'}</p>
@@ -190,9 +228,17 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
           <p><strong className="text-white">World rules:</strong> {(outline.world_rule ?? []).join(' · ') || '—'}</p>
           <p><strong className="text-white">Chapters:</strong> {(outline.chapters ?? []).map((item) => `Ch ${item.ch}: ${item.title}`).join(' · ') || '—'}</p>
         </div>}
-      </StudioCard>
+          </StudioCard>
+        </div>
+      )}
 
-      <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
+      {activeTab === 'chapters' && (
+        <div id="v2-tab-panel-chapters" role="tabpanel" data-testid="v2-tab-panel-chapters" className="min-w-0 space-y-2">
+          {!gate2 && <div role="note" data-testid="v2-lock-notice-chapters" className="flex flex-col gap-2 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between">
+            <p>Chapters are read-only until Gate 2 is approved. Saved checkpoints and generated chapters remain visible.</p>
+            <StudioButton size="sm" variant="outline" onClick={() => setActiveTab(gate1 ? 's2' : 's1')}>Go to {gate1 ? 'S2' : 'S1'}</StudioButton>
+          </div>}
+          <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-white">Chapters · S3 → S4 → S5</h2>
           <StudioStatusBadge tone={gate2 ? 'success' : 'error'} label={gate2 ? 'GATE 2 UNLOCKED' : 'GATE 2 REQUIRED'} />
@@ -200,8 +246,6 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>{getChapterActionLabel(gate2, nextChapter)}</StudioButton>
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
-          <StudioButton variant="danger" className="w-full sm:w-auto" disabled={!busy} onClick={() => controller?.cancel()}>Cancel</StudioButton>
-          <StudioButton variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => controller && void controller.reload()}>Reload checkpoint</StudioButton>
         </div>
         {chapters.map((chapter: V2PipelineChapterRecord) => {
           const stage3 = chapter.stage3 as { beats?: unknown[] } | undefined;
@@ -238,15 +282,29 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
             })}
           </article>;
         })}
-      </StudioCard>
+          </StudioCard>
+        </div>
+      )}
 
-      {copyFeedback && <p role="status" aria-live="polite" className="text-xs text-emerald-300">{copyFeedback}</p>}
-      <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
+      {activeTab === 'info' && (
+        <div id="v2-tab-panel-info" role="tabpanel" data-testid="v2-tab-panel-info" className="min-w-0 space-y-3">
+          <StudioCard variant="surface" className="min-w-0 space-y-3 p-3">
+            <h2 className="font-semibold text-white">Info & tools</h2>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => copy(pipeline?.stage1 ?? idea)}>Copy S1</StudioButton>
+              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={!outline} onClick={() => copy(outline)}>Copy S2</StudioButton>
+              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={chapters.length === 0} onClick={() => copy(chapters)}>Copy chapters</StudioButton>
+              <StudioButton size="sm" variant="ghost" className="w-full sm:w-auto" disabled={busy || isRunLocked} onClick={() => controller && void controller.reload()}>Reload checkpoint</StudioButton>
+            </div>
+          </StudioCard>
+          <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
         <h2 className="font-semibold text-white">Run telemetry</h2>
         <p className="break-words text-xs text-slate-300" data-testid="standalone-call-budget">{(controllerState.callBudget ?? pipeline?.callBudget) ? `${(controllerState.callBudget ?? pipeline?.callBudget)?.used}/${(controllerState.callBudget ?? pipeline?.callBudget)?.limit} used · ${(controllerState.callBudget ?? pipeline?.callBudget)?.remaining} remaining` : 'No call budget recorded.'}</p>
         {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel === item.toLabel ? `${item.fromLabel} (${item.reason})` : `${item.fromLabel} → ${item.toLabel} · ${item.reason}`} · S{item.stage ?? '?'}</p>)}
         {controllerState.error && <p role="alert" className="break-words text-sm text-red-300">{controllerState.error}</p>}
-      </StudioCard>
+          </StudioCard>
+        </div>
+      )}
     </div>
   );
 }
