@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: f788c7071ae88a336b54c519af18ae95c9b68459
-- Updated (UTC): 2026-12-27T14:54:13.906Z
-- Latest commit: test(ui): add isolated full App-shell and V2 UI smoke (#301)
+- Main HEAD: 394a1965e96f66c761c788338004c89024afa18c
+- Updated (UTC): 2026-12-27T16:44:44.293Z
+- Latest commit: chore(status): refresh project status [skip ci]
 
 Last 5 commits on main:
-- f788c70 — test(ui): add isolated full App-shell and V2 UI smoke (#301)
-- 17c0c39 — chore(status): refresh project status [skip ci]
-- 9b5ba18 — chore(progress): update auto markers [skip ci]
-- 684ff09 — chore(status): refresh project status [skip ci]
-- ab37599 — chore(status): refresh project status [skip ci]
+- 394a196 — chore(status): refresh project status [skip ci]
+- 38a3326 — style(v2): polish Studio UI visuals (#303)
+- 2daa026 — chore(status): refresh project status [skip ci]
+- 3890195 — chore(status): refresh project status [skip ci]
+- 26330ff — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
