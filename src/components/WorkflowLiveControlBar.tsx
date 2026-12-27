@@ -225,8 +225,8 @@ export const WorkflowLiveControlBar: React.FC<WorkflowLiveControlBarProps> = ({
           data-testid="workflow-http400-panel"
           className="rounded-xl border border-[#EF4444]/45 bg-[#190F13] px-4 py-3.5 space-y-2.5 text-xs text-[#FECACA]"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex w-full min-w-0 items-start gap-2.5 sm:flex-1">
               <AlertTriangle className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" strokeWidth={1.75} />
               <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -254,7 +254,7 @@ export const WorkflowLiveControlBar: React.FC<WorkflowLiveControlBarProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
               {snapshot.canRetryAfterFix && (
                 <StudioButton
                   variant="primary"
