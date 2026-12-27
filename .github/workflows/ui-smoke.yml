@@ -8,6 +8,11 @@ on:
         required: false
         default: true
         type: boolean
+      send_telegram:
+        description: 'Convert recordings to MP4 and send them to Telegram'
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
     paths:
@@ -137,6 +142,150 @@ jobs:
           path: test-results/**/*.webm
           if-no-files-found: error
           retention-days: 7
+
+      - name: Combine recordings into one Android-compatible MP4 and send to Telegram
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true' && github.event.inputs.send_telegram == 'true'
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${TELEGRAM_BOT_TOKEN:-}" || -z "${TELEGRAM_CHAT_ID:-}" ]]; then
+            echo "::warning::Telegram delivery skipped: required Telegram secrets are not configured."
+            exit 0
+          fi
+
+          mapfile -d '' sorted_webm_files < <(find test-results -type f -name '*.webm' -print0 | sort -z)
+          if (( ${#sorted_webm_files[@]} == 0 )); then
+            echo "::warning::No Playwright .webm recordings found; Telegram delivery skipped."
+            exit 0
+          fi
+
+          app_shell_files=()
+          other_files=()
+          for input_file in "${sorted_webm_files[@]}"; do
+            if [[ "$input_file" == *app-shell* ]]; then
+              app_shell_files+=("$input_file")
+            else
+              other_files+=("$input_file")
+            fi
+          done
+          webm_files=("${app_shell_files[@]}" "${other_files[@]}")
+
+          if (( ${#app_shell_files[@]} > 0 )); then
+            order_description="app-shell first, then sorted"
+          else
+            order_description="sorted path order"
+          fi
+
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq '[[:space:]]libx264([[:space:]]|$)'; then
+            echo "Installing system ffmpeg with libx264 support."
+            sudo apt-get update
+            sudo apt-get install --yes ffmpeg
+          fi
+
+          if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq '[[:space:]]libx264([[:space:]]|$)'; then
+            echo "::error::ffmpeg libx264 encoder is unavailable."
+            exit 1
+          fi
+
+          output_root="$RUNNER_TEMP/telegram-mp4"
+          mkdir -p "$output_root"
+          normalized_files=()
+
+          for index in "${!webm_files[@]}"; do
+            input_file="${webm_files[$index]}"
+            printf -v clip_name 'clip-%04d.mp4' "$((index + 1))"
+            output_file="$output_root/$clip_name"
+
+            ffmpeg -nostdin -hide_banner -loglevel error -y \
+              -i "$input_file" \
+              -map 0:v:0 -an \
+              -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,fps=25" \
+              -c:v libx264 -preset veryfast -crf 23 -profile:v main \
+              -pix_fmt yuv420p -video_track_timescale 90000 \
+              "$output_file"
+
+            if [[ ! -s "$output_file" ]]; then
+              echo "::error::MP4 normalization failed or produced an empty clip."
+              exit 1
+            fi
+            normalized_files+=("$output_file")
+          done
+
+          concat_list="$output_root/concat-list.txt"
+          python3 - "$concat_list" "${normalized_files[@]}" <<'PY'
+          import sys
+
+          list_path, *paths = sys.argv[1:]
+          with open(list_path, "w", encoding="utf-8", newline="\n") as output:
+              for path in paths:
+                  if "\n" in path or "\r" in path:
+                      raise SystemExit("Unsupported newline in normalized clip path.")
+                  output.write("file '" + path.replace("'", "'\\''") + "'\n")
+          PY
+
+          combined_file="$RUNNER_TEMP/ui-smoke-combined.mp4"
+          ffmpeg -nostdin -hide_banner -loglevel error -y \
+            -f concat -safe 0 -i "$concat_list" \
+            -c copy -movflags +faststart \
+            "$combined_file"
+
+          if [[ ! -s "$combined_file" ]]; then
+            echo "::error::Combined MP4 is missing or empty."
+            exit 1
+          fi
+
+          file_size="$(stat -c '%s' "$combined_file")"
+          if (( file_size > 50000000 )); then
+            echo "::error::Combined MP4 exceeds the strict 50000000-byte Telegram limit."
+            exit 1
+          fi
+
+          clip_count="${#webm_files[@]}"
+          caption="UI smoke #${GITHUB_RUN_NUMBER} ${GITHUB_SHA:0:7} | ${clip_count} clips | order: ${order_description}"
+          response_file="$RUNNER_TEMP/telegram-response.json"
+          curl_stderr="$RUNNER_TEMP/telegram-curl.stderr"
+          : > "$curl_stderr"
+          trap 'rm -f "$curl_stderr" "$response_file"' EXIT
+
+          if ! http_code="$(curl --silent --show-error --stderr "$curl_stderr" \
+            --output "$response_file" --write-out '%{http_code}' \
+            --config - \
+            --request POST \
+            --form-string "chat_id=$TELEGRAM_CHAT_ID" \
+            --form "video=@$combined_file;type=video/mp4" \
+            --form-string "caption=$caption" \
+            --form-string "supports_streaming=true" <<CURL_CONFIG
+          url = "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo"
+          CURL_CONFIG
+          )"; then
+            rm -f "$curl_stderr" "$response_file"
+            echo "::error::Telegram sendVideo transport failed; response details were suppressed."
+            exit 1
+          fi
+          rm -f "$curl_stderr"
+
+          json_ok="$(python3 - "$response_file" <<'PY'
+          import json
+          import sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as response_file:
+                  payload = json.load(response_file)
+              print("true" if payload.get("ok") is True else "false")
+          except (OSError, ValueError, AttributeError):
+              print("false")
+          PY
+          )"
+
+          if [[ ! "$http_code" =~ ^2[0-9][0-9]$ || "$json_ok" != "true" ]]; then
+            echo "::error::Telegram sendVideo failed; HTTP response was rejected."
+            exit 1
+          fi
+
+          echo "One combined Telegram MP4 delivered (HTTP $http_code; JSON ok=true; $clip_count clips)."
 
       - name: Upload failure traces and videos
         if: failure()
