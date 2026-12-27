@@ -98,7 +98,7 @@
         stakes: 'Their reconciliation depends on preserving the truth.',
       };
 
-      function makeFixtureProject(withStage2) {
+      function makeFixtureProject(withStage2, gate2Approved = false) {
         return {
           schema_version: '1.0',
           project: { project_id: projectId, title: stage1.title },
@@ -109,8 +109,10 @@
             stage1,
             stage1ApprovedHash: 'fixture-stage1-approved-hash',
             ...(withStage2 ? {
-              stage2ApprovedHash: 'fixture-stage2-approved-hash',
-              standalone_provenance: { approved: true, source: 'ui-smoke-fixture' },
+              ...(gate2Approved ? {
+                stage2ApprovedHash: 'fixture-stage2-approved-hash',
+                standalone_provenance: { approved: true, source: 'ui-smoke-fixture' },
+              } : {}),
               stage2: {
                 ending_direction: 'The siblings choose to protect the family archive together.',
                 characters: [{ id: 'CHAR-01', name: 'Maya' }, { id: 'CHAR-02', name: 'Aung' }],
@@ -155,7 +157,7 @@
       const repository = new MemoryStorageRepository();
       const project = state === 's1-empty' || state === 'http-404'
         ? null
-        : makeFixtureProject(state === 's2-ready' || state === 's3-complete');
+        : makeFixtureProject(state === 's2-ready' || state === 's3-complete', state === 's3-complete');
       if (project) repository.projects.set(projectId, project);
 
       workflowLiveStore.resetIdle();
