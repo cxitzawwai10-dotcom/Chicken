@@ -27,17 +27,20 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
     if (requestUrl.pathname === '/tests/ui-smoke/harness.html') {
       const response = await route.fetch();
       const html = await response.text();
-      const chapterFixture = `            chapters: [{
-              chapter_number: 1,
-              status: 'completed',
-              stale: false,
-              stage3: { beats: [] },
-              stage4: { scenes: [] },
-              stage5: { shots: [] },
-              shots: [],
-            }],`;
-      expect(html.includes('            chapters: [],')).toBe(true);
-      await route.fulfill({ response, body: html.replace('            chapters: [],', chapterFixture) });
+      const chaptersProperty = /(^[ \\t]*)chapters: \\[\\],(?=\\r?\\n[ \\t]*warnings:)/m;
+      const patchedHtml = html.replace(chaptersProperty, (_match, indent: string) => [
+        `${indent}chapters: [{`,
+        `${indent}  chapter_number: 1,`,
+        `${indent}  status: 'completed',`,
+        `${indent}  stale: false,`,
+        `${indent}  stage3: { beats: [] },`,
+        `${indent}  stage4: { scenes: [] },`,
+        `${indent}  stage5: { shots: [] },`,
+        `${indent}  shots: [],`,
+        `${indent}],`,
+      ].join('\\n'));
+      expect(patchedHtml).not.toBe(html);
+      await route.fulfill({ response, body: patchedHtml });
       return;
     }
     await route.continue();
@@ -152,14 +155,15 @@ test('S2 ready — Gate 2 required; completion is not shown while pending', asyn
       value: { writeText: async () => undefined },
     });
   });
+  const copyFeedback = page.getByTestId('v2-copy-feedback');
   await page.getByRole('button', { name: 'Copy S3–S5' }).click();
-  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await expect(copyFeedback).toHaveText('Copied');
   await assertMobileLayout(page);
+  await expect(copyFeedback).toBeHidden({ timeout: 3000 });
 
   await page.getByRole('tab', { name: 'Info' }).click();
-  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
   await page.getByRole('button', { name: 'Copy S1' }).click();
-  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await expect(copyFeedback).toHaveText('Copied');
   await assertMobileLayout(page);
 
   await page.getByRole('tab', { name: 'S2' }).click();
