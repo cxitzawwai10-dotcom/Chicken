@@ -179,7 +179,7 @@ test('Completed Ch1 — expanded S3/S4/S5, Three-Box copy, Run Ch2, Regen warnin
   await page.getByRole('tab', { name: 'Chapters' }).click();
   await expect(page.getByText('GATE 2 UNLOCKED')).toBeVisible();
   await expect(page.getByText('COMPLETED', { exact: true })).toBeVisible();
-  await page.getByText('View S3 beats and S4 scenes / dialogue').click();
+  await page.getByRole('article').filter({ hasText: 'Chapter 1' }).getByText('View S3 beats and S4 scenes / dialogue').click();
   await expect(page.getByText('Maya discovers the hidden letter.')).toBeVisible();
   await expect(page.getByText('The Riverside Archive')).toBeVisible();
   await expect(page.getByText('Shot 1')).toBeVisible();
