@@ -15,7 +15,7 @@ test('approved Gate 2 reports completion or the next chapter accurately', () => 
 
 test('V2 telemetry is separated by a real JSX source newline', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
-  assert.equal(workspace.includes(String.raw`</p>}\\n      <StudioCard`), false);
+  assert.equal(workspace.includes(String.raw`</p>}\n      <StudioCard`), false);
   assert.equal(workspace.includes(`</p>}\n      <StudioCard`), true);
 });
 
