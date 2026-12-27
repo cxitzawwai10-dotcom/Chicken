@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 394a1965e96f66c761c788338004c89024afa18c
-- Updated (UTC): 2026-12-27T16:44:44.293Z
-- Latest commit: chore(status): refresh project status [skip ci]
+- Main HEAD: 275b9a903ce346653ec113f6c657ec667f3ba9a9
+- Updated (UTC): 2026-12-27T17:46:49.719Z
+- Latest commit: ci(ui-smoke): add dispatch-only Telegram MP4 delivery (#302)
 
 Last 5 commits on main:
-- 394a196 — chore(status): refresh project status [skip ci]
-- 38a3326 — style(v2): polish Studio UI visuals (#303)
-- 2daa026 — chore(status): refresh project status [skip ci]
-- 3890195 — chore(status): refresh project status [skip ci]
-- 26330ff — chore(status): refresh project status [skip ci]
+- 275b9a9 — ci(ui-smoke): add dispatch-only Telegram MP4 delivery (#302)
+- df0d87a — chore(status): refresh project status [skip ci]
+- 08f459c — chore(status): refresh project status [skip ci]
+- 230abb1 — chore(status): refresh project status [skip ci]
+- 0a2337b — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
