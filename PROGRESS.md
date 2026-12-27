@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 73dc13ff7d8b51f200e4408e811690987c02800c
-- Updated (UTC): 2026-12-26T17:10:17.586Z
-- Latest commit: feat(v2): add Blueprint-free standalone staged core (#295)
+- Main HEAD: 343975660f82eaf2f3da29c4191784ab09b72ff3
+- Updated (UTC): 2026-12-27T00:13:46.777Z
+- Latest commit: feat(v2): add Blueprint-free standalone Studio workspace (#296)
 
 Last 5 commits on main:
-- 73dc13f — feat(v2): add Blueprint-free standalone staged core (#295)
-- a838640 — chore(status): refresh project status [skip ci]
-- 1519d90 — chore(progress): update auto markers [skip ci]
-- 1a4e07d — chore(status): refresh project status [skip ci]
-- 19cfc27 — chore(status): refresh project status [skip ci]
+- 3439756 — feat(v2): add Blueprint-free standalone Studio workspace (#296)
+- c492b34 — chore(status): refresh project status [skip ci]
+- db0f60b — chore(status): refresh project status [skip ci]
+- 8b68c42 — chore(status): refresh project status [skip ci]
+- ff60274 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
