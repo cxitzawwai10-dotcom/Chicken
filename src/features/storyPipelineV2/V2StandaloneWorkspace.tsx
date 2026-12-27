@@ -142,6 +142,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
           <textarea value={userHint} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
         </label>
+        {fields.some(({ key }) => !idea[key].trim()) && <p className="text-xs text-amber-300">Fill all 6 fields to save.</p>}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run(() => controller.runStage1({ idea, targetChapters }))}>Save Manual Idea · 0 AI Calls</StudioButton>
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run(() => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
@@ -234,7 +235,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       {copyFeedback && <p role="status" aria-live="polite" className="text-xs text-emerald-300">{copyFeedback}</p>}\n      <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
         <h2 className="font-semibold text-white">Run telemetry</h2>
         <p className="break-words text-xs text-slate-300" data-testid="standalone-call-budget">{(controllerState.callBudget ?? pipeline?.callBudget) ? `${(controllerState.callBudget ?? pipeline?.callBudget)?.used}/${(controllerState.callBudget ?? pipeline?.callBudget)?.limit} used · ${(controllerState.callBudget ?? pipeline?.callBudget)?.remaining} remaining` : 'No call budget recorded.'}</p>
-        {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel} → {item.toLabel} · {item.reason} · S{item.stage ?? '?'}</p>)}
+        {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel === item.toLabel ? item.fromLabel : `${item.fromLabel} → ${item.toLabel}`} · {item.reason} · S{item.stage ?? '?'}</p>)}
         {controllerState.error && <p role="alert" className="break-words text-sm text-red-300">{controllerState.error}</p>}
       </StudioCard>
     </div>
