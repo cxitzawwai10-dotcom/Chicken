@@ -28,6 +28,8 @@ export interface V2StandaloneRunnerDependencies {
 export interface RunStandaloneStage1Input { idea?: Stage1Idea; targetChapters?: number; userHint?: string; }
 export interface RunStandaloneStage2Input { targetChapters: number; visualStyleId: Stage2VisualStyleId; protagonist_name?: string; ending_hint?: string; }
 
+export const normalizeOptionalHint = (value?: string): string | undefined => value?.trim() || undefined;
+
 const now = (o: V2StandaloneRunnerOptions) => (o.now ?? (() => new Date().toISOString()))();
 function abortIfNeeded(signal?: AbortSignal): void {
   if (!signal?.aborted) return;
@@ -129,7 +131,7 @@ export async function runV2StandaloneStage2(o: V2StandaloneRunnerOptions, input:
   try {
     b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 2; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
     raw = makeRaw(o, d);
-    const input2: Stage2OutlineInput = { idea: p.stage1 as Stage1Idea, target_chapters: input.targetChapters, visual_style_id: input.visualStyleId, protagonist_name: input.protagonist_name, ending_hint: input.ending_hint };
+    const input2: Stage2OutlineInput = { idea: p.stage1 as Stage1Idea, target_chapters: input.targetChapters, visual_style_id: input.visualStyleId, protagonist_name: normalizeOptionalHint(input.protagonist_name), ending_hint: normalizeOptionalHint(input.ending_hint) };
     const s2 = await (d.stage2 ?? generateStage2Outline)(input2, rawFor(o, d, 2, raw));
     abortIfNeeded(o.signal);
     if (s2.chapters.length !== input.targetChapters) throw new Error('Stage 2 chapter count does not match targetChapters.');
