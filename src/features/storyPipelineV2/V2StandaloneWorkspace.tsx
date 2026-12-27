@@ -267,7 +267,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{getChapterActionLabel(gate2, nextChapter)}</StudioButton>
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(`Retrying Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
         </div>
         {chapters.map((chapter: V2PipelineChapterRecord) => {
           const stage3 = chapter.stage3 as { beats?: unknown[] } | undefined;
