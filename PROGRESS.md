@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 2a9c7273884e8cba29936cbf0e9b395312addb0d
-- Updated (UTC): 2026-12-27T09:12:16.159Z
-- Latest commit: fix(api): persist Custom model on first key save (#298)
+- Main HEAD: a13380c45e24cda9db810b412bddee9c0ce5d67e
+- Updated (UTC): 2026-12-27T12:18:27.883Z
+- Latest commit: test(v2): add Chromium-only V2 UI smoke harness (#299)
 
 Last 5 commits on main:
-- 2a9c727 — fix(api): persist Custom model on first key save (#298)
-- 4c25f27 — chore(status): refresh project status [skip ci]
-- cd1619b — chore(status): refresh project status [skip ci]
-- 90e567d — chore(status): refresh project status [skip ci]
-- ef57590 — chore(status): refresh project status [skip ci]
+- a13380c — test(v2): add Chromium-only V2 UI smoke harness (#299)
+- 178af64 — chore(status): refresh project status [skip ci]
+- eb9fdec — chore(progress): update auto markers [skip ci]
+- 2984ca5 — chore(status): refresh project status [skip ci]
+- b7d31e1 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
