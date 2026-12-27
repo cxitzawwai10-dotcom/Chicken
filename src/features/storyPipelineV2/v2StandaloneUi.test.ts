@@ -18,12 +18,15 @@ test('Gate 2 approval remains locked until Gate 1 is approved', () => {
   assert.equal(workspace.includes('disabled={!gate1 || !pipeline?.stage2 || busy || isRunLocked}'), true);
 });
 
-test('V2 telemetry is rendered in Info with a real JSX source newline', () => {
+test('V2 copy feedback is rendered outside tab panels beside persistent controls', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
-  const infoBoundary = `{copyFeedback && <p role="status" aria-live="polite" className="text-xs text-emerald-300">{copyFeedback}</p>}\n          </StudioCard>\n          <StudioCard variant="well"`;
-  assert.equal(workspace.includes(String.raw`{copyFeedback && <p role="status" aria-live="polite" className="text-xs text-emerald-300">{copyFeedback}</p>}\n          </StudioCard>\n          <StudioCard variant="well"`), false);
-  assert.equal(workspace.includes(infoBoundary), true);
-});
+  const cancelControl = 'data-testid="v2-active-cancel"';
+  const copyFeedback = 'data-testid="v2-copy-feedback" role="status" aria-live="polite"';
+  const firstTabPanel = "{activeTab === 's1' && (";
+  assert.equal(workspace.indexOf(cancelControl) >= 0, true);
+  assert.equal(workspace.indexOf(copyFeedback) > workspace.indexOf(cancelControl), true);
+  assert.equal(workspace.indexOf(copyFeedback) < workspace.indexOf(firstTabPanel), true);
+});;
 
 test('workflow error banner has one explicit cause and suggestion label', () => {
   const source = readFileSync(new URL('../../components/WorkflowLiveControlBar.tsx', import.meta.url), 'utf8');
