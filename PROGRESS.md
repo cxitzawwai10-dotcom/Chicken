@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 67e791e8fc40f43ffdb8d2b43e16679c61a5bb80
-- Updated (UTC): 2026-12-27T13:18:59.009Z
-- Latest commit: feat(v2): add in-component stage tabs with locked read-only views (#300)
+- Main HEAD: f788c7071ae88a336b54c519af18ae95c9b68459
+- Updated (UTC): 2026-12-27T14:54:13.906Z
+- Latest commit: test(ui): add isolated full App-shell and V2 UI smoke (#301)
 
 Last 5 commits on main:
-- 67e791e — feat(v2): add in-component stage tabs with locked read-only views (#300)
-- 10b7f76 — chore(status): refresh project status [skip ci]
-- 1ee0d32 — chore(status): refresh project status [skip ci]
-- e930da0 — chore(progress): update auto markers [skip ci]
-- 2ee21f8 — chore(status): refresh project status [skip ci]
+- f788c70 — test(ui): add isolated full App-shell and V2 UI smoke (#301)
+- 17c0c39 — chore(status): refresh project status [skip ci]
+- 9b5ba18 — chore(progress): update auto markers [skip ci]
+- 684ff09 — chore(status): refresh project status [skip ci]
+- ab37599 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
