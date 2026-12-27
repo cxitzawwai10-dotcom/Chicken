@@ -1377,7 +1377,7 @@ export default function App() {
   const handleStartV2S1S5 = async () => {
     if (isV2StageRunning || v2OrchestrationAbortRef.current || !activeProject || !ownerUid || !v2StudioRunMutexRef.current.tryAcquire()) return;
     const projectId = activeProject.project.project_id;
-    if (activeProjectIdRef.current !== projectId) return;
+    if (activeProjectIdRef.current !== projectId) { v2StudioRunMutexRef.current.release(); return; }
     const controller = new AbortController();
     v2OrchestrationAbortRef.current = controller;
     activeV2RunProjectIdRef.current = projectId;
@@ -1437,6 +1437,7 @@ export default function App() {
           activeV2RunProjectIdRef.current = null;
         }
         setIsV2StageRunning(false);
+        v2StudioRunMutexRef.current.release();
       }
     }
   };
@@ -1645,9 +1646,10 @@ export default function App() {
     input: PipelineV2StageInput,
     panelSignal: AbortSignal,
   ): Promise<PipelineV2ViewData> => {
+    if (!v2StudioRunMutexRef.current.tryAcquire()) throw new Error('Another V2 generation is already running.');
     const signal = createSingleStepSignal();
     const controller = singleStepAbortRef.current;
-    if (!controller) throw new Error('Unable to create the active generation controller.');
+    if (!controller) { v2StudioRunMutexRef.current.release(); throw new Error('Unable to create the active generation controller.'); }
     const abortFromPanel = () => {
       if (singleStepAbortRef.current === controller && !controller.signal.aborted) {
         controller.abort(panelSignal.reason);
@@ -1716,6 +1718,7 @@ export default function App() {
       panelSignal.removeEventListener('abort', abortFromPanel);
       if (singleStepAbortRef.current?.signal === signal) singleStepAbortRef.current = null;
       setIsV2StageRunning(false);
+      v2StudioRunMutexRef.current.release();
     }
   };
 
