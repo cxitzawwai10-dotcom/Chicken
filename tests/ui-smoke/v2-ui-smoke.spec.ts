@@ -76,7 +76,7 @@ async function assertAllStageTabs(page: Page, gate1Approved: boolean): Promise<v
     await expect(tabButton).toBeEnabled();
     await tabButton.click();
     await expect(page.getByTestId(panel)).toBeVisible();
-    await expect(page.getByTestId('v2-active-cancel')).toBeVisible();
+    await expect(page.getByTestId('v2-active-cancel')).not.toBeVisible();
     await assertMobileLayout(page);
   };
 
