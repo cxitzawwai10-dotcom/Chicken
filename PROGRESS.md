@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: a13380c45e24cda9db810b412bddee9c0ce5d67e
-- Updated (UTC): 2026-12-27T12:18:27.883Z
-- Latest commit: test(v2): add Chromium-only V2 UI smoke harness (#299)
+- Main HEAD: 67e791e8fc40f43ffdb8d2b43e16679c61a5bb80
+- Updated (UTC): 2026-12-27T13:18:59.009Z
+- Latest commit: feat(v2): add in-component stage tabs with locked read-only views (#300)
 
 Last 5 commits on main:
-- a13380c — test(v2): add Chromium-only V2 UI smoke harness (#299)
-- 178af64 — chore(status): refresh project status [skip ci]
-- eb9fdec — chore(progress): update auto markers [skip ci]
-- 2984ca5 — chore(status): refresh project status [skip ci]
-- b7d31e1 — chore(status): refresh project status [skip ci]
+- 67e791e — feat(v2): add in-component stage tabs with locked read-only views (#300)
+- 10b7f76 — chore(status): refresh project status [skip ci]
+- 1ee0d32 — chore(status): refresh project status [skip ci]
+- e930da0 — chore(progress): update auto markers [skip ci]
+- 2ee21f8 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
