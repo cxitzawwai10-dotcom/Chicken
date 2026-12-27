@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-27T13:43:48.709Z
-- **Current main commit:** [5b915860b47a](https://github.com/cxitzawwai10-dotcom/Chicken/commit/5b915860b47a9da3690917a648f7a6d952434ee2)
+- **Last updated (UTC):** 2026-12-27T13:46:01.520Z
+- **Current main commit:** [8229e23abc90](https://github.com/cxitzawwai10-dotcom/Chicken/commit/8229e23abc90e5b51e1401cb43d698c30556bbb7)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#301](https://github.com/cxitzawwai10-dotcom/Chicken/pull/301) | test(ui): add isolated full App-shell and V2 UI smoke | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52117438219) |
+| [#301](https://github.com/cxitzawwai10-dotcom/Chicken/pull/301) | test(ui): add isolated full App-shell and V2 UI smoke | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52117694058) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
 | [#202](https://github.com/cxitzawwai10-dotcom/Chicken/pull/202) | feat(p5.3): enforce First/Last Frame State Integrity Lock | failure | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/49297195690) |
