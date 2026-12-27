@@ -144,7 +144,7 @@
                   box3CompleteMotionAndCinematic: 'A slow dolly reveals both siblings standing together.'
                 } }],
               },
-              { chapter_number: 2, status: 'pending', stale: false, stage3: { beats: [] }, stage4: { scenes: [] }, stage5: { shots: [] }, shots: [] },
+              ...(gate2Approved ? [{ chapter_number: 2, status: 'pending', stale: false, stage3: { beats: [] }, stage4: { scenes: [] }, stage5: { shots: [] }, shots: [] }] : []),
             ] : [{ chapter_number: 1, status: 'completed', stale: false, stage3: { beats: [] }, stage4: { scenes: [] }, stage5: { shots: [] }, shots: [] }],
             keyRotations: [{ fromLabel: 'Key 1', toLabel: 'Key 2', reason: 'rate_limited', stage: 3, timestamp: '2026-12-27T00:00:00.000Z' }],
             warnings: [],
