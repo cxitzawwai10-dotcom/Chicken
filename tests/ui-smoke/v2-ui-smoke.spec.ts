@@ -24,6 +24,22 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
       await route.abort();
       return;
     }
+    if (requestUrl.pathname === '/tests/ui-smoke/harness.html') {
+      const response = await route.fetch();
+      const html = await response.text();
+      const chapterFixture = `            chapters: [{
+              chapter_number: 1,
+              status: 'completed',
+              stale: false,
+              stage3: { beats: [] },
+              stage4: { scenes: [] },
+              stage5: { shots: [] },
+              shots: [],
+            }],`;
+      expect(html.includes('            chapters: [],')).toBe(true);
+      await route.fulfill({ response, body: html.replace('            chapters: [],', chapterFixture) });
+      return;
+    }
     await route.continue();
   });
 
