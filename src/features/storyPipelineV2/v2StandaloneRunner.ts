@@ -13,7 +13,7 @@ import type { StorageRepository } from '../../core/storage/StorageRepository';
 import { createV1ByokGenerateRaw, type V2GenerateRaw } from './v1ByokGenerateRaw';
 
 export interface V2StandaloneRunnerOptions {
-  ownerUid: string; projectId: string; repo: StorageRepository; byok: StudioByokContext;
+  ownerUid: string; projectId: string; repo: StorageRepository; byok?: StudioByokContext;
   signal?: AbortSignal; now?: () => string;
 }
 export interface V2StandaloneRunnerDependencies {
@@ -26,7 +26,9 @@ export interface V2StandaloneRunnerDependencies {
   onKeyRotation?: (event: { fromLabel: string; toLabel: string; reason: string; stage?: 1 | 2 | 3 | 4 | 5; timestamp: string }) => void;
 }
 export interface RunStandaloneStage1Input { idea?: Stage1Idea; targetChapters?: number; userHint?: string; }
-export interface RunStandaloneStage2Input { targetChapters: number; visualStyleId: Stage2VisualStyleId; }
+export interface RunStandaloneStage2Input { targetChapters: number; visualStyleId: Stage2VisualStyleId; protagonist_name?: string; ending_hint?: string; }
+
+export const normalizeOptionalHint = (value?: string): string | undefined => value?.trim() || undefined;
 
 const now = (o: V2StandaloneRunnerOptions) => (o.now ?? (() => new Date().toISOString()))();
 function abortIfNeeded(signal?: AbortSignal): void {
@@ -57,15 +59,15 @@ function sanitizedLabel(value: unknown): string {
   return String(value ?? 'unknown').replace(/[^a-zA-Z0-9 _.-]/g, '').slice(0, 48) || 'unknown';
 }
 function makeRaw(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies): V2GenerateRaw {
-  return createV1ByokGenerateRaw(o.byok, { onPoolEvent: (event) => {
+  return createV1ByokGenerateRaw(o.byok!, { onPoolEvent: (event) => {
     if (event.type !== 'key_rotated') return;
     const rotation = { fromLabel: sanitizedLabel(event.fromKeyName), toLabel: sanitizedLabel(event.toKeyName),
-      reason: sanitizedLabel(event.reason), ...(o.byok.s1S5Stage ? { stage: o.byok.s1S5Stage } : {}), timestamp: now(o) };
+      reason: sanitizedLabel(event.reason), ...(o.byok?.s1S5Stage ? { stage: o.byok.s1S5Stage } : {}), timestamp: now(o) };
     d.onKeyRotation?.(rotation);
   } });
 }
 function rawFor(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies, stage: 1 | 2 | 3 | 4 | 5, pooled: V2GenerateRaw) {
-  o.byok.s1S5Stage = stage;
+  if (o.byok) o.byok.s1S5Stage = stage;
   return d.generateRaw ? (prompt: string) => d.generateRaw!(stage, prompt) : pooled;
 }
 async function persist(o: V2StandaloneRunnerOptions, p: V2PipelineRecord, stage: 1 | 2 | 3 | 4 | 5,
@@ -73,7 +75,7 @@ async function persist(o: V2StandaloneRunnerOptions, p: V2PipelineRecord, stage:
   abortIfNeeded(o.signal);
   p.checkpoint = { stage, chapter_number: ch, completed_stages: [...completed], updated_at: now(o) };
   p.updated_at = now(o);
-  const budget = ensureStudioS1S5CallBudget(o.byok);
+  const budget = o.byok ? ensureStudioS1S5CallBudget(o.byok) : { used: p.callBudget?.used ?? 0 };
   p.callBudget = { used: budget.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used) };
   return save(o.ownerUid, o.projectId, { v2Pipeline: structuredClone(p) }, o.repo);
 }
@@ -84,14 +86,20 @@ export async function runV2StandaloneStage1(o: V2StandaloneRunnerOptions, input:
   d: V2StandaloneRunnerDependencies = {}): Promise<NovelProject> {
   const project = await projectOf(o), p = pipelineOf(project) ?? freshPipeline(o);
   const targetChapters = input.targetChapters ?? 1; validChapterCount(targetChapters);
+  if (input.idea) {
+    const idea = validateStage1IdeaJson(JSON.stringify(input.idea));
+    p.mode = 'standalone'; p.status = 'running'; p.stage1 = idea; p.stage1ApprovedHash = undefined;
+    p.stage2 = undefined; p.stage2ApprovedHash = undefined; p.standalone_provenance = undefined;
+    p.visualStyleId = undefined; p.targetChapters = undefined; p.chapters = []; p.warnings = [];
+    return persist(o, p, 1, null, [1], d.saveProjectPatch ?? nativeSaveProjectPatch);
+  }
+  if (!o.byok) throw new Error('Active BYOK API configuration is required for AI Stage 1 generation.');
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   try {
     b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 1; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
     raw = makeRaw(o, d);
-    const idea = input.idea
-      ? validateStage1IdeaJson(JSON.stringify(input.idea))
-      : await generateStage1Idea(() => rawFor(o, d, 1, raw!)(buildStage1IdeaPrompt({ target_chapters: targetChapters, user_hint: input.userHint })));
+    const idea = await generateStage1Idea(() => rawFor(o, d, 1, raw!)(buildStage1IdeaPrompt({ target_chapters: targetChapters, user_hint: input.userHint })));
     abortIfNeeded(o.signal);
     p.mode = 'standalone'; p.status = 'running'; p.stage1 = idea; p.stage1ApprovedHash = undefined;
     p.stage2 = undefined; p.stage2ApprovedHash = undefined; p.standalone_provenance = undefined;
@@ -117,12 +125,13 @@ export async function runV2StandaloneStage2(o: V2StandaloneRunnerOptions, input:
   if (!p?.stage1 || !p.stage1ApprovedHash) throw new Error('Stage 2 blocked: Gate 1 approval is required.');
   if (await s1Hash(p.stage1 as Stage1Idea) !== p.stage1ApprovedHash) throw new Error('Stage 2 blocked: Stage 1 approval hash mismatch.');
   validChapterCount(input.targetChapters); validStyle(input.visualStyleId);
+  if (!o.byok) throw new Error('Active BYOK API configuration is required for Stage 2 generation.');
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   try {
     b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 2; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
     raw = makeRaw(o, d);
-    const input2: Stage2OutlineInput = { idea: p.stage1 as Stage1Idea, target_chapters: input.targetChapters, visual_style_id: input.visualStyleId };
+    const input2: Stage2OutlineInput = { idea: p.stage1 as Stage1Idea, target_chapters: input.targetChapters, visual_style_id: input.visualStyleId, protagonist_name: normalizeOptionalHint(input.protagonist_name), ending_hint: normalizeOptionalHint(input.ending_hint) };
     const s2 = await (d.stage2 ?? generateStage2Outline)(input2, rawFor(o, d, 2, raw));
     abortIfNeeded(o.signal);
     if (s2.chapters.length !== input.targetChapters) throw new Error('Stage 2 chapter count does not match targetChapters.');
@@ -207,6 +216,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
     return project;
   }
 
+  if (!o.byok) throw new Error('Active BYOK API configuration is required for chapter generation.');
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   const save = d.saveProjectPatch ?? nativeSaveProjectPatch;
