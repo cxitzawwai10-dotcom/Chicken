@@ -26,7 +26,14 @@ test('V2 copy feedback is rendered outside tab panels beside persistent controls
   assert.equal(workspace.indexOf(cancelControl) >= 0, true);
   assert.equal(workspace.indexOf(copyFeedback) > workspace.indexOf(cancelControl), true);
   assert.equal(workspace.indexOf(copyFeedback) < workspace.indexOf(firstTabPanel), true);
-});;
+});
+
+test('PR #297 mobile newline and Gate 2 UI smoke checks remain', () => {
+  const smoke = readFileSync(new URL('../../../tests/ui-smoke/v2-ui-smoke.spec.ts', import.meta.url), 'utf8');
+  assert.equal(smoke.includes("hasLiteralEscapedNewline: (document.body.innerText ?? '').includes("), true);
+  assert.equal(smoke.includes(String.raw`includes('\\n')`), true);
+  assert.equal(smoke.includes("getByText('GATE 2 REQUIRED', { exact: true })"), true);
+});
 
 test('workflow error banner has one explicit cause and suggestion label', () => {
   const source = readFileSync(new URL('../../components/WorkflowLiveControlBar.tsx', import.meta.url), 'utf8');
