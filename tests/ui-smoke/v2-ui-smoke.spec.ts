@@ -129,6 +129,23 @@ test('S2 ready — Gate 2 required; completion is not shown while pending', asyn
   await expect(page.getByText('GATE 2 REQUIRED', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Gate 2 required' })).toBeVisible();
   await expect(page.getByText('All chapters complete', { exact: true })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => undefined },
+    });
+  });
+  await page.getByRole('button', { name: 'Copy S3–S5' }).click();
+  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await assertMobileLayout(page);
+
+  await page.getByRole('tab', { name: 'Info' }).click();
+  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await page.getByRole('button', { name: 'Copy S1' }).click();
+  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await assertMobileLayout(page);
+
   await page.getByRole('tab', { name: 'S2' }).click();
   await page.getByLabel('Optional ending hint').fill('Unsaved S2 draft');
   await assertAllStageTabs(page, true);
