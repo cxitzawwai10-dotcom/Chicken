@@ -56,11 +56,53 @@ async function captureViewportScreenshot(page: Page, fileName: string): Promise<
   expect(png.readUInt32BE(20)).toBe(800);
 }
 
+async function assertAllStageTabs(page: Page, gate1Approved: boolean): Promise<void> {
+  const visit = async (tab: string, panel: string) => {
+    const tabButton = page.getByRole('tab', { name: tab, exact: true });
+    await expect(tabButton).toBeEnabled();
+    await tabButton.click();
+    await expect(page.getByTestId(panel)).toBeVisible();
+    await expect(page.getByTestId('v2-active-cancel')).toBeVisible();
+    await assertMobileLayout(page);
+  };
+
+  await visit('S1', 'v2-tab-panel-s1');
+  await visit('S2', 'v2-tab-panel-s2');
+  if (!gate1Approved) {
+    await expect(page.getByTestId('v2-lock-notice-s2')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Go to S1' })).toBeVisible();
+    await expect(page.getByLabel('Target chapters (1–12)')).toBeDisabled();
+    await page.getByRole('button', { name: 'Go to S1' }).click();
+    await expect(page.getByRole('tab', { name: 'S1' })).toHaveAttribute('aria-selected', 'true');
+  } else {
+    await expect(page.getByTestId('v2-lock-notice-s2')).toHaveCount(0);
+    await expect(page.getByLabel('Target chapters (1–12)')).toBeEnabled();
+  }
+
+  await visit('Chapters', 'v2-tab-panel-chapters');
+  await expect(page.getByText('GATE 2 REQUIRED', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('v2-lock-notice-chapters')).toBeVisible();
+  const jumpLabel = gate1Approved ? 'Go to S2' : 'Go to S1';
+  await expect(page.getByRole('button', { name: jumpLabel })).toBeVisible();
+  await page.getByRole('button', { name: jumpLabel }).click();
+  await expect(page.getByRole('tab', { name: gate1Approved ? 'S2' : 'S1' })).toHaveAttribute('aria-selected', 'true');
+
+  await visit('Info', 'v2-tab-panel-info');
+  await expect(page.getByRole('button', { name: 'Reload checkpoint' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy S1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy S2' })).toBeVisible();
+  await expect(page.getByTestId('standalone-call-budget')).toBeVisible();
+}
+
 test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {
   const externalRequests = await openHarness(page, 's1-empty');
   await captureViewportScreenshot(page, 's1-empty-gate1-pending.png');
   await expect(page.getByText('DRAFT · GATE 1 PENDING')).toBeVisible();
   await expect(page.getByText('Fill all 6 fields to save.')).toBeVisible();
+  await page.getByLabel('Title').fill('Unsaved S1 draft');
+  await assertAllStageTabs(page, false);
+  await page.getByRole('tab', { name: 'S1' }).click();
+  await expect(page.getByLabel('Title')).toHaveValue('Unsaved S1 draft');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
@@ -70,6 +112,10 @@ test('S1 filled — Gate 1 approved at 360x800', async ({ page }) => {
   await captureViewportScreenshot(page, 's1-filled-gate1-approved.png');
   await expect(page.getByText('GATE 1 APPROVED')).toBeVisible();
   await expect(page.getByLabel('Title')).toHaveValue('The Lantern at Dawn');
+  await page.getByLabel('Title').fill('Unsaved approved S1 draft');
+  await assertAllStageTabs(page, true);
+  await page.getByRole('tab', { name: 'S1' }).click();
+  await expect(page.getByLabel('Title')).toHaveValue('Unsaved approved S1 draft');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
@@ -77,10 +123,17 @@ test('S1 filled — Gate 1 approved at 360x800', async ({ page }) => {
 test('S2 ready — Gate 2 required; completion is not shown while pending', async ({ page }) => {
   const externalRequests = await openHarness(page, 's2-ready');
   await captureViewportScreenshot(page, 's2-ready-gate2-required.png');
+  await page.getByRole('tab', { name: 'S2' }).click();
   await expect(page.getByText('READY TO GENERATE')).toBeVisible();
+  await page.getByRole('tab', { name: 'Chapters' }).click();
   await expect(page.getByText('GATE 2 REQUIRED', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Gate 2 required' })).toBeVisible();
   await expect(page.getByText('All chapters complete', { exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'S2' }).click();
+  await page.getByLabel('Optional ending hint').fill('Unsaved S2 draft');
+  await assertAllStageTabs(page, true);
+  await page.getByRole('tab', { name: 'S2' }).click();
+  await expect(page.getByLabel('Optional ending hint')).toHaveValue('Unsaved S2 draft');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
@@ -109,6 +162,8 @@ test('HTTP 404 — readable error banner and one Suggested fix label', async ({ 
   expect(layout.whiteSpace).not.toBe('nowrap');
   expect(layout.suggestedFixCount).toBe(1);
 
+  await assertAllStageTabs(page, false);
+  await expect(panel).toBeVisible();
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
   expect((await fix.innerText()).match(/Suggested fix:/g) ?? []).toHaveLength(1);
