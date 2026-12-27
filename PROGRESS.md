@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 343975660f82eaf2f3da29c4191784ab09b72ff3
-- Updated (UTC): 2026-12-27T00:13:46.777Z
-- Latest commit: feat(v2): add Blueprint-free standalone Studio workspace (#296)
+- Main HEAD: 57a88dc4bd5728c165a33587815441bb16fcf7ad
+- Updated (UTC): 2026-12-27T04:15:06.456Z
+- Latest commit: fix(v2): correct standalone mobile UI bugs (#297)
 
 Last 5 commits on main:
-- 3439756 — feat(v2): add Blueprint-free standalone Studio workspace (#296)
-- c492b34 — chore(status): refresh project status [skip ci]
-- db0f60b — chore(status): refresh project status [skip ci]
-- 8b68c42 — chore(status): refresh project status [skip ci]
-- ff60274 — chore(status): refresh project status [skip ci]
+- 57a88dc — fix(v2): correct standalone mobile UI bugs (#297)
+- 944f200 — chore(status): refresh project status [skip ci]
+- 69d081b — chore(status): refresh project status [skip ci]
+- af80dc2 — chore(status): refresh project status [skip ci]
+- b43abcc — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
