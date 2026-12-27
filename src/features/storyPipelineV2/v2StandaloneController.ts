@@ -77,6 +77,12 @@ export class V2StandaloneController {
   private abortController: AbortController | null = null;
   private generation = 0;
   private rotationCount = 0;
+  private ownsRunLock = false;
+  private releaseRunLock(): void {
+    if (!this.ownsRunLock) return;
+    this.ownsRunLock = false;
+    this.options.onRunningChange?.(false);
+  }
   private state: V2StandaloneControllerState = { running: false, error: null, keyRotations: [], callBudget: null };
 
   constructor(private readonly options: V2StandaloneControllerOptions) {}
@@ -100,6 +106,7 @@ export class V2StandaloneController {
       this.emit({ running: false, error: 'Another V2 generation is already running.' });
       throw new Error('Another V2 generation is already running.');
     }
+    this.ownsRunLock = !!this.options.onRunningChange;
     this.emit({ running: true, error: null, keyRotations: [...this.state.keyRotations] });
     const guardedSave: typeof nativeSaveProjectPatch = async (ownerUid, projectId, patch, repo) => {
       if (!this.isCurrent(token) || controller.signal.aborted) {
@@ -141,7 +148,7 @@ export class V2StandaloneController {
     } finally {
       if (this.abortController === controller) this.abortController = null;
       if (this.isCurrent(token)) this.emit({ running: false });
-      this.options.onRunningChange?.(false);
+      this.releaseRunLock();
     }
   }
   runStage1(input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }): Promise<NovelProject | null> {
@@ -165,7 +172,7 @@ export class V2StandaloneController {
     this.abortController?.abort();
     this.abortController = null;
     this.emit({ running: false });
-    if (wasRunning) this.options.onRunningChange?.(false);
+    if (wasRunning) this.releaseRunLock();
   }
   async reload(): Promise<NovelProject | null> {
     const project = await this.options.repo.getProject(this.options.ownerUid, this.options.projectId);
