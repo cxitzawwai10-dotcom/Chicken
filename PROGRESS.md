@@ -452,3 +452,13 @@ Last 5 commits on main:
 - Legacy Generate Idea / Process 01 UI and `PROJECT_STATUS.md` are unchanged. **Next:** verify final-head CI and Safety Guards; keep draft, do not merge or dispatch live E2E.
 
 PR #288: https://github.com/cxitzawwai10-dotcom/Chicken/pull/288
+
+
+## PR-A — Myanmar font rendering and UI smoke harness — PR #305
+
+- Branch: `fix/burmese-font-harness`; base: `main`; PR #305 is OPEN + DRAFT.
+- Install `fonts-noto-core` before the UI smoke run and fail if `fc-match :lang=my` does not resolve to a Myanmar font.
+- Remove letter spacing from `.prose-burmese` and the Burmese synopsis text.
+- Preserve PR #302 MP4 concat and PR #304's seven UI smoke tests; external network requests remain blocked. The smoke spec has no `document.fonts` check and is unchanged.
+- No merge, live E2E, or `workflow_dispatch` was performed.
+- **Next:** Verify PR Safety Guards, CI verify, android-build, UI Smoke 7/7, and the PNG artifact on the final PR HEAD; keep OPEN + DRAFT.
