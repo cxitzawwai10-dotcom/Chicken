@@ -6,6 +6,7 @@ import type { Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 import { StudioButton, StudioCard, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
 import { V2StandaloneController, getNextChapterToRun, type V2StandaloneControllerState } from './v2StandaloneController';
+import { getChapterActionLabel } from './v2StandaloneUi';
 
 type IdeaField = keyof Stage1Idea;
 const fields: Array<{ key: IdeaField; label: string }> = [
@@ -144,12 +145,14 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
             </label>
           ))}
         </div>
-        <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
-          <textarea value={userHint} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
-        </label>
         {fields.some(({ key }) => !idea[key].trim()) && <p className="text-xs text-amber-300">Fill all 6 fields to save.</p>}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run(() => controller.runStage1({ idea, targetChapters }))}>Save Manual Idea · 0 AI Calls</StudioButton>
+        </div>
+        <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
+          <textarea value={userHint} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white" />
+        </label>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run(() => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run(() => controller.approveStage1())}>Gate 1 · Approve</StudioButton>
         </div>
@@ -195,7 +198,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
           <StudioStatusBadge tone={gate2 ? 'success' : 'error'} label={gate2 ? 'GATE 2 UNLOCKED' : 'GATE 2 REQUIRED'} />
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>{nextChapter === null ? 'All chapters complete' : `Run Ch ${nextChapter}`}</StudioButton>
+          <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>{getChapterActionLabel(gate2, nextChapter)}</StudioButton>
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
           <StudioButton variant="danger" className="w-full sm:w-auto" disabled={!busy} onClick={() => controller?.cancel()}>Cancel</StudioButton>
           <StudioButton variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => controller && void controller.reload()}>Reload checkpoint</StudioButton>
@@ -237,7 +240,8 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         })}
       </StudioCard>
 
-      {copyFeedback && <p role="status" aria-live="polite" className="text-xs text-emerald-300">{copyFeedback}</p>}\n      <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
+      {copyFeedback && <p role="status" aria-live="polite" className="text-xs text-emerald-300">{copyFeedback}</p>}
+      <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
         <h2 className="font-semibold text-white">Run telemetry</h2>
         <p className="break-words text-xs text-slate-300" data-testid="standalone-call-budget">{(controllerState.callBudget ?? pipeline?.callBudget) ? `${(controllerState.callBudget ?? pipeline?.callBudget)?.used}/${(controllerState.callBudget ?? pipeline?.callBudget)?.limit} used · ${(controllerState.callBudget ?? pipeline?.callBudget)?.remaining} remaining` : 'No call budget recorded.'}</p>
         {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel === item.toLabel ? `${item.fromLabel} (${item.reason})` : `${item.fromLabel} → ${item.toLabel} · ${item.reason}`} · S{item.stage ?? '?'}</p>)}
