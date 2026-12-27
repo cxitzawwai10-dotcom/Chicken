@@ -8,6 +8,11 @@ on:
         required: false
         default: true
         type: boolean
+      send_telegram:
+        description: 'Convert recordings to MP4 and send them to Telegram'
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
     paths:
@@ -137,6 +142,91 @@ jobs:
           path: test-results/**/*.webm
           if-no-files-found: error
           retention-days: 7
+
+      - name: Convert recordings to Android-compatible MP4 and send to Telegram
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true' && github.event.inputs.send_telegram == 'true'
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${TELEGRAM_BOT_TOKEN:-}" || -z "${TELEGRAM_CHAT_ID:-}" ]]; then
+            echo "::warning::Telegram delivery skipped: TELEGRAM_BOT_TOKEN and/or TELEGRAM_CHAT_ID secret is not configured."
+            exit 0
+          fi
+
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq '[[:space:]]libx264([[:space:]]|$)'; then
+            echo "Installing system ffmpeg with libx264 support."
+            sudo apt-get update
+            sudo apt-get install --yes ffmpeg
+          fi
+
+          if ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq '[[:space:]]libx264([[:space:]]|$)'; then
+            echo "::error::ffmpeg libx264 encoder is unavailable."
+            exit 1
+          fi
+
+          mapfile -d '' webm_files < <(find test-results -type f -name '*.webm' -print0 | sort -z)
+          if (( ${#webm_files[@]} == 0 )); then
+            echo "::error::No Playwright .webm recordings found to send."
+            exit 1
+          fi
+
+          output_root="$RUNNER_TEMP/telegram-mp4"
+          mkdir -p "$output_root"
+
+          for input_file in "${webm_files[@]}"; do
+            relative_path="${input_file#test-results/}"
+            output_file="$output_root/${relative_path%.webm}.mp4"
+            mkdir -p "$(dirname "$output_file")"
+
+            ffmpeg -nostdin -hide_banner -loglevel error -y \
+              -i "$input_file" \
+              -map 0:v:0 -map '0:a?' \
+              -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p \
+              -c:a aac -b:a 128k -movflags +faststart \
+              "$output_file"
+
+            if [[ ! -s "$output_file" ]]; then
+              echo "::error::MP4 conversion produced an empty file: $relative_path"
+              exit 1
+            fi
+
+            file_size="$(stat -c '%s' "$output_file")"
+            if (( file_size >= 50 * 1024 * 1024 )); then
+              echo "::error::Telegram sendVideo limit exceeded (50 MB): $relative_path ($file_size bytes)"
+              exit 1
+            fi
+
+            response_file="$RUNNER_TEMP/telegram-response.json"
+            http_status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+              --request POST \
+              --form-string "chat_id=$TELEGRAM_CHAT_ID" \
+              --form "video=@$output_file;type=video/mp4" \
+              --form-string "supports_streaming=true" \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo")"
+
+            json_ok="$(python3 - "$response_file" <<'PY'
+          import json
+          import sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as response_file:
+                  payload = json.load(response_file)
+              print("true" if payload.get("ok") is True else "false")
+          except (OSError, ValueError, AttributeError):
+              print("false")
+          PY
+          )"
+
+            if [[ ! "$http_status" =~ ^2[0-9][0-9]$ || "$json_ok" != "true" ]]; then
+              echo "::error::Telegram sendVideo failed for $relative_path (HTTP $http_status; JSON ok=$json_ok)."
+              exit 1
+            fi
+
+            echo "Telegram MP4 delivered: $relative_path ($file_size bytes; HTTP $http_status; JSON ok=true)."
+          done
 
       - name: Upload failure traces and videos
         if: failure()
