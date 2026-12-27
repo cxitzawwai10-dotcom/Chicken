@@ -382,16 +382,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 57a88dc4bd5728c165a33587815441bb16fcf7ad
-- Updated (UTC): 2026-12-27T04:15:06.456Z
-- Latest commit: fix(v2): correct standalone mobile UI bugs (#297)
+- Main HEAD: 2a9c7273884e8cba29936cbf0e9b395312addb0d
+- Updated (UTC): 2026-12-27T09:12:16.159Z
+- Latest commit: fix(api): persist Custom model on first key save (#298)
 
 Last 5 commits on main:
-- 57a88dc — fix(v2): correct standalone mobile UI bugs (#297)
-- 944f200 — chore(status): refresh project status [skip ci]
-- 69d081b — chore(status): refresh project status [skip ci]
-- af80dc2 — chore(status): refresh project status [skip ci]
-- b43abcc — chore(status): refresh project status [skip ci]
+- 2a9c727 — fix(api): persist Custom model on first key save (#298)
+- 4c25f27 — chore(status): refresh project status [skip ci]
+- cd1619b — chore(status): refresh project status [skip ci]
+- 90e567d — chore(status): refresh project status [skip ci]
+- ef57590 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
