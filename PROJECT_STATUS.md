@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-27T17:04:01.580Z
-- **Current main commit:** [230abb1a4f5d](https://github.com/cxitzawwai10-dotcom/Chicken/commit/230abb1a4f5d3a468d9ef45628168a835e004731)
+- **Last updated (UTC):** 2026-12-27T17:06:49.632Z
+- **Current main commit:** [08f459c401c1](https://github.com/cxitzawwai10-dotcom/Chicken/commit/08f459c401c15596b524542499095ce382d18456)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#304](https://github.com/cxitzawwai10-dotcom/Chicken/pull/304) | feat(v2): complete standalone UI progress and smoke coverage | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52142050560) |
+| [#304](https://github.com/cxitzawwai10-dotcom/Chicken/pull/304) | feat(v2): complete standalone UI progress and smoke coverage | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52142050560) |
 | [#302](https://github.com/cxitzawwai10-dotcom/Chicken/pull/302) | ci(ui-smoke): add dispatch-only Telegram MP4 delivery | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52130038601) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
