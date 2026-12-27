@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DirectAiClient } from '../DirectAiClient';
+import { shouldCommitCustomModelOnBlur } from '../../../components/ApiManagerPanel';
 import {
   getProviderModelsCatalog,
   inferCapabilitiesForDiscoveredModel,
@@ -62,6 +63,48 @@ const PROVIDER_CASES: Array<{
     expectedText: 'Custom native response',
   },
 ];
+
+test('partial Custom model draft is not committed when blur is caused by switching keys or providers', () => {
+  const userId = 'custom_model_switch_draft_user';
+  const originalModelId = 'openrouter/anthropic/claude-sonnet-4';
+  setActiveAiSelection(userId, {
+    keyId: 'key_custom_source',
+    provider: 'Custom',
+    modelId: originalModelId,
+    label: 'Source Key',
+    maskedApiKey: '••••1111',
+    apiBaseUrl: 'https://source.example.com/v1',
+  });
+
+  const keyRowTarget = {
+    closest: (selector: string) =>
+      selector.includes('[data-testid^="api-key-select-btn-"]') ? {} : null,
+  } as unknown as EventTarget;
+  const providerTabTarget = {
+    closest: (selector: string) =>
+      selector.includes('[data-testid^="provider-tab-"]') ? {} : null,
+  } as unknown as EventTarget;
+
+  assert.equal(shouldCommitCustomModelOnBlur(keyRowTarget), false);
+  assert.equal(shouldCommitCustomModelOnBlur(providerTabTarget), false);
+
+  // The blur handler must not persist the in-progress partial draft.
+  if (shouldCommitCustomModelOnBlur(keyRowTarget)) {
+    setActiveAiSelection(userId, {
+      keyId: 'key_custom_source',
+      provider: 'Custom',
+      modelId: 'anthropic/claude-sonnet-',
+      label: 'Source Key',
+      maskedApiKey: '••••1111',
+      apiBaseUrl: 'https://source.example.com/v1',
+    });
+  }
+  assert.equal(getActiveAiSelection(userId)?.modelId, originalModelId);
+
+  // A normal blur remains an explicit safe-commit path.
+  assert.equal(shouldCommitCustomModelOnBlur(null), true);
+  clearActiveAiSelection(userId);
+});
 
 test('first Custom key save persists the trimmed model ID supplied by the user', () => {
   const userId = 'custom_first_save_user';

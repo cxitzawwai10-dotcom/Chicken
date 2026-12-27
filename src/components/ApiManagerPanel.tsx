@@ -119,6 +119,13 @@ function toRichModelDefinitions(
   });
 }
 
+export function shouldCommitCustomModelOnBlur(relatedTarget: EventTarget | null): boolean {
+  if (!relatedTarget || typeof (relatedTarget as Element).closest !== 'function') return true;
+  return !(relatedTarget as Element).closest(
+    '[data-testid^="api-key-select-btn-"], [data-testid^="provider-tab-"]'
+  );
+}
+
 export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   project,
   mode,
@@ -308,18 +315,7 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
     [activeUserId]
   );
 
-  const commitPendingCustomModel = (key: PublicApiKeyMetadata | null = selectedKeyForTab) => {
-    if (activeProvider !== 'Custom' || !key) return;
-    const rawModelId = customModelIdInput.trim();
-    const nextModelId = normalizeCustomModelIdForSave(customModelIdInput);
-    if (rawModelId && !nextModelId) return;
-    const modelToPersist = nextModelId ?? '';
-    if (modelToPersist !== selectedModelForTab) {
-      syncActiveStoreWithKey(key, modelToPersist);
-    }
-  };
-
-  const syncConfigInputsFromKey = useCallback(
+    const syncConfigInputsFromKey = useCallback(
     (provider: ApiManagerProvider, key: PublicApiKeyMetadata | null) => {
       if (key && (provider === 'Custom' || provider === 'OpenAI')) {
         setCustomBaseUrlInput(key.apiBaseUrl || '');
@@ -461,7 +457,6 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
 
   const handleSelectProviderTab = (nextProvider: ApiManagerProvider) => {
     if (nextProvider === activeProvider) return;
-    commitPendingCustomModel();
     setActiveProvider(nextProvider);
     setBaseUrlError(null);
     setKeyInputError(null);
@@ -477,7 +472,6 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
   };
 
   const handleSelectSavedKeyRow = (key: PublicApiKeyMetadata) => {
-    commitPendingCustomModel();
     setActiveProvider(key.provider);
     setSelectedKeyId(key.keyId);
     syncConfigInputsFromKey(key.provider, key);
@@ -1119,7 +1113,16 @@ export const ApiManagerPanel: React.FC<ApiManagerPanelProps> = ({
                   value={customModelIdInput}
                   disabled={isAnyMutationPending}
                   onChange={(e) => setCustomModelIdInput(e.target.value)}
-                  onBlur={() => {
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const rawModelId = customModelIdInput.trim();
+                    const nextModelId = normalizeCustomModelIdForSave(customModelIdInput);
+                    if (rawModelId && !nextModelId) return;
+                    handleSelectModel(nextModelId ?? '');
+                  }}
+                  onBlur={(e) => {
+                    if (!shouldCommitCustomModelOnBlur(e.relatedTarget)) return;
                     const rawModelId = customModelIdInput.trim();
                     const nextModelId = normalizeCustomModelIdForSave(customModelIdInput);
                     if (rawModelId && !nextModelId) return;
