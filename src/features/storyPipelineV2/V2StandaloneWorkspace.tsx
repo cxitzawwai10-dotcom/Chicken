@@ -15,6 +15,14 @@ const fields: Array<{ key: IdeaField; label: string }> = [
   { key: 'premise', label: 'Premise' }, { key: 'stakes', label: 'Stakes' },
 ];
 const emptyIdea = (): Stage1Idea => ({ title: '', genre_tone: '', setting: '', hook: '', premise: '', stakes: '' });
+const safeRotationReason = (reason: string): string => {
+  const value = reason.toLowerCase();
+  if (value.includes('credit')) return 'insufficient_credit';
+  if (value.includes('429') || value.includes('rate')) return 'rate_limited';
+  if (value.includes('timeout')) return 'timeout';
+  if (value.includes('network')) return 'network_error';
+  return 'provider_fallback';
+};
 const styles: Array<{ id: Stage2VisualStyleId; label: string }> = [
   { id: 'realistic_film', label: 'Realistic Film' },
   { id: 'dark_2d_anime', label: 'Dark 2D Anime' },
@@ -43,6 +51,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const [protagonistName, setProtagonistName] = useState('');
   const [endingHint, setEndingHint] = useState('');
   const [copyFeedback, setCopyFeedback] = useState<'Copied' | 'Copy failed' | null>(null);
+  const [activeRunLabel, setActiveRunLabel] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [forceConfirmChapter, setForceConfirmChapter] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'s1' | 's2' | 'chapters' | 'info'>('s1');
@@ -82,7 +91,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       keyRotations: (current?.v2Pipeline?.keyRotations ?? []).map((item) => ({
         fromLabel: /^Key [0-9]+$/.test(item.fromLabel) ? item.fromLabel : 'Key slot',
         toLabel: /^Key [0-9]+$/.test(item.toLabel) ? item.toLabel : 'Key slot',
-        reason: item.reason,
+        reason: safeRotationReason(item.reason),
         ...(item.stage ? { stage: item.stage } : {}),
         timestamp: item.timestamp,
       })),
@@ -94,7 +103,11 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const gate2 = !!pipeline?.stage2ApprovedHash && !!pipeline?.standalone_provenance;
   const nextChapter = getNextChapterToRun(project);
   const busy = controllerState.running;
-  const run = async (action: () => Promise<unknown>) => { try { await action(); } catch { /* controller exposes the sanitized error */ } };
+  const run = async (label: string, action: () => Promise<unknown>) => {
+    setActiveRunLabel(label);
+    try { await action(); } catch { /* controller exposes the sanitized error */ }
+    finally { setActiveRunLabel(null); }
+  };
   const copy = async (value: unknown) => {
     const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
     try {
@@ -160,7 +173,10 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       </nav>
 
       {busy && (
-        <div className="flex items-center justify-end" data-testid="v2-persistent-run-controls">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/25 bg-amber-300/5 px-3 py-2" data-testid="v2-persistent-run-controls">
+          <p role="status" aria-live="polite" data-testid="v2-active-progress" className="min-w-0 text-xs font-medium text-amber-100">
+            {activeRunLabel ?? 'V2 run in progress'} · In progress
+          </p>
           <StudioButton variant="danger" size="sm" data-testid="v2-active-cancel" onClick={() => controller?.cancel()}>Cancel</StudioButton>
         </div>
       )}
@@ -183,14 +199,14 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         </div>
         {fields.some(({ key }) => !idea[key].trim()) && <p className="text-xs text-amber-300">Fill all 6 fields to save.</p>}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run(() => controller.runStage1({ idea, targetChapters }))}>Save Manual Idea · 0 AI Calls</StudioButton>
+          <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run('Running S1 · Manual save', () => controller.runStage1({ idea, targetChapters }))}>Save Manual Idea · 0 AI Calls</StudioButton>
         </div>
         <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
           <textarea value={userHint} disabled={busy || isRunLocked} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
         </label>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run(() => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run(() => controller.approveStage1())}>Gate 1 · Approve</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S1 · Generate Idea', () => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run('Approving Gate 1', () => controller.approveStage1())}>Gate 1 · Approve</StudioButton>
         </div>
           </StudioCard>
         </div>
@@ -224,8 +240,8 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
           </label>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton className="w-full sm:w-auto" disabled={!gate1 || busy || isRunLocked || !byok} onClick={() => controller && void run(() => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>Generate / Regen S2</StudioButton>
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate1 || !pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run(() => controller.approveStage2())}>Gate 2 · Approve</StudioButton>
+          <StudioButton className="w-full sm:w-auto" disabled={!gate1 || busy || isRunLocked || !byok} onClick={() => controller && void run('Running S2 · Generate / Regen', () => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>Generate / Regen S2</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate1 || !pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 2', () => controller.approveStage2())}>Gate 2 · Approve</StudioButton>
         </div>
         {outline && <div className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3 text-xs text-slate-300">
           <p><strong className="text-white">Ending:</strong> {outline.ending_direction || '—'}</p>
@@ -250,7 +266,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
           <StudioStatusBadge tone={gate2 ? 'success' : 'error'} label={gate2 ? 'GATE 2 UNLOCKED' : !gate1 ? 'GATE 1 REQUIRED' : 'GATE 2 REQUIRED'} />
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>{getChapterActionLabel(gate2, nextChapter)}</StudioButton>
+          <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{getChapterActionLabel(gate2, nextChapter)}</StudioButton>
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(() => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
         </div>
         {chapters.map((chapter: V2PipelineChapterRecord) => {
@@ -270,7 +286,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
                 const hasLater = chapters.some((item) => item.chapter_number > chapter.chapter_number);
                 if (hasLater && forceConfirmChapter !== chapter.chapter_number) { setForceConfirmChapter(chapter.chapter_number); return; }
                 setForceConfirmChapter(null);
-                controller && void run(() => controller.runChapter(chapter.chapter_number, true));
+                controller && void run(`Regenerating Chapter ${chapter.chapter_number} · S3–S5`, () => controller.runChapter(chapter.chapter_number, true));
               }}>{forceConfirmChapter === chapter.chapter_number ? 'Confirm Force Regen' : `Force Regen Ch ${chapter.chapter_number}`}</StudioButton>
               {forceConfirmChapter === chapter.chapter_number && chapters.some((item) => item.chapter_number > chapter.chapter_number) && <p role="alert" className="w-full text-xs text-amber-300">This will mark all later chapters stale. Tap Confirm Force Regen to continue.</p>}
               <StudioButton size="sm" variant="outline" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>
@@ -306,7 +322,17 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
           <StudioCard variant="well" className="min-w-0 space-y-2 p-3">
         <h2 className="font-semibold text-white">Run telemetry</h2>
         <p className="break-words text-xs text-slate-300" data-testid="standalone-call-budget">{(controllerState.callBudget ?? pipeline?.callBudget) ? `${(controllerState.callBudget ?? pipeline?.callBudget)?.used}/${(controllerState.callBudget ?? pipeline?.callBudget)?.limit} used · ${(controllerState.callBudget ?? pipeline?.callBudget)?.remaining} remaining` : 'No call budget recorded.'}</p>
-        {controllerState.keyRotations.map((item, index) => <p key={index} className="break-words text-xs text-slate-300">{item.fromLabel === item.toLabel ? `${item.fromLabel} (${item.reason})` : `${item.fromLabel} → ${item.toLabel} · ${item.reason}`} · S{item.stage ?? '?'}</p>)}
+        {controllerState.keyRotations.map((item, index) => {
+          const safeFrom = /^Key [1-9][0-9]*$/.test(item.fromLabel) ? item.fromLabel : null;
+          const safeTo = /^Key [1-9][0-9]*$/.test(item.toLabel) ? item.toLabel : null;
+          const safeKeyLabel = safeTo ?? safeFrom;
+          return (
+            <p key={index} className="flex flex-wrap items-center gap-1.5 break-words text-xs text-slate-300" data-testid="v2-key-rotation-row">
+              {safeKeyLabel ? <><span>{safeFrom && safeTo && safeFrom !== safeTo ? `${safeFrom} → ${safeTo}` : safeKeyLabel}</span><StudioStatusBadge tone="warning" label={`Rotation #${index + 1}`} /></> : <span>{`Rotation #${index + 1}`}</span>}
+              <span>· {safeRotationReason(item.reason)} · S{item.stage ?? '?'}</span>
+            </p>
+          );
+        })}
         {controllerState.error && <p role="alert" className="break-words text-sm text-red-300">{controllerState.error}</p>}
           </StudioCard>
         </div>
