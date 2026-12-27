@@ -153,7 +153,13 @@ jobs:
           set -euo pipefail
 
           if [[ -z "${TELEGRAM_BOT_TOKEN:-}" || -z "${TELEGRAM_CHAT_ID:-}" ]]; then
-            echo "::warning::Telegram delivery skipped: TELEGRAM_BOT_TOKEN and/or TELEGRAM_CHAT_ID secret is not configured."
+            echo "::warning::Telegram delivery skipped: required Telegram secrets are not configured."
+            exit 0
+          fi
+
+          mapfile -d '' webm_files < <(find test-results -type f -name '*.webm' -print0 | sort -z)
+          if (( ${#webm_files[@]} == 0 )); then
+            echo "::warning::No Playwright .webm recordings found; Telegram delivery skipped."
             exit 0
           fi
 
@@ -168,12 +174,6 @@ jobs:
             exit 1
           fi
 
-          mapfile -d '' webm_files < <(find test-results -type f -name '*.webm' -print0 | sort -z)
-          if (( ${#webm_files[@]} == 0 )); then
-            echo "::error::No Playwright .webm recordings found to send."
-            exit 1
-          fi
-
           output_root="$RUNNER_TEMP/telegram-mp4"
           mkdir -p "$output_root"
 
@@ -185,28 +185,45 @@ jobs:
             ffmpeg -nostdin -hide_banner -loglevel error -y \
               -i "$input_file" \
               -map 0:v:0 -map '0:a?' \
+              -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" \
               -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p \
               -c:a aac -b:a 128k -movflags +faststart \
               "$output_file"
 
             if [[ ! -s "$output_file" ]]; then
-              echo "::error::MP4 conversion produced an empty file: $relative_path"
+              echo "::error::MP4 conversion failed or produced an empty file."
               exit 1
             fi
 
             file_size="$(stat -c '%s' "$output_file")"
-            if (( file_size >= 50 * 1024 * 1024 )); then
-              echo "::error::Telegram sendVideo limit exceeded (50 MB): $relative_path ($file_size bytes)"
+            if (( file_size >= 50000000 )); then
+              echo "::error::Telegram video exceeds the strict 50 MB size limit."
               exit 1
             fi
 
+            caption="$(basename "$input_file" .webm)"
+            caption="${caption:0:200}"
             response_file="$RUNNER_TEMP/telegram-response.json"
-            http_status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            curl_stderr="$RUNNER_TEMP/telegram-curl.stderr"
+            : > "$curl_stderr"
+            curl_exit=0
+            http_status="$(curl --silent --show-error --stderr "$curl_stderr" \
+              --output "$response_file" --write-out '%{http_code}' \
+              --config - \
               --request POST \
               --form-string "chat_id=$TELEGRAM_CHAT_ID" \
               --form "video=@$output_file;type=video/mp4" \
-              --form-string "supports_streaming=true" \
-              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo")"
+              --form-string "caption=$caption" \
+              --form-string "supports_streaming=true" <<CURL_CONFIG
+          url = "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo"
+          CURL_CONFIG
+            )" || curl_exit=$?
+            rm -f "$curl_stderr"
+
+            if (( curl_exit != 0 )); then
+              echo "::error::Telegram sendVideo transport failed (HTTP ${http_status:-000})."
+              exit 1
+            fi
 
             json_ok="$(python3 - "$response_file" <<'PY'
           import json
@@ -221,11 +238,11 @@ jobs:
           )"
 
             if [[ ! "$http_status" =~ ^2[0-9][0-9]$ || "$json_ok" != "true" ]]; then
-              echo "::error::Telegram sendVideo failed for $relative_path (HTTP $http_status; JSON ok=$json_ok)."
+              echo "::error::Telegram sendVideo failed (HTTP $http_status; response rejected)."
               exit 1
             fi
 
-            echo "Telegram MP4 delivered: $relative_path ($file_size bytes; HTTP $http_status; JSON ok=true)."
+            echo "Telegram MP4 delivered (HTTP $http_status; JSON ok=true)."
           done
 
       - name: Upload failure traces and videos
