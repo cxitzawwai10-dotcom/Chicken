@@ -234,7 +234,7 @@ function Stage4View({ result }: { result: Stage4ChapterBlueprint }) {
           <Field label="sourceBeatIds" value={scene.sourceBeatIds} />
           <h5>Dialogue</h5>
           {scene.dialogue.map((line, index) => (
-            <div key={`${scene.id}-dialogue-${index}`} style={{ borderLeft: '2px solid var(--border, #4b5563)', paddingLeft: 10 }}>
+            <div key={`${scene.id}-dialogue-${index}`} style={{ borderLeft: `2px solid var(--border, ${STUDIO_PALETTE.borderControl})`, paddingLeft: 10 }}>
               <Field label="speakerId" value={line.speakerId} />
               <Field label="line" value={line.line} />
               <Field label="tone" value={line.tone} />
@@ -264,7 +264,7 @@ function Stage5View({ result }: { result: Stage5ChapterShots }) {
             <Field label="action" value={shot.action} />
             <h5>Structured dialogue</h5>
             {shot.dialogue.map((line, index) => (
-              <div key={`${shot.shotId}-dialogue-${index}`} style={{ borderLeft: '2px solid var(--border, #4b5563)', paddingLeft: 10 }}>
+              <div key={`${shot.shotId}-dialogue-${index}`} style={{ borderLeft: `2px solid var(--border, ${STUDIO_PALETTE.borderControl})`, paddingLeft: 10 }}>
                 <Field label="speakerId" value={line.speakerId} />
                 <Field label="line" value={line.line} />
                 <Field label="tone" value={line.tone} />
