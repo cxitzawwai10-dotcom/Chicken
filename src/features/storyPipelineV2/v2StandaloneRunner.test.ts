@@ -194,6 +194,7 @@ test('strict scene digests invalidate the reusable prefix when S1, S2/canon, sty
 
   if (changed === 's1') {
    pipeline.stage1!.title = 'The River Bell — revised';
+   pipeline.stage1ApprovedHash = undefined;
    await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: pipeline }, x.repo);
    await approveV2StandaloneStage1(x.options, { saveProjectPatch: x.save });
    await approveV2StandaloneStage2(x.options, { saveProjectPatch: x.save });

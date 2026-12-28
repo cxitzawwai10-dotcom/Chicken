@@ -188,7 +188,7 @@ function createStage5RunId(): string {
 function assertContiguousStage5ShotIds(shots: Stage5ChapterShots['shots']): void {
   const seen = new Set<number>();
   shots.forEach((shot, index) => {
-    const match = shot.shotId.match(/SH(\\d+)$/);
+    const match = shot.shotId.match(/SH(\d+)$/);
     const shotNumber = match ? Number(match[1]) : NaN;
     if (!Number.isInteger(shotNumber) || shotNumber !== index + 1 || seen.has(shotNumber)) {
       throw new Error(`Stage 5 shot numbering must be contiguous; expected SH${String(index + 1).padStart(2, '0')}.`);
