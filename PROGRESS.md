@@ -441,16 +441,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 95480150ec51ef4cf9a496f4bde68724bb11e0eb
-- Updated (UTC): 2026-12-28T04:05:35.769Z
-- Latest commit: feat(ui): V2-only Simple Mode launch (#306)
+- Main HEAD: b0f54620d9e22c2315cf187ce29e7189015f3c15
+- Updated (UTC): 2026-12-28T15:51:55.888Z
+- Latest commit: feat(v2): scoped local drafts and explicit chapter resume (#308)
 
 Last 5 commits on main:
-- 9548015 — feat(ui): V2-only Simple Mode launch (#306)
-- c1b8212 — chore(status): refresh project status [skip ci]
-- 07173f2 — chore(status): refresh project status [skip ci]
-- 469f821 — chore(status): refresh project status [skip ci]
-- 0941dc9 — chore(status): refresh project status [skip ci]
+- b0f5462 — feat(v2): scoped local drafts and explicit chapter resume (#308)
+- dc0b028 — chore(status): refresh project status [skip ci]
+- 97eac98 — chore(status): refresh project status [skip ci]
+- 229a5fc — chore(status): refresh project status [skip ci]
+- 45dbeba — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
