@@ -1917,12 +1917,28 @@ export interface V2PipelineShotRecord {
   };
   stage5_output: Record<string, unknown>;
 }
+export interface V2PipelineStage5SceneCheckpointRecord {
+  scene_id: string;
+  scene_index: number;
+  input_digest: string;
+  output_digest: string;
+  shots: Array<Record<string, unknown>>;
+  visual_lock_block: string;
+  warnings: string[];
+  normalizationEvents: Array<{ sceneId: string; shotId: string; field: string; before: string; after: string }>;
+  retryEvents: Array<{ sceneId: string; attempt: number; reason: string }>;
+  scene_end_state: string;
+}
 export interface V2PipelineChapterRecord {
   chapter_number: number;
   status?: 'pending' | 'running' | 'completed' | 'failed';
   stale?: boolean;
   prevChapterDigest?: string | null;
   completedSceneIds?: string[];
+  /** Incremental Stage 5 scene checkpoints; absent on legacy schema-v1 records. */
+  stage5SceneCheckpoints?: V2PipelineStage5SceneCheckpointRecord[];
+  /** Owner token prevents a cancelled/superseded run from overwriting a newer run. */
+  stage5RunId?: string;
   stage3?: Record<string, unknown>;
   stage4?: Record<string, unknown>;
   stage5?: Record<string, unknown>;

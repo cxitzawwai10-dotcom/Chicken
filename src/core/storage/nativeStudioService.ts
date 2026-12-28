@@ -346,7 +346,8 @@ export async function nativeSaveProjectPatch(
   ownerUid: string,
   projectId: string,
   patch: Partial<NovelProject>,
-  repo: StorageRepository
+  repo: StorageRepository,
+  expectedUpdatedAt?: string
 ): Promise<NovelProject> {
   const uid = requireUid(ownerUid);
   const existing = await repo.getProject(uid, projectId);
@@ -389,7 +390,7 @@ export async function nativeSaveProjectPatch(
       updated_at: nowIso(),
     },
   });
-  return repo.saveProjectAtomic(uid, updated);
+  return repo.saveProjectAtomic(uid, updated, expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : undefined);
 }
 
 export async function nativeApplyIdeaAction(

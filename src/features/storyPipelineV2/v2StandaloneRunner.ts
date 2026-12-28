@@ -4,10 +4,10 @@ import { buildStage1IdeaPrompt, generateStage1Idea, validateStage1IdeaJson, type
 import { generateStage2Outline, type Stage2Outline, type Stage2OutlineInput, type Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 import { buildStage3ChapterBeatsPrompt, mapStage2ChapterToStage3Input, validateStage3ChapterBeatsJson, type Stage3ChapterBeatsResult } from '../../core/stage3ChapterBeatsEngine';
 import { buildStage4ChapterBlueprintPrompt, mapStage3ChapterToStage4Input, validateStage4ChapterBlueprintJson, type Stage4ChapterBlueprint } from '../../core/stage4ChapterBlueprintEngine';
-import { buildStage5SceneInputs, generateStage5ChapterShots, type Stage5ChapterShots } from '../../core/stage5ShotPromptEngine';
+import { buildStage5SceneInputs, generateStage5ChapterShots, validateStage5SceneCheckpoint, type Stage5ChapterShots, type Stage5SceneCheckpointContext } from '../../core/stage5ShotPromptEngine';
 import { canonicalJsonStringify } from '../../core/blueprintHash';
 import { formatShotThreeBoxes } from '../../core/shotPromptFormatter';
-import type { NovelProject, ShotRecord, V2PipelineChapterRecord, V2PipelineRecord, V2PipelineShotRecord } from '../../core/types';
+import type { NovelProject, ShotRecord, V2PipelineChapterRecord, V2PipelineRecord, V2PipelineShotRecord, V2PipelineStage5SceneCheckpointRecord } from '../../core/types';
 import { nativeSaveProjectPatch } from '../../core/storage/nativeStudioService';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
 import { createV1ByokGenerateRaw, type V2GenerateRaw } from './v1ByokGenerateRaw';
@@ -71,13 +71,14 @@ function rawFor(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies,
   return d.generateRaw ? (prompt: string) => d.generateRaw!(stage, prompt) : pooled;
 }
 async function persist(o: V2StandaloneRunnerOptions, p: V2PipelineRecord, stage: 1 | 2 | 3 | 4 | 5,
-  ch: number | null, completed: Array<1 | 2 | 3 | 4 | 5>, save: typeof nativeSaveProjectPatch): Promise<NovelProject> {
+  ch: number | null, completed: Array<1 | 2 | 3 | 4 | 5>, save: typeof nativeSaveProjectPatch,
+  expectedUpdatedAt?: string): Promise<NovelProject> {
   abortIfNeeded(o.signal);
   p.checkpoint = { stage, chapter_number: ch, completed_stages: [...completed], updated_at: now(o) };
   p.updated_at = now(o);
   const budget = o.byok ? ensureStudioS1S5CallBudget(o.byok) : { used: p.callBudget?.used ?? 0 };
   p.callBudget = { used: budget.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used) };
-  return save(o.ownerUid, o.projectId, { v2Pipeline: structuredClone(p) }, o.repo);
+  return save(o.ownerUid, o.projectId, { v2Pipeline: structuredClone(p) }, o.repo, expectedUpdatedAt);
 }
 const s1Hash = (idea: Stage1Idea) => hash({ schema: 'v2-s1-idea-v1', idea });
 const s2Hash = (s2: Stage2Outline) => hash({ schema: 'v2-s2-canon-v1', stage2: s2 });
@@ -181,6 +182,22 @@ function shotsToRecords(ch: number, s5: Stage5ChapterShots, provenance: { canon_
   });
 }
 
+function createStage5RunId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `s5-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function assertContiguousStage5ShotIds(shots: Stage5ChapterShots['shots']): void {
+  const seen = new Set<number>();
+  shots.forEach((shot, index) => {
+    const match = shot.shotId.match(/SH(\d+)$/);
+    const shotNumber = match ? Number(match[1]) : NaN;
+    if (!Number.isInteger(shotNumber) || shotNumber !== index + 1 || seen.has(shotNumber)) {
+      throw new Error(`Stage 5 shot numbering must be contiguous; expected SH${String(index + 1).padStart(2, '0')}.`);
+    }
+    seen.add(shotNumber);
+  });
+}
+
 export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapterNumber: number,
   runOptions: { forceRegen?: boolean } = {}, d: V2StandaloneRunnerDependencies = {}): Promise<NovelProject> {
   const project = await projectOf(o), p = pipelineOf(project);
@@ -203,6 +220,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
     throw new Error(`Chapter ${chapterNumber} blocked: previous chapter must be completed and non-stale.`);
   }
   const previousState = prior ? String(prior.stage4!.state_out) : null;
+  // Keep the legacy chapter-level digest unchanged. Scene-level inputs are checked independently below.
   const digest = await previousDigest(s2h, previousState);
   const existing = p.chapters.find((c) => c.chapter_number === chapterNumber);
   const reuse = !runOptions.forceRegen && !!existing && !existing.stale && existing.prevChapterDigest === digest;
@@ -213,6 +231,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       shot.three_boxes.standalone_provenance?.canon_id === provenance.canon_id &&
       shot.three_boxes.standalone_provenance?.canon_content_hash === provenance.canon_content_hash);
     if (!validShots) throw new Error('Saved standalone shot/Three-Box provenance does not match the approved V2 canon.');
+    // Legacy completed chapter records without scene checkpoints remain completed and are not auto-regenerated.
     return project;
   }
 
@@ -220,12 +239,60 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   const save = d.saveProjectPatch ?? nativeSaveProjectPatch;
+  let expectedUpdatedAt = project.project.updated_at;
+  let stage5RunId: string | null = null;
+  let stage5OwnershipLost = false;
+  let stage3Digest = '';
+  let stage4Digest = '';
+  let stage5CompletionUpdatedAt: string | null = null;
+  let sceneCheckpoints: V2PipelineStage5SceneCheckpointRecord[] = [];
+  let chapterRecord: V2PipelineChapterRecord | null = null;
+
+  const requireOwnedStage5Chapter = async (): Promise<{ project: NovelProject; pipeline: V2PipelineRecord; chapter: V2PipelineChapterRecord }> => {
+    abortIfNeeded(o.signal);
+    const latest = await projectOf(o);
+    const latestPipeline = pipelineOf(latest);
+    const latestChapter = latestPipeline?.chapters.find((chapter) => chapter.chapter_number === chapterNumber);
+    const latestProvenance = latestPipeline?.standalone_provenance;
+    const validOwner = !!latestPipeline && !!latestChapter && latestPipeline.status === 'running' &&
+      latestPipeline.stage1ApprovedHash === p.stage1ApprovedHash &&
+      latestPipeline.stage2ApprovedHash === p.stage2ApprovedHash &&
+      latestPipeline.visualStyleId === p.visualStyleId &&
+      latestProvenance?.canon_id === provenance.canon_id &&
+      latestProvenance?.canon_content_hash === provenance.canon_content_hash &&
+      latestChapter.status === 'running' &&
+      latestChapter.stage5RunId === stage5RunId &&
+      !!latestChapter.stage3 && !!latestChapter.stage4;
+    if (!validOwner || !latestPipeline || !latestChapter) {
+      stage5OwnershipLost = true;
+      throw new Error('Stage 5 run ownership changed; refusing to overwrite the current chapter.');
+    }
+    const [currentS3Digest, currentS4Digest] = await Promise.all([
+      hash(latestChapter.stage3),
+      hash(latestChapter.stage4),
+    ]);
+    if (currentS3Digest !== stage3Digest || currentS4Digest !== stage4Digest) {
+      stage5OwnershipLost = true;
+      throw new Error('Stage 5 inputs changed during the run; refusing to overwrite the current chapter.');
+    }
+    return { project: latest, pipeline: latestPipeline, chapter: latestChapter };
+  };
+
   try {
     b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 3; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    p.status = 'running';
     raw = makeRaw(o, d);
     if (runOptions.forceRegen) {
-      p.chapters = p.chapters.map((c) => c.chapter_number > chapterNumber ? { ...c, stale: true, status: 'pending' } : c);
-      await persist(o, p, 3, chapterNumber, [1, 2], save);
+      p.chapters = p.chapters.map((c) => {
+        if (c.chapter_number > chapterNumber) return { ...c, stale: true, status: 'pending' };
+        if (c.chapter_number !== chapterNumber) return c;
+        const cleared = { ...c, status: 'running' as const, shots: [], stage5SceneCheckpoints: [] };
+        delete cleared.stage5;
+        delete cleared.completedSceneIds;
+        delete cleared.stage5RunId;
+        return cleared;
+      });
+      expectedUpdatedAt = (await persist(o, p, 3, chapterNumber, [1, 2], save, expectedUpdatedAt)).project.updated_at;
     }
     const story = { title: (p.stage1 as Stage1Idea).title, genre_tone: (p.stage1 as Stage1Idea).genre_tone, visualStyleId: p.visualStyleId! };
     const s3input = mapStage2ChapterToStage3Input(story, outlineChapter, s2, previousState);
@@ -241,10 +308,22 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       }
     }
     abortIfNeeded(o.signal);
-    let chapterRecord: V2PipelineChapterRecord = { chapter_number: chapterNumber, status: 'running', stale: false,
-      prevChapterDigest: digest, stage3: record(s3), shots: [] };
+    const canReuseSceneCheckpoints = !d.stage5 && reuse && !!existing?.stage3 && !!existing?.stage4 &&
+      Array.isArray(existing.stage5SceneCheckpoints);
+    sceneCheckpoints = canReuseSceneCheckpoints
+      ? structuredClone(existing!.stage5SceneCheckpoints!)
+      : [];
+    chapterRecord = {
+      chapter_number: chapterNumber,
+      status: 'running',
+      stale: false,
+      prevChapterDigest: digest,
+      stage3: record(s3),
+      shots: [],
+      stage5SceneCheckpoints: sceneCheckpoints,
+    };
     p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
-    await persist(o, p, 3, chapterNumber, [1, 2, 3], save);
+    expectedUpdatedAt = (await persist(o, p, 3, chapterNumber, [1, 2, 3], save, expectedUpdatedAt)).project.updated_at;
 
     let s4 = reuse && existing?.stage4 ? existing.stage4 as unknown as Stage4ChapterBlueprint : null;
     if (!s4) {
@@ -258,31 +337,233 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       }
     }
     abortIfNeeded(o.signal);
-    chapterRecord = { chapter_number: chapterNumber, status: 'running', stale: false, prevChapterDigest: digest,
-      stage3: record(s3), stage4: record(s4), shots: [] };
+    chapterRecord = {
+      chapter_number: chapterNumber,
+      status: 'running',
+      stale: false,
+      prevChapterDigest: digest,
+      stage3: record(s3),
+      stage4: record(s4),
+      shots: [],
+      stage5SceneCheckpoints: sceneCheckpoints,
+    };
     p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
-    await persist(o, p, 4, chapterNumber, [1, 2, 3, 4], save);
+    expectedUpdatedAt = (await persist(o, p, 4, chapterNumber, [1, 2, 3, 4], save, expectedUpdatedAt)).project.updated_at;
 
-    // Stage 5 currently exposes chapter-level orchestration only; a retry regenerates all scenes.
+    const joined = buildStage5SceneInputs(s2, s3, s4);
     b.s1S5Stage = 5;
-    const s5 = await (d.stage5 ?? ((a, bb, cc, generateRaw) =>
-      generateStage5ChapterShots(buildStage5SceneInputs(a, bb, cc), generateRaw)))(s2, s3, s4, rawFor(o, d, 5, raw));
+    const stage3ForDigest = await hash(s3);
+    const stage4ForDigest = await hash(s4);
+    const latestBeforeStage5 = await projectOf(o);
+    const latestPipelineBeforeStage5 = pipelineOf(latestBeforeStage5);
+    const latestChapterBeforeStage5 = latestPipelineBeforeStage5?.chapters.find((chapter) => chapter.chapter_number === chapterNumber);
+    if (!latestPipelineBeforeStage5 || !latestChapterBeforeStage5 ||
+        latestPipelineBeforeStage5.status !== 'running' ||
+        latestPipelineBeforeStage5.stage1ApprovedHash !== p.stage1ApprovedHash ||
+        latestPipelineBeforeStage5.stage2ApprovedHash !== p.stage2ApprovedHash ||
+        latestPipelineBeforeStage5.visualStyleId !== p.visualStyleId ||
+        await hash(latestChapterBeforeStage5.stage3) !== stage3ForDigest ||
+        await hash(latestChapterBeforeStage5.stage4) !== stage4ForDigest ||
+        latestChapterBeforeStage5.stage5RunId) {
+      stage5OwnershipLost = true;
+      throw new Error('Stage 5 inputs or ownership changed before the run could be established.');
+    }
+    stage5RunId = createStage5RunId();
+    const stage5StartPipeline = structuredClone(latestPipelineBeforeStage5);
+    const stage5StartChapter = stage5StartPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber)!;
+    stage5StartChapter.status = 'running';
+    stage5StartChapter.stale = false;
+    stage5StartChapter.shots = [];
+    stage5StartChapter.stage5SceneCheckpoints = structuredClone(sceneCheckpoints);
+    stage5StartChapter.stage5RunId = stage5RunId;
+    stage5StartPipeline.status = 'running';
+    await persist(o, stage5StartPipeline, 4, chapterNumber, [1, 2, 3, 4], save, latestBeforeStage5.project.updated_at);
+    Object.assign(p, stage5StartPipeline);
+    chapterRecord = stage5StartChapter;
+    sceneCheckpoints = structuredClone(stage5StartChapter.stage5SceneCheckpoints ?? []);
+
+    const persistSceneCheckpoints = async (next: V2PipelineStage5SceneCheckpointRecord[]) => {
+      abortIfNeeded(o.signal);
+      const owned = await requireOwnedStage5Chapter();
+      const nextPipeline = structuredClone(owned.pipeline);
+      const nextChapter = nextPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber)!;
+      nextChapter.status = 'running';
+      nextChapter.shots = [];
+      delete nextChapter.stage5;
+      delete nextChapter.completedSceneIds;
+      nextChapter.stage5SceneCheckpoints = structuredClone(next);
+      nextPipeline.status = 'running';
+      await persist(o, nextPipeline, 5, chapterNumber, [1, 2, 3, 4], save, owned.project.project.updated_at);
+      Object.assign(p, nextPipeline);
+      chapterRecord = nextChapter;
+      sceneCheckpoints = structuredClone(next);
+    };
+
+    stage3Digest = stage3ForDigest;
+    stage4Digest = stage4ForDigest;
+    const sceneInputDigest = (context: Stage5SceneCheckpointContext) => hash({
+      schema: 'v2-stage5-scene-input-v1',
+      stage1ApprovedHash: p.stage1ApprovedHash,
+      stage2ApprovedHash: p.stage2ApprovedHash,
+      canon_id: provenance.canon_id,
+      canon_content_hash: provenance.canon_content_hash,
+      visualStyleId: p.visualStyleId,
+      stage3Hash: stage3ForDigest,
+      stage4Hash: stage4ForDigest,
+      chapterNumber,
+      sceneId: context.scene.sceneId,
+      sceneIndex: context.sceneIndex,
+      sceneInput: context.scene,
+      previousSceneEndState: context.previousSceneEndState,
+      firstShotNumber: context.firstShotNumber,
+      visual_lock_block: joined.visual_lock_block,
+    });
+
+    const stage5Options = d.stage5 ? undefined : {
+      signal: o.signal,
+      loadSceneCheckpoint: async (context: Stage5SceneCheckpointContext) => {
+        await requireOwnedStage5Chapter();
+        const saved = sceneCheckpoints[context.sceneIndex] as V2PipelineStage5SceneCheckpointRecord | undefined;
+        if (!saved || typeof saved !== 'object') {
+          if (sceneCheckpoints.length > context.sceneIndex) {
+            await persistSceneCheckpoints(sceneCheckpoints.slice(0, context.sceneIndex));
+          }
+          return null;
+        }
+        const expectedDigest = await sceneInputDigest(context);
+        const { input_digest: _inputDigest, output_digest: _outputDigest, ...outputPayload } = saved;
+        const actualOutputDigest = await hash(outputPayload);
+        const snapshot = validateStage5SceneCheckpoint(saved, context);
+        if (
+          !/^[a-f0-9]{64}$/.test(saved.input_digest ?? '') ||
+          saved.input_digest !== expectedDigest ||
+          !/^[a-f0-9]{64}$/.test(saved.output_digest ?? '') ||
+          saved.output_digest !== actualOutputDigest ||
+          !snapshot
+        ) {
+          await persistSceneCheckpoints(sceneCheckpoints.slice(0, context.sceneIndex));
+          return null;
+        }
+        return snapshot;
+      },
+      onSceneComplete: async (context: Stage5SceneCheckpointContext, snapshot: import('../../core/stage5ShotPromptEngine').Stage5SceneCheckpointSnapshot) => {
+        abortIfNeeded(o.signal);
+        const base: Omit<V2PipelineStage5SceneCheckpointRecord, 'input_digest' | 'output_digest'> = {
+          scene_id: snapshot.sceneId,
+          scene_index: snapshot.sceneIndex,
+          shots: structuredClone(snapshot.shots) as unknown as Array<Record<string, unknown>>,
+          visual_lock_block: snapshot.visualLockBlock,
+          warnings: [...snapshot.warnings],
+          normalizationEvents: structuredClone(snapshot.normalizationEvents),
+          retryEvents: structuredClone(snapshot.retryEvents),
+          scene_end_state: snapshot.sceneEndState,
+        };
+        const inputDigest = await sceneInputDigest(context);
+        const outputDigest = await hash(base);
+        const checkpoint: V2PipelineStage5SceneCheckpointRecord = {
+          ...base,
+          input_digest: inputDigest,
+          output_digest: outputDigest,
+        };
+        await persistSceneCheckpoints([
+          ...sceneCheckpoints.slice(0, context.sceneIndex),
+          checkpoint,
+        ]);
+      },
+    };
+
+    const s5 = d.stage5
+      ? await d.stage5(s2, s3, s4, rawFor(o, d, 5, raw))
+      : await generateStage5ChapterShots(joined, rawFor(o, d, 5, raw), stage5Options);
     abortIfNeeded(o.signal);
-    chapterRecord = { chapter_number: chapterNumber, status: 'completed', stale: false, prevChapterDigest: digest,
-      stage3: record(s3), stage4: record(s4), stage5: record(s5), shots: shotsToRecords(chapterNumber, s5, { canon_id: provenance.canon_id, canon_content_hash: provenance.canon_content_hash }),
-      completedSceneIds: s4.scenes.map((scene) => scene.id) };
-    p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
-    const allDone = Array.from({ length: p.targetChapters ?? 0 }, (_, i) => p.chapters.find((c) => c.chapter_number === i + 1))
+    await requireOwnedStage5Chapter();
+    assertContiguousStage5ShotIds(s5.shots);
+    if (!d.stage5 && sceneCheckpoints.length !== joined.scenes.length) {
+      throw new Error('Stage 5 scene checkpoints are incomplete; refusing to complete the chapter.');
+    }
+
+    const owned = await requireOwnedStage5Chapter();
+    const completedPipeline = structuredClone(owned.pipeline);
+    const completedChapter = completedPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber)!;
+    completedChapter.status = 'completed';
+    completedChapter.stale = false;
+    completedChapter.prevChapterDigest = digest;
+    completedChapter.stage3 = record(s3);
+    completedChapter.stage4 = record(s4);
+    completedChapter.stage5 = record(s5);
+    completedChapter.shots = shotsToRecords(chapterNumber, s5, {
+      canon_id: provenance.canon_id,
+      canon_content_hash: provenance.canon_content_hash,
+    });
+    completedChapter.completedSceneIds = s4.scenes.map((scene) => scene.id);
+    delete completedChapter.stage5SceneCheckpoints;
+    delete completedChapter.stage5RunId;
+    const allDone = Array.from({ length: completedPipeline.targetChapters ?? 0 }, (_, i) =>
+      completedPipeline.chapters.find((c) => c.chapter_number === i + 1))
       .every((c) => c?.status === 'completed' && !c.stale);
-    p.status = allDone ? 'completed' : 'running';
-    await persist(o, p, 5, chapterNumber, [1, 2, 3, 4, 5], save);
-    return await projectOf(o);
+    completedPipeline.status = allDone ? 'completed' : 'running';
+    const completedSave = await persist(o, completedPipeline, 5, chapterNumber, [1, 2, 3, 4, 5], save, owned.project.project.updated_at);
+    stage5CompletionUpdatedAt = completedSave.project.updated_at;
+    abortIfNeeded(o.signal);
+    Object.assign(p, completedPipeline);
+    const completedProject = await projectOf(o);
+    abortIfNeeded(o.signal);
+    return completedProject;
   } catch (error) {
-    p.status = o.signal?.aborted || (error as Error)?.name === 'AbortError' ? 'cancelled' : 'failed';
-    p.updated_at = now(o);
-    try { const budget = ensureStudioS1S5CallBudget(b); p.callBudget = { used: budget.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used) }; await save(o.ownerUid, o.projectId, { v2Pipeline: p }, o.repo); } catch { /* retain original failure */ }
+    const cancelled = o.signal?.aborted || (error as Error)?.name === 'AbortError';
+    if (stage5RunId) {
+      if (!stage5OwnershipLost) {
+        try {
+          const latest = await projectOf(o);
+          const latestPipeline = pipelineOf(latest);
+          const latestChapter = latestPipeline?.chapters.find((chapter) => chapter.chapter_number === chapterNumber);
+          const stillOwnsRun = latestChapter?.stage5RunId === stage5RunId;
+          const completionNeedsCancellationRollback = cancelled &&
+            stage5CompletionUpdatedAt !== null &&
+            latest.project.updated_at === stage5CompletionUpdatedAt &&
+            latestChapter?.status === 'completed';
+          if (latestPipeline && latestChapter && (stillOwnsRun || completionNeedsCancellationRollback)) {
+            const failedPipeline = structuredClone(latestPipeline);
+            const failedChapter = failedPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber)!;
+            failedChapter.status = 'failed';
+            failedChapter.shots = [];
+            delete failedChapter.stage5;
+            delete failedChapter.completedSceneIds;
+            if (completionNeedsCancellationRollback) {
+              failedChapter.stage5SceneCheckpoints = structuredClone(sceneCheckpoints);
+            }
+            failedPipeline.status = cancelled ? 'cancelled' : 'failed';
+            failedPipeline.updated_at = now(o);
+            const budget = ensureStudioS1S5CallBudget(b);
+            failedPipeline.callBudget = {
+              used: budget.used,
+              limit: STUDIO_S1S5_CALL_LIMIT,
+              remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used),
+            };
+            await save(o.ownerUid, o.projectId, { v2Pipeline: failedPipeline }, o.repo, latest.project.updated_at);
+            Object.assign(p, failedPipeline);
+          }
+        } catch { /* retain the original generation or storage failure */ }
+      }
+    } else {
+      p.status = cancelled ? 'cancelled' : 'failed';
+      p.updated_at = now(o);
+      try {
+        const budget = ensureStudioS1S5CallBudget(b);
+        p.callBudget = {
+          used: budget.used,
+          limit: STUDIO_S1S5_CALL_LIMIT,
+          remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used),
+        };
+        await save(o.ownerUid, o.projectId, { v2Pipeline: p }, o.repo);
+      } catch { /* retain the original failure */ }
+    }
     throw error;
   } finally {
-    raw?.dispose?.(); b.signal = previous.signal; b.s1S5Policy = previous.policy; b.s1S5Stage = previous.stage; b.s1S5CallBudget = previous.budget;
+    raw?.dispose?.();
+    b.signal = previous.signal;
+    b.s1S5Policy = previous.policy;
+    b.s1S5Stage = previous.stage;
+    b.s1S5CallBudget = previous.budget;
   }
 }

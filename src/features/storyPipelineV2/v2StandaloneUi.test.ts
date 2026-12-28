@@ -114,11 +114,21 @@ test('Simple Mode hides V2 preview and legacy/diagnostic controls without deleti
   assert.equal(workspace.includes('controller.reload()'), true);
 });
 
+test('Copy chapters omits internal scene checkpoints without mutating stored chapter state', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /const chaptersForCopy = chapters\.map\(\(chapter\) => \{/);
+  assert.match(workspace, /const copyChapter = \{ \.\.\.chapter \};/);
+  assert.match(workspace, /delete copyChapter\.stage5SceneCheckpoints;/);
+  assert.equal((workspace.match(/onClick=\{\(\) => copy\(chaptersForCopy\)\}/g) ?? []).length, 2);
+  assert.doesNotMatch(workspace, /copy\(chapters\)/);
+});
+
 test('Simple Mode preserves copy actions and the two-tap chapter regeneration guard', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
   assert.equal(workspace.includes('onClick={() => copy(pipeline?.stage1 ?? idea)}'), true);
   assert.equal(workspace.includes('onClick={() => copy(outline ?? {})}'), true);
-  assert.equal(workspace.includes('onClick={() => copy(chapters)}'), true);
+  assert.equal(workspace.includes('onClick={() => copy(chaptersForCopy)}'), true);
+  assert.equal(workspace.includes('onClick={() => copy(chapters)}'), false);
   assert.equal(workspace.includes('if (hasLater && forceConfirmChapter !== chapter.chapter_number)'), true);
   assert.equal(workspace.includes("!gate1 ? 'အဆင့် ၁ အရင်အတည်ပြုပါ'"), false);
   assert.equal(workspace.includes("'အဆင့် ၁ အရင်အတည်ပြုပါ'"), true);

@@ -4,6 +4,7 @@ import { createEmptyProject } from '../studioEngine';
 import {
   nativeApplySingleChapterAction,
   nativeRejectBlueprint,
+  nativeSaveProjectPatch,
 } from './nativeStudioService';
 import type { StorageRepository } from './StorageRepository';
 
@@ -79,4 +80,72 @@ test('chapter action persistence uses the loaded project version and preserves c
     expectedUpdatedAt: project.project.updated_at,
     projectId: project.project.project_id,
   }]);
+});
+
+
+test('nativeSaveProjectPatch forwards the optional expectedUpdatedAt CAS token', async () => {
+  const project = createEmptyProject('PROJECT_PATCH_CAS', 'Patch CAS');
+  project.owner_uid = 'uid_patch_cas';
+  project.project.updated_at = '2026-12-12T12:00:00.000Z';
+  const saves: Array<{ expectedUpdatedAt?: string; candidate: ReturnType<typeof createEmptyProject> }> = [];
+  const repository = {
+    async getProject() {
+      return structuredClone(project);
+    },
+    async getAnimationReferenceLibrary() {
+      return null;
+    },
+    async saveProjectAtomic(
+      _ownerUid: string,
+      candidate: ReturnType<typeof createEmptyProject>,
+      options?: { expectedUpdatedAt?: string }
+    ) {
+      saves.push({ expectedUpdatedAt: options?.expectedUpdatedAt, candidate });
+      return candidate;
+    },
+  } as unknown as StorageRepository;
+
+  await nativeSaveProjectPatch(
+    'uid_patch_cas',
+    project.project.project_id,
+    { project: { ...project.project, title: 'CAS guarded update' } },
+    repository,
+    project.project.updated_at
+  );
+
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].expectedUpdatedAt, project.project.updated_at);
+  assert.equal(saves[0].candidate.project.title, 'CAS guarded update');
+});
+
+test('nativeSaveProjectPatch preserves four-argument callers without a CAS token', async () => {
+  const project = createEmptyProject('PROJECT_PATCH_LEGACY', 'Legacy Patch');
+  project.owner_uid = 'uid_patch_legacy';
+  const saves: Array<{ expectedUpdatedAt?: string }> = [];
+  const repository = {
+    async getProject() {
+      return structuredClone(project);
+    },
+    async getAnimationReferenceLibrary() {
+      return null;
+    },
+    async saveProjectAtomic(
+      _ownerUid: string,
+      _candidate: ReturnType<typeof createEmptyProject>,
+      options?: { expectedUpdatedAt?: string }
+    ) {
+      saves.push({ expectedUpdatedAt: options?.expectedUpdatedAt });
+      return project;
+    },
+  } as unknown as StorageRepository;
+
+  await nativeSaveProjectPatch(
+    'uid_patch_legacy',
+    project.project.project_id,
+    { project: { ...project.project, title: 'Legacy compatible update' } },
+    repository
+  );
+
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].expectedUpdatedAt, undefined);
 });
