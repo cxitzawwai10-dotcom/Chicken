@@ -265,7 +265,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         <div id="v2-tab-panel-chapters" role="tabpanel" data-testid="v2-tab-panel-chapters" className="min-w-0 space-y-2">
           {!gate2 && <div role="note" data-testid="v2-lock-notice-chapters" className="flex flex-col gap-2 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between">
             <p>{developerMode ? 'Chapters are read-only until Gate 2 is approved. Saved checkpoints and generated chapters remain visible.' : 'အဆင့် ၂ အရင်အတည်ပြုပါ'}</p>
-            <StudioButton size="sm" variant="outline" onClick={() => changeTab(gate1 ? 's2' : 's1')}>Go to {gate1 ? 'S2' : 'S1'}</StudioButton>
+            <StudioButton size="sm" variant="outline" onClick={() => changeTab(gate1 ? 's2' : 's1')}>{developerMode ? 'Go to ' + (gate1 ? 'S2' : 'S1') : 'ပြန်သွားမယ်'}</StudioButton>
           </div>}
           <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
         <div className="flex flex-wrap items-center justify-between gap-2">
