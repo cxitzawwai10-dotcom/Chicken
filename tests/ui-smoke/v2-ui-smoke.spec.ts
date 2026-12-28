@@ -29,8 +29,16 @@ test.beforeAll(async () => {
   await mkdir(screenshotDir, { recursive: true });
 });
 
-async function openHarness(page: Page, state: string, developerMode = true): Promise<string[]> {
+async function openHarness(page: Page, state: string, developerMode = true, seedDraft: string | null = null): Promise<string[]> {
   const externalRequests: string[] = [];
+  await page.addInitScript(({ value }) => {
+    const initialized = '__v2_ui_smoke_storage_initialized';
+    if (sessionStorage.getItem(initialized) !== '1') {
+      localStorage.clear();
+      if (value !== null) localStorage.setItem('chicken_v2_standalone_draft_v1:ui-smoke-owner:ui-smoke-project', value);
+      sessionStorage.setItem(initialized, '1');
+    }
+  }, { value: seedDraft });
   await page.route('**/*', async (route: Route) => {
     const requestUrl = new URL(route.request().url());
     if (requestUrl.origin !== baseUrl) {
@@ -120,7 +128,53 @@ async function assertAllStageTabs(page: Page, gate1Approved: boolean): Promise<v
   await expect(page.getByTestId('standalone-call-budget')).toBeVisible();
 }
 
-test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {
+test('V2 local draft restores after reload with isolated localStorage', async ({ page }) => {
+  const externalRequests = await openHarness(page, 's1-filled');
+  await page.getByLabel('Title').fill('Restored after reload');
+  await expect(page.getByTestId('v2-local-draft-status')).toContainText('Local draft saved on this device.');
+  await expect.poll(() => page.evaluate(() =>
+    localStorage.getItem('chicken_v2_standalone_draft_v1:ui-smoke-owner:ui-smoke-project'),
+  )).not.toBeNull();
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByLabel('Title')).toHaveValue('Restored after reload');
+  expect(externalRequests).toEqual([]);
+});
+
+test('Corrupt local draft displays a Clear recovery button', async ({ page }) => {
+  const externalRequests = await openHarness(page, 's1-filled', true, '{"version":');
+  await expect(page.getByTestId('v2-local-draft-corrupt')).toContainText('Local draft JSON is corrupt');
+  const clear = page.getByTestId('v2-local-draft-discard');
+  await expect(clear).toHaveText('Clear');
+  await expect(clear).toBeEnabled();
+  await clear.click();
+  await expect(page.getByTestId('v2-local-draft-corrupt')).toHaveCount(0);
+  expect(externalRequests).toEqual([]);
+});
+
+test('Discard is disabled during a running V2 stage', async ({ page }) => {
+  const externalRequests = await openHarness(page, 'busy');
+  await page.getByLabel('Title').fill('Keep local draft');
+  const discard = page.getByTestId('v2-local-draft-discard');
+  await expect(discard).toBeVisible();
+  await expect(discard).toBeEnabled();
+  await page.getByRole('button', { name: 'Save Manual Idea · 0 AI Calls' }).click();
+  await confirmManualS1Reset(page);
+  await expect(page.getByTestId('v2-active-progress')).toBeVisible();
+  await expect(discard).toBeDisabled();
+  expect(externalRequests).toEqual([]);
+});
+
+test('Resume UI displays the S5 additional-token disclosure', async ({ page }) => {
+  const externalRequests = await openHarness(page, 's3-complete');
+  await page.getByRole('tab', { name: 'Chapters' }).click();
+  await expect(page.getByTestId('v2-resume-pending-chapters')).toBeVisible();
+  await expect(page.getByTestId('v2-resume-token-note')).toHaveText(
+    'ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)',
+  );
+  expect(externalRequests).toEqual([]);
+});
+
+test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {
   const externalRequests = await openHarness(page, 's1-empty');
   await captureViewportScreenshot(page, 's1-empty-gate1-pending.png');
   await expect(page.getByText('DRAFT · GATE 1 PENDING')).toBeVisible();

@@ -194,7 +194,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
 
   useEffect(() => {
     if (!ownerUid || !projectId || draftReadyScope !== draftScopeId ||
-        draftStatus === 'stale' || draftStatus === 'unavailable') return;
+        draftStatus === 'stale' || draftStatus === 'corrupt' || draftStatus === 'unavailable') return;
     if (sameV2StandaloneDraftFields(draftFieldsRef.current, draftBaselineFieldsRef.current)) return;
     draftWriterRef.current?.schedule(draftFieldsRef.current, draftBaseWatermarkRef.current);
   }, [draftReadyScope, draftScopeId, draftStatus, ownerUid, projectId, idea, userHint, targetChapters, visualStyleId, protagonistName, endingHint]);
@@ -229,7 +229,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     draftBaseWatermarkRef.current = nextWatermark;
     projectWatermarkRef.current = nextWatermark;
     draftBaselineFieldsRef.current = currentFields;
-    setDraftStatus(result === 'cleared' ? 'none' : result === 'rebased' ? 'saved' : result === 'preserved' ? 'stale' : 'unavailable');
+    setDraftStatus(result === 'cleared' ? 'none' : result === 'rebased' ? 'saved' : result === 'preserved' ? 'stale' : result === 'corrupt' ? 'corrupt' : 'unavailable');
   };
   const runStage1WithDraft = async (input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }) => {
     if (!controller) return null;
@@ -374,7 +374,13 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           <span role="status">{draftStatus === 'stale'
             ? (developerMode ? 'Local draft is older than the saved project; it was not restored.' : 'Project အသစ်သိမ်းထားသောကြောင့် local draft အဟောင်းကို မတင်ထားပါ။')
             : (developerMode ? 'Local draft saved on this device.' : 'စက်ထဲတွင် draft သိမ်းထားသည်။')}</span>
-          <StudioButton size="sm" variant="ghost" onClick={discardLocalDraft}>{developerMode ? 'Discard' : 'မသိမ်းတော့ပါ'}</StudioButton>
+          <StudioButton size="sm" variant="ghost" data-testid="v2-local-draft-discard" disabled={busy || isRunLocked} onClick={discardLocalDraft}>{developerMode ? 'Discard' : 'မသိမ်းတော့ပါ'}</StudioButton>
+        </div>
+      )}
+      {draftReadyScope === draftScopeId && draftStatus === 'corrupt' && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-amber-300" data-testid="v2-local-draft-corrupt">
+          <span role="status">{developerMode ? 'Local draft JSON is corrupt and cannot be restored.' : 'Local draft ဖိုင်ပျက်နေသဖြင့် ပြန်မတင်နိုင်ပါ။'}</span>
+          <StudioButton size="sm" variant="ghost" data-testid="v2-local-draft-discard" disabled={busy || isRunLocked} onClick={discardLocalDraft}>{developerMode ? 'Clear' : 'ရှင်းမယ်'}</StudioButton>
         </div>
       )}
       {draftReadyScope === draftScopeId && draftStatus === 'unavailable' && (
@@ -493,6 +499,9 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 )}>
                 {developerMode ? `Resume ${resumeState.chapterNumbers.length} chapters` : `မပြီးသေးသော အခန်း ${resumeState.chapterNumbers.length} ခန်းကို ပြန်ဆက်မယ်`}
               </StudioButton>
+                <p data-testid="v2-resume-token-note" className="w-full text-xs text-amber-200">
+                  ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)
+                </p>
             );
           })()}
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? getChapterActionLabel(gate2, nextChapter) : 'အခန်းဖန်တီးမယ်'}</StudioButton>

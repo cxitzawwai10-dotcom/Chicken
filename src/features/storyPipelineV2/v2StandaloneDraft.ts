@@ -17,11 +17,9 @@ export interface V2StandaloneDraftFields {
 }
 
 export interface V2StandaloneDraftWatermark {
-  projectUpdatedAt: string;
+  s1s2Fingerprint: string;
   stage1ApprovedHash: string | null;
   stage2ApprovedHash: string | null;
-  pipelineUpdatedAt: string | null;
-  checkpointUpdatedAt: string | null;
 }
 
 export interface V2StandaloneDraftRecord {
@@ -34,8 +32,19 @@ export interface V2StandaloneDraftRecord {
 }
 
 export type V2StandaloneDraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-export type V2StandaloneDraftStatus = 'none' | 'saved' | 'stale' | 'unavailable';
-type DraftWriteResult = 'saved' | 'stale' | 'unavailable';
+export type V2StandaloneDraftStatus = 'none' | 'saved' | 'stale' | 'corrupt' | 'unavailable';
+type DraftWriteResult = 'saved' | 'stale' | 'corrupt' | 'unavailable';
+
+class CorruptV2StandaloneDraftError extends Error {
+  constructor() {
+    super('V2 standalone draft JSON is corrupt.');
+    this.name = 'CorruptV2StandaloneDraftError';
+  }
+}
+
+function isCorruptDraftError(error: unknown): error is CorruptV2StandaloneDraftError {
+  return error instanceof CorruptV2StandaloneDraftError;
+}
 
 const DRAFT_KEY_PREFIX = 'chicken_v2_standalone_draft_v1';
 
@@ -55,14 +64,29 @@ export function getV2StandaloneDraftStorage(): V2StandaloneDraftStorage | null {
   }
 }
 
+function stableSerialize(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(stableSerialize).join(',') + ']';
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return '{' + Object.keys(record).sort().map((key) =>
+      JSON.stringify(key) + ':' + stableSerialize(record[key]),
+    ).join(',') + '}';
+  }
+  const serialized = JSON.stringify(value);
+  return serialized === undefined ? 'null' : serialized;
+}
+
 export function getV2StandaloneDraftWatermark(project: NovelProject | null): V2StandaloneDraftWatermark {
   const pipeline = project?.v2Pipeline;
   return {
-    projectUpdatedAt: project?.project?.updated_at ?? '',
+    s1s2Fingerprint: stableSerialize({
+      stage1: pipeline?.stage1 ?? null,
+      stage2: pipeline?.stage2 ?? null,
+      targetChapters: pipeline?.targetChapters ?? null,
+      visualStyleId: pipeline?.visualStyleId ?? null,
+    }),
     stage1ApprovedHash: pipeline?.stage1ApprovedHash ?? null,
     stage2ApprovedHash: pipeline?.stage2ApprovedHash ?? null,
-    pipelineUpdatedAt: pipeline?.updated_at ?? null,
-    checkpointUpdatedAt: pipeline?.checkpoint?.updated_at ?? null,
   };
 }
 
@@ -70,11 +94,9 @@ export function sameV2StandaloneDraftWatermark(
   left: V2StandaloneDraftWatermark,
   right: V2StandaloneDraftWatermark,
 ): boolean {
-  return left.projectUpdatedAt === right.projectUpdatedAt &&
+  return left.s1s2Fingerprint === right.s1s2Fingerprint &&
     left.stage1ApprovedHash === right.stage1ApprovedHash &&
-    left.stage2ApprovedHash === right.stage2ApprovedHash &&
-    left.pipelineUpdatedAt === right.pipelineUpdatedAt &&
-    left.checkpointUpdatedAt === right.checkpointUpdatedAt;
+    left.stage2ApprovedHash === right.stage2ApprovedHash;
 }
 
 export function cloneV2StandaloneDraftFields(fields: V2StandaloneDraftFields): V2StandaloneDraftFields {
@@ -112,15 +134,18 @@ function parseDraft(
   raw: string,
   scope: V2StandaloneDraftScope,
 ): V2StandaloneDraftRecord | null {
-  const parsed: unknown = JSON.parse(raw);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new CorruptV2StandaloneDraftError();
+  }
   if (!isObject(parsed) || parsed.version !== 1 || parsed.ownerUid !== scope.ownerUid ||
       parsed.projectId !== scope.projectId || !isObject(parsed.baseWatermark) || !isObject(parsed.fields)) return null;
   const watermark = parsed.baseWatermark;
-  if (typeof watermark.projectUpdatedAt !== 'string' ||
+  if (typeof watermark.s1s2Fingerprint !== 'string' ||
       !(typeof watermark.stage1ApprovedHash === 'string' || watermark.stage1ApprovedHash === null) ||
-      !(typeof watermark.stage2ApprovedHash === 'string' || watermark.stage2ApprovedHash === null) ||
-      !(typeof watermark.pipelineUpdatedAt === 'string' || watermark.pipelineUpdatedAt === null) ||
-      !(typeof watermark.checkpointUpdatedAt === 'string' || watermark.checkpointUpdatedAt === null)) return null;
+      !(typeof watermark.stage2ApprovedHash === 'string' || watermark.stage2ApprovedHash === null)) return null;
   const fields = parsed.fields;
   const idea = fields.idea;
   if (!isObject(idea) || !['title', 'genre_tone', 'setting', 'hook', 'premise', 'stakes'].every((key) => typeof idea[key] === 'string') ||
@@ -134,11 +159,9 @@ function parseDraft(
     ownerUid: scope.ownerUid,
     projectId: scope.projectId,
     baseWatermark: {
-      projectUpdatedAt: watermark.projectUpdatedAt,
+      s1s2Fingerprint: watermark.s1s2Fingerprint,
       stage1ApprovedHash: watermark.stage1ApprovedHash,
       stage2ApprovedHash: watermark.stage2ApprovedHash,
-      pipelineUpdatedAt: watermark.pipelineUpdatedAt,
-      checkpointUpdatedAt: watermark.checkpointUpdatedAt,
     },
     fields: cloneV2StandaloneDraftFields({
       idea: idea as unknown as Stage1Idea,
@@ -172,17 +195,18 @@ export function readV2StandaloneDraft(
   scope: V2StandaloneDraftScope,
   currentWatermark: V2StandaloneDraftWatermark,
 ): { status: V2StandaloneDraftStatus; fields?: V2StandaloneDraftFields } {
+  if (!scope.ownerUid || !scope.projectId) return { status: 'none' };
   if (!storage) return { status: 'unavailable' };
   try {
     const raw = storage.getItem(getV2StandaloneDraftKey(scope));
-    if (!raw) return { status: 'none' };
+    if (raw === null) return { status: 'none' };
     const record = parseDraft(raw, scope);
     if (!record || !sameV2StandaloneDraftWatermark(record.baseWatermark, currentWatermark)) {
       return { status: 'stale' };
     }
     return { status: 'saved', fields: record.fields };
-  } catch {
-    return { status: 'unavailable' };
+  } catch (error) {
+    return { status: isCorruptDraftError(error) ? 'corrupt' : 'unavailable' };
   }
 }
 
@@ -193,19 +217,20 @@ export function writeV2StandaloneDraft(
   fields: V2StandaloneDraftFields,
   currentWatermark: V2StandaloneDraftWatermark,
 ): DraftWriteResult {
+  if (!scope.ownerUid || !scope.projectId) return 'stale';
   if (!storage) return 'unavailable';
   if (!sameV2StandaloneDraftWatermark(baseWatermark, currentWatermark)) return 'stale';
   try {
     const key = getV2StandaloneDraftKey(scope);
     const existingRaw = storage.getItem(key);
-    if (existingRaw) {
+    if (existingRaw !== null) {
       const existing = parseDraft(existingRaw, scope);
       if (!existing || !sameV2StandaloneDraftWatermark(existing.baseWatermark, baseWatermark)) return 'stale';
     }
     storage.setItem(key, JSON.stringify(makeDraftRecord(scope, baseWatermark, fields)));
     return 'saved';
-  } catch {
-    return 'unavailable';
+  } catch (error) {
+    return isCorruptDraftError(error) ? 'corrupt' : 'unavailable';
   }
 }
 
@@ -213,7 +238,7 @@ export function discardV2StandaloneDraft(
   storage: V2StandaloneDraftStorage | null,
   scope: V2StandaloneDraftScope,
 ): boolean {
-  if (!storage) return false;
+  if (!storage || !scope.ownerUid || !scope.projectId) return false;
   try {
     storage.removeItem(getV2StandaloneDraftKey(scope));
     return true;
@@ -229,17 +254,17 @@ export function finishV2StandaloneDraftAfterRun(
   currentFields: V2StandaloneDraftFields,
   submittedWatermark: V2StandaloneDraftWatermark,
   updatedWatermark: V2StandaloneDraftWatermark,
-): 'cleared' | 'rebased' | 'preserved' | 'unavailable' {
+): 'cleared' | 'rebased' | 'preserved' | 'corrupt' | 'unavailable' {
+  if (!scope.ownerUid || !scope.projectId) return 'preserved';
   if (!storage) return 'unavailable';
   try {
     const key = getV2StandaloneDraftKey(scope);
     const latestRaw = storage.getItem(key);
-    if (latestRaw) {
-      const latest = parseDraft(latestRaw, scope);
-      if (!latest || !sameV2StandaloneDraftWatermark(latest.baseWatermark, submittedWatermark) ||
-          !sameV2StandaloneDraftFields(latest.fields, submittedFields)) {
-        return 'preserved';
-      }
+    if (latestRaw === null) return 'cleared';
+    const latest = parseDraft(latestRaw, scope);
+    if (!latest || !sameV2StandaloneDraftWatermark(latest.baseWatermark, submittedWatermark) ||
+        !sameV2StandaloneDraftFields(latest.fields, submittedFields)) {
+      return 'preserved';
     }
     if (sameV2StandaloneDraftFields(submittedFields, currentFields)) {
       storage.removeItem(key);
@@ -247,8 +272,8 @@ export function finishV2StandaloneDraftAfterRun(
     }
     storage.setItem(key, JSON.stringify(makeDraftRecord(scope, updatedWatermark, currentFields)));
     return 'rebased';
-  } catch {
-    return 'unavailable';
+  } catch (error) {
+    return isCorruptDraftError(error) ? 'corrupt' : 'unavailable';
   }
 }
 
@@ -278,7 +303,7 @@ export function createV2StandaloneDraftDebouncer(options: V2StandaloneDraftDebou
 
   return {
     schedule(fields: V2StandaloneDraftFields, baseWatermark: V2StandaloneDraftWatermark): void {
-      if (disposed) return;
+      if (disposed || !options.scope.ownerUid || !options.scope.projectId) return;
       cancel();
       const token = generation;
       const snapshot = cloneV2StandaloneDraftFields(fields);
