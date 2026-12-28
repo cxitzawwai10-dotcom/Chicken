@@ -499,9 +499,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 )}>
                 {developerMode ? `Resume ${resumeState.chapterNumbers.length} chapters` : `မပြီးသေးသော အခန်း ${resumeState.chapterNumbers.length} ခန်းကို ပြန်ဆက်မယ်`}
               </StudioButton>
-                <p data-testid="v2-resume-token-note" className="w-full text-xs text-amber-200">
-                  ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)
-                </p>
+                
             );
           })()}
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? getChapterActionLabel(gate2, nextChapter) : 'အခန်းဖန်တီးမယ်'}</StudioButton>

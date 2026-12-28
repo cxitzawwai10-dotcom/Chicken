@@ -174,7 +174,7 @@ test('Resume UI displays the S5 additional-token disclosure', async ({ page }) =
   expect(externalRequests).toEqual([]);
 });
 
-test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {
+test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {
   const externalRequests = await openHarness(page, 's1-empty');
   await captureViewportScreenshot(page, 's1-empty-gate1-pending.png');
   await expect(page.getByText('DRAFT · GATE 1 PENDING')).toBeVisible();

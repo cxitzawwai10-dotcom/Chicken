@@ -367,7 +367,7 @@ describe('V2 standalone local drafts', () => {
     assert.equal(storage.getItem(getV2StandaloneDraftKey(emptyOwner)), null);
   });
 
-  it('blocks stale watermark overwrite and keeps original draft unchanged', () => {  it('blocks stale watermark overwrite and keeps original draft unchanged', () => {
+  it('blocks stale watermark overwrite and keeps original draft unchanged', () => {
     const storage = memoryStorage(), oldMark = draftWatermark(), newMark = draftWatermark('s1s2-v2');
     writeV2StandaloneDraft(storage, draftScope, oldMark, draftFields(), oldMark);
     const before = storage.getItem(getV2StandaloneDraftKey(draftScope));
