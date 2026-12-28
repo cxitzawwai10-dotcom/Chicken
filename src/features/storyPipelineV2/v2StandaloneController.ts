@@ -77,10 +77,10 @@ export class V2StandaloneController {
   private abortController: AbortController | null = null;
   private generation = 0;
   private rotationCount = 0;
-  private ownsRunLock = false;
-  private releaseRunLock(): void {
-    if (!this.ownsRunLock) return;
-    this.ownsRunLock = false;
+  private runLockOwner: AbortController | null = null;
+  private releaseRunLock(owner?: AbortController): void {
+    if (!this.runLockOwner || (owner && this.runLockOwner !== owner)) return;
+    this.runLockOwner = null;
     this.options.onRunningChange?.(false);
   }
   private state: V2StandaloneControllerState = { running: false, error: null, keyRotations: [], callBudget: null };
@@ -95,7 +95,11 @@ export class V2StandaloneController {
     return token === this.generation && this.options.getActiveProjectId() === this.options.projectId;
   }
   private async execute(run: (signal: AbortSignal, dependencies: V2StandaloneRunnerDependencies) => Promise<NovelProject>): Promise<NovelProject | null> {
-    this.cancel();
+    if (this.abortController || this.state.running) {
+      const error = new Error('Another V2 generation is already running.');
+      this.emit({ error: error.message });
+      throw error;
+    }
     const controller = new AbortController();
     this.abortController = controller;
     const token = ++this.generation;
@@ -106,7 +110,7 @@ export class V2StandaloneController {
       this.emit({ running: false, error: 'Another V2 generation is already running.' });
       throw new Error('Another V2 generation is already running.');
     }
-    this.ownsRunLock = !!this.options.onRunningChange;
+    this.runLockOwner = this.options.onRunningChange ? controller : null;
     this.emit({ running: true, error: null, keyRotations: [...this.state.keyRotations] });
     const guardedSave: typeof nativeSaveProjectPatch = async (ownerUid, projectId, patch, repo) => {
       if (!this.isCurrent(token) || controller.signal.aborted) {
@@ -148,7 +152,7 @@ export class V2StandaloneController {
     } finally {
       if (this.abortController === controller) this.abortController = null;
       if (this.isCurrent(token)) this.emit({ running: false });
-      this.releaseRunLock();
+      this.releaseRunLock(controller);
     }
   }
   runStage1(input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }): Promise<NovelProject | null> {
@@ -167,12 +171,13 @@ export class V2StandaloneController {
     return this.execute((signal, dependencies) => (this.options.operations?.runChapter ?? runV2StandaloneChapter)(this.runnerOptions(signal), chapter, { forceRegen }, dependencies));
   }
   cancel(): void {
-    const wasRunning = this.state.running || this.abortController !== null;
+    const activeController = this.abortController;
+    const wasRunning = this.state.running || activeController !== null;
     this.generation += 1;
-    this.abortController?.abort();
-    this.abortController = null;
+    activeController?.abort();
+    if (this.abortController === activeController) this.abortController = null;
     this.emit({ running: false });
-    if (wasRunning) this.releaseRunLock();
+    if (wasRunning) this.releaseRunLock(activeController ?? undefined);
   }
   async reload(): Promise<NovelProject | null> {
     const project = await this.options.repo.getProject(this.options.ownerUid, this.options.projectId);
