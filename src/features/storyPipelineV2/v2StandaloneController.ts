@@ -97,7 +97,6 @@ export class V2StandaloneController {
   private async execute(run: (signal: AbortSignal, dependencies: V2StandaloneRunnerDependencies) => Promise<NovelProject>): Promise<NovelProject | null> {
     if (this.abortController || this.state.running) {
       const error = new Error('Another V2 generation is already running.');
-      this.emit({ error: error.message });
       throw error;
     }
     const controller = new AbortController();

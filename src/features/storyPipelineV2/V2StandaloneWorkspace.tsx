@@ -53,6 +53,8 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const [endingHint, setEndingHint] = useState('');
   const [copyFeedback, setCopyFeedback] = useState<'Copied' | 'Copy failed' | null>(null);
   const [activeRunLabel, setActiveRunLabel] = useState<string | null>(null);
+  const runSequenceRef = useRef(0);
+  const activeRunIdRef = useRef<number | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [forceConfirmChapter, setForceConfirmChapter] = useState<number | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<{
@@ -94,6 +96,9 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     setProtagonistName('');
     setEndingHint('');
     setForceConfirmChapter(null);
+    setPendingConfirmation(null);
+    activeRunIdRef.current = null;
+    setActiveRunLabel(null);
     setControllerState({
       running: false,
       error: null,
@@ -113,9 +118,19 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const nextChapter = getNextChapterToRun(project);
   const busy = controllerState.running;
   const run = async (label: string, action: () => Promise<unknown>) => {
-    setActiveRunLabel(label);
+    const runId = ++runSequenceRef.current;
+    const ownsActiveRun = activeRunIdRef.current === null;
+    if (ownsActiveRun) {
+      activeRunIdRef.current = runId;
+      setActiveRunLabel(label);
+    }
     try { await action(); } catch { /* controller exposes the sanitized error */ }
-    finally { setActiveRunLabel(null); }
+    finally {
+      if (activeRunIdRef.current === runId) {
+        activeRunIdRef.current = null;
+        setActiveRunLabel(null);
+      }
+    }
   };
   const requestConfirmation = (runLabel: string, title: string, description: string, items: string[], action: () => Promise<unknown>) => {
     if (items.length === 0) {
@@ -387,7 +402,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         footer={(
           <>
             <StudioButton variant="ghost" onClick={() => setPendingConfirmation(null)}>Cancel</StudioButton>
-            <StudioButton variant="danger" onClick={() => {
+            <StudioButton variant="danger" disabled={busy || isRunLocked} onClick={() => {
               const confirmation = pendingConfirmation;
               if (!confirmation) return;
               setPendingConfirmation(null);

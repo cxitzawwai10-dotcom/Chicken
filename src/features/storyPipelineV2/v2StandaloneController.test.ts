@@ -116,12 +116,20 @@ describe('V2StandaloneController', () => {
       },
     );
     const first = controller.runStage1({ userHint: 'keep running' });
+    const stateBeforeSecond = controller.getState();
+    assert.equal(stateBeforeSecond.running, true);
+    const errorBeforeSecond = stateBeforeSecond.error;
     const second = controller.runStage2({ targetChapters: 3, visualStyleId: 'realistic_film' });
     await assert.rejects(second, /Another V2 generation is already running\./);
+    assert.equal(controller.getState().error, errorBeforeSecond);
+    assert.equal(controller.getState().running, true);
     assert.equal(signal?.aborted, false);
     assert.equal(mutex.isLocked(), true);
     resolveFirst?.(makeProject());
-    await first;
+    const firstResult = await first;
+    assert.equal(firstResult?.project.project_id, 'project-A');
+    assert.equal(controller.getState().running, false);
+    assert.equal(controller.getState().error, errorBeforeSecond);
     assert.equal(mutex.isLocked(), false);
   });
 

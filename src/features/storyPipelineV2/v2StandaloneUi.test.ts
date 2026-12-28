@@ -132,3 +132,17 @@ test('Developer Mode preference is an explicit local UI setting only', () => {
   assert.equal(app.includes("window.localStorage.setItem(DEVELOPER_MODE_STORAGE_KEY, String(enabled))"), true);
   assert.equal(app.includes("window.localStorage.getItem(DEVELOPER_MODE_STORAGE_KEY) === 'true'"), true);
 });
+
+test('projectId reset clears pending confirmation and force-regeneration confirmation', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const resetEffect = workspace.match(/useEffect\(\(\) => \{\s*const current = projectRef\.current;([\s\S]*?)\}, \[projectId\]\);/);
+  assert.ok(resetEffect, 'projectId reset effect must exist');
+  assert.match(resetEffect[1], /setPendingConfirmation\(null\)/);
+  assert.match(resetEffect[1], /setForceConfirmChapter\(null\)/);
+});
+
+test('active run label and Continue action remain owned and locked by the current run', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /if \(activeRunIdRef\.current === runId\)/);
+  assert.match(workspace, /<StudioButton variant="danger" disabled=\{busy \|\| isRunLocked\}/);
+});
