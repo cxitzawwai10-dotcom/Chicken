@@ -323,8 +323,8 @@ const appShellScreenshotDir = 'test-results/v2-ui-smoke';
 const isAiHost = (hostname: string): boolean =>
   hostname === 'generativelanguage.googleapis.com' ||
   hostname === 'aiplatform.googleapis.com' ||
-  /(^|\\.)(openai|anthropic|mistral|groq|deepseek|perplexity|cohere)\\.com$/i.test(hostname) ||
-  /(^|\\.)(openrouter|together|fireworks)\\.ai$/i.test(hostname) ||
+  /(^|\.)(openai|anthropic|mistral|groq|deepseek|perplexity|cohere)\.com$/i.test(hostname) ||
+  /(^|\.)(openrouter|together|fireworks)\.ai$/i.test(hostname) ||
   hostname === 'api.x.ai';
 
 async function openAppShell(page: Page): Promise<{
