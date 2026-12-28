@@ -100,6 +100,8 @@ interface ClientRuntimeProbe {
 }
 
 interface ProjectSettingsPanelProps {
+  developerMode?: boolean;
+  onDeveloperModeChange?: (enabled: boolean) => void;
   project: NovelProject;
   isBusy: boolean;
   onUpdateProject: (
@@ -224,6 +226,8 @@ const WORKSPACE_ICONS: Record<
 };
 
 export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
+  developerMode = false,
+  onDeveloperModeChange,
   project,
   isBusy,
   onUpdateProject,
@@ -1124,6 +1128,18 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
                 {project.project.title || 'ခေါင်းစဉ်မဲ့ ပရောဂျက်'}
               </h1>
             </div>
+
+            <label className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/[0.12] bg-[#130C08] px-3 text-xs text-[#E4E4E7]">
+              <input
+                type="checkbox"
+                aria-label="Developer Mode"
+                data-testid="developer-mode-toggle"
+                checked={developerMode}
+                onChange={(event) => onDeveloperModeChange?.(event.target.checked)}
+                className="h-4 w-4 accent-[#C9A24D]"
+              />
+              <span>Developer Mode</span>
+            </label>
 
             <div className="flex items-center gap-2 shrink-0">
               <button

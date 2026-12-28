@@ -87,6 +87,7 @@
       }
 
       const state = new URLSearchParams(window.location.search).get('state') ?? 's1-empty';
+      const developerMode = new URLSearchParams(window.location.search).get('dev') === '1';
       const ownerUid = 'ui-smoke-owner';
       const projectId = 'ui-smoke-project';
       const stage1 = {
@@ -180,6 +181,7 @@
         const [isRunning, setIsRunning] = React.useState(false);
         return React.createElement('main', { className: 'min-h-screen w-full min-w-0' },
           React.createElement(V2StudioShell, {
+            developerMode,
             project,
             onNavigate: () => undefined,
             onStart: () => undefined,
