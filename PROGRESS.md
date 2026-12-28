@@ -5,6 +5,7 @@
 - Simple Mode: 3 compact tabs, non-transitioning active border, Burmese Generate/Copy labels, Gate 2 lock-only chapter view, and Library cards showing chapter count without Process 01/02 metadata.
 - Developer Mode: API Manager hides the fixed Studio workflow navigation; Add Key / Get Key viewport regression assertions added.
 - Cancel remains rendered while busy and invokes the existing controller cancellation method; unit and Playwright regression assertions added for Developer Mode OFF.
+- Smoke selectors now target the shortened `၂။ အကျဉ်း` tab label and assert all three Simple Mode tab labels stay on one line.
 - Safety boundary preserved by scoped diff: no backend, DB, SQLCipher, KeyVault, Local Mode, storage API, V1 deletion, workflow dispatch, merge, or live E2E changes.
 - Verification for the follow-up HEAD: **PENDING**. No typecheck, unit test, web build, Android build, Safety Guards, CI verify, or UI Smoke result is claimed yet.
 - PR #306 remains OPEN + DRAFT. No merge performed.
