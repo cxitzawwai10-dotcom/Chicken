@@ -4,9 +4,13 @@
 - Base synchronized for the progress tracker with latest main status content; application changes remain based on the common code base after PR #305. Main's intervening commits are status/tracker refreshes only.
 - Scope: V2 Studio default launch; legacy route redirection; preserve Library / Settings / API Manager; local Developer Mode preference (default false); Burmese Simple Mode labels; collapsed S1 manual form; short blocked S2 card; preserve Copy and two-tap regeneration.
 - Safety: no backend, DB, SQLCipher, storage repository, auth, Local Mode, KeyVault, NativeAiHttp, or native bridge edits. V1 files/shared modules remain on disk. No delete operations.
-- Regression coverage: `src/features/storyPipelineV2/v2StandaloneUi.test.ts`, `tests/ui-smoke/v2-ui-smoke.spec.ts`, and `tests/ui-smoke/harness.html`. CI verification remains pending on the latest PR head.
+- Verified code HEAD: `b24774298b27fe55b80df8c0a653a3fbd019aafd`.
+- CI #2436: SUCCESS — verify passed `809/809` unit tests (0 failures); `android-build` SUCCESS (`assembleDebug`, `assembleRelease`, `app:testDebugUnitTest`).
+- App + V2 UI Smoke #84: SUCCESS — `9/9` passed at 360x800; Myanmar font resolved to Noto Sans Myanmar Regular. [PNG artifacts](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52206457573/artifacts/18015225750).
+- PR Safety Guards #980: SUCCESS. Sensitive-Area PR Alert #980: SUCCESS.
+- Regression coverage: `src/features/storyPipelineV2/v2StandaloneUi.test.ts`, `tests/ui-smoke/v2-ui-smoke.spec.ts`, and `tests/ui-smoke/harness.html`.
 - No live E2E, live AI generation, workflow_dispatch, merge, or physical Android testing.
-- **Next:** verify latest-head CI, PR Safety Guards, App + V2 UI Smoke, and utility navigation; keep PR #306 OPEN + DRAFT and do not merge.
+- Next: review PR #306; retain OPEN + DRAFT. Do not merge until explicitly instructed.
 
 ---
 
