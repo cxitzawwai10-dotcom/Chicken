@@ -296,7 +296,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 setForceConfirmChapter(null);
                 controller && void run(`Regenerating Chapter ${chapter.chapter_number} · S3–S5`, () => controller.runChapter(chapter.chapter_number, true));
               }}>{forceConfirmChapter === chapter.chapter_number ? (developerMode ? 'Confirm Force Regen' : 'ပြန်ထုတ်မယ်') : (developerMode ? 'Force Regen Ch ' + chapter.chapter_number : 'ပြန်ထုတ်မယ်')}</StudioButton>
-              {developerMode && forceConfirmChapter === chapter.chapter_number && chapters.some((item) => item.chapter_number > chapter.chapter_number) && <p role="alert" className="w-full text-xs text-amber-300">This will mark all later chapters stale. Tap Confirm Force Regen to continue.</p>}
+              {forceConfirmChapter === chapter.chapter_number && chapters.some((item) => item.chapter_number > chapter.chapter_number) && <p role="alert" className="w-full text-xs text-amber-300">{developerMode ? 'This will mark all later chapters stale. Tap Confirm Force Regen to continue.' : 'နောက်ပိုင်းအခန်းများကိုလည်း ပြန်လည်ဖန်တီးရန် လိုအပ်နိုင်သည်။ ထပ်နှိပ်ပါ။'}</p>}
               {developerMode && <StudioButton size="sm" variant="outline" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>}
             </div>
             {(chapter.shots ?? []).map((shot, index) => {
