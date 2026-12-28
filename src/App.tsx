@@ -682,11 +682,12 @@ export default function App() {
       setShowNotifPopover(false);
       setShowProfilePopover(false);
       if (typeof window !== 'undefined') {
-        const nextUrl = buildUrlForSection(window.location.href, nextSection);
-        if (historySync === 'push') {
-          window.history.pushState({ section: nextSection }, '', nextUrl);
-        } else if (historySync === 'replace') {
-          window.history.replaceState({ section: nextSection }, '', nextUrl);
+        const nextUrl = buildUrlForSection(window.location.href, resolvedSection);
+        const effectiveHistorySync = resolvedSection !== nextSection ? 'replace' : historySync;
+        if (effectiveHistorySync === 'push') {
+          window.history.pushState({ section: resolvedSection }, '', nextUrl);
+        } else if (effectiveHistorySync === 'replace') {
+          window.history.replaceState({ section: resolvedSection }, '', nextUrl);
         }
         window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       }
