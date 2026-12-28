@@ -2,15 +2,17 @@
 
 ## V2 standalone reset confirmations and duplicate-run guard — PR #307 OPEN + DRAFT
 
-- Branch: `fix/v2-safety-guards`; base: `main` at `95480150ec51ef4cf9a496f4bde68724bb11e0eb`.
-- `V2StandaloneWorkspace.tsx`: S1 AI/manual reset confirmation lists Gate 1, S2, and exact chapter count; S2 regeneration lists exact chapter/shot counts; empty reset sets bypass the modal; visual-style change with existing chapters shows the required Burmese note.
-- `v2StandaloneController.ts`: duplicate in-flight execute calls reject without cancelling the active run; explicit `cancel()` remains; mutex release is tied to the owning AbortController.
-- `v2StandaloneController.test.ts`: added duplicate-run, mutex-after-throw, and explicit-cancel/mutex-release regression coverage.
-- `repo` stability: `App.tsx` passes `getSharedStorageRepository()` directly, but `src/core/storage/index.ts:59–65` returns a cached shared repository unless the storage backend changes; no memoization change was needed.
-- Local sandbox verification: targeted controller tests **10/10 PASS**; `bun run lint` (TypeScript) **PASS**; `bun run build` **PASS**. Build emitted existing chunk-size and ineffective dynamic-import warnings.
-- GitHub CI is intentionally skipped (`[skip ci]`) to avoid triggering the `pull_request` workflow's deterministic `orchestrator-smoke` E2E step. That smoke uses zero AI calls but still executes the V2 orchestrator; it was not run. No live AI, E2E, or merge was performed.
-- **PR:** [#307](https://github.com/cxitzawwai10-dotcom/Chicken/pull/307) — OPEN + DRAFT; no merge.
-- **Next:** Review final diff and retain OPEN + DRAFT; do not merge or run E2E/workflow dispatch.
+- Branch: `fix/v2-safety-guards`; PR: [#307](https://github.com/cxitzawwai10-dotcom/Chicken/pull/307); implementation base: `95480150ec51ef4cf9a496f4bde68724bb11e0eb`.
+- Final implementation HEAD before tracker refresh: `18d1818ae34628f0214a4b55b11b2f7f8b71cc38`.
+- `V2StandaloneWorkspace.tsx`: projectId reset clears pending reset confirmation and force-regeneration confirmation; run-id ownership prevents a rejected duplicate action from clearing the active run label; modal Continue is disabled while busy or externally locked.
+- `v2StandaloneController.ts`: duplicate `execute()` rejects without emitting an error into Run 1's state.
+- `v2StandaloneController.test.ts`: verifies duplicate rejection leaves Run 1 error/running state unchanged, Run 1 completes and releases its mutex; source-level checks cover projectId reset, active run-id ownership, and Continue lock state.
+- Shot count: `V2PipelineChapterRecord.shots` is the authoritative typed `V2PipelineShotRecord[]`; `v2StandaloneRunner.ts` maps Stage 5 `s5.shots` into `chapter.shots` while also retaining raw `stage5`. No shotCount code change was needed.
+- GitHub CI #2454: **SUCCESS** — type check (`bun run lint`), **815/815** tests, zero-token in-memory V2 orchestrator smoke (**PASS, aiCalls=0**), and web build (**PASS**). Android build and JVM unit tests also **SUCCESS**.
+- App + V2 UI Smoke #107: **FAIL — 10/12 passed**. The two busy-run tests at `tests/ui-smoke/v2-ui-smoke.spec.ts:226` and `:240` click Manual Save but do not accept the newly-required `Confirm S1 reset` modal; Playwright therefore waits for progress while the confirmation dialog is still open. This smoke-test flow was not changed in this four-file scope.
+- Local targeted tests, `bun run lint`, and `bun run build` were **not run locally** on the follow-up; the previous local sandbox had stopped. GitHub CI provides the verified remote results above.
+- PR remains **OPEN + DRAFT**; no merge, main push, live/paid AI generation, or workflow dispatch was performed.
+- **Next:** Update the two busy-run Playwright tests to accept the reset confirmation, rerun App + V2 UI Smoke, and retain PR #307 OPEN + DRAFT.
 
 ---
 
