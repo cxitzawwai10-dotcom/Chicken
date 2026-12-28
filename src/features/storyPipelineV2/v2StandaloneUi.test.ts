@@ -15,7 +15,9 @@ test('approved Gate 2 reports completion or the next chapter accurately', () => 
 
 test('Gate 2 approval remains locked until Gate 1 is approved', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
-  assert.equal(workspace.includes('disabled={!gate1 || !pipeline?.stage2 || busy || isRunLocked}'), true);
+  assert.equal(workspace.includes("{!gate1 ? ("), true);
+  assert.equal(workspace.includes("'အဆင့် ၁ အရင်အတည်ပြုပါ'"), true);
+  assert.equal(workspace.includes("disabled={!pipeline?.stage2 || busy || isRunLocked}"), true);
 });
 
 test('V2 copy feedback is rendered outside tab panels beside persistent controls', () => {
