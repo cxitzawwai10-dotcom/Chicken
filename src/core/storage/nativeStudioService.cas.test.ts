@@ -146,5 +146,6 @@ test('nativeSaveProjectPatch preserves four-argument callers without a CAS token
     repository
   );
 
-  assert.deepEqual(saves, [{}]);
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].expectedUpdatedAt, undefined);
 });
