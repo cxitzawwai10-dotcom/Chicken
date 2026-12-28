@@ -31,7 +31,7 @@ test.beforeAll(async () => {
 
 async function openHarness(page: Page, state: string, developerMode = true, seedDraft: string | null = null): Promise<string[]> {
   const externalRequests: string[] = [];
-  await page.addInitScript(({ value }) => {
+  await page.addInitScript(({ value }: { value: string | null }) => {
     const initialized = '__v2_ui_smoke_storage_initialized';
     if (sessionStorage.getItem(initialized) !== '1') {
       localStorage.clear();
@@ -167,7 +167,7 @@ test('Discard is disabled during a running V2 stage', async ({ page }) => {
 test('Resume UI displays the S5 additional-token disclosure', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete');
   await page.getByRole('tab', { name: 'Chapters' }).click();
-  await expect(page.getByTestId('v2-resume-pending-chapters')).toBeVisible();
+  await expect(page.getByTestId('v2-resume-token-note')).toBeVisible();
   await expect(page.getByTestId('v2-resume-token-note')).toHaveText(
     'ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)',
   );

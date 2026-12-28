@@ -507,6 +507,9 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? getChapterActionLabel(gate2, nextChapter) : 'အခန်းဖန်တီးမယ်'}</StudioButton>
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(`Retrying Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? 'Retry current chapter' : 'ထပ်ကြိုးစားမယ်'}</StudioButton>
         </div>
+        <p data-testid="v2-resume-token-note" className="w-full text-xs text-amber-200">
+          ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)
+        </p>
         {chapters.map((chapter: V2PipelineChapterRecord) => {
           const stage3 = chapter.stage3 as { beats?: unknown[] } | undefined;
           const stage4 = chapter.stage4 as { scenes?: Array<{ id?: string; title?: string; dialogue?: unknown[] }> } | undefined;
