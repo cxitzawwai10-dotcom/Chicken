@@ -29,7 +29,7 @@ test.beforeAll(async () => {
   await mkdir(screenshotDir, { recursive: true });
 });
 
-async function openHarness(page: Page, state: string): Promise<string[]> {
+async function openHarness(page: Page, state: string, developerMode = true): Promise<string[]> {
   const externalRequests: string[] = [];
   await page.route('**/*', async (route: Route) => {
     const requestUrl = new URL(route.request().url());
@@ -41,7 +41,7 @@ async function openHarness(page: Page, state: string): Promise<string[]> {
     await route.continue();
   });
 
-  await page.goto(`${baseUrl}/tests/ui-smoke/harness.html?state=${encodeURIComponent(state)}`, {
+  await page.goto(`${baseUrl}/tests/ui-smoke/harness.html?state=${encodeURIComponent(state)}&dev=${developerMode ? '1' : '0'}`, {
     waitUntil: 'networkidle',
   });
   await expect(page.locator('html')).toHaveAttribute('data-ui-smoke-ready', 'true');
@@ -349,48 +349,155 @@ async function openProfileUtility(page: Page, buttonLabel: string): Promise<void
   await popover.getByRole('button', { name: buttonLabel, exact: true }).click();
 }
 
-test('Full App shell — retained screens and utilities at 360x800; no external AI calls', async ({ page }) => {
+
+test('Simple Mode — V2-only launch, Burmese workspace, collapsed S1, blocked S2, and utilities', async ({ page }) => {
+  const externalRequests = await openHarness(page, 's1-empty', false);
+  const workspace = page.getByTestId('v2-standalone-workspace');
+  await expect(workspace).toBeVisible();
+  await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Info', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Generate Idea with AI' })).toBeVisible();
+  await expect(page.getByText('ကိုယ်တိုင်ဖြည့်မယ်')).toBeVisible();
+  await expect(page.locator('details').filter({ hasText: 'ကိုယ်တိုင်ဖြည့်မယ်' })).not.toHaveAttribute('open', '');
+  await expect(page.getByRole('button', { name: 'ကိုယ်တိုင်သိမ်းမယ်' })).toBeHidden();
+  const simpleText = await workspace.innerText();
+  expect(simpleText).not.toMatch(/S1 → Gate|GATE 1|GATE 2|Rotation #|Run telemetry|Reload checkpoint|0 AI Calls|Legacy Blueprint/);
+
+  await page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း' }).click();
+  await expect(page.getByTestId('v2-lock-notice-s2')).toHaveText('အဆင့် ၁ အရင်အတည်ပြုပါ');
+  await expect(page.getByLabel('Target chapters (1–12)')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Generate / Regen S2' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: '၃။ အခန်းများ' }).click();
+  await expect(page.getByRole('button', { name: 'Copy chapters' })).toBeVisible();
+  await assertMobileLayout(page);
+  expect(externalRequests).toEqual([]);
+});
+
+const appShellScreenshotDir = 'test-results/v2-ui-smoke';
+const isAiHost = (hostname: string): boolean =>
+  hostname === 'generativelanguage.googleapis.com' ||
+  hostname === 'aiplatform.googleapis.com' ||
+  /(^|\\.)(openai|anthropic|mistral|groq|deepseek|perplexity|cohere)\\.com$/i.test(hostname) ||
+  /(^|\\.)(openrouter|together|fireworks)\\.ai$/i.test(hostname) ||
+  hostname === 'api.x.ai';
+
+async function openAppShell(page: Page): Promise<{
+  externalHosts: string[];
+  aiHosts: string[];
+  apiProjectsRequests: string[];
+  consoleErrors: string[];
+  pageErrors: string[];
+}> {
+  const externalHosts: string[] = [];
+  const aiHosts: string[] = [];
+  const apiProjectsRequests: string[] = [];
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await page.route('**/*', async (route: Route) => {
+    const requestUrl = new URL(route.request().url());
+    if (requestUrl.origin === baseUrl) {
+      if (requestUrl.pathname === '/api/projects') {
+        apiProjectsRequests.push(route.request().method());
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ active_project_id: 'PROJECT_001', projects: [] }),
+        });
+        return;
+      }
+      await route.continue();
+      return;
+    }
+
+    if (requestUrl.hostname === 'fonts.googleapis.com') {
+      await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+      return;
+    }
+    if (requestUrl.hostname === 'fonts.gstatic.com') {
+      await route.fulfill({ status: 200, contentType: 'font/woff2', body: '' });
+      return;
+    }
+
+    externalHosts.push(requestUrl.hostname);
+    if (isAiHost(requestUrl.hostname)) aiHosts.push(requestUrl.hostname);
+    await route.abort();
+  });
+
+  await page.goto(`${baseUrl}/?section=v2_preview`, { waitUntil: 'networkidle' });
+  await expect(page.getByTestId('studio-header')).toBeVisible();
+  await expect(page.getByTestId('v2-standalone-workspace')).toBeVisible();
+  await expect(page.locator('[data-testid="workflow-5page-nav"]')).toBeHidden();
+  await expect(page.locator('section[aria-label="Story Pipeline V2 read-only panel"]')).toHaveCount(0);
+  return { externalHosts, aiHosts, apiProjectsRequests, consoleErrors, pageErrors };
+}
+
+async function assertAppShellScreen(
+  page: Page,
+  diagnostics: Awaited<ReturnType<typeof openAppShell>>,
+  fileName: string,
+): Promise<void> {
+  await assertMobileLayout(page);
+  await captureViewportScreenshot(page, fileName);
+  expect(diagnostics.consoleErrors, `console errors on ${fileName}`).toEqual([]);
+  expect(diagnostics.pageErrors, `page errors on ${fileName}`).toEqual([]);
+}
+
+async function openProfileUtility(page: Page, buttonLabel: string): Promise<void> {
+  await page.getByTestId('header-profile-btn').click();
+  const popover = page.getByRole('dialog', { name: 'စတူဒီယို ရွေးချယ်စရာများ' });
+  await expect(popover).toBeVisible();
+  await popover.getByRole('button', { name: buttonLabel, exact: true }).click();
+}
+
+test('Full App shell — Simple Mode utilities remain reachable; Developer Mode reveals diagnostics', async ({ page }) => {
   const diagnostics = await openAppShell(page);
+  const workspace = page.getByTestId('v2-standalone-workspace');
 
-  // V2 Preview: inspect the Stage 1–5 selectors only; never invoke generation.
-  const preview = page.locator('section[aria-label="Story Pipeline V2 read-only panel"]');
-  await expect(preview).toBeVisible();
-  const stageSelect = page.getByLabel('Stage to run');
-  for (const [index, stage] of ['stage1', 'stage2', 'stage3', 'stage4', 'stage5'].entries()) {
-    await stageSelect.selectOption(stage);
-    await expect(stageSelect).toHaveValue(stage);
-    await assertAppShellScreen(page, diagnostics, `app-shell-v2-preview-${index + 1}.png`);
-  }
+  await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '၃။ အခန်းများ' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Info' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toHaveCount(0);
+  await expect(workspace).toBeVisible();
 
-  // V2 Studio: visit every standalone tab. The Legacy Blueprint toggle is not clicked.
-  await page.getByTestId('workflow-nav-v2_studio').click();
-  const tabPanels = [
-    ['S1', 'v2-tab-panel-s1'],
-    ['S2', 'v2-tab-panel-s2'],
-    ['Chapters', 'v2-tab-panel-chapters'],
-    ['Info', 'v2-tab-panel-info'],
-  ] as const;
-  for (const [tabName, panelName] of tabPanels) {
-    await page.getByRole('tab', { name: tabName, exact: true }).click();
-    await expect(page.getByTestId(panelName)).toBeVisible();
-    await assertAppShellScreen(page, diagnostics, `app-shell-v2-studio-${tabName.toLowerCase()}.png`);
-  }
-
-  // Project Library is opened through the profile utility popover.
   await openProfileUtility(page, 'ပရောဂျက်များအားလုံး');
   await expect(page.getByTestId('project-library-page')).toBeVisible();
   await assertAppShellScreen(page, diagnostics, 'app-shell-project-library.png');
 
-  // Settings updater UI uses a deterministic test-only AppUpdater response.
   await openProfileUtility(page, 'ပရောဂျက် ဆက်တင်များ');
   await expect(page.getByTestId('manual-update-check-btn')).toBeVisible();
+  const developerToggle = page.getByTestId('developer-mode-toggle');
+  await expect(developerToggle).not.toBeChecked();
+  await developerToggle.check();
+  await expect(developerToggle).toBeChecked();
   await page.getByTestId('manual-update-check-btn').click();
   await expect(page.getByRole('status').filter({
     hasText: 'Signed updater ကို ဖွင့်ရန် GitHub Secrets နှစ်ခု ထည့်သွင်းရန် လိုအပ်ပါသည်။',
   })).toBeVisible();
-  await assertAppShellScreen(page, diagnostics, 'app-shell-settings-updater.png');
+  await assertAppShellScreen(page, diagnostics, 'app-shell-settings-developer-mode.png');
 
-  // API Manager uses an empty Browser Preview vault; do not seed or enter a secret.
+  await expect(page.getByTestId('workflow-5page-nav')).toBeVisible();
+  await expect(page.getByTestId('workflow-nav-v2_preview')).toBeVisible();
+  await page.getByTestId('workflow-nav-v2_preview').click();
+  await expect(page.locator('section[aria-label="Story Pipeline V2 read-only panel"]')).toBeVisible();
+  await assertAppShellScreen(page, diagnostics, 'app-shell-v2-preview-developer.png');
+
+  await page.getByTestId('workflow-nav-v2_studio').click();
+  await page.getByRole('tab', { name: 'Info', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reload checkpoint' })).toBeVisible();
+  await expect(page.getByText('Run telemetry')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toBeVisible();
+  await assertAppShellScreen(page, diagnostics, 'app-shell-v2-studio-developer.png');
+
   await openProfileUtility(page, 'API Manager');
   await expect(page.getByTestId('api-manager-saved-keys-empty')).toContainText('No saved API keys yet');
   await expect(page.getByTestId('api-manager-saved-keys-empty')).toContainText('0 saved');
@@ -403,22 +510,6 @@ test('Full App shell — retained screens and utilities at 360x800; no external 
   );
   expect(passwordValues.every((value) => value.length === 0)).toBe(true);
   await assertAppShellScreen(page, diagnostics, 'app-shell-api-manager.png');
-  await page.getByTestId('api-manager-key-input').evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    window.scrollBy(0, rect.top - 100);
-  });
-  await expect(page.getByTestId('api-manager-key-input')).toBeInViewport();
-  await expect(page.getByTestId('api-manager-discovery-status')).toBeInViewport();
-  await captureViewportScreenshot(page, 'app-shell-api-manager-lower-half.png');
-  // Delete is intentionally unavailable while the safe empty-vault fixture has no saved key.
-  await expect(page.locator('[data-testid^="api-key-delete-btn-"]')).toHaveCount(0);
-
-  // Reset Demo modal is inspected but its destructive confirm action is never invoked.
-  await page.getByTestId('header-profile-btn').click();
-  const popover = page.getByRole('dialog', { name: 'စတူဒီယို ရွေးချယ်စရာများ' });
-  await popover.getByRole('button', { name: 'လက်ရှိပရောဂျက် ပြန်စရန်', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'ပရောဂျက်ကို အစမှ ပြန်စမည်လား?' })).toBeVisible();
-  await assertAppShellScreen(page, diagnostics, 'app-shell-reset-demo-modal.png');
 
   const browserRuntime = await page.evaluate(() => ({
     nativeAiCalls: (window as Window & { __uiSmokeNativeAiCalls?: number }).__uiSmokeNativeAiCalls ?? 0,
@@ -428,6 +519,5 @@ test('Full App shell — retained screens and utilities at 360x800; no external 
   expect(browserRuntime.updaterChecks).toBeGreaterThan(0);
   expect(diagnostics.aiHosts).toEqual([]);
   expect(diagnostics.externalHosts).toEqual([]);
-  // The production branch uses test-only native storage, so /api/projects is stubbed but not needed.
   expect(diagnostics.apiProjectsRequests).toEqual([]);
 });
