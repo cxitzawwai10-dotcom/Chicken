@@ -1,5 +1,16 @@
 # V2-only Simple UI — PR #306
 
+## UI defect follow-up — implementation submitted; validation pending
+- Files updated: `src/features/storyPipelineV2/V2StandaloneWorkspace.tsx`, `src/App.tsx`, `src/components/ProjectLibraryPanel.tsx`, `src/features/storyPipelineV2/v2StandaloneUi.test.ts`, and `tests/ui-smoke/v2-ui-smoke.spec.ts`.
+- Simple Mode: 3 compact tabs, non-transitioning active border, Burmese Generate/Copy labels, Gate 2 lock-only chapter view, and Library cards showing chapter count without Process 01/02 metadata.
+- Developer Mode: API Manager hides the fixed Studio workflow navigation; Add Key / Get Key viewport regression assertions added.
+- Cancel remains rendered while busy and invokes the existing controller cancellation method; unit and Playwright regression assertions added for Developer Mode OFF.
+- Safety boundary preserved by scoped diff: no backend, DB, SQLCipher, KeyVault, Local Mode, storage API, V1 deletion, workflow dispatch, merge, or live E2E changes.
+- Verification for the follow-up HEAD: **PENDING**. No typecheck, unit test, web build, Android build, Safety Guards, CI verify, or UI Smoke result is claimed yet.
+- PR #306 remains OPEN + DRAFT. No merge performed.
+- **Next:** Verify typecheck, unit tests, web build, CI verify/android-build, PR Safety Guards, and 360x800 UI Smoke on the final HEAD; keep OPEN + DRAFT.
+
+
 - Branch: `feat/v2-only-simple-ui`; PR: https://github.com/cxitzawwai10-dotcom/Chicken/pull/306 — OPEN + DRAFT.
 - Base synchronized for the progress tracker with latest main status content; application changes remain based on the common code base after PR #305. Main's intervening commits are status/tracker refreshes only.
 - Scope: V2 Studio default launch; legacy route redirection; preserve Library / Settings / API Manager; local Developer Mode preference (default false); Burmese Simple Mode labels; collapsed S1 manual form; short blocked S2 card; preserve Copy and two-tap regeneration.
