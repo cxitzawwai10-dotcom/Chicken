@@ -5,7 +5,15 @@ import type { StorageRepository } from '../../core/storage/StorageRepository';
 import type { Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 import { StudioButton, StudioCard, StudioModal, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
-import { V2StandaloneController, getNextChapterToRun, type V2StandaloneControllerState } from './v2StandaloneController';
+import { V2StandaloneController, getNextChapterToRun, getV2StandaloneResumeState, type V2StandaloneControllerState } from './v2StandaloneController';
+import {
+  cloneV2StandaloneDraftFields, createV2StandaloneDraftDebouncer, discardV2StandaloneDraft,
+  finishV2StandaloneDraftAfterRun, getV2StandaloneDraftScopeId, getV2StandaloneDraftStorage,
+  getV2StandaloneDraftWatermark, readV2StandaloneDraft, sameV2StandaloneDraftFields,
+  sameV2StandaloneDraftWatermark, writeV2StandaloneDraft,
+  type V2StandaloneDraftFields, type V2StandaloneDraftScope, type V2StandaloneDraftStatus,
+  type V2StandaloneDraftStorage, type V2StandaloneDraftWatermark,
+} from './v2StandaloneDraft';
 import { getChapterActionLabel } from './v2StandaloneUi';
 
 type IdeaField = keyof Stage1Idea;
@@ -51,6 +59,23 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const [visualStyleId, setVisualStyleId] = useState<Stage2VisualStyleId>(project?.v2Pipeline?.visualStyleId ?? 'realistic_film');
   const [protagonistName, setProtagonistName] = useState('');
   const [endingHint, setEndingHint] = useState('');
+  const [draftStatus, setDraftStatus] = useState<V2StandaloneDraftStatus>('none');
+  const [draftReadyScope, setDraftReadyScope] = useState('');
+  const draftScope: V2StandaloneDraftScope = { ownerUid, projectId };
+  const draftScopeRef = useRef(draftScope);
+  draftScopeRef.current = draftScope;
+  const projectWatermark = getV2StandaloneDraftWatermark(project);
+  const projectWatermarkRef = useRef<V2StandaloneDraftWatermark>(projectWatermark);
+  projectWatermarkRef.current = projectWatermark;
+  const draftStorageRef = useRef<V2StandaloneDraftStorage | null>(null);
+  const draftWriterRef = useRef<ReturnType<typeof createV2StandaloneDraftDebouncer> | null>(null);
+  const draftBaseWatermarkRef = useRef<V2StandaloneDraftWatermark>(projectWatermark);
+  const currentDraftFields: V2StandaloneDraftFields = {
+    idea: { ...idea }, userHint, targetChapters, visualStyleId, protagonistName, endingHint,
+  };
+  const draftFieldsRef = useRef<V2StandaloneDraftFields>(currentDraftFields);
+  draftFieldsRef.current = currentDraftFields;
+  const draftBaselineFieldsRef = useRef<V2StandaloneDraftFields>(currentDraftFields);
   const [copyFeedback, setCopyFeedback] = useState<'Copied' | 'Copy failed' | null>(null);
   const [activeRunLabel, setActiveRunLabel] = useState<string | null>(null);
   const runSequenceRef = useRef(0);
@@ -89,12 +114,37 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   useEffect(() => () => { controller?.cancel(); if (copyTimerRef.current) clearTimeout(copyTimerRef.current); }, [controller]);
   useEffect(() => {
     const current = projectRef.current;
-    setIdea({ ...emptyIdea(), ...(current?.v2Pipeline?.stage1 ?? {}) });
-    setTargetChapters(current?.v2Pipeline?.targetChapters ?? 2);
-    setVisualStyleId(current?.v2Pipeline?.visualStyleId ?? 'realistic_film');
-    setUserHint('');
-    setProtagonistName('');
-    setEndingHint('');
+    const savedFields: V2StandaloneDraftFields = {
+      idea: { ...emptyIdea(), ...(current?.v2Pipeline?.stage1 ?? {}) },
+      userHint: '',
+      targetChapters: current?.v2Pipeline?.targetChapters ?? 2,
+      visualStyleId: current?.v2Pipeline?.visualStyleId ?? 'realistic_film',
+      protagonistName: '',
+      endingHint: '',
+    };
+    const watermark = getV2StandaloneDraftWatermark(current);
+    const scope = { ownerUid, projectId };
+    const scopeId = getV2StandaloneDraftScopeId(scope);
+    const storage = getV2StandaloneDraftStorage();
+    draftStorageRef.current = storage;
+    draftBaseWatermarkRef.current = watermark;
+    projectWatermarkRef.current = watermark;
+    const restored = ownerUid && projectId
+      ? readV2StandaloneDraft(storage, scope, watermark)
+      : { status: 'none' as const };
+    const initialFields = cloneV2StandaloneDraftFields(
+      restored.status === 'saved' && restored.fields ? restored.fields : savedFields,
+    );
+    setIdea(initialFields.idea);
+    setTargetChapters(initialFields.targetChapters);
+    setVisualStyleId(initialFields.visualStyleId);
+    setUserHint(initialFields.userHint);
+    setProtagonistName(initialFields.protagonistName);
+    setEndingHint(initialFields.endingHint);
+    draftFieldsRef.current = initialFields;
+    draftBaselineFieldsRef.current = initialFields;
+    setDraftStatus(restored.status);
+    setDraftReadyScope(scopeId);
     setForceConfirmChapter(null);
     setPendingConfirmation(null);
     activeRunIdRef.current = null;
@@ -111,7 +161,43 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
       })),
       callBudget: current?.v2Pipeline?.callBudget ?? null,
     });
-  }, [projectId]);
+    if (!ownerUid || !projectId) {
+      draftWriterRef.current = null;
+      return;
+    }
+    const writer = createV2StandaloneDraftDebouncer({
+      storage, scope,
+      getActiveScope: () => draftScopeRef.current,
+      getCurrentWatermark: () => projectWatermarkRef.current,
+      onResult: (status, savedFields) => {
+        if (status === 'saved') draftBaselineFieldsRef.current = cloneV2StandaloneDraftFields(savedFields);
+        setDraftStatus(status);
+      },
+    });
+    draftWriterRef.current = writer;
+    return () => {
+      writer.dispose();
+      if (draftWriterRef.current === writer) draftWriterRef.current = null;
+    };
+  }, [ownerUid, projectId]);
+
+  const draftScopeId = getV2StandaloneDraftScopeId(draftScope);
+  const watermarkSignature = JSON.stringify(projectWatermark);
+  useEffect(() => {
+    if (!draftReadyScope || draftReadyScope !== draftScopeId) return;
+    if (sameV2StandaloneDraftWatermark(draftBaseWatermarkRef.current, projectWatermarkRef.current)) return;
+    draftWriterRef.current?.cancel();
+    const hasUnsavedEdits = !sameV2StandaloneDraftFields(draftFieldsRef.current, draftBaselineFieldsRef.current);
+    if (draftStatus === 'saved' || hasUnsavedEdits) setDraftStatus('stale');
+    else draftBaseWatermarkRef.current = projectWatermarkRef.current;
+  }, [draftReadyScope, draftScopeId, draftStatus, ownerUid, projectId, watermarkSignature]);
+
+  useEffect(() => {
+    if (!ownerUid || !projectId || draftReadyScope !== draftScopeId ||
+        draftStatus === 'stale' || draftStatus === 'corrupt' || draftStatus === 'unavailable') return;
+    if (sameV2StandaloneDraftFields(draftFieldsRef.current, draftBaselineFieldsRef.current)) return;
+    draftWriterRef.current?.schedule(draftFieldsRef.current, draftBaseWatermarkRef.current);
+  }, [draftReadyScope, draftScopeId, draftStatus, ownerUid, projectId, idea, userHint, targetChapters, visualStyleId, protagonistName, endingHint]);
   const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
   const gate1 = !!pipeline?.stage1ApprovedHash;
   const gate2 = !!pipeline?.stage2ApprovedHash && !!pipeline?.standalone_provenance;
@@ -132,6 +218,67 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
       }
     }
   };
+  const finishDraftForSuccessfulRun = (submittedFields: V2StandaloneDraftFields, submittedWatermark: V2StandaloneDraftWatermark, updated: NovelProject, eligible: boolean) => {
+    if (!eligible) return;
+    draftWriterRef.current?.cancel();
+    const currentFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
+    const nextWatermark = getV2StandaloneDraftWatermark(updated);
+    const result = finishV2StandaloneDraftAfterRun(
+      draftStorageRef.current, draftScopeRef.current, submittedFields, currentFields, submittedWatermark, nextWatermark,
+    );
+    draftBaseWatermarkRef.current = nextWatermark;
+    projectWatermarkRef.current = nextWatermark;
+    draftBaselineFieldsRef.current = currentFields;
+    setDraftStatus(result === 'cleared' ? 'none' : result === 'rebased' ? 'saved' : result === 'preserved' ? 'stale' : result === 'corrupt' ? 'corrupt' : 'unavailable');
+  };
+  const runStage1WithDraft = async (input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }) => {
+    if (!controller) return null;
+    const submittedFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
+    const submittedWatermark = { ...draftBaseWatermarkRef.current };
+    const eligible = draftStatus !== 'stale' && sameV2StandaloneDraftWatermark(submittedWatermark, projectWatermarkRef.current);
+    draftWriterRef.current?.cancel();
+    const saveResult = writeV2StandaloneDraft(draftStorageRef.current, draftScopeRef.current, submittedWatermark, submittedFields, projectWatermarkRef.current);
+    setDraftStatus(saveResult === 'stale' ? 'stale' : saveResult);
+    const updated = await controller.runStage1(input);
+    if (updated) finishDraftForSuccessfulRun(submittedFields, submittedWatermark, updated, eligible && saveResult !== 'stale');
+    return updated;
+  };
+  const runStage2WithDraft = async (input: { targetChapters: number; visualStyleId: Stage2VisualStyleId; protagonist_name?: string; ending_hint?: string }) => {
+    if (!controller) return null;
+    const submittedFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
+    const submittedWatermark = { ...draftBaseWatermarkRef.current };
+    const eligible = draftStatus !== 'stale' && sameV2StandaloneDraftWatermark(submittedWatermark, projectWatermarkRef.current);
+    draftWriterRef.current?.cancel();
+    const saveResult = writeV2StandaloneDraft(draftStorageRef.current, draftScopeRef.current, submittedWatermark, submittedFields, projectWatermarkRef.current);
+    setDraftStatus(saveResult === 'stale' ? 'stale' : saveResult);
+    const updated = await controller.runStage2(input);
+    if (updated) finishDraftForSuccessfulRun(submittedFields, submittedWatermark, updated, eligible && saveResult !== 'stale');
+    return updated;
+  };
+  const discardLocalDraft = () => {
+    draftWriterRef.current?.cancel();
+    const discarded = discardV2StandaloneDraft(draftStorageRef.current, draftScopeRef.current);
+    const current = projectRef.current;
+    const fields = cloneV2StandaloneDraftFields({
+      idea: { ...emptyIdea(), ...(current?.v2Pipeline?.stage1 ?? {}) },
+      userHint: '', targetChapters: current?.v2Pipeline?.targetChapters ?? 2,
+      visualStyleId: current?.v2Pipeline?.visualStyleId ?? 'realistic_film',
+      protagonistName: '', endingHint: '',
+    });
+    setIdea(fields.idea);
+    setUserHint(fields.userHint);
+    setTargetChapters(fields.targetChapters);
+    setVisualStyleId(fields.visualStyleId);
+    setProtagonistName(fields.protagonistName);
+    setEndingHint(fields.endingHint);
+    draftFieldsRef.current = fields;
+    draftBaselineFieldsRef.current = fields;
+    const watermark = getV2StandaloneDraftWatermark(current);
+    draftBaseWatermarkRef.current = watermark;
+    projectWatermarkRef.current = watermark;
+    setDraftStatus(discarded ? 'none' : 'unavailable');
+  };
+
   const requestConfirmation = (runLabel: string, title: string, description: string, items: string[], action: () => Promise<unknown>) => {
     if (items.length === 0) {
       void run(runLabel, action);
@@ -222,6 +369,25 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         </div>
       )}
       {copyFeedback && <p data-testid="v2-copy-feedback" role="status" aria-live="polite" className="min-w-0 max-w-full break-words text-xs text-emerald-300">{copyFeedback}</p>}
+      {draftReadyScope === draftScopeId && (draftStatus === 'saved' || draftStatus === 'stale') && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400" data-testid="v2-local-draft-status">
+          <span role="status">{draftStatus === 'stale'
+            ? (developerMode ? 'Local draft is older than the saved project; it was not restored.' : 'Project အသစ်သိမ်းထားသောကြောင့် local draft အဟောင်းကို မတင်ထားပါ။')
+            : (developerMode ? 'Local draft saved on this device.' : 'စက်ထဲတွင် draft သိမ်းထားသည်။')}</span>
+          <StudioButton size="sm" variant="ghost" data-testid="v2-local-draft-discard" disabled={busy || isRunLocked} onClick={discardLocalDraft}>{developerMode ? 'Discard' : 'မသိမ်းတော့ပါ'}</StudioButton>
+        </div>
+      )}
+      {draftReadyScope === draftScopeId && draftStatus === 'corrupt' && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-amber-300" data-testid="v2-local-draft-corrupt">
+          <span role="status">{developerMode ? 'Local draft JSON is corrupt and cannot be restored.' : 'Local draft ဖိုင်ပျက်နေသဖြင့် ပြန်မတင်နိုင်ပါ။'}</span>
+          <StudioButton size="sm" variant="ghost" data-testid="v2-local-draft-discard" disabled={busy || isRunLocked} onClick={discardLocalDraft}>{developerMode ? 'Clear' : 'ရှင်းမယ်'}</StudioButton>
+        </div>
+      )}
+      {draftReadyScope === draftScopeId && draftStatus === 'unavailable' && (
+        <p role="status" className="text-xs text-slate-500" data-testid="v2-local-draft-unavailable">
+          {developerMode ? 'Local draft storage is unavailable on this device.' : 'ဤစက်တွင် local draft သိမ်းဆည်း၍မရပါ။'}
+        </p>
+      )}
 
 
       {activeTab === 's1' && (
@@ -232,7 +398,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               {developerMode && <StudioStatusBadge tone={gate1 ? 'success' : 'warning'} label={gate1 ? 'GATE 1 APPROVED' : 'DRAFT · GATE 1 PENDING'} />}
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S1 · Generate Idea', 'Confirm S1 reset', 'S1 ကို ပြန်ဖန်တီးပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => controller.runStage1({ targetChapters, userHint }))}>{developerMode ? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်'}</StudioButton>
+              <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S1 · Generate Idea', 'Confirm S1 reset', 'S1 ကို ပြန်ဖန်တီးပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => runStage1WithDraft({ targetChapters, userHint }))}>{developerMode ? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်'}</StudioButton>
               <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run('Approving Gate 1', () => controller.approveStage1())}>{developerMode ? 'Gate 1 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
               <StudioButton size="sm" variant="ghost" onClick={() => copy(pipeline?.stage1 ?? idea)}>{developerMode ? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'}</StudioButton>
             </div>
@@ -250,7 +416,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 ))}
               </div>
               {fields.some(({ key }) => !idea[key].trim()) && <p className="text-xs text-amber-300">{developerMode ? 'Fill all 6 fields to save.' : 'လိုအပ်သော အချက်အလက်များ ဖြည့်ပါ။'}</p>}
-              <StudioButton className="mt-2 w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && requestConfirmation('Running S1 · Manual save', 'Confirm S1 reset', 'S1 ကို ကိုယ်တိုင်သိမ်းပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => controller.runStage1({ idea, targetChapters }))}>{developerMode ? 'Save Manual Idea · 0 AI Calls' : 'ကိုယ်တိုင်သိမ်းမယ်'}</StudioButton>
+              <StudioButton className="mt-2 w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && requestConfirmation('Running S1 · Manual save', 'Confirm S1 reset', 'S1 ကို ကိုယ်တိုင်သိမ်းပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => runStage1WithDraft({ idea, targetChapters }))}>{developerMode ? 'Save Manual Idea · 0 AI Calls' : 'ကိုယ်တိုင်သိမ်းမယ်'}</StudioButton>
             </details>
           </StudioCard>
         </div>
@@ -294,7 +460,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 </label>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S2 · Generate / Regen', 'Confirm S2 regeneration', 'S2 ကို Generate / Regen လုပ်ပါက အောက်ပါအခန်းနှင့် shot များ reset ဖြစ်ပါမည်။', s2ResetItems, () => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</StudioButton>
+                <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S2 · Generate / Regen', 'Confirm S2 regeneration', 'S2 ကို Generate / Regen လုပ်ပါက အောက်ပါအခန်းနှင့် shot များ reset ဖြစ်ပါမည်။', s2ResetItems, () => runStage2WithDraft({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</StudioButton>
                 <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 2', () => controller.approveStage2())}>{developerMode ? 'Gate 2 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
                 <StudioButton size="sm" variant="ghost" onClick={() => copy(outline ?? {})}>{developerMode ? 'Copy S2' : 'အကျဉ်း ကူးမယ်'}</StudioButton>
               </div>
@@ -322,9 +488,26 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           <StudioButton size="sm" variant="ghost" onClick={() => copy(chapters)}>{developerMode ? 'Copy chapters' : 'အခန်းအားလုံး ကူးမယ်'}</StudioButton>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {(() => {
+            const resumeState = getV2StandaloneResumeState(project);
+            return resumeState.canResume && (
+              <StudioButton size="sm" variant="outline" data-testid="v2-resume-pending-chapters"
+                disabled={!gate2 || busy || isRunLocked || !byok}
+                onClick={() => controller && void run(
+                  `Resuming ${resumeState.chapterNumbers.length} chapters · S3–S5`,
+                  () => controller.resumeChapters(),
+                )}>
+                {developerMode ? `Resume ${resumeState.chapterNumbers.length} chapters` : `မပြီးသေးသော အခန်း ${resumeState.chapterNumbers.length} ခန်းကို ပြန်ဆက်မယ်`}
+              </StudioButton>
+                
+            );
+          })()}
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? getChapterActionLabel(gate2, nextChapter) : 'အခန်းဖန်တီးမယ်'}</StudioButton>
           <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(`Retrying Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? 'Retry current chapter' : 'ထပ်ကြိုးစားမယ်'}</StudioButton>
         </div>
+        <p data-testid="v2-resume-token-note" className="w-full text-xs text-amber-200">
+          ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)
+        </p>
         {chapters.map((chapter: V2PipelineChapterRecord) => {
           const stage3 = chapter.stage3 as { beats?: unknown[] } | undefined;
           const stage4 = chapter.stage4 as { scenes?: Array<{ id?: string; title?: string; dialogue?: unknown[] }> } | undefined;
