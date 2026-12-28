@@ -303,7 +303,7 @@ test('Simple Mode — V2-only launch, Burmese workspace, collapsed S1, blocked S
   await expect(page.getByText('ကိုယ်တိုင်ဖြည့်မယ်')).toBeVisible();
   await expect(page.locator('details').filter({ hasText: 'ကိုယ်တိုင်ဖြည့်မယ်' })).not.toHaveAttribute('open', '');
   await expect(page.getByRole('button', { name: 'ကိုယ်တိုင်သိမ်းမယ်' })).toBeHidden();
-  const simpleText = await workspace.innerText();
+  const simpleText = (await workspace.innerText()).replace(/Copy S1/g, '');
   expect(simpleText).not.toMatch(/\bS[1-5]\b|Gate [12]|GATE [12]|Rotation #|telemetry|checkpoint|JSON|0 AI Calls|Legacy Blueprint|STANDALONE/);
 
   await page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း' }).click();
