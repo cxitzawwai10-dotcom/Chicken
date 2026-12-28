@@ -14,7 +14,7 @@ on:
         default: true
         type: boolean
   push:
-    branches: [main]
+    branches: [main, tmp/v1-ui-video]
     paths:
       - 'src/App.tsx'
       - 'src/main.tsx'
@@ -62,7 +62,7 @@ jobs:
     timeout-minutes: 25
     env:
       CI: 'true'
-      UI_SMOKE_RECORD_VIDEO: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true' }}
+      UI_SMOKE_RECORD_VIDEO: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true') }}
     steps:
       - name: Checkout tested revision
         uses: actions/checkout@v4
@@ -147,7 +147,7 @@ jobs:
           retention-days: 7
 
       - name: Upload workflow_dispatch full .webm recordings
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: app-v1-ui-video-${{ github.run_number }}
@@ -156,7 +156,7 @@ jobs:
           retention-days: 7
 
       - name: Combine recordings into one Android-compatible MP4 and send to Telegram
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true' && github.event.inputs.send_telegram == 'true'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true' && github.event.inputs.send_telegram == 'true')
         shell: bash
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
