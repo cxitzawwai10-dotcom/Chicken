@@ -425,16 +425,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 9bf7d3dbd6dd50fefbe02744d6282b42c7ba7c86
-- Updated (UTC): 2026-12-27T23:58:44.911Z
-- Latest commit: fix(ui): restore Myanmar font rendering (#305)
+- Main HEAD: 95480150ec51ef4cf9a496f4bde68724bb11e0eb
+- Updated (UTC): 2026-12-28T04:05:35.769Z
+- Latest commit: feat(ui): V2-only Simple Mode launch (#306)
 
 Last 5 commits on main:
-- 9bf7d3d — fix(ui): restore Myanmar font rendering (#305)
-- f788f6d — chore(status): refresh project status [skip ci]
-- 5244eb4 — chore(progress): update auto markers [skip ci]
-- a2b9c69 — chore(status): refresh project status [skip ci]
-- 77918c3 — chore(progress): update auto markers [skip ci]
+- 9548015 — feat(ui): V2-only Simple Mode launch (#306)
+- c1b8212 — chore(status): refresh project status [skip ci]
+- 07173f2 — chore(status): refresh project status [skip ci]
+- 469f821 — chore(status): refresh project status [skip ci]
+- 0941dc9 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
