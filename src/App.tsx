@@ -653,13 +653,31 @@ export default function App() {
       nextState: NavigationHistoryState,
       historySync: 'push' | 'replace' | 'none' = 'push'
     ) => {
+      const resolvedSection: StudioSection =
+        nextSection === 'project_library' || nextSection === 'settings' || nextSection === 'api_manager'
+          ? nextSection
+          : nextSection === 'v2_preview' && developerMode
+          ? 'v2_preview'
+          : 'v2_studio';
+      const resolvedState: NavigationHistoryState = {
+        stack: nextState.stack.map((item) =>
+          item === 'project_library' || item === 'settings' || item === 'api_manager'
+            ? item
+            : item === 'v2_preview' && developerMode
+            ? item
+            : 'v2_studio'
+        ),
+      };
+      if (resolvedState.stack[resolvedState.stack.length - 1] !== resolvedSection) {
+        resolvedState.stack.push(resolvedSection);
+      }
       const prevSection = sectionRef.current;
-      sectionRef.current = nextSection;
-      setNavTransitionDir(resolveNavigationSlideDirection(prevSection, nextSection));
+      sectionRef.current = resolvedSection;
+      setNavTransitionDir(resolveNavigationSlideDirection(prevSection, resolvedSection));
       setSwipeDragOffset(0);
-      navHistoryRef.current = nextState;
-      setNavHistory(nextState);
-      setSection(nextSection);
+      navHistoryRef.current = resolvedState;
+      setNavHistory(resolvedState);
+      setSection(resolvedSection);
       setMobileMenuOpen(false);
       setShowNotifPopover(false);
       setShowProfilePopover(false);
@@ -673,7 +691,7 @@ export default function App() {
         window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       }
     },
-    []
+    [developerMode]
   );
 
   const handleBackNavigation = useCallback(
