@@ -441,16 +441,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: b0f54620d9e22c2315cf187ce29e7189015f3c15
-- Updated (UTC): 2026-12-28T15:51:55.888Z
-- Latest commit: feat(v2): scoped local drafts and explicit chapter resume (#308)
+- Main HEAD: 6cf845ff9e28d48fc9494b63796f93209b787d90
+- Updated (UTC): 2026-12-28T23:49:37.990Z
+- Latest commit: feat(v2): resume Stage 5 from validated scene checkpoints (#309)
 
 Last 5 commits on main:
-- b0f5462 — feat(v2): scoped local drafts and explicit chapter resume (#308)
-- dc0b028 — chore(status): refresh project status [skip ci]
-- 97eac98 — chore(status): refresh project status [skip ci]
-- 229a5fc — chore(status): refresh project status [skip ci]
-- 45dbeba — chore(status): refresh project status [skip ci]
+- 6cf845f — feat(v2): resume Stage 5 from validated scene checkpoints (#309)
+- ca5f137 — chore(status): refresh project status [skip ci]
+- 350c88c — chore(status): refresh project status [skip ci]
+- e70a39c — chore(status): refresh project status [skip ci]
+- 04756d8 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
