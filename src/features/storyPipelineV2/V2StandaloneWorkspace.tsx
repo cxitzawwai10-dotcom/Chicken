@@ -30,6 +30,7 @@ const styles: Array<{ id: Stage2VisualStyleId; label: string }> = [
 ];
 
 export interface V2StandaloneWorkspaceProps {
+  developerMode?: boolean;
   project: NovelProject | null;
   ownerUid: string;
   byok: StudioByokContext | null;
@@ -39,7 +40,7 @@ export interface V2StandaloneWorkspaceProps {
   isRunLocked?: boolean;
   onRunningChange?: (running: boolean) => boolean | void;
 }
-export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProjectUpdated, getActiveProjectId, isRunLocked = false, onRunningChange }: V2StandaloneWorkspaceProps) {
+export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid, byok, repo, onProjectUpdated, getActiveProjectId, isRunLocked = false, onRunningChange }: V2StandaloneWorkspaceProps) {
   const projectId = project?.project.project_id ?? '';
   const [controllerState, setControllerState] = useState<V2StandaloneControllerState>({ running: false, error: null, keyRotations: [], callBudget: project?.v2Pipeline?.callBudget ?? null });
   const projectRef = useRef(project);
@@ -55,6 +56,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [forceConfirmChapter, setForceConfirmChapter] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'s1' | 's2' | 'chapters' | 'info'>('s1');
+  useEffect(() => { if (!developerMode && activeTab === 'info') setActiveTab('s1'); }, [developerMode, activeTab]);
   const changeTab = (nextTab: typeof activeTab) => {
     setCopyFeedback(null);
     setActiveTab(nextTab);
@@ -146,16 +148,16 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
     <div className="mx-auto w-full min-w-0 max-w-5xl space-y-3 overflow-x-hidden px-2 py-3 sm:px-4" data-testid="v2-standalone-workspace">
       <header className="space-y-1 min-w-0">
         <p className="text-[11px] tracking-widest text-amber-300">VERSION 2 · STANDALONE</p>
-        <h1 className="text-xl font-semibold text-white break-words">V2 Standalone Studio</h1>
-        <p className="text-xs text-slate-400">S1 → Gate 1 → S2 → Gate 2 → Chapter-by-chapter S3–S5</p>
+        <h1 className="text-xl font-semibold text-white break-words">V2 Studio</h1>
+        {developerMode && <p className="text-xs text-slate-400">S1 → Gate 1 → S2 → Gate 2 → Chapter-by-chapter S3–S5</p>}
       </header>
 
       <nav role="tablist" aria-label="V2 stage tabs" data-testid="v2-stage-tabs" className="grid grid-cols-4 gap-1">
         {([
-          { id: 's1', label: 'S1' },
-          { id: 's2', label: 'S2' },
-          { id: 'chapters', label: 'Chapters' },
-          { id: 'info', label: 'Info' },
+          { id: 's1', label: developerMode ? 'S1' : '၁။ စိတ်ကူး' },
+          { id: 's2', label: developerMode ? 'S2' : '၂။ ဇာတ်လမ်းအကျဉ်း' },
+          { id: 'chapters', label: developerMode ? 'Chapters' : '၃။ အခန်းများ' },
+          ...(developerMode ? [{ id: 'info' as const, label: 'Info' }] : []),
         ] as const).map(({ id, label }) => (
           <button
             key={id}
@@ -182,88 +184,94 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
       )}
       {copyFeedback && <p data-testid="v2-copy-feedback" role="status" aria-live="polite" className="min-w-0 max-w-full break-words text-xs text-emerald-300">{copyFeedback}</p>}
 
+
       {activeTab === 's1' && (
         <div id="v2-tab-panel-s1" role="tabpanel" data-testid="v2-tab-panel-s1" className="min-w-0">
           <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-white">S1 · Story Idea</h2>
-          <StudioStatusBadge tone={gate1 ? 'success' : 'warning'} label={gate1 ? 'GATE 1 APPROVED' : 'DRAFT · GATE 1 PENDING'} />
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {fields.map(({ key, label }) => (
-            <label key={key} className="min-w-0 space-y-1 text-xs text-slate-300">
-              <span>{label}</span>
-              <textarea value={idea[key]} disabled={busy || isRunLocked} onChange={(event) => setIdea((prev) => ({ ...prev, [key]: event.target.value }))} rows={key === 'premise' || key === 'stakes' ? 3 : 2} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white outline-none focus:border-amber-300" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-white">{developerMode ? 'S1 · Story Idea' : '၁။ စိတ်ကူး'}</h2>
+              {developerMode && <StudioStatusBadge tone={gate1 ? 'success' : 'warning'} label={gate1 ? 'GATE 1 APPROVED' : 'DRAFT · GATE 1 PENDING'} />}
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S1 · Generate Idea', () => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
+              <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run('Approving Gate 1', () => controller.approveStage1())}>{developerMode ? 'Gate 1 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
+              <StudioButton size="sm" variant="ghost" onClick={() => copy(pipeline?.stage1 ?? idea)}>Copy S1</StudioButton>
+            </div>
+            <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
+              <textarea value={userHint} disabled={busy || isRunLocked} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
             </label>
-          ))}
-        </div>
-        {fields.some(({ key }) => !idea[key].trim()) && <p className="text-xs text-amber-300">Fill all 6 fields to save.</p>}
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run('Running S1 · Manual save', () => controller.runStage1({ idea, targetChapters }))}>Save Manual Idea · 0 AI Calls</StudioButton>
-        </div>
-        <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
-          <textarea value={userHint} disabled={busy || isRunLocked} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
-        </label>
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S1 · Generate Idea', () => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run('Approving Gate 1', () => controller.approveStage1())}>Gate 1 · Approve</StudioButton>
-        </div>
+            <details className="rounded-lg border border-white/10 p-3">
+              <summary className="cursor-pointer text-sm font-medium text-amber-200">{developerMode ? 'Manual six-field idea form' : 'ကိုယ်တိုင်ဖြည့်မယ်'}</summary>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {fields.map(({ key, label }) => (
+                  <label key={key} className="min-w-0 space-y-1 text-xs text-slate-300">
+                    <span>{label}</span>
+                    <textarea value={idea[key]} disabled={busy || isRunLocked} onChange={(event) => setIdea((prev) => ({ ...prev, [key]: event.target.value }))} rows={key === 'premise' || key === 'stakes' ? 3 : 2} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white outline-none focus:border-amber-300" />
+                  </label>
+                ))}
+              </div>
+              {fields.some(({ key }) => !idea[key].trim()) && <p className="text-xs text-amber-300">{developerMode ? 'Fill all 6 fields to save.' : 'လိုအပ်သော အချက်အလက်များ ဖြည့်ပါ။'}</p>}
+              <StudioButton className="mt-2 w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run('Running S1 · Manual save', () => controller.runStage1({ idea, targetChapters }))}>{developerMode ? 'Save Manual Idea · 0 AI Calls' : 'ကိုယ်တိုင်သိမ်းမယ်'}</StudioButton>
+            </details>
           </StudioCard>
         </div>
       )}
 
       {activeTab === 's2' && (
         <div id="v2-tab-panel-s2" role="tabpanel" data-testid="v2-tab-panel-s2" className="min-w-0 space-y-2">
-          {!gate1 && <div role="note" data-testid="v2-lock-notice-s2" className="flex flex-col gap-2 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between">
-            <p>S2 is read-only until Gate 1 is approved. Saved outline data remains visible.</p>
-            <StudioButton size="sm" variant="outline" onClick={() => changeTab('s1')}>Go to S1</StudioButton>
-          </div>}
-          <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-white">S2 · Outline & Canon</h2>
-          <StudioStatusBadge tone={gate2 ? 'success' : gate1 ? 'warning' : 'error'} label={gate2 ? 'GATE 2 APPROVED' : gate1 ? 'READY TO GENERATE' : 'BLOCKED BY GATE 1'} />
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="space-y-1 text-xs text-slate-300">Target chapters (1–12)
-            <input type="number" min={1} max={12} value={targetChapters} disabled={!gate1 || busy || isRunLocked} onChange={(event) => setTargetChapters(Math.max(1, Math.min(12, Number(event.target.value) || 1)))} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
-          </label>
-          <label className="space-y-1 text-xs text-slate-300">Visual style
-            <select value={visualStyleId} disabled={!gate1 || busy || isRunLocked} onChange={(event) => setVisualStyleId(event.target.value as Stage2VisualStyleId)} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white">
-              {styles.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs text-slate-300">Optional protagonist name
-            <input value={protagonistName} disabled={!gate1 || busy || isRunLocked} onChange={(event) => setProtagonistName(event.target.value)} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
-          </label>
-          <label className="space-y-1 text-xs text-slate-300">Optional ending hint
-            <input value={endingHint} disabled={!gate1 || busy || isRunLocked} onChange={(event) => setEndingHint(event.target.value)} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
-          </label>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton className="w-full sm:w-auto" disabled={!gate1 || busy || isRunLocked || !byok} onClick={() => controller && void run('Running S2 · Generate / Regen', () => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>Generate / Regen S2</StudioButton>
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate1 || !pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 2', () => controller.approveStage2())}>Gate 2 · Approve</StudioButton>
-        </div>
-        {outline && <div className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3 text-xs text-slate-300">
-          <p><strong className="text-white">Ending:</strong> {outline.ending_direction || '—'}</p>
-          <p><strong className="text-white">Characters:</strong> {(outline.characters ?? []).map((item) => `${item.id} · ${item.name}`).join(', ') || '—'}</p>
-          <p><strong className="text-white">Locations:</strong> {(outline.locations ?? []).map((item) => `${item.id} · ${item.name}`).join(', ') || '—'}</p>
-          <p><strong className="text-white">World rules:</strong> {(outline.world_rule ?? []).join(' · ') || '—'}</p>
-          <p><strong className="text-white">Chapters:</strong> {(outline.chapters ?? []).map((item) => `Ch ${item.ch}: ${item.title}`).join(' · ') || '—'}</p>
-        </div>}
-          </StudioCard>
+          {!gate1 ? (
+            <div role="note" data-testid="v2-lock-notice-s2" className="rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-sm text-amber-100">
+              {developerMode ? 'S2 is read-only until Gate 1 is approved. Saved outline data remains visible.' : 'အဆင့် ၁ အရင်အတည်ပြုပါ'}
+            </div>
+          ) : (
+            <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-white">{developerMode ? 'S2 · Outline & Canon' : '၂။ ဇာတ်လမ်းအကျဉ်း'}</h2>
+                {developerMode && <StudioStatusBadge tone={gate2 ? 'success' : 'warning'} label={gate2 ? 'GATE 2 APPROVED' : 'READY TO GENERATE'} />}
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="space-y-1 text-xs text-slate-300">Target chapters (1–12)
+                  <input type="number" min={1} max={12} value={targetChapters} disabled={busy || isRunLocked} onChange={(event) => setTargetChapters(Math.max(1, Math.min(12, Number(event.target.value) || 1)))} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
+                </label>
+                <label className="space-y-1 text-xs text-slate-300">Visual style
+                  <select value={visualStyleId} disabled={busy || isRunLocked} onChange={(event) => setVisualStyleId(event.target.value as Stage2VisualStyleId)} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white">
+                    {styles.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs text-slate-300">Optional protagonist name
+                  <input value={protagonistName} disabled={busy || isRunLocked} onChange={(event) => setProtagonistName(event.target.value)} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
+                </label>
+                <label className="space-y-1 text-xs text-slate-300">Optional ending hint
+                  <input value={endingHint} disabled={busy || isRunLocked} onChange={(event) => setEndingHint(event.target.value)} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
+                </label>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S2 · Generate / Regen', () => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</StudioButton>
+                <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 2', () => controller.approveStage2())}>{developerMode ? 'Gate 2 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
+                <StudioButton size="sm" variant="ghost" onClick={() => copy(outline ?? {})}>Copy S2</StudioButton>
+              </div>
+              {outline && <div className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3 text-xs text-slate-300">
+                <p><strong className="text-white">Ending:</strong> {outline.ending_direction || '—'}</p>
+                <p><strong className="text-white">Characters:</strong> {(outline.characters ?? []).map((item) => item.id + ' · ' + item.name).join(', ') || '—'}</p>
+                <p><strong className="text-white">Locations:</strong> {(outline.locations ?? []).map((item) => item.id + ' · ' + item.name).join(', ') || '—'}</p>
+                <p><strong className="text-white">World rules:</strong> {(outline.world_rule ?? []).join(' · ') || '—'}</p>
+                <p><strong className="text-white">Chapters:</strong> {(outline.chapters ?? []).map((item) => 'Ch ' + item.ch + ': ' + item.title).join(' · ') || '—'}</p>
+              </div>}
+            </StudioCard>
+          )}
         </div>
       )}
-
       {activeTab === 'chapters' && (
         <div id="v2-tab-panel-chapters" role="tabpanel" data-testid="v2-tab-panel-chapters" className="min-w-0 space-y-2">
           {!gate2 && <div role="note" data-testid="v2-lock-notice-chapters" className="flex flex-col gap-2 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between">
-            <p>Chapters are read-only until Gate 2 is approved. Saved checkpoints and generated chapters remain visible.</p>
+            <p>{developerMode ? 'Chapters are read-only until Gate 2 is approved. Saved checkpoints and generated chapters remain visible.' : 'အဆင့် ၂ အရင်အတည်ပြုပါ'}</p>
             <StudioButton size="sm" variant="outline" onClick={() => changeTab(gate1 ? 's2' : 's1')}>Go to {gate1 ? 'S2' : 'S1'}</StudioButton>
           </div>}
           <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-white">Chapters · S3 → S4 → S5</h2>
-          <StudioStatusBadge tone={gate2 ? 'success' : 'error'} label={gate2 ? 'GATE 2 UNLOCKED' : !gate1 ? 'GATE 1 REQUIRED' : 'GATE 2 REQUIRED'} />
+          <h2 className="font-semibold text-white">{developerMode ? 'Chapters · S3 → S4 → S5' : '၃။ အခန်းများ'}</h2>
+          {developerMode && <StudioStatusBadge tone={gate2 ? 'success' : 'error'} label={gate2 ? 'GATE 2 UNLOCKED' : !gate1 ? 'GATE 1 REQUIRED' : 'GATE 2 REQUIRED'} />}
+          <StudioButton size="sm" variant="ghost" onClick={() => copy(chapters)}>Copy chapters</StudioButton>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{getChapterActionLabel(gate2, nextChapter)}</StudioButton>
@@ -280,15 +288,15 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
             </div>
             {chapter.stale && <p role="alert" className="text-xs text-amber-300">This chapter is stale. Regenerating an earlier chapter may invalidate this and every later chapter.</p>}
             <p className="text-xs text-slate-400">S3 beats: {stage3?.beats?.length ?? 0} · S4 scenes: {stage4?.scenes?.length ?? 0} · S5 shots: {stage5?.shots?.length ?? chapter.shots.length}</p>
-            <details className="min-w-0 text-xs text-slate-300"><summary className="cursor-pointer">View S3 beats and S4 scenes / dialogue</summary><pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-words">{JSON.stringify({ beats: chapter.stage3, scenes: chapter.stage4 }, null, 2)}</pre></details>
+            {developerMode && <details className="min-w-0 text-xs text-slate-300"><summary className="cursor-pointer">View S3 beats and S4 scenes / dialogue</summary><pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-words">{JSON.stringify({ beats: chapter.stage3, scenes: chapter.stage4 }, null, 2)}</pre></details>}
             <div className="flex flex-wrap gap-2">
               <StudioButton size="sm" variant="outline" disabled={busy || isRunLocked || !gate2 || !byok} onClick={() => {
                 const hasLater = chapters.some((item) => item.chapter_number > chapter.chapter_number);
                 if (hasLater && forceConfirmChapter !== chapter.chapter_number) { setForceConfirmChapter(chapter.chapter_number); return; }
                 setForceConfirmChapter(null);
                 controller && void run(`Regenerating Chapter ${chapter.chapter_number} · S3–S5`, () => controller.runChapter(chapter.chapter_number, true));
-              }}>{forceConfirmChapter === chapter.chapter_number ? 'Confirm Force Regen' : `Force Regen Ch ${chapter.chapter_number}`}</StudioButton>
-              {forceConfirmChapter === chapter.chapter_number && chapters.some((item) => item.chapter_number > chapter.chapter_number) && <p role="alert" className="w-full text-xs text-amber-300">This will mark all later chapters stale. Tap Confirm Force Regen to continue.</p>}
+              }}>{forceConfirmChapter === chapter.chapter_number ? (developerMode ? 'Confirm Force Regen' : 'ပြန်ထုတ်မယ်') : (developerMode ? 'Force Regen Ch ' + chapter.chapter_number : 'ပြန်ထုတ်မယ်')}</StudioButton>
+              {developerMode && forceConfirmChapter === chapter.chapter_number && chapters.some((item) => item.chapter_number > chapter.chapter_number) && <p role="alert" className="w-full text-xs text-amber-300">This will mark all later chapters stale. Tap Confirm Force Regen to continue.</p>}
               <StudioButton size="sm" variant="outline" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>
             </div>
             {(chapter.shots ?? []).map((shot, index) => {
@@ -308,7 +316,7 @@ export function V2StandaloneWorkspace({ project, ownerUid, byok, repo, onProject
         </div>
       )}
 
-      {activeTab === 'info' && (
+      {developerMode && activeTab === 'info' && (
         <div id="v2-tab-panel-info" role="tabpanel" data-testid="v2-tab-panel-info" className="min-w-0 space-y-3">
           <StudioCard variant="surface" className="min-w-0 space-y-3 p-3">
             <h2 className="font-semibold text-white">Info & tools</h2>
