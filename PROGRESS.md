@@ -1,5 +1,21 @@
 # V2-only Simple UI — PR #306
 
+## V2 standalone reset confirmations and duplicate-run guard — PR #307 OPEN + DRAFT
+
+- Branch: `fix/v2-safety-guards`; PR: [#307](https://github.com/cxitzawwai10-dotcom/Chicken/pull/307); implementation base: `95480150ec51ef4cf9a496f4bde68724bb11e0eb`.
+- Final implementation HEAD before tracker refresh: `18d1818ae34628f0214a4b55b11b2f7f8b71cc38`.
+- `V2StandaloneWorkspace.tsx`: projectId reset clears pending reset confirmation and force-regeneration confirmation; run-id ownership prevents a rejected duplicate action from clearing the active run label; modal Continue is disabled while busy or externally locked.
+- `v2StandaloneController.ts`: duplicate `execute()` rejects without emitting an error into Run 1's state.
+- `v2StandaloneController.test.ts`: verifies duplicate rejection leaves Run 1 error/running state unchanged, Run 1 completes and releases its mutex; source-level checks cover projectId reset, active run-id ownership, and Continue lock state.
+- Shot count: `V2PipelineChapterRecord.shots` is the authoritative typed `V2PipelineShotRecord[]`; `v2StandaloneRunner.ts` maps Stage 5 `s5.shots` into `chapter.shots` while also retaining raw `stage5`. No shotCount code change was needed.
+- GitHub CI #2454: **SUCCESS** — type check (`bun run lint`), **815/815** tests, zero-token in-memory V2 orchestrator smoke (**PASS, aiCalls=0**), and web build (**PASS**). Android build and JVM unit tests also **SUCCESS**.
+- App + V2 UI Smoke #107: **FAIL — 10/12 passed**. The two busy-run tests at `tests/ui-smoke/v2-ui-smoke.spec.ts:226` and `:240` click Manual Save but do not accept the newly-required `Confirm S1 reset` modal; Playwright therefore waits for progress while the confirmation dialog is still open. This smoke-test flow was not changed in this four-file scope.
+- Local targeted tests, `bun run lint`, and `bun run build` were **not run locally** on the follow-up; the previous local sandbox had stopped. GitHub CI provides the verified remote results above.
+- PR remains **OPEN + DRAFT**; no merge, main push, live/paid AI generation, or workflow dispatch was performed.
+- **Next:** Update the two busy-run Playwright tests to accept the reset confirmation, rerun App + V2 UI Smoke, and retain PR #307 OPEN + DRAFT.
+
+---
+
 ## UI defect follow-up — implementation submitted; validation pending
 - Files updated: `src/features/storyPipelineV2/V2StandaloneWorkspace.tsx`, `src/App.tsx`, `src/components/ProjectLibraryPanel.tsx`, `src/features/storyPipelineV2/v2StandaloneUi.test.ts`, and `tests/ui-smoke/v2-ui-smoke.spec.ts`.
 - Simple Mode: 3 compact tabs, non-transitioning active border, Burmese Generate/Copy labels, Gate 2 lock-only chapter view, and Library cards showing chapter count without Process 01/02 metadata.

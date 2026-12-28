@@ -4,7 +4,7 @@ import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
 import type { Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
-import { StudioButton, StudioCard, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
+import { StudioButton, StudioCard, StudioModal, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
 import { V2StandaloneController, getNextChapterToRun, type V2StandaloneControllerState } from './v2StandaloneController';
 import { getChapterActionLabel } from './v2StandaloneUi';
 
@@ -53,8 +53,17 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const [endingHint, setEndingHint] = useState('');
   const [copyFeedback, setCopyFeedback] = useState<'Copied' | 'Copy failed' | null>(null);
   const [activeRunLabel, setActiveRunLabel] = useState<string | null>(null);
+  const runSequenceRef = useRef(0);
+  const activeRunIdRef = useRef<number | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [forceConfirmChapter, setForceConfirmChapter] = useState<number | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] = useState<{
+    runLabel: string;
+    title: string;
+    description: string;
+    items: string[];
+    action: () => Promise<unknown>;
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<'s1' | 's2' | 'chapters' | 'info'>('s1');
   useEffect(() => { if (!developerMode && activeTab === 'info') setActiveTab('s1'); }, [developerMode, activeTab]);
   const changeTab = (nextTab: typeof activeTab) => {
@@ -87,6 +96,9 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     setProtagonistName('');
     setEndingHint('');
     setForceConfirmChapter(null);
+    setPendingConfirmation(null);
+    activeRunIdRef.current = null;
+    setActiveRunLabel(null);
     setControllerState({
       running: false,
       error: null,
@@ -106,9 +118,26 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const nextChapter = getNextChapterToRun(project);
   const busy = controllerState.running;
   const run = async (label: string, action: () => Promise<unknown>) => {
-    setActiveRunLabel(label);
+    const runId = ++runSequenceRef.current;
+    const ownsActiveRun = activeRunIdRef.current === null;
+    if (ownsActiveRun) {
+      activeRunIdRef.current = runId;
+      setActiveRunLabel(label);
+    }
     try { await action(); } catch { /* controller exposes the sanitized error */ }
-    finally { setActiveRunLabel(null); }
+    finally {
+      if (activeRunIdRef.current === runId) {
+        activeRunIdRef.current = null;
+        setActiveRunLabel(null);
+      }
+    }
+  };
+  const requestConfirmation = (runLabel: string, title: string, description: string, items: string[], action: () => Promise<unknown>) => {
+    if (items.length === 0) {
+      void run(runLabel, action);
+      return;
+    }
+    setPendingConfirmation({ runLabel, title, description, items, action });
   };
   const copy = async (value: unknown) => {
     const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
@@ -142,6 +171,16 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     copyTimerRef.current = setTimeout(() => setCopyFeedback(null), 1800);
   };
   const chapters = [...(pipeline?.chapters ?? [])].sort((a, b) => a.chapter_number - b.chapter_number);
+  const shotCount = chapters.reduce((total, chapter) => total + (chapter.shots?.length ?? 0), 0);
+  const s1ResetItems = [
+    ...(pipeline?.stage1ApprovedHash ? ['Gate 1'] : []),
+    ...(pipeline?.stage2 || pipeline?.stage2ApprovedHash || pipeline?.standalone_provenance ? ['S2'] : []),
+    ...(chapters.length > 0 ? [`${chapters.length} chapters`] : []),
+  ];
+  const s2ResetItems = [
+    ...(chapters.length > 0 ? [`${chapters.length} chapters`] : []),
+    ...(shotCount > 0 ? [`${shotCount} shots`] : []),
+  ];
   const outline = pipeline?.stage2 as { ending_direction?: string; characters?: Array<{ id: string; name: string; role?: string }>; locations?: Array<{ id: string; name: string }>; world_rule?: string[]; chapters?: Array<{ ch: number; title: string; summary: string }> } | undefined;
 
   return (
@@ -193,7 +232,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               {developerMode && <StudioStatusBadge tone={gate1 ? 'success' : 'warning'} label={gate1 ? 'GATE 1 APPROVED' : 'DRAFT · GATE 1 PENDING'} />}
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S1 · Generate Idea', () => controller.runStage1({ targetChapters, userHint }))}>{developerMode ? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်'}</StudioButton>
+              <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S1 · Generate Idea', 'Confirm S1 reset', 'S1 ကို ပြန်ဖန်တီးပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => controller.runStage1({ targetChapters, userHint }))}>{developerMode ? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်'}</StudioButton>
               <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run('Approving Gate 1', () => controller.approveStage1())}>{developerMode ? 'Gate 1 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
               <StudioButton size="sm" variant="ghost" onClick={() => copy(pipeline?.stage1 ?? idea)}>{developerMode ? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'}</StudioButton>
             </div>
@@ -211,7 +250,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 ))}
               </div>
               {fields.some(({ key }) => !idea[key].trim()) && <p className="text-xs text-amber-300">{developerMode ? 'Fill all 6 fields to save.' : 'လိုအပ်သော အချက်အလက်များ ဖြည့်ပါ။'}</p>}
-              <StudioButton className="mt-2 w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && void run('Running S1 · Manual save', () => controller.runStage1({ idea, targetChapters }))}>{developerMode ? 'Save Manual Idea · 0 AI Calls' : 'ကိုယ်တိုင်သိမ်းမယ်'}</StudioButton>
+              <StudioButton className="mt-2 w-full sm:w-auto" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && requestConfirmation('Running S1 · Manual save', 'Confirm S1 reset', 'S1 ကို ကိုယ်တိုင်သိမ်းပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => controller.runStage1({ idea, targetChapters }))}>{developerMode ? 'Save Manual Idea · 0 AI Calls' : 'ကိုယ်တိုင်သိမ်းမယ်'}</StudioButton>
             </details>
           </StudioCard>
         </div>
@@ -243,6 +282,9 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                   <select value={visualStyleId} disabled={busy || isRunLocked} onChange={(event) => setVisualStyleId(event.target.value as Stage2VisualStyleId)} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white">
                     {styles.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
                   </select>
+                  {chapters.length > 0 && visualStyleId !== (pipeline?.visualStyleId ?? 'realistic_film') && (
+                    <p role="note" data-testid="v2-visual-style-regeneration-note" className="text-xs text-amber-300">Regen လုပ်မှ style ပြောင်းပြီး အခန်းဟောင်းများ ပျက်ပါမည်</p>
+                  )}
                 </label>
                 <label className="space-y-1 text-xs text-slate-300">Optional protagonist name
                   <input value={protagonistName} disabled={busy || isRunLocked} onChange={(event) => setProtagonistName(event.target.value)} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
@@ -252,7 +294,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 </label>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S2 · Generate / Regen', () => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</StudioButton>
+                <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S2 · Generate / Regen', 'Confirm S2 regeneration', 'S2 ကို Generate / Regen လုပ်ပါက အောက်ပါအခန်းနှင့် shot များ reset ဖြစ်ပါမည်။', s2ResetItems, () => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</StudioButton>
                 <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 2', () => controller.approveStage2())}>{developerMode ? 'Gate 2 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
                 <StudioButton size="sm" variant="ghost" onClick={() => copy(outline ?? {})}>{developerMode ? 'Copy S2' : 'အကျဉ်း ကူးမယ်'}</StudioButton>
               </div>
@@ -351,6 +393,31 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           </StudioCard>
         </div>
       )}
+      <StudioModal
+        isOpen={pendingConfirmation !== null}
+        onClose={() => setPendingConfirmation(null)}
+        titleId="v2-reset-confirmation-title"
+        title={pendingConfirmation?.title ?? 'Confirm reset'}
+        testId="v2-reset-confirmation-modal"
+        footer={(
+          <>
+            <StudioButton variant="ghost" onClick={() => setPendingConfirmation(null)}>Cancel</StudioButton>
+            <StudioButton variant="danger" disabled={busy || isRunLocked} onClick={() => {
+              const confirmation = pendingConfirmation;
+              if (!confirmation) return;
+              setPendingConfirmation(null);
+              void run(confirmation.runLabel, confirmation.action);
+            }}>Continue</StudioButton>
+          </>
+        )}
+      >
+        <div className="space-y-3 text-sm text-slate-200">
+          <p>{pendingConfirmation?.description}</p>
+          <ul className="list-disc space-y-1 pl-5">
+            {pendingConfirmation?.items.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      </StudioModal>
     </div>
   );
 }
