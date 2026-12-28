@@ -394,6 +394,8 @@ test('Simple Mode — V2-only launch, Burmese workspace, collapsed S1, blocked S
 
   await page.getByRole('tab', { name: '၃။ အခန်းများ' }).click();
   await expect(page.getByRole('button', { name: 'Copy chapters' })).toBeVisible();
+  await page.getByRole('button', { name: 'Copy chapters' }).click();
+  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
@@ -509,6 +511,9 @@ test('Full App shell — Simple Mode utilities remain reachable; Developer Mode 
 
   await expect(page.getByTestId('workflow-5page-nav')).toBeVisible();
   await expect(page.getByTestId('workflow-nav-v2_preview')).toBeVisible();
+  for (const legacyId of ['new_story', 'story_outline', 'story_blueprint', 'novel_dashboard', 'novel', 'cinematic_dashboard', 'export']) {
+    await expect(page.getByTestId('workflow-nav-' + legacyId)).toHaveCount(0);
+  }
   await page.getByTestId('workflow-nav-v2_preview').click();
   await expect(page.locator('section[aria-label="Story Pipeline V2 read-only panel"]')).toBeVisible();
   await assertAppShellScreen(page, diagnostics, 'app-shell-v2-preview-developer.png');
