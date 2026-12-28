@@ -103,6 +103,33 @@ export interface Stage5ChapterShots {
   retryEvents: Stage5RetryEvent[];
 }
 
+export interface Stage5SceneCheckpointContext {
+  scene: Stage5SceneInput;
+  sceneIndex: number;
+  previousSceneEndState: string;
+  firstShotNumber: number;
+}
+
+export interface Stage5SceneCheckpointSnapshot {
+  sceneId: string;
+  sceneIndex: number;
+  shots: Stage5Shot[];
+  visualLockBlock: string;
+  warnings: string[];
+  normalizationEvents: Stage5IdNormalizationEvent[];
+  retryEvents: Stage5RetryEvent[];
+  sceneEndState: string;
+}
+
+export interface Stage5SceneCheckpointOptions {
+  signal?: AbortSignal;
+  loadSceneCheckpoint?: (context: Stage5SceneCheckpointContext) => Promise<Stage5SceneCheckpointSnapshot | null>;
+  onSceneComplete?: (
+    context: Stage5SceneCheckpointContext,
+    checkpoint: Stage5SceneCheckpointSnapshot,
+  ) => Promise<void>;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -595,6 +622,59 @@ export function validateStage5SceneJson(
   return { success: true, shots, warnings, normalizationEvents };
 }
 
+
+/** Reject malformed or altered saved scene outputs before they can be reused. */
+export function validateStage5SceneCheckpoint(
+  value: unknown,
+  context: Stage5SceneCheckpointContext,
+): Stage5SceneCheckpointSnapshot | null {
+  if (!isRecord(value) || value.scene_id !== context.scene.sceneId || value.scene_index !== context.sceneIndex) return null;
+  if (value.visual_lock_block !== context.scene.visual_lock_block) return null;
+  if (typeof value.scene_end_state !== 'string' || !value.scene_end_state.trim()) return null;
+  if (!Array.isArray(value.shots) || value.shots.length === 0) return null;
+  if (!Array.isArray(value.warnings) || !value.warnings.every((item) => typeof item === 'string')) return null;
+  if (!Array.isArray(value.normalizationEvents) || !value.normalizationEvents.every((event) =>
+    isRecord(event) && typeof event.sceneId === 'string' && typeof event.shotId === 'string' &&
+    typeof event.field === 'string' && typeof event.before === 'string' && typeof event.after === 'string')) return null;
+  if (!Array.isArray(value.retryEvents) || !value.retryEvents.every((event) =>
+    isRecord(event) && typeof event.sceneId === 'string' && Number.isInteger(event.attempt) &&
+    typeof event.reason === 'string')) return null;
+
+  const result = validateStage5SceneJson(
+    JSON.stringify({ shots: value.shots }),
+    {
+      scene: context.scene,
+      previousSceneEndState: context.previousSceneEndState,
+      firstShotNumber: context.firstShotNumber,
+    },
+  );
+  if (!result.success || result.warnings.length !== 0 || result.shots.length !== value.shots.length) return null;
+  if (result.shots.some((shot, index) => {
+    const stored = value.shots[index];
+    return !isRecord(stored) || stored.shotId !== shot.shotId;
+  })) return null;
+
+  const lastShot = result.shots[result.shots.length - 1];
+  if (!lastShot.scene_end_state.trim() || lastShot.scene_end_state.trim() !== value.scene_end_state.trim()) return null;
+  return {
+    sceneId: context.scene.sceneId,
+    sceneIndex: context.sceneIndex,
+    shots: result.shots,
+    visualLockBlock: context.scene.visual_lock_block,
+    warnings: [...value.warnings] as string[],
+    normalizationEvents: value.normalizationEvents as Stage5IdNormalizationEvent[],
+    retryEvents: value.retryEvents as Stage5RetryEvent[],
+    sceneEndState: value.scene_end_state.trim(),
+  };
+}
+
+function abortStage5IfNeeded(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  const error = new Error('Stage 5 generation cancelled.');
+  error.name = 'AbortError';
+  throw error;
+}
+
 /**
  * Resolve text frame boundaries from already-approved sequential state only.
  * This is deterministic normalization: it performs no provider calls and never
@@ -642,10 +722,11 @@ function normalizeStage5FrameStates(
   }
 }
 
-/** One provider call per scene, in order; only malformed JSON/shape gets one retry. */
+/** One provider call per new scene, in order; only malformed JSON/shape gets one retry. */
 export async function generateStage5ChapterShots(
   joined: Stage5SceneInputs,
   generateRaw: (prompt: string) => Promise<string>,
+  options: Stage5SceneCheckpointOptions = {},
 ): Promise<Stage5ChapterShots> {
   const shots: Stage5Shot[] = [];
   const warnings = [...joined.warnings];
@@ -653,32 +734,91 @@ export async function generateStage5ChapterShots(
   const retryEvents: Stage5RetryEvent[] = [];
   let previousSceneEndState = joined.state_in;
 
-  for (const scene of joined.scenes) {
-    const firstShotNumber = shots.length + 1;
-    const promptInput = { scene, previousSceneEndState, firstShotNumber };
+  for (let sceneIndex = 0; sceneIndex < joined.scenes.length; sceneIndex += 1) {
+    abortStage5IfNeeded(options.signal);
+    const scene = joined.scenes[sceneIndex];
+    const context: Stage5SceneCheckpointContext = {
+      scene,
+      sceneIndex,
+      previousSceneEndState,
+      firstShotNumber: shots.length + 1,
+    };
+    const saved = await options.loadSceneCheckpoint?.(context);
+    if (saved) {
+      if (
+        saved.sceneId !== scene.sceneId ||
+        saved.sceneIndex !== sceneIndex ||
+        saved.visualLockBlock !== scene.visual_lock_block ||
+        !saved.shots.length ||
+        !saved.sceneEndState.trim() ||
+        saved.shots[saved.shots.length - 1].scene_end_state.trim() !== saved.sceneEndState.trim()
+      ) {
+        throw new Error(`Stage 5 scene checkpoint ${scene.sceneId} failed validation.`);
+      }
+      shots.push(...saved.shots);
+      warnings.push(...saved.warnings);
+      normalizationEvents.push(...saved.normalizationEvents);
+      retryEvents.push(...saved.retryEvents);
+      previousSceneEndState = saved.sceneEndState;
+      continue;
+    }
+
+    let sceneNormalizationEvents: Stage5IdNormalizationEvent[] = [];
+    const sceneRetryEvents: Stage5RetryEvent[] = [];
+    const promptInput: Stage5ShotPromptInput = {
+      scene,
+      previousSceneEndState,
+      firstShotNumber: context.firstShotNumber,
+    };
     let result: Stage5SceneValidationResult | null = null;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      abortStage5IfNeeded(options.signal);
       const raw = await generateRaw(buildStage5ShotPrompt(promptInput));
       result = validateStage5SceneJson(raw, promptInput);
       if (result.success) break;
+      sceneNormalizationEvents.push(...(result.normalizationEvents ?? []));
       if (!result.retryable || attempt === 1) {
         const telemetry = {
-          normalizationEvents: [...normalizationEvents, ...(result.normalizationEvents ?? [])],
-          retryEvents,
+          normalizationEvents: [...normalizationEvents, ...sceneNormalizationEvents],
+          retryEvents: [...retryEvents, ...sceneRetryEvents],
         };
         throw Object.assign(new Error(`Stage 5 ${result.error}: ${result.message}`), { stage5Telemetry: telemetry });
       }
-      normalizationEvents.push(...(result.normalizationEvents ?? []));
-      retryEvents.push({ sceneId: scene.sceneId, attempt: attempt + 1, reason: `${result.error}: ${result.message}` });
+      sceneRetryEvents.push({
+        sceneId: scene.sceneId,
+        attempt: attempt + 1,
+        reason: `${result.error}: ${result.message}`,
+      });
     }
 
     if (!result?.success) throw new Error('Stage 5 exhausted its single malformed-output retry.');
-    normalizationEvents.push(...result.normalizationEvents);
-    warnings.push(...result.warnings.map((warning) => `${scene.sceneId}: ${warning}`));
-    normalizeStage5FrameStates(result.shots, previousSceneEndState, scene.sceneId, warnings);
+    sceneNormalizationEvents.push(...result.normalizationEvents);
+    const sceneWarnings = result.warnings.map((warning) => `${scene.sceneId}: ${warning}`);
+    normalizeStage5FrameStates(result.shots, previousSceneEndState, scene.sceneId, sceneWarnings);
+    const sceneEndState = result.shots[result.shots.length - 1]?.scene_end_state.trim() ?? '';
+    if (!sceneEndState) {
+      throw new Error(`Stage 5 scene ${scene.sceneId} must return a non-empty scene_end_state.`);
+    }
+
+    const checkpoint: Stage5SceneCheckpointSnapshot = {
+      sceneId: scene.sceneId,
+      sceneIndex,
+      shots: result.shots,
+      visualLockBlock: scene.visual_lock_block,
+      warnings: sceneWarnings,
+      normalizationEvents: sceneNormalizationEvents,
+      retryEvents: sceneRetryEvents,
+      sceneEndState,
+    };
+    abortStage5IfNeeded(options.signal);
+    await options.onSceneComplete?.(context, checkpoint);
+
     shots.push(...result.shots);
-    previousSceneEndState = result.shots[result.shots.length - 1].scene_end_state;
+    warnings.push(...sceneWarnings);
+    normalizationEvents.push(...sceneNormalizationEvents);
+    retryEvents.push(...sceneRetryEvents);
+    previousSceneEndState = sceneEndState;
   }
 
   return {
