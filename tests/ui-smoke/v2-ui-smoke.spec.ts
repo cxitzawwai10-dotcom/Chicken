@@ -309,7 +309,7 @@ test('HTTP 404 — readable error banner and one Suggested fix label', async ({ 
 test('Simple Mode — S2 copy and two-tap regenerate warning stay usable', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete', false);
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } }));
-  await page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း' }).click();
+  await page.getByRole('tab', { name: '၂။ အကျဉ်း' }).click();
   await expect(page.getByRole('button', { name: 'အကျဉ်း ကူးမယ်' })).toBeVisible();
   await page.getByRole('button', { name: 'အကျဉ်း ကူးမယ်' }).click();
   await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
@@ -328,8 +328,11 @@ test('Simple Mode — V2-only launch, Burmese workspace, collapsed S1, blocked S
   const workspace = page.getByTestId('v2-standalone-workspace');
   await expect(workspace).toBeVisible();
   await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '၂။ အကျဉ်း', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး', exact: true })).toHaveCSS('white-space', 'nowrap');
+  await expect(page.getByRole('tab', { name: '၂။ အကျဉ်း', exact: true })).toHaveCSS('white-space', 'nowrap');
+  await expect(page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true })).toHaveCSS('white-space', 'nowrap');
   await expect(page.getByRole('tab', { name: 'Info', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်' })).toBeVisible();
   const s1Buttons = await page.getByTestId('v2-tab-panel-s1').getByRole('button').allTextContents();
@@ -343,7 +346,7 @@ test('Simple Mode — V2-only launch, Burmese workspace, collapsed S1, blocked S
   const simpleText = (await workspace.innerText()).replace(/စိတ်ကူး ကူးမယ်/g, '');
   expect(simpleText).not.toMatch(/\bS[1-5]\b|Gate [12]|GATE [12]|Rotation #|telemetry|checkpoint|JSON|0 AI Calls|Legacy Blueprint|STANDALONE/);
 
-  await page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း' }).click();
+  await page.getByRole('tab', { name: '၂။ အကျဉ်း' }).click();
   await expect(page.getByTestId('v2-lock-notice-s2')).toHaveText('အဆင့် ၁ အရင်အတည်ပြုပါ');
   await expect(page.getByLabel('Target chapters (1–12)')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Generate / Regen S2' })).toHaveCount(0);
@@ -444,7 +447,7 @@ test('Full App shell — Simple Mode utilities remain reachable; Developer Mode 
   const workspace = page.getByTestId('v2-standalone-workspace');
 
   await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '၂။ အကျဉ်း' })).toBeVisible();
   await expect(page.getByRole('tab', { name: '၃။ အခန်းများ' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Info' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toHaveCount(0);
