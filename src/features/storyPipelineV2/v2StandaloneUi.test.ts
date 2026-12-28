@@ -99,3 +99,12 @@ test('Simple Mode preserves copy actions and the two-tap chapter regeneration gu
   assert.equal(workspace.includes("!gate1 ? 'အဆင့် ၁ အရင်အတည်ပြုပါ'"), false);
   assert.equal(workspace.includes("'အဆင့် ၁ အရင်အတည်ပြုပါ'"), true);
 });
+
+test('Developer Mode preference is an explicit local UI setting only', () => {
+  const app = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const settings = readFileSync(new URL('../../components/ProjectSettingsPanel.tsx', import.meta.url), 'utf8');
+  assert.equal(settings.includes('data-testid="developer-mode-toggle"'), true);
+  assert.equal(settings.includes('onDeveloperModeChange?.(event.target.checked)'), true);
+  assert.equal(app.includes("window.localStorage.setItem(DEVELOPER_MODE_STORAGE_KEY, String(enabled))"), true);
+  assert.equal(app.includes("window.localStorage.getItem(DEVELOPER_MODE_STORAGE_KEY) === 'true'"), true);
+});
