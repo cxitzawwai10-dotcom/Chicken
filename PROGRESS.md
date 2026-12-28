@@ -1,5 +1,18 @@
 # V2-only Simple UI — PR #306
 
+## V2 standalone reset confirmations and duplicate-run guard — Draft PR pending
+
+- Branch: `fix/v2-safety-guards`; base: `main` at `95480150ec51ef4cf9a496f4bde68724bb11e0eb`.
+- `V2StandaloneWorkspace.tsx`: S1 AI/manual reset confirmation lists Gate 1, S2, and exact chapter count; S2 regeneration lists exact chapter/shot counts; empty reset sets bypass the modal; visual-style change with existing chapters shows the required Burmese note.
+- `v2StandaloneController.ts`: duplicate in-flight execute calls reject without cancelling the active run; explicit `cancel()` remains; mutex release is tied to the owning AbortController.
+- `v2StandaloneController.test.ts`: added duplicate-run, mutex-after-throw, and explicit-cancel/mutex-release regression coverage.
+- `repo` stability: `App.tsx` passes `getSharedStorageRepository()` directly, but `src/core/storage/index.ts:59–65` returns a cached shared repository unless the storage backend changes; no memoization change was needed.
+- Local sandbox verification: targeted controller tests **10/10 PASS**; `bun run lint` (TypeScript) **PASS**; `bun run build` **PASS**. Build emitted existing chunk-size and ineffective dynamic-import warnings.
+- GitHub CI is intentionally skipped (`[skip ci]`) to avoid triggering the `pull_request` workflow's deterministic `orchestrator-smoke` E2E step. That smoke uses zero AI calls but still executes the V2 orchestrator; it was not run. No live AI, E2E, or merge was performed.
+- **Next:** Open the Draft PR, replace this pending tracker label with its PR number, and inspect final diff/check status without running E2E.
+
+---
+
 ## UI defect follow-up — implementation submitted; validation pending
 - Files updated: `src/features/storyPipelineV2/V2StandaloneWorkspace.tsx`, `src/App.tsx`, `src/components/ProjectLibraryPanel.tsx`, `src/features/storyPipelineV2/v2StandaloneUi.test.ts`, and `tests/ui-smoke/v2-ui-smoke.spec.ts`.
 - Simple Mode: 3 compact tabs, non-transitioning active border, Burmese Generate/Copy labels, Gate 2 lock-only chapter view, and Library cards showing chapter count without Process 01/02 metadata.
