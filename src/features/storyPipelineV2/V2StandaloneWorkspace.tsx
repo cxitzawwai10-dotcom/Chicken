@@ -222,6 +222,12 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           {!gate1 ? (
             <div role="note" data-testid="v2-lock-notice-s2" className="rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-sm text-amber-100">
               {developerMode ? 'S2 is read-only until Gate 1 is approved. Saved outline data remains visible.' : 'အဆင့် ၁ အရင်အတည်ပြုပါ'}
+              {developerMode && <div className="mt-2 flex flex-wrap items-center gap-2">
+                <label className="text-xs text-slate-300">Target chapters (1–12)
+                  <input type="number" min={1} max={12} value={targetChapters} disabled readOnly className="ml-2 w-16 rounded border border-white/15 bg-slate-950 px-2 py-1" />
+                </label>
+                <StudioButton size="sm" variant="outline" onClick={() => changeTab('s1')}>Go to S1</StudioButton>
+              </div>}
             </div>
           ) : (
             <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
