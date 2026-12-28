@@ -162,7 +162,7 @@ test('S5 saves Scene 1, resumes at failed Scene 2, and rebuilds the same full ou
  failSecond = false;
  await runV2StandaloneChapter(x.options, 1, {}, d);
  assert.equal(retryPrompts.length, 1, 'only Scene 2 should call the mock provider on retry');
- assert.match(retryPrompts[0], /Previous scene ending state[^\\n]*First scene ending/);
+ assert.ok(retryPrompts[0].includes('Previous scene ending state (must be the opening continuity state): "First scene ending."'));
  assert.match(retryPrompts[0], /Start sequential shot IDs at SH02/);
  const resumed = x.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
  assert.deepEqual((resumed.stage5 as unknown as Stage5ChapterShots).shots.map(shot => shot.shotId), ['SH01', 'SH02']);
@@ -200,6 +200,7 @@ test('strict scene digests invalidate the reusable prefix when S1, S2/canon, sty
    await approveV2StandaloneStage2(x.options, { saveProjectPatch: x.save });
   } else if (changed === 's2-canon') {
    (pipeline.stage2 as Record<string, unknown>).visual_style = 'Updated visual style';
+    pipeline.stage2ApprovedHash = undefined;
    await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: pipeline }, x.repo);
    await approveV2StandaloneStage2(x.options, { saveProjectPatch: x.save });
   } else if (changed === 'visualStyleId') {
