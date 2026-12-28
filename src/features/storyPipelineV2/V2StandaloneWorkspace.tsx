@@ -490,7 +490,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-white">{developerMode ? 'Chapters · S3 → S4 → S5' : '၃။ အခန်းများ'}</h2>
           {developerMode && <StudioStatusBadge tone={gate2 ? 'success' : 'error'} label={gate2 ? 'GATE 2 UNLOCKED' : !gate1 ? 'GATE 1 REQUIRED' : 'GATE 2 REQUIRED'} />}
-          <StudioButton size="sm" variant="ghost" onClick={() => copy(chapters)}>{developerMode ? 'Copy chapters' : 'အခန်းအားလုံး ကူးမယ်'}</StudioButton>
+          <StudioButton size="sm" variant="ghost" onClick={() => copy(chaptersForCopy)}>{developerMode ? 'Copy chapters' : 'အခန်းအားလုံး ကူးမယ်'}</StudioButton>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {(() => {

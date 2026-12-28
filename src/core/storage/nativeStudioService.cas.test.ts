@@ -108,7 +108,7 @@ test('nativeSaveProjectPatch forwards the optional expectedUpdatedAt CAS token',
   await nativeSaveProjectPatch(
     'uid_patch_cas',
     project.project.project_id,
-    { project: { title: 'CAS guarded update' } },
+    { project: { ...project.project, title: 'CAS guarded update' } },
     repository,
     project.project.updated_at
   );
@@ -142,7 +142,7 @@ test('nativeSaveProjectPatch preserves four-argument callers without a CAS token
   await nativeSaveProjectPatch(
     'uid_patch_legacy',
     project.project.project_id,
-    { project: { title: 'Legacy compatible update' } },
+    { project: { ...project.project, title: 'Legacy compatible update' } },
     repository
   );
 
