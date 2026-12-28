@@ -772,6 +772,12 @@ export default function App() {
     [commitNavigation, developerMode]
   );
 
+  useEffect(() => {
+    if (!developerMode && section === 'v2_preview') {
+      navigateTo('v2_studio', { skipDirtyCheck: true });
+    }
+  }, [developerMode, section, navigateTo]);
+
   const handleWorkspaceTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
     if (e.touches.length !== 1 || shouldIgnoreSwipeTarget(e.target)) {
       swipeGestureRef.current.active = false;
