@@ -1,4 +1,5 @@
 import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import type { NovelProject } from '../../core/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
@@ -207,4 +208,18 @@ describe('V2StandaloneController', () => {
     assert.equal(mutex.isLocked(), false);
     await assert.rejects(pending, { name: 'AbortError' });
   });
+  it('clears pending workspace confirmation and force-regeneration confirmation on project switch', () => {
+    const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+    const resetEffect = workspace.match(/useEffect\(\(\) => \{\s*const current = projectRef\.current;([\s\S]*?)\}, \[projectId\]\);/);
+    assert.ok(resetEffect, 'projectId reset effect must exist');
+    assert.match(resetEffect[1], /setPendingConfirmation\(null\)/);
+    assert.match(resetEffect[1], /setForceConfirmChapter\(null\)/);
+  });
+
+  it('only the active run id clears the workspace run label and locks Continue', () => {
+    const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+    assert.match(workspace, /if \(activeRunIdRef\.current === runId\)/);
+    assert.match(workspace, /<StudioButton variant="danger" disabled=\{busy \|\| isRunLocked\}/);
+  });
+
 });
