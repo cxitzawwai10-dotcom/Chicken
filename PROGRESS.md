@@ -1,13 +1,12 @@
-# V2-only Simple UI — PR preparation
+# V2-only Simple UI — PR #306
 
-- Branch: `feat/v2-only-simple-ui`; base: `main` at `a20fbd8f52108499fe5ea45cdd3f4bfef0b77734` (post-PR #305).
-- Scope: make V2 Studio the default launch, redirect legacy UI routes to V2 Studio, retain Library / Settings / API Manager utilities, add a local-only Developer Mode preference, and simplify Burmese V2 labels.
-- Developer Mode preference key: `chicken_developer_mode_v1`; default is false. No API key, Local Mode owner, auth, SQLCipher, IndexedDB, or storage repository code is changed.
-- Legacy V1 UI and shared engine files remain on disk. No delete operations.
-- Regression coverage updated in `src/features/storyPipelineV2/v2StandaloneUi.test.ts` and `tests/ui-smoke/v2-ui-smoke.spec.ts`; the smoke harness supports explicit Simple/Developer Mode fixtures.
-- **PR #306:** https://github.com/cxitzawwai10-dotcom/Chicken/pull/306 — OPEN + DRAFT; branch `feat/v2-only-simple-ui`.
-- **Status:** Implementation submitted. Sensitive-Area PR Alert completed successfully; PR Safety Guards and App + V2 UI Smoke are running; CI verify/android-build results are pending. No live E2E, live AI generation, or workflow dispatch.
-- **Next:** verify CI #2415, PR Safety Guards #959, and App + V2 UI Smoke #63 on the final PR HEAD; retain OPEN + DRAFT and do not merge.
+- Branch: `feat/v2-only-simple-ui`; PR: https://github.com/cxitzawwai10-dotcom/Chicken/pull/306 — OPEN + DRAFT.
+- Base synchronized for the progress tracker with latest main status content; application changes remain based on the common code base after PR #305. Main's intervening commits are status/tracker refreshes only.
+- Scope: V2 Studio default launch; legacy route redirection; preserve Library / Settings / API Manager; local Developer Mode preference (default false); Burmese Simple Mode labels; collapsed S1 manual form; short blocked S2 card; preserve Copy and two-tap regeneration.
+- Safety: no backend, DB, SQLCipher, storage repository, auth, Local Mode, KeyVault, NativeAiHttp, or native bridge edits. V1 files/shared modules remain on disk. No delete operations.
+- Regression coverage: `src/features/storyPipelineV2/v2StandaloneUi.test.ts`, `tests/ui-smoke/v2-ui-smoke.spec.ts`, and `tests/ui-smoke/harness.html`. CI verification remains pending on the latest PR head.
+- No live E2E, live AI generation, workflow_dispatch, merge, or physical Android testing.
+- **Next:** verify latest-head CI, PR Safety Guards, App + V2 UI Smoke, and utility navigation; keep PR #306 OPEN + DRAFT and do not merge.
 
 ---
 
@@ -424,11 +423,11 @@ Last 5 commits on main:
 
 | Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
 |---|---|---|---|---|---:|---|---|
+| [#383](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52204842772) | 2026-12-28 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52204842772) |
+| [#382](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52204783773) | 2026-12-28 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52204783773) |
 | [#381](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52148845953) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52148845953) |
 | [#380](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52148811989) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52148811989) |
 | [#379](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52148718323) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52148718323) |
-| [#378](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52141171508) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52141171508) |
-| [#377](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52139690731) | 2026-12-27 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52139690731) |
 <!-- AUTO-E2E:END -->
 
 ## PR #268 — V1 fail-fast and S1-S5 policy
