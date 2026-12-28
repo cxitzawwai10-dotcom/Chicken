@@ -54,6 +54,25 @@ test('busy V2 runs expose an accessible active stage/progress label and retain C
   assert.equal(shell.includes('disabled={isRunning}'), true);
 });
 
+test('Simple Mode keeps Cancel active while busy and hides only nonessential developer controls', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const cancel = workspace.match(/<StudioButton[^>]*data-testid="v2-active-cancel"[^>]*>/)?.[0] ?? '';
+  assert.match(cancel, /onClick=\{\(\) => controller\?\.cancel\(\)\}/);
+  assert.doesNotMatch(cancel, /disabled=/);
+  assert.match(workspace, /developerMode \? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်'/);
+  assert.match(workspace, /developerMode \? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'/);
+  assert.match(workspace, /\(gate2 \|\| developerMode\) && <StudioCard/);
+  assert.match(workspace, /grid \$\{developerMode \? "grid-cols-4" : "grid-cols-3"\}/);
+});
+
+test('Simple Mode library cards hide Process 01 metadata but retain chapter count', () => {
+  const library = readFileSync(new URL('../../components/ProjectLibraryPanel.tsx', import.meta.url), 'utf8');
+  assert.match(library, /developerMode = true/);
+  assert.match(library, /\{developerMode && <span className="inline-flex items-center gap-1 whitespace-nowrap">/);
+  assert.match(library, /<span className="whitespace-nowrap">အခန်း \{card\.chaptersCount\}<\/span>/);
+  assert.match(library, /\{developerMode && <p/);
+});
+
 test('key rotation UI pairs allowlisted Key N labels with Rotation #N and never renders key IDs', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
   assert.equal(workspace.includes('/^Key [1-9][0-9]*$/'), true);
