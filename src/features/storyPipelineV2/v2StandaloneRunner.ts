@@ -71,13 +71,14 @@ function rawFor(o: V2StandaloneRunnerOptions, d: V2StandaloneRunnerDependencies,
   return d.generateRaw ? (prompt: string) => d.generateRaw!(stage, prompt) : pooled;
 }
 async function persist(o: V2StandaloneRunnerOptions, p: V2PipelineRecord, stage: 1 | 2 | 3 | 4 | 5,
-  ch: number | null, completed: Array<1 | 2 | 3 | 4 | 5>, save: typeof nativeSaveProjectPatch): Promise<NovelProject> {
+  ch: number | null, completed: Array<1 | 2 | 3 | 4 | 5>, save: typeof nativeSaveProjectPatch,
+  expectedUpdatedAt?: string): Promise<NovelProject> {
   abortIfNeeded(o.signal);
   p.checkpoint = { stage, chapter_number: ch, completed_stages: [...completed], updated_at: now(o) };
   p.updated_at = now(o);
   const budget = o.byok ? ensureStudioS1S5CallBudget(o.byok) : { used: p.callBudget?.used ?? 0 };
   p.callBudget = { used: budget.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used) };
-  return save(o.ownerUid, o.projectId, { v2Pipeline: structuredClone(p) }, o.repo);
+  return save(o.ownerUid, o.projectId, { v2Pipeline: structuredClone(p) }, o.repo, expectedUpdatedAt);
 }
 const s1Hash = (idea: Stage1Idea) => hash({ schema: 'v2-s1-idea-v1', idea });
 const s2Hash = (s2: Stage2Outline) => hash({ schema: 'v2-s2-canon-v1', stage2: s2 });
@@ -244,7 +245,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
   let stage4Digest = '';
   let chapterRecord: V2PipelineChapterRecord | null = null;
 
-  const requireOwnedStage5Chapter = async (): Promise<{ pipeline: V2PipelineRecord; chapter: V2PipelineChapterRecord }> => {
+  const requireOwnedStage5Chapter = async (): Promise<{ project: NovelProject; pipeline: V2PipelineRecord; chapter: V2PipelineChapterRecord }> => {
     abortIfNeeded(o.signal);
     const latest = await projectOf(o);
     const latestPipeline = pipelineOf(latest);
@@ -271,7 +272,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       stage5OwnershipLost = true;
       throw new Error('Stage 5 inputs changed during the run; refusing to overwrite the current chapter.');
     }
-    return { pipeline: latestPipeline, chapter: latestChapter };
+    return { project: latest, pipeline: latestPipeline, chapter: latestChapter };
   };
 
   try {
@@ -348,17 +349,35 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
 
     const joined = buildStage5SceneInputs(s2, s3, s4);
     b.s1S5Stage = 5;
+    const stage3ForDigest = await hash(s3);
+    const stage4ForDigest = await hash(s4);
+    const latestBeforeStage5 = await projectOf(o);
+    const latestPipelineBeforeStage5 = pipelineOf(latestBeforeStage5);
+    const latestChapterBeforeStage5 = latestPipelineBeforeStage5?.chapters.find((chapter) => chapter.chapter_number === chapterNumber);
+    if (!latestPipelineBeforeStage5 || !latestChapterBeforeStage5 ||
+        latestPipelineBeforeStage5.status !== 'running' ||
+        latestPipelineBeforeStage5.stage1ApprovedHash !== p.stage1ApprovedHash ||
+        latestPipelineBeforeStage5.stage2ApprovedHash !== p.stage2ApprovedHash ||
+        latestPipelineBeforeStage5.visualStyleId !== p.visualStyleId ||
+        await hash(latestChapterBeforeStage5.stage3) !== stage3ForDigest ||
+        await hash(latestChapterBeforeStage5.stage4) !== stage4ForDigest ||
+        latestChapterBeforeStage5.stage5RunId) {
+      stage5OwnershipLost = true;
+      throw new Error('Stage 5 inputs or ownership changed before the run could be established.');
+    }
     stage5RunId = createStage5RunId();
-    chapterRecord = {
-      ...chapterRecord,
-      status: 'running',
-      shots: [],
-      stage5SceneCheckpoints: sceneCheckpoints,
-      stage5RunId,
-    };
-    p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
-    p.status = 'running';
-    await persist(o, p, 4, chapterNumber, [1, 2, 3, 4], save);
+    const stage5StartPipeline = structuredClone(latestPipelineBeforeStage5);
+    const stage5StartChapter = stage5StartPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber)!;
+    stage5StartChapter.status = 'running';
+    stage5StartChapter.stale = false;
+    stage5StartChapter.shots = [];
+    stage5StartChapter.stage5SceneCheckpoints = structuredClone(sceneCheckpoints);
+    stage5StartChapter.stage5RunId = stage5RunId;
+    stage5StartPipeline.status = 'running';
+    await persist(o, stage5StartPipeline, 4, chapterNumber, [1, 2, 3, 4], save, latestBeforeStage5.project.updated_at);
+    Object.assign(p, stage5StartPipeline);
+    chapterRecord = stage5StartChapter;
+    sceneCheckpoints = structuredClone(stage5StartChapter.stage5SceneCheckpoints ?? []);
 
     const persistSceneCheckpoints = async (next: V2PipelineStage5SceneCheckpointRecord[]) => {
       abortIfNeeded(o.signal);
@@ -371,14 +390,12 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       delete nextChapter.completedSceneIds;
       nextChapter.stage5SceneCheckpoints = structuredClone(next);
       nextPipeline.status = 'running';
-      await persist(o, nextPipeline, 5, chapterNumber, [1, 2, 3, 4], save);
+      await persist(o, nextPipeline, 5, chapterNumber, [1, 2, 3, 4], save, owned.project.project.updated_at);
       Object.assign(p, nextPipeline);
       chapterRecord = nextChapter;
       sceneCheckpoints = structuredClone(next);
     };
 
-    const stage3ForDigest = await hash(s3);
-    const stage4ForDigest = await hash(s4);
     stage3Digest = stage3ForDigest;
     stage4Digest = stage4ForDigest;
     const sceneInputDigest = (context: Stage5SceneCheckpointContext) => hash({
@@ -476,13 +493,13 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       canon_content_hash: provenance.canon_content_hash,
     });
     completedChapter.completedSceneIds = s4.scenes.map((scene) => scene.id);
-    completedChapter.stage5SceneCheckpoints = sceneCheckpoints;
+    delete completedChapter.stage5SceneCheckpoints;
     delete completedChapter.stage5RunId;
     const allDone = Array.from({ length: completedPipeline.targetChapters ?? 0 }, (_, i) =>
       completedPipeline.chapters.find((c) => c.chapter_number === i + 1))
       .every((c) => c?.status === 'completed' && !c.stale);
     completedPipeline.status = allDone ? 'completed' : 'running';
-    await persist(o, completedPipeline, 5, chapterNumber, [1, 2, 3, 4, 5], save);
+    await persist(o, completedPipeline, 5, chapterNumber, [1, 2, 3, 4, 5], save, owned.project.project.updated_at);
     Object.assign(p, completedPipeline);
     return await projectOf(o);
   } catch (error) {
@@ -508,7 +525,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
               limit: STUDIO_S1S5_CALL_LIMIT,
               remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used),
             };
-            await save(o.ownerUid, o.projectId, { v2Pipeline: failedPipeline }, o.repo);
+            await save(o.ownerUid, o.projectId, { v2Pipeline: failedPipeline }, o.repo, latest.project.updated_at);
             Object.assign(p, failedPipeline);
           }
         } catch { /* retain the original generation or storage failure */ }

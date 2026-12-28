@@ -34,9 +34,27 @@ function byok(): StudioByokContext {
  return { keyId: 'test-key', ownerUid: 'test-owner', providerId: 'Gemini', modelId: 'gemini-4-hydrogen', poolManager, publishToGlobalStore: false };
 }
 function setup() {
- let project = {} as NovelProject;
+ let revision = 0;
+ let project = {
+  owner_uid: 'test-owner',
+  project: { project_id: 'test-project', updated_at: 'test-version-0' },
+ } as NovelProject;
  const repo = { getProject: async () => project } as unknown as StorageRepository;
- const saveProjectPatch = (async (_u: string, _id: string, patch: Partial<NovelProject>) => { project = { ...project, ...patch }; return project; }) as V2StandaloneRunnerDependencies['saveProjectPatch'];
+ const saveProjectPatch = (async (_u: string, _id: string, patch: Partial<NovelProject>, _repo: StorageRepository, expectedUpdatedAt?: string) => {
+  if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== project.project.updated_at) {
+   throw new Error('Project version conflict: a newer project write already won.');
+  }
+  project = {
+   ...project,
+   ...patch,
+   project: {
+    ...project.project,
+    ...(patch.project ?? {}),
+    updated_at: `test-version-${++revision}`,
+   },
+  };
+  return project;
+ }) as V2StandaloneRunnerDependencies['saveProjectPatch'];
  const options: V2StandaloneRunnerOptions = { ownerUid: 'test-owner', projectId: 'test-project', repo, byok: byok(), now: () => '2026-12-26T00:00:00.000Z' };
  return { options, repo, save: saveProjectPatch!, project: () => project };
 }
@@ -177,6 +195,52 @@ test('S5 saves Scene 1, resumes at failed Scene 2, and rebuilds the same full ou
  const fullChapter = full.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
  assert.deepEqual(resumed.stage5, fullChapter.stage5);
  assert.deepEqual(resumed.shots, fullChapter.shots);
+ assert.equal(resumed.stage5SceneCheckpoints, undefined, 'completed chapters must retain only final Stage 5 / shots');
+ assert.equal(fullChapter.stage5SceneCheckpoints, undefined, 'fresh completed chapters must clear temporary checkpoints');
+});
+
+test('resume preserves multi-shot scene output, warnings, normalization and retry telemetry exactly', async () => {
+ const responseFor = (prompt: string): string => {
+  if (prompt.includes('Scene action: First scene action.')) return JSON.stringify({ shots: [
+   { shotId: 'SH99', locationId: 'LOC_01', characterIds: ['CHAR_01'], action: 'He listens beside the bell.', camera: 'steady wide shot', dialogue: [], sound_cues: ['Water'], duration_sec: 12, scene_end_state: 'The bell is visible.' },
+   { shotId: 'SH02', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'He reaches toward the bell.', camera: 'slow push-in', dialogue: [], sound_cues: ['Metal creak'], duration_sec: 5, scene_end_state: 'First scene ending.' },
+  ] });
+  return JSON.stringify({ shots: [{ shotId: 'SH03', locationId: 'LOC_01', characterIds: ['CHR_01'], action: 'Second scene action.', camera: 'steady medium shot', dialogue: [], sound_cues: ['River water'], duration_sec: 5, scene_end_state: 'Second scene ending.' }] });
+ };
+ const makeDeps = (save: NonNullable<V2StandaloneRunnerDependencies['saveProjectPatch']>, shouldFailSecond: () => boolean) => {
+  let firstSceneAttempts = 0;
+  return sceneEngineDependencies(save, async prompt => {
+   if (prompt.includes('Scene action: First scene action.')) {
+    firstSceneAttempts += 1;
+    if (firstSceneAttempts === 1) return '{malformed json';
+   }
+   if (prompt.includes('Scene action: Second scene action.') && shouldFailSecond()) throw new Error('second scene interruption');
+   return responseFor(prompt);
+  });
+ };
+ const resumedCase = setup(); let failSecond = true;
+ const resumedDeps = makeDeps(resumedCase.save, () => failSecond);
+ await gates(resumedCase, resumedDeps);
+ await assert.rejects(runV2StandaloneChapter(resumedCase.options, 1, {}, resumedDeps), /second scene interruption/);
+ const partial = resumedCase.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
+ assert.equal(partial.stage5SceneCheckpoints?.[0].shots.length, 2);
+ assert.equal(partial.stage5SceneCheckpoints?.[0].warnings.length, 2);
+ assert.equal(partial.stage5SceneCheckpoints?.[0].normalizationEvents.length, 1);
+ assert.equal(partial.stage5SceneCheckpoints?.[0].retryEvents.length, 1);
+ failSecond = false;
+ await runV2StandaloneChapter(resumedCase.options, 1, {}, resumedDeps);
+ const resumed = resumedCase.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
+ const freshCase = setup(); const freshDeps = makeDeps(freshCase.save, () => false);
+ await gates(freshCase, freshDeps);
+ await runV2StandaloneChapter(freshCase.options, 1, {}, freshDeps);
+ const fresh = freshCase.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
+ assert.equal((resumed.stage5 as Stage5ChapterShots).shots.length, 3);
+ assert.deepEqual(resumed.stage5, fresh.stage5, 'raw stage5 including warnings and telemetry must match a fresh run');
+ assert.deepEqual(resumed.shots, fresh.shots, 'persisted shots / Three-Box output must match a fresh run');
+ assert.equal((resumed.stage5 as Stage5ChapterShots).warnings.length, 2);
+ assert.equal((resumed.stage5 as Stage5ChapterShots).normalizationEvents.length, 1);
+ assert.equal((resumed.stage5 as Stage5ChapterShots).retryEvents.length, 1);
+ assert.equal(resumed.stage5SceneCheckpoints, undefined);
 });
 
 test('strict scene digests invalidate the reusable prefix when S1, S2/canon, style, S3 or S4 changes', async () => {
@@ -268,6 +332,37 @@ test('corrupt or missing partial checkpoints safely regenerate from Scene 1; leg
  assert.equal(completedCalls, beforeLegacyRead, 'legacy completed chapter must remain completed without paid rerun');
 });
 
+test('cancelled run cannot overwrite a newer run ID when its async checkpoint save is delayed', async () => {
+ const x = setup(); const aborter = new AbortController(); x.options.signal = aborter.signal;
+ let signalSaveStarted!: () => void; let releaseSave!: () => void;
+ const saveStarted = new Promise<void>(resolve => { signalSaveStarted = resolve; });
+ const delayed = new Promise<void>(resolve => { releaseSave = resolve; });
+ let delayedOnce = false;
+ const delayedSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository, expectedUpdatedAt?: string) => {
+  const chapter = patch.v2Pipeline?.chapters.find(ch => ch.chapter_number === 1);
+  if (!delayedOnce && chapter?.status === 'running' && chapter.stage5SceneCheckpoints?.length === 1) {
+   delayedOnce = true; signalSaveStarted(); await delayed;
+  }
+  return x.save(uid, id, patch, repo, expectedUpdatedAt);
+ }) as NonNullable<V2StandaloneRunnerDependencies['saveProjectPatch']>;
+ const d = sceneEngineDependencies(delayedSave, async prompt => sceneShotResponse(prompt));
+ await gates(x, dependencies(x.save));
+ const oldRun = runV2StandaloneChapter(x.options, 1, {}, d);
+ await saveStarted;
+ aborter.abort();
+ const newerPipeline = structuredClone(x.project().v2Pipeline!);
+ const newerChapter = newerPipeline.chapters.find(ch => ch.chapter_number === 1)!;
+ newerChapter.stage5RunId = 'newer-run-owner';
+ newerChapter.status = 'running';
+ await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: newerPipeline }, x.repo);
+ releaseSave();
+ await assert.rejects(oldRun, /Project version conflict/);
+ const savedChapter = x.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
+ assert.equal(savedChapter.stage5RunId, 'newer-run-owner');
+ assert.equal(savedChapter.status, 'running');
+ assert.equal(savedChapter.stage5SceneCheckpoints?.length ?? 0, 0, 'the delayed old checkpoint must not be committed');
+});
+
 test('forceRegen ignores checkpoints; cancellation preserves only saved prefix; superseded run cannot overwrite new owner', async () => {
  const forced = setup(); let failSecond = true; const forcePrompts: string[] = [];
  const forceD = sceneEngineDependencies(forced.save, async prompt => {
@@ -284,8 +379,8 @@ test('forceRegen ignores checkpoints; cancellation preserves only saved prefix; 
 
  const cancelled = setup(); const aborter = new AbortController(); cancelled.options.signal = aborter.signal;
  let cancelledCalls = 0;
- const cancelSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository) => {
-  const saved = await cancelled.save(uid, id, patch, repo);
+ const cancelSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository, expectedUpdatedAt?: string) => {
+  const saved = await cancelled.save(uid, id, patch, repo, expectedUpdatedAt);
   if (patch.v2Pipeline?.chapters.some(ch => ch.chapter_number === 1 && ch.stage5SceneCheckpoints?.length === 1)) aborter.abort();
   return saved;
  }) as NonNullable<V2StandaloneRunnerDependencies['saveProjectPatch']>;
@@ -301,8 +396,8 @@ test('forceRegen ignores checkpoints; cancellation preserves only saved prefix; 
  assert.equal(cancelledChapter.stage5, undefined);
 
  const superseded = setup(); let hijacked = false; let supersededCalls = 0;
- const hijackSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository) => {
-  const saved = await superseded.save(uid, id, patch, repo);
+ const hijackSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository, expectedUpdatedAt?: string) => {
+  const saved = await superseded.save(uid, id, patch, repo, expectedUpdatedAt);
   if (!hijacked && patch.v2Pipeline?.chapters.some(ch => ch.chapter_number === 1 && ch.stage5SceneCheckpoints?.length === 1)) {
    hijacked = true;
    const newer = superseded.project().v2Pipeline!;
@@ -323,10 +418,10 @@ test('forceRegen ignores checkpoints; cancellation preserves only saved prefix; 
 
 test('failed final storage write never leaves a chapter marked completed', async () => {
  const x = setup(); let failCompletionWrite = true;
- const guardedSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository) => {
+ const guardedSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository, expectedUpdatedAt?: string) => {
   const chapter = patch.v2Pipeline?.chapters.find(ch => ch.chapter_number === 1);
   if (failCompletionWrite && chapter?.status === 'completed') throw new Error('storage write failed');
-  return x.save(uid, id, patch, repo);
+  return x.save(uid, id, patch, repo, expectedUpdatedAt);
  }) as NonNullable<V2StandaloneRunnerDependencies['saveProjectPatch']>;
  const d = sceneEngineDependencies(guardedSave, async prompt => sceneShotResponse(prompt));
  await gates(x, dependencies(x.save));
