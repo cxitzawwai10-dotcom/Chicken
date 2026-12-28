@@ -56,6 +56,38 @@ const safeReason = (reason: string): string => {
   return 'provider_fallback';
 };
 
+export interface V2StandaloneResumeState {
+  canResume: boolean;
+  chapterNumbers: number[];
+}
+
+export function getV2StandaloneResumeState(project: NovelProject | null): V2StandaloneResumeState {
+  const pipeline = project?.v2Pipeline;
+  const provenance = pipeline?.standalone_provenance;
+  if (pipeline?.mode !== 'standalone' || !pipeline.stage1ApprovedHash ||
+      !pipeline.stage2ApprovedHash || !provenance ||
+      provenance.stage1_approved_hash !== pipeline.stage1ApprovedHash ||
+      provenance.stage2_approved_hash !== pipeline.stage2ApprovedHash ||
+      !provenance.canon_id || !provenance.canon_content_hash) {
+    return { canResume: false, chapterNumbers: [] };
+  }
+  const target = Number.isInteger(pipeline.targetChapters) && (pipeline.targetChapters ?? 0) >= 1 && (pipeline.targetChapters ?? 0) <= 12
+    ? pipeline.targetChapters! : 0;
+  const chapterNumbers = Array.from({ length: target }, (_, index) => index + 1)
+    .filter((chapterNumber) => {
+      const saved = pipeline.chapters.find((item) => item.chapter_number === chapterNumber);
+      return !saved || saved.status !== 'completed' || !!saved.stale;
+    });
+  const checkpoint = pipeline.checkpoint;
+  const hasCheckpoint = pipeline.status === 'failed' || pipeline.status === 'cancelled' ||
+    (!!checkpoint && checkpoint.stage >= 3 && checkpoint.chapter_number !== null) ||
+    pipeline.chapters.some((chapter) =>
+      chapter.stale || chapter.status === 'pending' || chapter.status === 'running' || chapter.status === 'failed' ||
+      !!chapter.stage3 || !!chapter.stage4,
+    );
+  return { canResume: hasCheckpoint && chapterNumbers.length > 0, chapterNumbers: hasCheckpoint ? chapterNumbers : [] };
+}
+
 export function getNextChapterToRun(project: NovelProject | null): number | null {
   const pipeline = project?.v2Pipeline;
   if (pipeline?.mode !== 'standalone' || !pipeline.stage2ApprovedHash) return null;
@@ -168,6 +200,28 @@ export class V2StandaloneController {
   }
   runChapter(chapter: number, forceRegen = false): Promise<NovelProject | null> {
     return this.execute((signal, dependencies) => (this.options.operations?.runChapter ?? runV2StandaloneChapter)(this.runnerOptions(signal), chapter, { forceRegen }, dependencies));
+  }
+  resumeChapters(): Promise<NovelProject | null> {
+    return this.execute(async (signal, dependencies) => {
+      let current = await this.options.repo.getProject(this.options.ownerUid, this.options.projectId);
+      if (!current) throw new Error('V2 standalone project not found.');
+      const resumeState = getV2StandaloneResumeState(current);
+      if (!resumeState.canResume) return current;
+      const runChapter = this.options.operations?.runChapter ?? runV2StandaloneChapter;
+      for (let index = 0; index < resumeState.chapterNumbers.length; index += 1) {
+        if (signal.aborted) {
+          const error = new Error('V2 standalone generation cancelled.');
+          error.name = 'AbortError';
+          throw error;
+        }
+        const nextChapter = getNextChapterToRun(current);
+        if (nextChapter === null) break;
+        current = await runChapter(this.runnerOptions(signal), nextChapter, { forceRegen: false }, dependencies);
+        if (this.options.getActiveProjectId() !== this.options.projectId || signal.aborted) break;
+        this.options.onProjectUpdated(current);
+      }
+      return current;
+    });
   }
   cancel(): void {
     const activeController = this.abortController;

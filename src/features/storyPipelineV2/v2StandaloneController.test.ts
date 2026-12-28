@@ -4,9 +4,15 @@ import assert from 'node:assert/strict';
 import type { NovelProject } from '../../core/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
-import { V2StandaloneController, createV2StudioRunMutex, getNextChapterToRun } from './v2StandaloneController';
+import { V2StandaloneController, createV2StudioRunMutex, getNextChapterToRun, getV2StandaloneResumeState } from './v2StandaloneController';
 import { normalizeOptionalHint } from './v2StandaloneRunner';
 import type { V2StandaloneRunnerDependencies } from './v2StandaloneRunner';
+import {
+  discardV2StandaloneDraft, finishV2StandaloneDraftAfterRun, getV2StandaloneDraftKey,
+  readV2StandaloneDraft, writeV2StandaloneDraft, createV2StandaloneDraftDebouncer,
+  type V2StandaloneDraftFields, type V2StandaloneDraftScope, type V2StandaloneDraftStorage,
+  type V2StandaloneDraftWatermark,
+} from './v2StandaloneDraft';
 
 const makeProject = (chapters: Array<{ chapter_number: number; status: 'pending' | 'running' | 'completed' | 'failed'; stale?: boolean }> = [], approved = true) => ({
   project: { project_id: 'project-A' },
@@ -210,7 +216,7 @@ describe('V2StandaloneController', () => {
   });
   it('clears pending workspace confirmation and force-regeneration confirmation on project switch', () => {
     const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
-    const resetEffect = workspace.match(/useEffect\(\(\) => \{\s*const current = projectRef\.current;([\s\S]*?)\}, \[projectId\]\);/);
+    const resetEffect = workspace.match(/useEffect\(\(\) => \{\s*const current = projectRef\.current;([\s\S]*?)\}, \[ownerUid, projectId\]\);/);
     assert.ok(resetEffect, 'projectId reset effect must exist');
     assert.match(resetEffect[1], /setPendingConfirmation\(null\)/);
     assert.match(resetEffect[1], /setForceConfirmChapter\(null\)/);
@@ -222,4 +228,161 @@ describe('V2StandaloneController', () => {
     assert.match(workspace, /<StudioButton variant="danger" disabled=\{busy \|\| isRunLocked\}/);
   });
 
+});
+
+const draftScope: V2StandaloneDraftScope = { ownerUid: 'owner-A', projectId: 'project-A' };
+const draftWatermark = (projectUpdatedAt = '2026-12-28T10:00:00.000Z'): V2StandaloneDraftWatermark => ({
+  projectUpdatedAt, stage1ApprovedHash: 's1-approved', stage2ApprovedHash: 's2-approved',
+  pipelineUpdatedAt: 'pipeline-1', checkpointUpdatedAt: 'checkpoint-1',
+});
+const draftFields = (): V2StandaloneDraftFields => ({
+  idea: { title: 'Draft', genre_tone: 'Mystery', setting: 'Town', hook: 'Hook', premise: 'Premise', stakes: 'Stakes' },
+  userHint: 'Hint', targetChapters: 3, visualStyleId: 'realistic_film',
+  protagonistName: 'Aye', endingHint: 'Quiet ending',
+});
+function memoryStorage(): V2StandaloneDraftStorage {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+    removeItem: (key) => { values.delete(key); },
+  };
+}
+
+describe('V2 standalone local drafts', () => {
+  it('isolates ownerUid/projectId and supports manual discard', () => {
+    const storage = memoryStorage(), watermark = draftWatermark();
+    assert.equal(writeV2StandaloneDraft(storage, draftScope, watermark, draftFields(), watermark), 'saved');
+    assert.notEqual(getV2StandaloneDraftKey(draftScope), getV2StandaloneDraftKey({ ownerUid: 'owner-B', projectId: 'project-A' }));
+    assert.notEqual(getV2StandaloneDraftKey(draftScope), getV2StandaloneDraftKey({ ownerUid: 'owner-A', projectId: 'project-B' }));
+    assert.equal(readV2StandaloneDraft(storage, { ownerUid: 'owner-B', projectId: 'project-A' }, watermark).status, 'none');
+    assert.equal(readV2StandaloneDraft(storage, { ownerUid: 'owner-A', projectId: 'project-B' }, watermark).status, 'none');
+    assert.equal(discardV2StandaloneDraft(storage, draftScope), true);
+    assert.equal(readV2StandaloneDraft(storage, draftScope, watermark).status, 'none');
+  });
+
+  it('cancels writes on project switch and writer disposal', () => {
+    const storage = memoryStorage(), watermark = draftWatermark();
+    let activeScope = { ...draftScope };
+    const callbacks: Array<() => void> = [];
+    const writer = createV2StandaloneDraftDebouncer({
+      storage, scope: draftScope, getActiveScope: () => activeScope, getCurrentWatermark: () => watermark,
+      setTimer: (callback) => { callbacks.push(callback); return callbacks.length - 1; }, clearTimer: () => undefined,
+    });
+    writer.schedule(draftFields(), watermark);
+    activeScope = { ownerUid: 'owner-A', projectId: 'project-B' };
+    callbacks[0]();
+    assert.equal(storage.getItem(getV2StandaloneDraftKey(draftScope)), null);
+    activeScope = { ...draftScope };
+    writer.schedule(draftFields(), watermark);
+    writer.dispose();
+    callbacks[1]();
+    assert.equal(storage.getItem(getV2StandaloneDraftKey(draftScope)), null);
+  });
+
+  it('blocks stale watermark overwrite and keeps original draft unchanged', () => {
+    const storage = memoryStorage(), oldMark = draftWatermark(), newMark = draftWatermark('2026-12-28T11:00:00.000Z');
+    writeV2StandaloneDraft(storage, draftScope, oldMark, draftFields(), oldMark);
+    const before = storage.getItem(getV2StandaloneDraftKey(draftScope));
+    assert.equal(writeV2StandaloneDraft(storage, draftScope, oldMark, { ...draftFields(), userHint: 'new' }, newMark), 'stale');
+    assert.equal(storage.getItem(getV2StandaloneDraftKey(draftScope)), before);
+    assert.equal(readV2StandaloneDraft(storage, draftScope, newMark).status, 'stale');
+  });
+
+  it('clears unchanged success, rebases mid-run typing and preserves newer concurrent draft', () => {
+    const storage = memoryStorage(), submitted = draftFields(), oldMark = draftWatermark(), newMark = draftWatermark('2026-12-28T11:00:00.000Z');
+    writeV2StandaloneDraft(storage, draftScope, oldMark, submitted, oldMark);
+    assert.equal(finishV2StandaloneDraftAfterRun(storage, draftScope, submitted, submitted, oldMark, newMark), 'cleared');
+    writeV2StandaloneDraft(storage, draftScope, oldMark, submitted, oldMark);
+    const typed = { ...draftFields(), endingHint: 'Typed during run' };
+    assert.equal(finishV2StandaloneDraftAfterRun(storage, draftScope, submitted, typed, oldMark, newMark), 'rebased');
+    assert.equal(readV2StandaloneDraft(storage, draftScope, newMark).fields?.endingHint, 'Typed during run');
+    const external = { ...draftFields(), userHint: 'Other tab edit' };
+    writeV2StandaloneDraft(storage, draftScope, oldMark, external, oldMark);
+    const before = storage.getItem(getV2StandaloneDraftKey(draftScope));
+    assert.equal(finishV2StandaloneDraftAfterRun(storage, draftScope, submitted, submitted, oldMark, newMark), 'preserved');
+    assert.equal(storage.getItem(getV2StandaloneDraftKey(draftScope)), before);
+  });
+
+  it('serializes only allowlisted fields and catches storage/quota failures', () => {
+    const storage = memoryStorage(), mark = draftWatermark();
+    writeV2StandaloneDraft(storage, draftScope, mark, draftFields(), mark);
+    const record = JSON.parse(storage.getItem(getV2StandaloneDraftKey(draftScope)) ?? '{}') as Record<string, unknown>;
+    assert.deepEqual(Object.keys(record.fields as Record<string, unknown>).sort(), ['endingHint', 'idea', 'protagonistName', 'targetChapters', 'userHint', 'visualStyleId']);
+    assert.equal(JSON.stringify(record).toLowerCase().includes('apikey'), false);
+    const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('quota'); }, removeItem: () => { throw new Error('denied'); } } as unknown as V2StandaloneDraftStorage;
+    assert.equal(readV2StandaloneDraft(broken, draftScope, mark).status, 'unavailable');
+    assert.equal(writeV2StandaloneDraft(broken, draftScope, mark, draftFields(), mark), 'unavailable');
+    assert.equal(discardV2StandaloneDraft(broken, draftScope), false);
+    assert.equal(finishV2StandaloneDraftAfterRun(broken, draftScope, draftFields(), draftFields(), mark, mark), 'unavailable');
+  });
+});
+
+describe('V2 standalone resume', () => {
+  it('requires approved provenance and an S3-S5 checkpoint', () => {
+    const fresh = {
+      ...makeProject([], true),
+      v2Pipeline: {
+        ...makeProject([], true).v2Pipeline,
+        stage1ApprovedHash: 's1',
+        standalone_provenance: { canon_id: 'canon', canon_content_hash: 'hash', stage1_approved_hash: 's1', stage2_approved_hash: 'hash', recorded_at: 't' },
+        status: 'running', checkpoint: { stage: 2, chapter_number: null, completed_stages: [1, 2], updated_at: 't' }, chapters: [],
+      },
+    } as unknown as NovelProject;
+    assert.deepEqual(getV2StandaloneResumeState(fresh), { canResume: false, chapterNumbers: [] });
+    assert.deepEqual(getV2StandaloneResumeState({ ...fresh, v2Pipeline: { ...fresh.v2Pipeline!, standalone_provenance: undefined } } as NovelProject), { canResume: false, chapterNumbers: [] });
+  });
+
+  it('resumes pending/failed chapters in order while preserving completed chapters and one run lock', async () => {
+    let saved = {
+      ...makeProject([{ chapter_number: 1, status: 'completed' }, { chapter_number: 2, status: 'failed' }, { chapter_number: 3, status: 'pending' }]),
+      v2Pipeline: {
+        ...makeProject().v2Pipeline, stage1ApprovedHash: 's1',
+        standalone_provenance: { canon_id: 'canon', canon_content_hash: 'hash', stage1_approved_hash: 's1', stage2_approved_hash: 'hash', recorded_at: 't' },
+        status: 'failed', checkpoint: { stage: 4, chapter_number: 2, completed_stages: [1, 2, 3, 4], updated_at: 't' },
+        chapters: [
+          { chapter_number: 1, status: 'completed', stage5: { preserved: true }, shots: [] },
+          { chapter_number: 2, status: 'failed', stage3: { beats: ['saved'] }, stage4: { state_out: 'saved' }, shots: [] },
+          { chapter_number: 3, status: 'pending', shots: [] },
+        ],
+      },
+    } as unknown as NovelProject;
+    const completedBefore = structuredClone(saved.v2Pipeline!.chapters[0]);
+    const calls: number[] = [], lockEvents: boolean[] = [], mutex = createV2StudioRunMutex();
+    const controller = new V2StandaloneController({
+      ownerUid: 'owner', projectId: 'project-A',
+      repo: { getProject: async () => saved } as unknown as StorageRepository,
+      getActiveProjectId: () => 'project-A', onProjectUpdated: (updated) => { saved = updated; },
+      onRunningChange: (running) => { lockEvents.push(running); if (running) return mutex.tryAcquire(); mutex.release(); return true; },
+      operations: {
+        runChapter: async (_options, chapterNumber, runOptions) => {
+          assert.equal(runOptions?.forceRegen, false);
+          calls.push(chapterNumber);
+          const pipeline = saved.v2Pipeline!;
+          saved = { ...saved, v2Pipeline: { ...pipeline, status: 'running', chapters: [
+            ...pipeline.chapters.filter((chapter) => chapter.chapter_number !== chapterNumber),
+            { chapter_number: chapterNumber, status: 'completed', stage5: { done: true }, shots: [] },
+          ] } };
+          return saved;
+        },
+      },
+    });
+    const result = await controller.resumeChapters();
+    assert.deepEqual(calls, [2, 3]);
+    assert.deepEqual(result?.v2Pipeline?.chapters.find((chapter) => chapter.chapter_number === 1), completedBefore);
+    assert.deepEqual(lockEvents, [true, false]);
+    assert.equal(mutex.isLocked(), false);
+    const runner = readFileSync(new URL('./v2StandaloneRunner.ts', import.meta.url), 'utf8');
+    assert.match(runner, /const reuse = !runOptions\.forceRegen && !!existing && !existing\.stale && existing\.prevChapterDigest === digest/);
+    assert.match(runner, /reuse && existing\?\.stage3 \? existing\.stage3/);
+    assert.match(runner, /reuse && existing\?\.stage4 \? existing\.stage4/);
+    assert.match(runner, /p\.chapters = \[\.\.\.p\.chapters\.filter\(\(c\) => c\.chapter_number !== chapterNumber\), chapterRecord\]/);
+  });
+
+  it('keeps the Resume count and busy/isRunLocked/BYOK guards in the workspace', () => {
+    const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+    assert.match(workspace, /Resume \$\{resumeState\.chapterNumbers\.length\} chapters/);
+    assert.match(workspace, /disabled=\{!gate2 \|\| busy \|\| isRunLocked \|\| !byok\}/);
+    assert.match(workspace, /controller\.resumeChapters\(\)/);
+  });
 });
