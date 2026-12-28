@@ -8,6 +8,7 @@
 - Smoke selectors now target the shortened `၂။ အကျဉ်း` tab label and assert all three Simple Mode tab labels stay on one line.
 - Fixed the Cancel regression assertion to capture the full JSX handler without truncating at the arrow-function `>` token; the prior run exposed a test-selector defect, not a UI failure.
 - Updated `openHarness()` to assert the mode-specific Generate Idea label; UI Smoke #96 identified three stale Simple Mode selectors, with 9 other tests passing.
+- Aligned the `s1-empty` chapter test with Gate 2 lock-only behavior and moved Copy chapters interaction coverage to the Gate 2-approved fixture; UI Smoke #98 had 11 passing tests and one outdated expectation.
 - Safety boundary preserved by scoped diff: no backend, DB, SQLCipher, KeyVault, Local Mode, storage API, V1 deletion, workflow dispatch, merge, or live E2E changes.
 - Verification for the follow-up HEAD: **PENDING**. No typecheck, unit test, web build, Android build, Safety Guards, CI verify, or UI Smoke result is claimed yet.
 - PR #306 remains OPEN + DRAFT. No merge performed.
