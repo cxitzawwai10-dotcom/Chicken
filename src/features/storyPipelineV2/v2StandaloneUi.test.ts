@@ -56,8 +56,10 @@ test('busy V2 runs expose an accessible active stage/progress label and retain C
 
 test('Simple Mode keeps Cancel active while busy and hides only nonessential developer controls', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
-  const cancel = workspace.match(/<StudioButton[^>]*data-testid="v2-active-cancel"[^>]*>/)?.[0] ?? '';
-  assert.match(cancel, /onClick=\{\(\) => controller\?\.cancel\(\)\}/);
+  const cancelStart = workspace.indexOf('<StudioButton variant="danger" size="sm" data-testid="v2-active-cancel"');
+  const cancelEnd = workspace.indexOf('>Cancel</StudioButton>', cancelStart);
+  const cancel = cancelStart >= 0 && cancelEnd >= 0 ? workspace.slice(cancelStart, cancelEnd + '>Cancel</StudioButton>'.length) : '';
+  assert.equal(cancel.includes('onClick={() => controller?.cancel()}'), true);
   assert.doesNotMatch(cancel, /disabled=/);
   assert.match(workspace, /developerMode \? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်'/);
   assert.match(workspace, /developerMode \? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'/);
