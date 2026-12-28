@@ -114,6 +114,14 @@ test('Simple Mode hides V2 preview and legacy/diagnostic controls without deleti
   assert.equal(workspace.includes('controller.reload()'), true);
 });
 
+test('Copy chapters omits internal scene checkpoints without mutating stored chapter state', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /const chaptersForCopy = chapters\.map\(\(chapter\) => \{/);
+  assert.match(workspace, /const copyChapter = \{ \.\.\.chapter \};/);
+  assert.match(workspace, /delete copyChapter\.stage5SceneCheckpoints;/);
+  assert.match(workspace, /onClick=\{\(\) => copy\(chaptersForCopy\)\}/);
+});
+
 test('Simple Mode preserves copy actions and the two-tap chapter regeneration guard', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
   assert.equal(workspace.includes('onClick={() => copy(pipeline?.stage1 ?? idea)}'), true);

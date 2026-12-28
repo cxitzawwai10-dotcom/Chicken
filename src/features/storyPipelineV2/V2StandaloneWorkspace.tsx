@@ -319,6 +319,11 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   };
   const chapters = [...(pipeline?.chapters ?? [])].sort((a, b) => a.chapter_number - b.chapter_number);
   const shotCount = chapters.reduce((total, chapter) => total + (chapter.shots?.length ?? 0), 0);
+  const chaptersForCopy = chapters.map((chapter) => {
+    const copyChapter = { ...chapter };
+    delete copyChapter.stage5SceneCheckpoints;
+    return copyChapter;
+  });
   const s1ResetItems = [
     ...(pipeline?.stage1ApprovedHash ? ['Gate 1'] : []),
     ...(pipeline?.stage2 || pipeline?.stage2ApprovedHash || pipeline?.standalone_provenance ? ['S2'] : []),
@@ -554,7 +559,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => copy(pipeline?.stage1 ?? idea)}>{developerMode ? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'}</StudioButton>
               <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={!outline} onClick={() => copy(outline)}>{developerMode ? 'Copy S2' : 'အကျဉ်း ကူးမယ်'}</StudioButton>
-              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={chapters.length === 0} onClick={() => copy(chapters)}>Copy chapters</StudioButton>
+              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={chapters.length === 0} onClick={() => copy(chaptersForCopy)}>Copy chapters</StudioButton>
               <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked} onClick={() => controller && void controller.reload()}>Reload checkpoint</StudioButton>
             </div>
           </StudioCard>
