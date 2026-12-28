@@ -330,6 +330,15 @@ const runSingleChapterPipeline: AutoPipelineModule['runSingleChapterPipeline'] =
 
 const LOCAL_STORAGE_KEY = 'cinematic_ai_studio_projects_v1';
 const CHECKPOINT_STORAGE_KEY = 'cinematic_ai_studio_checkpoint_v1';
+const DEVELOPER_MODE_STORAGE_KEY = 'chicken_developer_mode_v1';
+
+function readDeveloperMode(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(DEVELOPER_MODE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 const WORKFLOW_PAGES: Array<{
   id: StudioSection;
@@ -338,55 +347,6 @@ const WORKFLOW_PAGES: Array<{
   shortLabel: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
-  {
-    id: 'new_story',
-    step: '01',
-    label: 'ဇာတ်လမ်းထည့်သွင်းရန်',
-    shortLabel: 'ဇာတ်လမ်း',
-    icon: Sparkles,
-  },
-  {
-    id: 'story_outline',
-    step: '1.5',
-    label: 'Story Outline',
-    shortLabel: 'Outline',
-    icon: ListTree,
-  },
-  {
-    id: 'story_blueprint',
-    step: '1.6',
-    label: 'Story Blueprint',
-    shortLabel: 'Blueprint',
-    icon: Compass,
-  },
-  {
-    id: 'novel_dashboard',
-    step: '02',
-    label: 'ဝတ္ထုဖန်တီးခြင်း',
-    shortLabel: 'ဖန်တီး',
-    icon: Loader2,
-  },
-  {
-    id: 'novel',
-    step: '03',
-    label: 'ဝတ္ထုစစ်ဆေးရန်',
-    shortLabel: 'စစ်ဆေး',
-    icon: BookOpen,
-  },
-  {
-    id: 'cinematic_dashboard',
-    step: '04',
-    label: 'အခန်းရွေးချယ်ရန်',
-    shortLabel: 'အခန်း',
-    icon: Layers,
-  },
-  {
-    id: 'export',
-    step: '05',
-    label: 'နောက်ဆုံးရလဒ်',
-    shortLabel: 'ရလဒ်',
-    icon: Film,
-  },
   {
     id: 'v2_preview',
     step: 'V2',
@@ -397,35 +357,20 @@ const WORKFLOW_PAGES: Array<{
   {
     id: 'v2_studio',
     step: 'V2+',
-    label: 'V2 Studio Entry',
+    label: 'V2 Studio',
     shortLabel: 'V2 Studio',
     icon: Clapperboard,
   },
 ];
-
 function resolveInitialWorkflowSection(): StudioSection {
-  if (typeof window === 'undefined') return 'new_story';
+  if (typeof window === 'undefined') return 'v2_studio';
   const params = new URLSearchParams(window.location.search);
-  const hasExplicit = params.has('section') || /^#\/.+/.test(window.location.hash);
-  if (!hasExplicit) return 'new_story';
+  const hasExplicit = params.has('section') || /^#\\/.+/.test(window.location.hash);
+  if (!hasExplicit) return 'v2_studio';
   const parsed = parseSectionFromLocationSearch(window.location.search, window.location.hash);
-  if (
-    parsed === 'new_story' ||
-    parsed === 'story_outline' ||
-    parsed === 'story_blueprint' ||
-    parsed === 'novel_dashboard' ||
-    parsed === 'novel' ||
-    parsed === 'cinematic_dashboard' ||
-    parsed === 'export' ||
-    parsed === 'project_library' ||
-    parsed === 'settings' ||
-    parsed === 'api_manager' ||
-    parsed === 'v2_preview' ||
-    parsed === 'v2_studio'
-  ) {
-    return parsed;
-  }
-  return 'new_story';
+  if (parsed === 'project_library' || parsed === 'settings' || parsed === 'api_manager') return parsed;
+  if (parsed === 'v2_preview' && readDeveloperMode()) return 'v2_preview';
+  return 'v2_studio';
 }
 
 export default function App() {
@@ -449,6 +394,7 @@ export default function App() {
   const [isUpdateBannerDismissed, setIsUpdateBannerDismissed] = useState(false);
   const [isCheckingForUpdate, setIsCheckingForUpdate] = useState(false);
   const [updateCheckStatus, setUpdateCheckStatus] = useState<string | null>(null);
+  const [developerMode, setDeveloperMode] = useState<boolean>(() => readDeveloperMode());
   const initialSection: StudioSection = resolveInitialWorkflowSection();
   const [projects, setProjects] = useState<NovelProject[]>([]);
   const [activeId, setActiveId] = useState<string>('');
@@ -774,7 +720,12 @@ export default function App() {
   );
 
   const navigateTo = useCallback(
-    (target: StudioSection, opts?: { skipDirtyCheck?: boolean }) => {
+    (requestedTarget: StudioSection, opts?: { skipDirtyCheck?: boolean }) => {
+      const target: StudioSection = requestedTarget === 'project_library' || requestedTarget === 'settings' || requestedTarget === 'api_manager'
+        ? requestedTarget
+        : requestedTarget === 'v2_preview' && developerMode
+        ? 'v2_preview'
+        : 'v2_studio';
       const current = getCurrentSection(navHistoryRef.current);
       if (current === target) {
         setMobileMenuOpen(false);
@@ -799,7 +750,7 @@ export default function App() {
       const nextState = pushNavigationEntry(navHistoryRef.current, target);
       commitNavigation(target, nextState, target === 'dashboard' ? 'replace' : 'push');
     },
-    [commitNavigation]
+    [commitNavigation, developerMode]
   );
 
   const handleWorkspaceTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
@@ -5744,7 +5695,7 @@ const executeNativePipeline = async (
 
         {/* Production Pipeline Navigation (7-Tab Horizontally Scrollable Bottom Bar on Mobile, Sidebar List on Desktop) */}
         <StudioWorkflowNav
-          pages={WORKFLOW_PAGES}
+          pages={WORKFLOW_PAGES.filter((page) => page.id === 'v2_studio' || (developerMode && page.id === 'v2_preview'))}
           activeSection={section}
           project={activeProject}
           p1Complete={p1Complete}
@@ -6030,7 +5981,7 @@ const executeNativePipeline = async (
               </div>
             }
           >
-          {section === 'v2_preview' && (
+          {developerMode && section === 'v2_preview' && (
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
               <StoryPipelineV2Panel
                 onRunStage={handleV2RunStage}
@@ -6041,7 +5992,7 @@ const executeNativePipeline = async (
           )}
           {section === 'v2_studio' && (
             <div className="w-full min-w-0 overflow-x-hidden">
-              <V2StudioShell project={activeProject} onNavigate={navigateTo} onStart={handleStartV2S1S5} onCancel={handleCancelV2S1S5} isRunning={isV2StageRunning} runStatus={v2RunStatus} error={v2RunError} keyRotations={v2KeyRotations} callBudget={v2CallBudget ?? activeProject?.v2Pipeline?.callBudget ?? null} latestCheckpoint={v2LatestCheckpoint} ownerUid={ownerUid ?? ''} byok={ownerUid ? getStudioByokContext(ownerUid) : null} repo={getSharedStorageRepository()} getActiveProjectId={() => activeProjectRef.current?.project.project_id ?? null} onProjectUpdated={(updated) => upsertLocalProject(updated, false)} onRunningChange={(running) => { if (running) { const acquired = v2StudioRunMutexRef.current.tryAcquire(); if (acquired) setIsV2StageRunning(true); return acquired; } v2StudioRunMutexRef.current.release(); setIsV2StageRunning(false); }} />
+              <V2StudioShell developerMode={developerMode} project={activeProject} onNavigate={navigateTo} onStart={handleStartV2S1S5} onCancel={handleCancelV2S1S5} isRunning={isV2StageRunning} runStatus={v2RunStatus} error={v2RunError} keyRotations={v2KeyRotations} callBudget={v2CallBudget ?? activeProject?.v2Pipeline?.callBudget ?? null} latestCheckpoint={v2LatestCheckpoint} ownerUid={ownerUid ?? ''} byok={ownerUid ? getStudioByokContext(ownerUid) : null} repo={getSharedStorageRepository()} getActiveProjectId={() => activeProjectRef.current?.project.project_id ?? null} onProjectUpdated={(updated) => upsertLocalProject(updated, false)} onRunningChange={(running) => { if (running) { const acquired = v2StudioRunMutexRef.current.tryAcquire(); if (acquired) setIsV2StageRunning(true); return acquired; } v2StudioRunMutexRef.current.release(); setIsV2StageRunning(false); }} />
             </div>
           )}
           {/* PAGE 01 — STORY INPUT */}
@@ -6252,6 +6203,12 @@ const executeNativePipeline = async (
 
           {section === 'settings' && (
             <ProjectSettingsPanel
+              developerMode={developerMode}
+              onDeveloperModeChange={(enabled) => {
+                try { window.localStorage.setItem(DEVELOPER_MODE_STORAGE_KEY, String(enabled)); } catch { /* Keep the in-memory preference for this session. */ }
+                setDeveloperMode(enabled);
+                if (!enabled && section === 'v2_preview') navigateTo('v2_studio', { skipDirtyCheck: true });
+              }}
               project={activeProject}
               isBusy={isBusy}
               onUpdateProject={(patch, wsId) =>
