@@ -82,6 +82,7 @@ test('Simple Mode hides V2 preview and legacy/diagnostic controls without deleti
   const shell = readFileSync(new URL('./V2StudioShell.tsx', import.meta.url), 'utf8');
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
   assert.equal(app.includes("developerMode && section === 'v2_preview'"), true);
+  assert.equal(app.includes("if (!developerMode && section === 'v2_preview')"), true);
   assert.equal(shell.includes('{developerMode && <div'), true);
   assert.equal(workspace.includes("{developerMode && <p className=\"text-xs text-slate-400\">"), true);
   assert.equal(workspace.includes("{developerMode && activeTab === 'info' && ("), true);
