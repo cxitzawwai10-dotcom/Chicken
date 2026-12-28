@@ -778,6 +778,19 @@ export default function App() {
     }
   }, [developerMode, section, navigateTo]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hasExplicit = new URLSearchParams(window.location.search).has('section') || /^#\\/.+/.test(window.location.hash);
+    if (!hasExplicit) return;
+    const parsed = parseSectionFromLocationSearch(window.location.search, window.location.hash);
+    const isUtility = parsed === 'project_library' || parsed === 'settings' || parsed === 'api_manager';
+    const allowedPreview = parsed === 'v2_preview' && developerMode;
+    if (!isUtility && !allowedPreview && parsed !== 'v2_studio') {
+      const nextUrl = buildUrlForSection(window.location.href, 'v2_studio');
+      window.history.replaceState({ section: 'v2_studio' }, '', nextUrl);
+    }
+  }, []);
+
   const handleWorkspaceTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
     if (e.touches.length !== 1 || shouldIgnoreSwipeTarget(e.target)) {
       swipeGestureRef.current.active = false;
