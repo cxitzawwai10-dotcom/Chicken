@@ -113,7 +113,7 @@ jobs:
             exit 1
           fi
 
-      - name: Run App-shell and V2 UI smoke at 360x800
+      - name: Run V1 UI video tour at 360x800
         shell: bash
         run: |
           set -euo pipefail
@@ -135,14 +135,14 @@ jobs:
             exit 1
           fi
 
-          bunx playwright test tests/ui-smoke/v2-ui-smoke.spec.ts --browser=chromium --workers=1 --reporter=line
+          bunx playwright test tests/ui-smoke/v1-ui-video.spec.ts --browser=chromium --workers=1 --reporter=line
 
       - name: Upload key-state 360x800 PNG screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-v2-ui-smoke-png-${{ github.run_number }}
-          path: test-results/v2-ui-smoke/*.png
+          name: app-v1-ui-video-png-${{ github.run_number }}
+          path: test-results/v1-ui-video/*.png
           if-no-files-found: error
           retention-days: 7
 
@@ -150,7 +150,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.record_video == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: app-v2-ui-smoke-video-${{ github.run_number }}
+          name: app-v1-ui-video-${{ github.run_number }}
           path: test-results/**/*.webm
           if-no-files-found: error
           retention-days: 7
@@ -303,7 +303,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: app-v2-ui-smoke-failure-debug-${{ github.run_number }}
+          name: app-v1-ui-video-failure-debug-${{ github.run_number }}
           path: |
             test-results/**/*.zip
             test-results/**/*.webm
