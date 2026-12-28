@@ -152,10 +152,10 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         {developerMode && <p className="text-xs text-slate-400">S1 → Gate 1 → S2 → Gate 2 → Chapter-by-chapter S3–S5</p>}
       </header>
 
-      <nav role="tablist" aria-label={developerMode ? "V2 stage tabs" : "ဇာတ်လမ်းအဆင့်များ"} data-testid="v2-stage-tabs" className="grid grid-cols-4 gap-1">
+      <nav role="tablist" aria-label={developerMode ? "V2 stage tabs" : "ဇာတ်လမ်းအဆင့်များ"} data-testid="v2-stage-tabs" className={`grid ${developerMode ? "grid-cols-4" : "grid-cols-3"} gap-1`}>
         {([
           { id: 's1', label: developerMode ? 'S1' : '၁။ စိတ်ကူး' },
-          { id: 's2', label: developerMode ? 'S2' : '၂။ ဇာတ်လမ်းအကျဉ်း' },
+          { id: 's2', label: developerMode ? 'S2' : '၂။ အကျဉ်း' },
           { id: 'chapters', label: developerMode ? 'Chapters' : '၃။ အခန်းများ' },
           ...(developerMode ? [{ id: 'info' as const, label: 'Info' }] : []),
         ] as const).map(({ id, label }) => (
@@ -167,7 +167,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
             aria-controls={`v2-tab-panel-${id}`}
             data-testid={`v2-tab-${id}`}
             onClick={() => changeTab(id)}
-            className={`min-w-0 rounded-lg border px-1 py-2 text-[11px] font-semibold transition-colors ${activeTab === id ? 'border-amber-300 bg-amber-300/10 text-amber-200' : 'border-white/15 bg-slate-950/60 text-slate-300 hover:border-amber-300/50'}`}
+            className={`min-w-0 whitespace-nowrap rounded-lg border px-1 py-2 text-[11px] font-semibold transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#130C08] ${activeTab === id ? 'border-amber-300 bg-amber-300/10 text-amber-200' : 'border-white/15 bg-slate-950/60 text-slate-300 hover:border-amber-300/50'}`}
           >
             {label}
           </button>
@@ -193,9 +193,9 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               {developerMode && <StudioStatusBadge tone={gate1 ? 'success' : 'warning'} label={gate1 ? 'GATE 1 APPROVED' : 'DRAFT · GATE 1 PENDING'} />}
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S1 · Generate Idea', () => controller.runStage1({ targetChapters, userHint }))}>Generate Idea with AI</StudioButton>
+              <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S1 · Generate Idea', () => controller.runStage1({ targetChapters, userHint }))}>{developerMode ? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်'}</StudioButton>
               <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run('Approving Gate 1', () => controller.approveStage1())}>{developerMode ? 'Gate 1 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
-              <StudioButton size="sm" variant="ghost" onClick={() => copy(pipeline?.stage1 ?? idea)}>Copy S1</StudioButton>
+              <StudioButton size="sm" variant="ghost" onClick={() => copy(pipeline?.stage1 ?? idea)}>{developerMode ? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'}</StudioButton>
             </div>
             <label className="block space-y-1 text-xs text-slate-300">{developerMode ? 'Optional AI S1 hint' : 'အကြံပြုချက် (မဖြည့်လည်းရ)'}
               <textarea value={userHint} disabled={busy || isRunLocked} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
@@ -254,7 +254,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 <StudioButton className="w-full sm:w-auto" disabled={busy || isRunLocked || !byok} onClick={() => controller && void run('Running S2 · Generate / Regen', () => controller.runStage2({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</StudioButton>
                 <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 2', () => controller.approveStage2())}>{developerMode ? 'Gate 2 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
-                <StudioButton size="sm" variant="ghost" onClick={() => copy(outline ?? {})}>Copy S2</StudioButton>
+                <StudioButton size="sm" variant="ghost" onClick={() => copy(outline ?? {})}>{developerMode ? 'Copy S2' : 'အကျဉ်း ကူးမယ်'}</StudioButton>
               </div>
               {outline && <div className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3 text-xs text-slate-300">
                 <p><strong className="text-white">Ending:</strong> {outline.ending_direction || '—'}</p>
@@ -270,14 +270,14 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
       {activeTab === 'chapters' && (
         <div id="v2-tab-panel-chapters" role="tabpanel" data-testid="v2-tab-panel-chapters" className="min-w-0 space-y-2">
           {!gate2 && <div role="note" data-testid="v2-lock-notice-chapters" className="flex flex-col gap-2 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-xs text-amber-100 sm:flex-row sm:items-center sm:justify-between">
-            <p>{developerMode ? 'Chapters are read-only until Gate 2 is approved. Saved checkpoints and generated chapters remain visible.' : 'အဆင့် ၂ အရင်အတည်ပြုပါ'}</p>
+            <p>{developerMode ? 'Chapters are read-only until Gate 2 is approved. Saved checkpoints and generated chapters remain visible.' : 'အဆင့် ၂ အရင် အတည်ပြုပါ'}</p>
             <StudioButton size="sm" variant="outline" onClick={() => changeTab(gate1 ? 's2' : 's1')}>{developerMode ? 'Go to ' + (gate1 ? 'S2' : 'S1') : 'ပြန်သွားမယ်'}</StudioButton>
           </div>}
-          <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
+          {(gate2 || developerMode) && <StudioCard as="section" className="min-w-0 space-y-3 p-3" variant="surface">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-white">{developerMode ? 'Chapters · S3 → S4 → S5' : '၃။ အခန်းများ'}</h2>
           {developerMode && <StudioStatusBadge tone={gate2 ? 'success' : 'error'} label={gate2 ? 'GATE 2 UNLOCKED' : !gate1 ? 'GATE 1 REQUIRED' : 'GATE 2 REQUIRED'} />}
-          <StudioButton size="sm" variant="ghost" onClick={() => copy(chapters)}>Copy chapters</StudioButton>
+          <StudioButton size="sm" variant="ghost" onClick={() => copy(chapters)}>{developerMode ? 'Copy chapters' : 'အခန်းအားလုံး ကူးမယ်'}</StudioButton>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? getChapterActionLabel(gate2, nextChapter) : 'အခန်းဖန်တီးမယ်'}</StudioButton>
@@ -312,13 +312,13 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 {(['box1FirstFrame', 'box2LastFrame', 'box3CompleteMotionAndCinematic'] as const).map((key, boxIndex) => <div key={key} className="min-w-0">
                   <p className="font-medium text-amber-200">{developerMode ? 'Box ' + (boxIndex + 1) : 'အကွက် ' + (boxIndex + 1)}</p>
                   <p className="break-words whitespace-pre-wrap">{String(boxes?.[key] ?? '—')}</p>
-                  <StudioButton size="sm" variant="ghost" onClick={() => copy(boxes?.[key] ?? '')}>Copy Box {boxIndex + 1}</StudioButton>
+                  <StudioButton size="sm" variant="ghost" onClick={() => copy(boxes?.[key] ?? '')}>{developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + ['၁', '၂', '၃'][boxIndex] + ' ကူးမယ်'}</StudioButton>
                 </div>)}
               </div>;
             })}
           </article>;
         })}
-          </StudioCard>
+          </StudioCard>}
         </div>
       )}
 
@@ -327,8 +327,8 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           <StudioCard variant="surface" className="min-w-0 space-y-3 p-3">
             <h2 className="font-semibold text-white">Info & tools</h2>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => copy(pipeline?.stage1 ?? idea)}>Copy S1</StudioButton>
-              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={!outline} onClick={() => copy(outline)}>Copy S2</StudioButton>
+              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => copy(pipeline?.stage1 ?? idea)}>{developerMode ? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'}</StudioButton>
+              <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={!outline} onClick={() => copy(outline)}>{developerMode ? 'Copy S2' : 'အကျဉ်း ကူးမယ်'}</StudioButton>
               <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={chapters.length === 0} onClick={() => copy(chapters)}>Copy chapters</StudioButton>
               <StudioButton size="sm" variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked} onClick={() => controller && void controller.reload()}>Reload checkpoint</StudioButton>
             </div>
