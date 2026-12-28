@@ -631,7 +631,8 @@ export function validateStage5SceneCheckpoint(
   if (!isRecord(value) || value.scene_id !== context.scene.sceneId || value.scene_index !== context.sceneIndex) return null;
   if (value.visual_lock_block !== context.scene.visual_lock_block) return null;
   if (typeof value.scene_end_state !== 'string' || !value.scene_end_state.trim()) return null;
-  if (!Array.isArray(value.shots) || value.shots.length === 0) return null;
+  const storedShots = value.shots;
+  if (!Array.isArray(storedShots) || storedShots.length === 0) return null;
   if (!Array.isArray(value.warnings) || !value.warnings.every((item) => typeof item === 'string')) return null;
   if (!Array.isArray(value.normalizationEvents) || !value.normalizationEvents.every((event) =>
     isRecord(event) && typeof event.sceneId === 'string' && typeof event.shotId === 'string' &&
@@ -641,16 +642,16 @@ export function validateStage5SceneCheckpoint(
     typeof event.reason === 'string')) return null;
 
   const result = validateStage5SceneJson(
-    JSON.stringify({ shots: value.shots }),
+    JSON.stringify({ shots: storedShots }),
     {
       scene: context.scene,
       previousSceneEndState: context.previousSceneEndState,
       firstShotNumber: context.firstShotNumber,
     },
   );
-  if (!result.success || result.warnings.length !== 0 || result.shots.length !== value.shots.length) return null;
+  if (!result.success || result.warnings.length !== 0 || result.shots.length !== storedShots.length) return null;
   if (result.shots.some((shot, index) => {
-    const stored = value.shots[index];
+    const stored = storedShots[index];
     return !isRecord(stored) || stored.shotId !== shot.shotId;
   })) return null;
 

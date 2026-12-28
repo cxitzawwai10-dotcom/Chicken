@@ -165,7 +165,7 @@ test('S5 saves Scene 1, resumes at failed Scene 2, and rebuilds the same full ou
  assert.match(retryPrompts[0], /Previous scene ending state[^\\n]*First scene ending/);
  assert.match(retryPrompts[0], /Start sequential shot IDs at SH02/);
  const resumed = x.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
- assert.deepEqual((resumed.stage5 as Stage5ChapterShots).shots.map(shot => shot.shotId), ['SH01', 'SH02']);
+ assert.deepEqual((resumed.stage5 as unknown as Stage5ChapterShots).shots.map(shot => shot.shotId), ['SH01', 'SH02']);
  assert.deepEqual(resumed.shots.map(shot => shot.shot_number), [1, 2]);
  assert.deepEqual(resumed.completedSceneIds, ['S01', 'S02']);
  assert.equal(x.project().v2Pipeline!.callBudget?.used ?? 0, 0);
