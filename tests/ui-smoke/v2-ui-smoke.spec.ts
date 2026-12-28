@@ -267,6 +267,9 @@ test('Simple Mode — Gate 2 pending shows only the approval lock card', async (
 test('Simple Mode — approved chapter Three-Box copy labels are Burmese', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete', false);
   await page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' })).toBeVisible();
+  await page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' }).click();
+  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
   for (const label of ['အကွက် ၁ ကူးမယ်', 'အကွက် ၂ ကူးမယ်', 'အကွက် ၃ ကူးမယ်']) {
     await expect(page.getByRole('button', { name: label })).toBeVisible();
   }
@@ -352,9 +355,8 @@ test('Simple Mode — V2-only launch, Burmese workspace, collapsed S1, blocked S
   await expect(page.getByRole('button', { name: 'Generate / Regen S2' })).toHaveCount(0);
 
   await page.getByRole('tab', { name: '၃။ အခန်းများ' }).click();
-  await expect(page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' })).toBeVisible();
-  await page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' }).click();
-  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await expect(page.getByTestId('v2-lock-notice-chapters')).toContainText('အဆင့် ၂ အရင် အတည်ပြုပါ');
+  await expect(page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' })).toHaveCount(0);
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
