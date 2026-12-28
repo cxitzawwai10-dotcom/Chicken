@@ -200,7 +200,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
             <label className="block space-y-1 text-xs text-slate-300">{developerMode ? 'Optional AI S1 hint' : 'အကြံပြုချက် (မဖြည့်လည်းရ)'}
               <textarea value={userHint} disabled={busy || isRunLocked} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
             </label>
-            <details className="rounded-lg border border-white/10 p-3">
+            <details open={developerMode} className="rounded-lg border border-white/10 p-3">
               <summary className="cursor-pointer text-sm font-medium text-amber-200">{developerMode ? 'Manual six-field idea form' : 'ကိုယ်တိုင်ဖြည့်မယ်'}</summary>
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {fields.map(({ key, label }) => (
