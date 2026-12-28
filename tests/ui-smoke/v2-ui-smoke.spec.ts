@@ -46,7 +46,7 @@ async function openHarness(page: Page, state: string, developerMode = true): Pro
   });
   await expect(page.locator('html')).toHaveAttribute('data-ui-smoke-ready', 'true');
   await expect(page.getByTestId('v2-standalone-workspace')).toBeVisible();
-  if (state !== 's3-complete') await expect(page.getByRole('button', { name: 'Generate Idea with AI' })).toBeDisabled();
+  if (state !== 's3-complete') await expect(page.getByRole('button', { name: developerMode ? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်' })).toBeDisabled();
   return externalRequests;
 }
 
