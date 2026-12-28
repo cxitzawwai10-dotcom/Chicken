@@ -244,6 +244,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
   let stage3Digest = '';
   let stage4Digest = '';
   let stage5CompletionUpdatedAt: string | null = null;
+  let sceneCheckpoints: V2PipelineStage5SceneCheckpointRecord[] = [];
   let chapterRecord: V2PipelineChapterRecord | null = null;
 
   const requireOwnedStage5Chapter = async (): Promise<{ project: NovelProject; pipeline: V2PipelineRecord; chapter: V2PipelineChapterRecord }> => {
@@ -308,7 +309,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
     abortIfNeeded(o.signal);
     const canReuseSceneCheckpoints = !d.stage5 && reuse && !!existing?.stage3 && !!existing?.stage4 &&
       Array.isArray(existing.stage5SceneCheckpoints);
-    let sceneCheckpoints: V2PipelineStage5SceneCheckpointRecord[] = canReuseSceneCheckpoints
+    sceneCheckpoints = canReuseSceneCheckpoints
       ? structuredClone(existing!.stage5SceneCheckpoints!)
       : [];
     chapterRecord = {

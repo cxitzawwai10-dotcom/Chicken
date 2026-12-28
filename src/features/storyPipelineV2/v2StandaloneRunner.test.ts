@@ -234,12 +234,12 @@ test('resume preserves multi-shot scene output, warnings, normalization and retr
  await gates(freshCase, freshDeps);
  await runV2StandaloneChapter(freshCase.options, 1, {}, freshDeps);
  const fresh = freshCase.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
- assert.equal((resumed.stage5 as Stage5ChapterShots).shots.length, 3);
+ assert.equal((resumed.stage5 as unknown as Stage5ChapterShots).shots.length, 3);
  assert.deepEqual(resumed.stage5, fresh.stage5, 'raw stage5 including warnings and telemetry must match a fresh run');
  assert.deepEqual(resumed.shots, fresh.shots, 'persisted shots / Three-Box output must match a fresh run');
- assert.equal((resumed.stage5 as Stage5ChapterShots).warnings.length, 2);
- assert.equal((resumed.stage5 as Stage5ChapterShots).normalizationEvents.length, 1);
- assert.equal((resumed.stage5 as Stage5ChapterShots).retryEvents.length, 1);
+ assert.equal((resumed.stage5 as unknown as Stage5ChapterShots).warnings.length, 2);
+ assert.equal((resumed.stage5 as unknown as Stage5ChapterShots).normalizationEvents.length, 1);
+ assert.equal((resumed.stage5 as unknown as Stage5ChapterShots).retryEvents.length, 1);
  assert.equal(resumed.stage5SceneCheckpoints, undefined);
 });
 
