@@ -1,5 +1,5 @@
 import { mkdir, stat } from 'node:fs/promises';
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Route } from '@playwright/test';
 
 const baseUrl = 'http://127.0.0.1:4173';
 const screenshotDir = 'test-results/v1-ui-video';
@@ -14,7 +14,7 @@ test.use({
   video: process.env.UI_SMOKE_RECORD_VIDEO === 'true' ? 'on' : 'retain-on-failure',
 });
 
-test.afterEach(async ({ page }, testInfo) => {
+test.afterEach(async ({ page }) => {
   if (process.env.UI_SMOKE_RECORD_VIDEO !== 'true') return;
   const video = page.video();
   if (!video) throw new Error('Playwright video recording was not created.');
@@ -49,6 +49,8 @@ test('V1 UI tour — one continuous 360x800 recording, mock data only', async ({
     if (screen === '03') await expect(page.getByTestId('full-novel-review-view')).toBeVisible();
     if (screen === '05') {
       await expect(page.getByTestId('flow-export-workspace')).toBeVisible();
+      await page.getByTestId('view-final-output-btn').click();
+      await expect(page.getByTestId('final-output-full-viewer')).toBeVisible();
       const shotToggle = page.locator('[data-testid^="toggle-shot-"]').first();
       await expect(shotToggle).toBeVisible();
       await shotToggle.click();
