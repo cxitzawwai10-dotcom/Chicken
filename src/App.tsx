@@ -365,7 +365,7 @@ const WORKFLOW_PAGES: Array<{
 function resolveInitialWorkflowSection(): StudioSection {
   if (typeof window === 'undefined') return 'v2_studio';
   const params = new URLSearchParams(window.location.search);
-  const hasExplicit = params.has('section') || /^#\\/.+/.test(window.location.hash);
+  const hasExplicit = params.has('section') || /^#\/.+/.test(window.location.hash);
   if (!hasExplicit) return 'v2_studio';
   const parsed = parseSectionFromLocationSearch(window.location.search, window.location.hash);
   if (parsed === 'project_library' || parsed === 'settings' || parsed === 'api_manager') return parsed;
