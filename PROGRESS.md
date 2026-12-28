@@ -1,6 +1,6 @@
 # V2-only Simple UI — PR #306
 
-## V2 standalone reset confirmations and duplicate-run guard — Draft PR pending
+## V2 standalone reset confirmations and duplicate-run guard — PR #307 OPEN + DRAFT
 
 - Branch: `fix/v2-safety-guards`; base: `main` at `95480150ec51ef4cf9a496f4bde68724bb11e0eb`.
 - `V2StandaloneWorkspace.tsx`: S1 AI/manual reset confirmation lists Gate 1, S2, and exact chapter count; S2 regeneration lists exact chapter/shot counts; empty reset sets bypass the modal; visual-style change with existing chapters shows the required Burmese note.
@@ -9,7 +9,8 @@
 - `repo` stability: `App.tsx` passes `getSharedStorageRepository()` directly, but `src/core/storage/index.ts:59–65` returns a cached shared repository unless the storage backend changes; no memoization change was needed.
 - Local sandbox verification: targeted controller tests **10/10 PASS**; `bun run lint` (TypeScript) **PASS**; `bun run build` **PASS**. Build emitted existing chunk-size and ineffective dynamic-import warnings.
 - GitHub CI is intentionally skipped (`[skip ci]`) to avoid triggering the `pull_request` workflow's deterministic `orchestrator-smoke` E2E step. That smoke uses zero AI calls but still executes the V2 orchestrator; it was not run. No live AI, E2E, or merge was performed.
-- **Next:** Open the Draft PR, replace this pending tracker label with its PR number, and inspect final diff/check status without running E2E.
+- **PR:** [#307](https://github.com/cxitzawwai10-dotcom/Chicken/pull/307) — OPEN + DRAFT; no merge.
+- **Next:** Review final diff and retain OPEN + DRAFT; do not merge or run E2E/workflow dispatch.
 
 ---
 
