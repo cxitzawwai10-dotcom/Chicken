@@ -5,8 +5,9 @@
 - Developer Mode preference key: `chicken_developer_mode_v1`; default is false. No API key, Local Mode owner, auth, SQLCipher, IndexedDB, or storage repository code is changed.
 - Legacy V1 UI and shared engine files remain on disk. No delete operations.
 - Regression coverage updated in `src/features/storyPipelineV2/v2StandaloneUi.test.ts` and `tests/ui-smoke/v2-ui-smoke.spec.ts`; the smoke harness supports explicit Simple/Developer Mode fixtures.
-- **Status:** Draft PR preparation; typecheck, unit tests, web build, Android CI, PR Safety Guards, and UI Smoke are pending GitHub CI for the submitted head. No live E2E, live AI generation, or workflow dispatch.
-- **Next:** verify final-head CI, test counts, mobile screenshots, and utility navigation; keep the PR OPEN + DRAFT and do not merge.
+- **PR #306:** https://github.com/cxitzawwai10-dotcom/Chicken/pull/306 — OPEN + DRAFT; branch `feat/v2-only-simple-ui`.
+- **Status:** Implementation submitted. Sensitive-Area PR Alert completed successfully; PR Safety Guards and App + V2 UI Smoke are running; CI verify/android-build results are pending. No live E2E, live AI generation, or workflow dispatch.
+- **Next:** verify CI #2415, PR Safety Guards #959, and App + V2 UI Smoke #63 on the final PR HEAD; retain OPEN + DRAFT and do not merge.
 
 ---
 
