@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createEmptyProject } from '../../src/core/studioEngine';
 import type { NovelProject } from '../../src/core/types';
+import { LocalSessionProvider } from '../../src/contexts/LocalSessionContext';
+import '../../src/index.css';
 import { StoryInputPanel } from '../../src/components/StoryInputPanel';
 import { NovelOutlinePanel } from '../../src/components/NovelOutlinePanel';
 import { StoryBlueprintPanel } from '../../src/components/StoryBlueprintPanel';
@@ -118,4 +120,4 @@ function Harness() {
     <section data-testid="v1-video-active-screen" data-screen={screen}>{view}</section>
   </main>;
 }
-createRoot(document.getElementById('root')!).render(<Harness />);
+createRoot(document.getElementById('root')!).render(<LocalSessionProvider><Harness /></LocalSessionProvider>);
