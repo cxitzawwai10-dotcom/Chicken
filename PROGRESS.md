@@ -1,3 +1,15 @@
+# V2-only Simple UI — PR preparation
+
+- Branch: `feat/v2-only-simple-ui`; base: `main` at `a20fbd8f52108499fe5ea45cdd3f4bfef0b77734` (post-PR #305).
+- Scope: make V2 Studio the default launch, redirect legacy UI routes to V2 Studio, retain Library / Settings / API Manager utilities, add a local-only Developer Mode preference, and simplify Burmese V2 labels.
+- Developer Mode preference key: `chicken_developer_mode_v1`; default is false. No API key, Local Mode owner, auth, SQLCipher, IndexedDB, or storage repository code is changed.
+- Legacy V1 UI and shared engine files remain on disk. No delete operations.
+- Regression coverage updated in `src/features/storyPipelineV2/v2StandaloneUi.test.ts` and `tests/ui-smoke/v2-ui-smoke.spec.ts`; the smoke harness supports explicit Simple/Developer Mode fixtures.
+- **Status:** Draft PR preparation; typecheck, unit tests, web build, Android CI, PR Safety Guards, and UI Smoke are pending GitHub CI for the submitted head. No live E2E, live AI generation, or workflow dispatch.
+- **Next:** verify final-head CI, test counts, mobile screenshots, and utility navigation; keep the PR OPEN + DRAFT and do not merge.
+
+---
+
 ## PR #304 — V2 UI Complete + Smoke — OPEN + DRAFT
 
 - Base: `main` at `83273354b23f66dcf64a9ff6eee444922478c8ff` (post-PR #303).
