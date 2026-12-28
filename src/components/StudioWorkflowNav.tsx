@@ -128,7 +128,7 @@ export const StudioWorkflowNav: React.FC<StudioWorkflowNavProps> = ({
     <nav
       aria-label="Studio Workflow Navigation"
       data-testid="workflow-5page-nav"
-      className="fixed bottom-0 inset-x-0 z-30 pb-[env(safe-area-inset-bottom,0px)] lg:static lg:z-20 lg:flex-1 lg:overflow-y-auto border-t lg:border-t-0 border-white/[0.08] bg-[#150D09]/95 lg:bg-transparent lg:px-3 lg:py-3.5 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] lg:shadow-none"
+      className={`${pages.length <= 1 ? "hidden lg:block " : ""}fixed bottom-0 inset-x-0 z-30 pb-[env(safe-area-inset-bottom,0px)] lg:static lg:z-20 lg:flex-1 lg:overflow-y-auto border-t lg:border-t-0 border-white/[0.08] bg-[#150D09]/95 lg:bg-transparent lg:px-3 lg:py-3.5 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] lg:shadow-none`}
     >
       <div className="relative lg:contents">
         {scrollEdges.canScrollLeft && (
