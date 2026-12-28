@@ -50,6 +50,17 @@ async function openHarness(page: Page, state: string, developerMode = true): Pro
   return externalRequests;
 }
 
+async function confirmManualS1Reset(page: Page): Promise<void> {
+  const modal = page.getByTestId('v2-reset-confirmation-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText('Confirm S1 reset');
+  await expect(modal).toContainText('S1 ကို ကိုယ်တိုင်သိမ်းပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။');
+  await expect(modal).toContainText('Gate 1');
+  await expect(modal).toContainText('1 chapters');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(modal).toBeHidden();
+}
+
 async function assertMobileLayout(page: Page): Promise<void> {
   const metrics = await page.evaluate(() => ({
     viewportWidth: document.documentElement.clientWidth,
@@ -226,6 +237,7 @@ test('Completed Ch1 — expanded S3/S4/S5, Three-Box copy, Run Ch2, Regen warnin
 test('Busy V2 run — stage progress visible, Cancel active, Legacy toggle locked', async ({ page }) => {
   const externalRequests = await openHarness(page, 'busy');
   await page.getByRole('button', { name: 'Save Manual Idea · 0 AI Calls' }).click();
+  await confirmManualS1Reset(page);
   const progress = page.getByTestId('v2-active-progress');
   await expect(progress).toContainText('Running S1 · Manual save');
   await expect(page.getByTestId('v2-active-cancel')).toBeVisible();
@@ -241,6 +253,7 @@ test('Simple Mode busy run — Cancel remains visible, enabled, and cancels the 
   const externalRequests = await openHarness(page, 'busy', false);
   await page.getByText('ကိုယ်တိုင်ဖြည့်မယ်').click();
   await page.getByRole('button', { name: 'ကိုယ်တိုင်သိမ်းမယ်' }).click();
+  await confirmManualS1Reset(page);
   const progress = page.getByTestId('v2-active-progress');
   await expect(progress).toContainText('လုပ်ဆောင်နေသည်');
   const cancel = page.getByTestId('v2-active-cancel');
