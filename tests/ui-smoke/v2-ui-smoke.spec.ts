@@ -403,6 +403,7 @@ async function openProfileUtility(page: Page, buttonLabel: string): Promise<void
 
 test('Full App shell — Simple Mode utilities remain reachable; Developer Mode reveals diagnostics', async ({ page }) => {
   const diagnostics = await openAppShell(page);
+  await expect.poll(() => new URL(page.url()).searchParams.get('section')).toBe('v2_studio');
   const workspace = page.getByTestId('v2-standalone-workspace');
 
   await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး' })).toBeVisible();
