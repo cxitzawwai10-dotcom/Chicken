@@ -20,10 +20,11 @@ const makeController = (
   operations: ConstructorParameters<typeof V2StandaloneController>[0]['operations'],
   onProjectUpdated = (_project: NovelProject) => undefined,
   runnerDependencies?: V2StandaloneRunnerDependencies,
+  onRunningChange?: (running: boolean) => boolean | void,
 ) => {
   const repo = { getProject: async () => makeProject() } as unknown as StorageRepository;
   const byok = {} as StudioByokContext;
-  return new V2StandaloneController({ ownerUid: 'owner', projectId: 'project-A', repo, byok, getActiveProjectId, onProjectUpdated, operations, runnerDependencies });
+  return new V2StandaloneController({ ownerUid: 'owner', projectId: 'project-A', repo, byok, getActiveProjectId, onProjectUpdated, operations, runnerDependencies, onRunningChange });
 };
 
 describe('V2StandaloneController', () => {
@@ -94,6 +95,55 @@ describe('V2StandaloneController', () => {
     assert.equal(mutex.tryAcquire(), true);
   });
 
+  it('does not cancel the active run when a second stage starts', async () => {
+    let signal: AbortSignal | undefined;
+    let resolveFirst: ((project: NovelProject) => void) | undefined;
+    const mutex = createV2StudioRunMutex();
+    const controller = makeController(
+      () => 'project-A',
+      {
+        runStage1: async (options) => new Promise<NovelProject>((resolve) => {
+          signal = options.signal;
+          resolveFirst = resolve;
+        }),
+      },
+      undefined,
+      undefined,
+      (running) => {
+        if (running) return mutex.tryAcquire();
+        mutex.release();
+        return true;
+      },
+    );
+    const first = controller.runStage1({ userHint: 'keep running' });
+    const second = controller.runStage2({ targetChapters: 3, visualStyleId: 'realistic_film' });
+    await assert.rejects(second, /Another V2 generation is already running\\./);
+    assert.equal(signal?.aborted, false);
+    assert.equal(mutex.isLocked(), true);
+    resolveFirst?.(makeProject());
+    await first;
+    assert.equal(mutex.isLocked(), false);
+  });
+
+  it('releases the shared run mutex when a stage throws', async () => {
+    const mutex = createV2StudioRunMutex();
+    const controller = makeController(
+      () => 'project-A',
+      { runStage1: async () => { throw new Error('planned stage failure'); } },
+      undefined,
+      undefined,
+      (running) => {
+        if (running) return mutex.tryAcquire();
+        mutex.release();
+        return true;
+      },
+    );
+    await assert.rejects(controller.runStage1({ userHint: 'throw' }), /planned stage failure/);
+    assert.equal(mutex.isLocked(), false);
+    assert.equal(mutex.tryAcquire(), true);
+    mutex.release();
+  });
+
   it('aborts and prevents stale checkpoint writes after project switch A → B → A', async () => {
     let active = 'project-A';
     let writeAfterCancel: (() => Promise<void>) | undefined;
@@ -127,6 +177,7 @@ describe('V2StandaloneController', () => {
 
   it('cancels an in-flight stage without deleting the saved checkpoint', async () => {
     let signal: AbortSignal | undefined;
+    const mutex = createV2StudioRunMutex();
     const controller = makeController(() => 'project-A', {
       runStage1: async (options) => new Promise<NovelProject>((_resolve, reject) => {
         signal = options.signal;
@@ -136,10 +187,16 @@ describe('V2StandaloneController', () => {
           reject(error);
         });
       }),
+    }, undefined, undefined, (running) => {
+      if (running) return mutex.tryAcquire();
+      mutex.release();
+      return true;
     });
     const pending = controller.runStage1({ userHint: 'cancel me' });
+    assert.equal(mutex.isLocked(), true);
     controller.cancel();
-    await assert.rejects(pending, { name: 'AbortError' });
     assert.equal(signal?.aborted, true);
+    assert.equal(mutex.isLocked(), false);
+    await assert.rejects(pending, { name: 'AbortError' });
   });
 });
