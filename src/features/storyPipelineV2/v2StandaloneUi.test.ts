@@ -61,3 +61,40 @@ test('key rotation UI pairs allowlisted Key N labels with Rotation #N and never 
   assert.equal(workspace.includes('SECRET_KEY_ID'), false);
   assert.equal(workspace.includes('RAW_API_KEY'), false);
 });
+
+test('Simple Mode defaults to V2 Studio and keeps only V2 workflow navigation', () => {
+  const app = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const pages = app.slice(app.indexOf('const WORKFLOW_PAGES:'), app.indexOf('function resolveInitialWorkflowSection'));
+  assert.equal(pages.includes("id: 'new_story'"), false);
+  assert.equal(pages.includes("id: 'story_outline'"), false);
+  assert.equal(pages.includes("id: 'story_blueprint'"), false);
+  assert.equal(pages.includes("id: 'novel_dashboard'"), false);
+  assert.equal(pages.includes("id: 'novel'"), false);
+  assert.equal(pages.includes("id: 'cinematic_dashboard'"), false);
+  assert.equal(pages.includes("id: 'export'"), false);
+  assert.equal(pages.includes("id: 'v2_studio'"), true);
+  assert.equal(app.includes("if (!hasExplicit) return 'v2_studio';"), true);
+  assert.equal(app.includes("const DEVELOPER_MODE_STORAGE_KEY = 'chicken_developer_mode_v1';"), true);
+});
+
+test('Simple Mode hides V2 preview and legacy/diagnostic controls without deleting their modules', () => {
+  const app = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const shell = readFileSync(new URL('./V2StudioShell.tsx', import.meta.url), 'utf8');
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.equal(app.includes("developerMode && section === 'v2_preview'"), true);
+  assert.equal(shell.includes('{developerMode && <div'), true);
+  assert.equal(workspace.includes("{developerMode && <p className=\"text-xs text-slate-400\">"), true);
+  assert.equal(workspace.includes("{developerMode && activeTab === 'info' && ("), true);
+  assert.equal(workspace.includes("developerMode ? 'Force Regen Ch '"), true);
+  assert.equal(workspace.includes('controller.reload()'), true);
+});
+
+test('Simple Mode preserves copy actions and the two-tap chapter regeneration guard', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.equal(workspace.includes('onClick={() => copy(pipeline?.stage1 ?? idea)}'), true);
+  assert.equal(workspace.includes('onClick={() => copy(outline ?? {})}'), true);
+  assert.equal(workspace.includes('onClick={() => copy(chapters)}'), true);
+  assert.equal(workspace.includes('if (hasLater && forceConfirmChapter !== chapter.chapter_number)'), true);
+  assert.equal(workspace.includes("!gate1 ? 'အဆင့် ၁ အရင်အတည်ပြုပါ'"), false);
+  assert.equal(workspace.includes("'အဆင့် ၁ အရင်အတည်ပြုပါ'"), true);
+});
