@@ -147,8 +147,8 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   return (
     <div className="mx-auto w-full min-w-0 max-w-5xl space-y-3 overflow-x-hidden px-2 py-3 sm:px-4" data-testid="v2-standalone-workspace">
       <header className="space-y-1 min-w-0">
-        <p className="text-[11px] tracking-widest text-amber-300">VERSION 2 · STANDALONE</p>
-        <h1 className="text-xl font-semibold text-white break-words">V2 Studio</h1>
+        {developerMode && <p className="text-[11px] tracking-widest text-amber-300">VERSION 2 · STANDALONE</p>}
+        <h1 className="text-xl font-semibold text-white break-words">{developerMode ? 'V2 Studio' : 'စတူဒီယို'}</h1>
         {developerMode && <p className="text-xs text-slate-400">S1 → Gate 1 → S2 → Gate 2 → Chapter-by-chapter S3–S5</p>}
       </header>
 
@@ -177,7 +177,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
       {busy && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/25 bg-amber-300/5 px-3 py-2" data-testid="v2-persistent-run-controls">
           <p role="status" aria-live="polite" data-testid="v2-active-progress" className="min-w-0 text-xs font-medium text-amber-100">
-            {activeRunLabel ?? 'V2 run in progress'} · In progress
+            {developerMode ? (activeRunLabel ?? 'V2 run in progress') + ' · In progress' : 'လုပ်ဆောင်နေသည်'}
           </p>
           <StudioButton variant="danger" size="sm" data-testid="v2-active-cancel" onClick={() => controller?.cancel()}>Cancel</StudioButton>
         </div>
@@ -197,7 +197,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               <StudioButton variant="outline" className="w-full sm:w-auto" disabled={busy || isRunLocked || !pipeline?.stage1} onClick={() => controller && void run('Approving Gate 1', () => controller.approveStage1())}>{developerMode ? 'Gate 1 · Approve' : 'အတည်ပြုမယ်'}</StudioButton>
               <StudioButton size="sm" variant="ghost" onClick={() => copy(pipeline?.stage1 ?? idea)}>Copy S1</StudioButton>
             </div>
-            <label className="block space-y-1 text-xs text-slate-300">Optional AI S1 hint
+            <label className="block space-y-1 text-xs text-slate-300">{developerMode ? 'Optional AI S1 hint' : 'အကြံပြုချက် (မဖြည့်လည်းရ)'}
               <textarea value={userHint} disabled={busy || isRunLocked} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full min-w-0 rounded-lg border border-[#E8C88A]/[0.14] bg-[#130C08] px-3 py-2 text-sm text-white" />
             </label>
             <details className="rounded-lg border border-white/10 p-3">
@@ -274,8 +274,8 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           <StudioButton size="sm" variant="ghost" onClick={() => copy(chapters)}>Copy chapters</StudioButton>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{getChapterActionLabel(gate2, nextChapter)}</StudioButton>
-          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(`Retrying Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>Retry current chapter</StudioButton>
+          <StudioButton className="w-full sm:w-auto" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run(`Running Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? getChapterActionLabel(gate2, nextChapter) : 'အခန်းဖန်တီးမယ်'}</StudioButton>
+          <StudioButton variant="outline" className="w-full sm:w-auto" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run(`Retrying Chapter ${nextChapter} · S3–S5`, () => controller.runChapter(nextChapter))}>{developerMode ? 'Retry current chapter' : 'ထပ်ကြိုးစားမယ်'}</StudioButton>
         </div>
         {chapters.map((chapter: V2PipelineChapterRecord) => {
           const stage3 = chapter.stage3 as { beats?: unknown[] } | undefined;
@@ -283,11 +283,11 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           const stage5 = chapter.stage5 as { shots?: Array<Record<string, unknown>> } | undefined;
           return <article key={chapter.chapter_number} className="min-w-0 space-y-2 rounded-lg border border-white/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-white">Chapter {chapter.chapter_number}</h3>
-              <StudioStatusBadge tone={chapter.stale ? 'warning' : chapter.status === 'completed' ? 'success' : 'warning'} label={chapter.stale ? 'STALE' : (chapter.status ?? 'pending').toUpperCase()} />
+              <h3 className="font-semibold text-white">{developerMode ? 'Chapter ' + chapter.chapter_number : 'အခန်း ' + chapter.chapter_number}</h3>
+              {developerMode && <StudioStatusBadge tone={chapter.stale ? 'warning' : chapter.status === 'completed' ? 'success' : 'warning'} label={chapter.stale ? 'STALE' : (chapter.status ?? 'pending').toUpperCase()} />}
             </div>
-            {chapter.stale && <p role="alert" className="text-xs text-amber-300">This chapter is stale. Regenerating an earlier chapter may invalidate this and every later chapter.</p>}
-            <p className="text-xs text-slate-400">S3 beats: {stage3?.beats?.length ?? 0} · S4 scenes: {stage4?.scenes?.length ?? 0} · S5 shots: {stage5?.shots?.length ?? chapter.shots.length}</p>
+            {chapter.stale && <p role="alert" className="text-xs text-amber-300">{developerMode ? 'This chapter is stale. Regenerating an earlier chapter may invalidate this and every later chapter.' : 'ဤအခန်းကို ပြန်လည်ဖန်တီးရန် လိုအပ်သည်။'}</p>}
+            {developerMode && <p className="text-xs text-slate-400">S3 beats: {stage3?.beats?.length ?? 0} · S4 scenes: {stage4?.scenes?.length ?? 0} · S5 shots: {stage5?.shots?.length ?? chapter.shots.length}</p>}
             {developerMode && <details className="min-w-0 text-xs text-slate-300"><summary className="cursor-pointer">View S3 beats and S4 scenes / dialogue</summary><pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-words">{JSON.stringify({ beats: chapter.stage3, scenes: chapter.stage4 }, null, 2)}</pre></details>}
             <div className="flex flex-wrap gap-2">
               <StudioButton size="sm" variant="outline" disabled={busy || isRunLocked || !gate2 || !byok} onClick={() => {
@@ -297,14 +297,14 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 controller && void run(`Regenerating Chapter ${chapter.chapter_number} · S3–S5`, () => controller.runChapter(chapter.chapter_number, true));
               }}>{forceConfirmChapter === chapter.chapter_number ? (developerMode ? 'Confirm Force Regen' : 'ပြန်ထုတ်မယ်') : (developerMode ? 'Force Regen Ch ' + chapter.chapter_number : 'ပြန်ထုတ်မယ်')}</StudioButton>
               {developerMode && forceConfirmChapter === chapter.chapter_number && chapters.some((item) => item.chapter_number > chapter.chapter_number) && <p role="alert" className="w-full text-xs text-amber-300">This will mark all later chapters stale. Tap Confirm Force Regen to continue.</p>}
-              <StudioButton size="sm" variant="outline" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>
+              {developerMode && <StudioButton size="sm" variant="outline" onClick={() => copy({ beats: chapter.stage3, scenes: chapter.stage4, shots: chapter.stage5 })}>Copy S3–S5</StudioButton>}
             </div>
             {(chapter.shots ?? []).map((shot, index) => {
               const boxes = shot.three_boxes as unknown as Record<string, unknown> | undefined;
               return <div key={String(shot.shot_id ?? index)} className="min-w-0 space-y-1 rounded border border-white/10 p-2 text-xs text-slate-300">
-                <p className="font-semibold text-white">Shot {index + 1}</p>
+                <p className="font-semibold text-white">{developerMode ? 'Shot ' + (index + 1) : 'ရိုက်ချက် ' + (index + 1)}</p>
                 {(['box1FirstFrame', 'box2LastFrame', 'box3CompleteMotionAndCinematic'] as const).map((key, boxIndex) => <div key={key} className="min-w-0">
-                  <p className="font-medium text-amber-200">Box {boxIndex + 1}</p>
+                  <p className="font-medium text-amber-200">{developerMode ? 'Box ' + (boxIndex + 1) : 'အကွက် ' + (boxIndex + 1)}</p>
                   <p className="break-words whitespace-pre-wrap">{String(boxes?.[key] ?? '—')}</p>
                   <StudioButton size="sm" variant="ghost" onClick={() => copy(boxes?.[key] ?? '')}>Copy Box {boxIndex + 1}</StudioButton>
                 </div>)}
