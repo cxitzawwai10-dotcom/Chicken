@@ -363,6 +363,36 @@ test('cancelled run cannot overwrite a newer run ID when its async checkpoint sa
  assert.equal(savedChapter.stage5SceneCheckpoints?.length ?? 0, 0, 'the delayed old checkpoint must not be committed');
 });
 
+test('Cancel during the final async save restores resumable checkpoints instead of leaving a completed chapter', async () => {
+ const x = setup(); const aborter = new AbortController(); x.options.signal = aborter.signal;
+ let signalSaveStarted!: () => void; let releaseSave!: () => void;
+ const saveStarted = new Promise<void>(resolve => { signalSaveStarted = resolve; });
+ const delayed = new Promise<void>(resolve => { releaseSave = resolve; });
+ let delayedOnce = false;
+ const delayedSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository, expectedUpdatedAt?: string) => {
+  const chapter = patch.v2Pipeline?.chapters.find(ch => ch.chapter_number === 1);
+  if (!delayedOnce && chapter?.status === 'completed') {
+   delayedOnce = true; signalSaveStarted(); await delayed;
+  }
+  return x.save(uid, id, patch, repo, expectedUpdatedAt);
+ }) as NonNullable<V2StandaloneRunnerDependencies['saveProjectPatch']>;
+ const d = sceneEngineDependencies(delayedSave, async prompt => sceneShotResponse(prompt));
+ await gates(x, dependencies(x.save));
+ const run = runV2StandaloneChapter(x.options, 1, {}, d);
+ await saveStarted;
+ aborter.abort();
+ releaseSave();
+ await assert.rejects(run, /cancelled/i);
+ const pipeline = x.project().v2Pipeline!;
+ const chapter = pipeline.chapters.find(ch => ch.chapter_number === 1)!;
+ assert.equal(pipeline.status, 'cancelled');
+ assert.equal(chapter.status, 'failed');
+ assert.equal(chapter.shots.length, 0);
+ assert.equal(chapter.stage5, undefined);
+ assert.equal(chapter.completedSceneIds, undefined);
+ assert.equal(chapter.stage5SceneCheckpoints?.length, 2, 'cancellation must restore both completed scene checkpoints for resume');
+});
+
 test('forceRegen ignores checkpoints; cancellation preserves only saved prefix; superseded run cannot overwrite new owner', async () => {
  const forced = setup(); let failSecond = true; const forcePrompts: string[] = [];
  const forceD = sceneEngineDependencies(forced.save, async prompt => {

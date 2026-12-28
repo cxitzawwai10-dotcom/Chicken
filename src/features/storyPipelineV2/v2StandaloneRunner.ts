@@ -243,6 +243,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
   let stage5OwnershipLost = false;
   let stage3Digest = '';
   let stage4Digest = '';
+  let stage5CompletionUpdatedAt: string | null = null;
   let chapterRecord: V2PipelineChapterRecord | null = null;
 
   const requireOwnedStage5Chapter = async (): Promise<{ project: NovelProject; pipeline: V2PipelineRecord; chapter: V2PipelineChapterRecord }> => {
@@ -499,9 +500,13 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       completedPipeline.chapters.find((c) => c.chapter_number === i + 1))
       .every((c) => c?.status === 'completed' && !c.stale);
     completedPipeline.status = allDone ? 'completed' : 'running';
-    await persist(o, completedPipeline, 5, chapterNumber, [1, 2, 3, 4, 5], save, owned.project.project.updated_at);
+    const completedSave = await persist(o, completedPipeline, 5, chapterNumber, [1, 2, 3, 4, 5], save, owned.project.project.updated_at);
+    stage5CompletionUpdatedAt = completedSave.project.updated_at;
+    abortIfNeeded(o.signal);
     Object.assign(p, completedPipeline);
-    return await projectOf(o);
+    const completedProject = await projectOf(o);
+    abortIfNeeded(o.signal);
+    return completedProject;
   } catch (error) {
     const cancelled = o.signal?.aborted || (error as Error)?.name === 'AbortError';
     if (stage5RunId) {
@@ -510,13 +515,21 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
           const latest = await projectOf(o);
           const latestPipeline = pipelineOf(latest);
           const latestChapter = latestPipeline?.chapters.find((chapter) => chapter.chapter_number === chapterNumber);
-          if (latestPipeline && latestChapter?.stage5RunId === stage5RunId) {
+          const stillOwnsRun = latestChapter?.stage5RunId === stage5RunId;
+          const completionNeedsCancellationRollback = cancelled &&
+            stage5CompletionUpdatedAt !== null &&
+            latest.project.updated_at === stage5CompletionUpdatedAt &&
+            latestChapter?.status === 'completed';
+          if (latestPipeline && latestChapter && (stillOwnsRun || completionNeedsCancellationRollback)) {
             const failedPipeline = structuredClone(latestPipeline);
             const failedChapter = failedPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber)!;
             failedChapter.status = 'failed';
             failedChapter.shots = [];
             delete failedChapter.stage5;
             delete failedChapter.completedSceneIds;
+            if (completionNeedsCancellationRollback) {
+              failedChapter.stage5SceneCheckpoints = structuredClone(sceneCheckpoints);
+            }
             failedPipeline.status = cancelled ? 'cancelled' : 'failed';
             failedPipeline.updated_at = now(o);
             const budget = ensureStudioS1S5CallBudget(b);
