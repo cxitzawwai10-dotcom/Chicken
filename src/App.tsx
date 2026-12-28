@@ -5732,7 +5732,8 @@ const executeNativePipeline = async (
         )}
 
         {/* Production Pipeline Navigation (7-Tab Horizontally Scrollable Bottom Bar on Mobile, Sidebar List on Desktop) */}
-        <StudioWorkflowNav
+        {section !== 'api_manager' && (
+          <StudioWorkflowNav
           pages={WORKFLOW_PAGES.filter((page) => page.id === 'v2_studio' || (developerMode && page.id === 'v2_preview'))}
           activeSection={section}
           project={activeProject}
@@ -5741,6 +5742,7 @@ const executeNativePipeline = async (
           p2Complete={p2Complete}
           onNavigate={navigateTo}
         />
+        )}
 
         {/* Desktop Sidebar Bottom Quick Utilities (Always Visible, Easy Access) */}
         <div className="hidden lg:flex flex-col gap-1 px-3 py-3 border-t border-white/[0.07] bg-[#150D09]/60">
@@ -6221,6 +6223,7 @@ const executeNativePipeline = async (
           {/* Utility Views (Only opened explicitly via Header Options Popover) */}
           {section === 'project_library' && (
             <ProjectLibraryPanel
+              developerMode={developerMode}
               projects={projects}
               activeProjectId={activeProject.project.project_id}
               isBusy={isBusy}
