@@ -11,7 +11,7 @@ on:
       send_telegram:
         description: 'Convert recordings to MP4 and send them to Telegram'
         required: false
-        default: false
+        default: true
         type: boolean
   push:
     branches: [main]
