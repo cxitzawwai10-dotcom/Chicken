@@ -239,6 +239,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   const save = d.saveProjectPatch ?? nativeSaveProjectPatch;
+  let expectedUpdatedAt = project.project.updated_at;
   let stage5RunId: string | null = null;
   let stage5OwnershipLost = false;
   let stage3Digest = '';
@@ -291,7 +292,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
         delete cleared.stage5RunId;
         return cleared;
       });
-      await persist(o, p, 3, chapterNumber, [1, 2], save);
+      expectedUpdatedAt = (await persist(o, p, 3, chapterNumber, [1, 2], save, expectedUpdatedAt)).project.updated_at;
     }
     const story = { title: (p.stage1 as Stage1Idea).title, genre_tone: (p.stage1 as Stage1Idea).genre_tone, visualStyleId: p.visualStyleId! };
     const s3input = mapStage2ChapterToStage3Input(story, outlineChapter, s2, previousState);
@@ -322,7 +323,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       stage5SceneCheckpoints: sceneCheckpoints,
     };
     p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
-    await persist(o, p, 3, chapterNumber, [1, 2, 3], save);
+    expectedUpdatedAt = (await persist(o, p, 3, chapterNumber, [1, 2, 3], save, expectedUpdatedAt)).project.updated_at;
 
     let s4 = reuse && existing?.stage4 ? existing.stage4 as unknown as Stage4ChapterBlueprint : null;
     if (!s4) {
@@ -347,7 +348,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       stage5SceneCheckpoints: sceneCheckpoints,
     };
     p.chapters = [...p.chapters.filter((c) => c.chapter_number !== chapterNumber), chapterRecord];
-    await persist(o, p, 4, chapterNumber, [1, 2, 3, 4], save);
+    expectedUpdatedAt = (await persist(o, p, 4, chapterNumber, [1, 2, 3, 4], save, expectedUpdatedAt)).project.updated_at;
 
     const joined = buildStage5SceneInputs(s2, s3, s4);
     b.s1S5Stage = 5;
