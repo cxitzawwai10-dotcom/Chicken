@@ -117,7 +117,7 @@ describe('V2StandaloneController', () => {
     );
     const first = controller.runStage1({ userHint: 'keep running' });
     const second = controller.runStage2({ targetChapters: 3, visualStyleId: 'realistic_film' });
-    await assert.rejects(second, /Another V2 generation is already running\\./);
+    await assert.rejects(second, /Another V2 generation is already running\./);
     assert.equal(signal?.aborted, false);
     assert.equal(mutex.isLocked(), true);
     resolveFirst?.(makeProject());
