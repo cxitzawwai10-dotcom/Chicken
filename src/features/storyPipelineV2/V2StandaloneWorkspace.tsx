@@ -152,7 +152,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         {developerMode && <p className="text-xs text-slate-400">S1 → Gate 1 → S2 → Gate 2 → Chapter-by-chapter S3–S5</p>}
       </header>
 
-      <nav role="tablist" aria-label="V2 stage tabs" data-testid="v2-stage-tabs" className="grid grid-cols-4 gap-1">
+      <nav role="tablist" aria-label={developerMode ? "V2 stage tabs" : "ဇာတ်လမ်းအဆင့်များ"} data-testid="v2-stage-tabs" className="grid grid-cols-4 gap-1">
         {([
           { id: 's1', label: developerMode ? 'S1' : '၁။ စိတ်ကူး' },
           { id: 's2', label: developerMode ? 'S2' : '၂။ ဇာတ်လမ်းအကျဉ်း' },
