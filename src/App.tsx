@@ -767,7 +767,7 @@ export default function App() {
 
       dirtySectionsRef.current.delete(current);
       const nextState = pushNavigationEntry(navHistoryRef.current, target);
-      commitNavigation(target, nextState, target === 'dashboard' ? 'replace' : 'push');
+      commitNavigation(target, nextState, 'push');
     },
     [commitNavigation, developerMode]
   );
@@ -6245,7 +6245,6 @@ const executeNativePipeline = async (
               onDeveloperModeChange={(enabled) => {
                 try { window.localStorage.setItem(DEVELOPER_MODE_STORAGE_KEY, String(enabled)); } catch { /* Keep the in-memory preference for this session. */ }
                 setDeveloperMode(enabled);
-                if (!enabled && section === 'v2_preview') navigateTo('v2_studio', { skipDirtyCheck: true });
               }}
               project={activeProject}
               isBusy={isBusy}
