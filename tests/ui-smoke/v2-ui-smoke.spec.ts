@@ -269,6 +269,23 @@ test('HTTP 404 — readable error banner and one Suggested fix label', async ({ 
 });
 
 
+test('Simple Mode — S2 copy and two-tap regenerate warning stay usable', async ({ page }) => {
+  const externalRequests = await openHarness(page, 's3-complete', false);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } }));
+  await page.getByRole('tab', { name: '၂။ ဇာတ်လမ်းအကျဉ်း' }).click();
+  await expect(page.getByRole('button', { name: 'Copy S2' })).toBeVisible();
+  await page.getByRole('button', { name: 'Copy S2' }).click();
+  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+
+  await page.getByRole('tab', { name: '၃။ အခန်းများ' }).click();
+  const regen = page.getByRole('button', { name: 'ပြန်ထုတ်မယ်' }).first();
+  await expect(regen).toBeVisible();
+  await regen.click();
+  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းအခန်းများကိုလည်း ပြန်လည်ဖန်တီးရန် လိုအပ်နိုင်သည်။ ထပ်နှိပ်ပါ။');
+  await assertMobileLayout(page);
+  expect(externalRequests).toEqual([]);
+});
+
 const appShellScreenshotDir = 'test-results/v2-ui-smoke';
 const isAiHost = (hostname: string): boolean =>
   hostname === 'generativelanguage.googleapis.com' ||
@@ -359,6 +376,11 @@ test('Simple Mode — V2-only launch, Burmese workspace, collapsed S1, blocked S
   await expect(page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Info', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Generate Idea with AI' })).toBeVisible();
+  const s1Buttons = await page.getByTestId('v2-tab-panel-s1').getByRole('button').allTextContents();
+  expect(s1Buttons[0]).toBe('Generate Idea with AI');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } }));
+  await page.getByRole('button', { name: 'Copy S1' }).click();
+  await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
   await expect(page.getByText('ကိုယ်တိုင်ဖြည့်မယ်')).toBeVisible();
   await expect(page.locator('details').filter({ hasText: 'ကိုယ်တိုင်ဖြည့်မယ်' })).not.toHaveAttribute('open', '');
   await expect(page.getByRole('button', { name: 'ကိုယ်တိုင်သိမ်းမယ်' })).toBeHidden();
