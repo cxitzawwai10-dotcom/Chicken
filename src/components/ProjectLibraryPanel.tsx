@@ -36,6 +36,7 @@ import {
 import type { NovelProject, ProcessKind } from '../core/types';
 
 interface ProjectLibraryPanelProps {
+  developerMode?: boolean;
   projects: NovelProject[];
   activeProjectId: string;
   isBusy: boolean;
@@ -115,6 +116,7 @@ function getStatusTextClass(category: ProjectLibraryCategory, isAwaitingApproval
 }
 
 export const ProjectLibraryPanel: React.FC<ProjectLibraryPanelProps> = ({
+  developerMode = true,
   projects,
   activeProjectId,
   isBusy,
@@ -538,7 +540,7 @@ export const ProjectLibraryPanel: React.FC<ProjectLibraryPanelProps> = ({
                         )}
                       </div>
 
-                      <p
+                      {developerMode && <p
                         data-testid={`library-card-status-${card.projectId}`}
                         className="text-xs flex items-center gap-1.5 min-w-0 truncate"
                       >
@@ -551,26 +553,25 @@ export const ProjectLibraryPanel: React.FC<ProjectLibraryPanelProps> = ({
                           </>
                         )}
                         <span className="text-[#D4D4D8] truncate">{card.currentStageLabel}</span>
-                      </p>
+                      </p>}
 
                       <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#A1A1AA] tabular-nums leading-snug">
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        {developerMode && <span className="inline-flex items-center gap-1 whitespace-nowrap">
                           {card.currentProcessKind === 'process_02' ? (
                             <Clapperboard className="w-3 h-3 text-[#C9A24D] shrink-0" strokeWidth={1.75} />
                           ) : (
                             <Sparkles className="w-3 h-3 text-[#C9A24D] shrink-0" strokeWidth={1.75} />
                           )}
                           <span>{card.currentProcess}</span>
-                        </span>
-                        <span aria-hidden="true" className="text-[#52525B]">·</span>
+                        </span>}
                         <span className="whitespace-nowrap">အခန်း {card.chaptersCount}</span>
-                        {card.scenesCount > 0 && (
+                        {developerMode && card.scenesCount > 0 && (
                           <>
                             <span aria-hidden="true" className="text-[#52525B]">·</span>
                             <span className="whitespace-nowrap">Scene {card.scenesCount}</span>
                           </>
                         )}
-                        {card.shotsCount > 0 && (
+                        {developerMode && card.shotsCount > 0 && (
                           <>
                             <span aria-hidden="true" className="text-[#52525B]">·</span>
                             <span className="whitespace-nowrap">Shot {card.shotsCount}</span>
