@@ -410,6 +410,21 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
             ))}
           </nav>
         </header>
+          {controllerState.keyRotations.length > 0 && (
+            <div className="mt-2 flex flex-col gap-1" data-testid="v2-key-rotation-list">
+              {controllerState.keyRotations.map((item, index) => {
+                const safeFrom = /^Key [1-9][0-9]*$/.test(item.fromLabel) ? item.fromLabel : null;
+                const safeTo = /^Key [1-9][0-9]*$/.test(item.toLabel) ? item.toLabel : null;
+                const safeKeyLabel = safeTo ?? safeFrom;
+                return (
+                  <p key={index} className="relative z-0 flex flex-wrap items-center gap-1.5 break-words text-xs text-[#94A3B8]" data-testid="v2-key-rotation-row">
+                    {safeKeyLabel ? <><span>{safeFrom && safeTo && safeFrom !== safeTo ? safeFrom + ' → ' + safeTo : safeKeyLabel}</span><span className="rounded bg-[#F59E0B]/15 px-2 py-0.5 text-[#F59E0B]">Rotation #{index + 1}</span></> : <span>{'Rotation #' + (index + 1)}</span>}
+                    <span>· {safeRotationReason(item.reason)} · S{item.stage ?? '?'}</span>
+                  </p>
+                );
+              })}
+            </div>
+          )}
           {menuOpen && (
             <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/65 p-3 sm:items-center" data-testid="v2-more-menu-backdrop" onClick={() => setMenuOpen(false)}>
               <section id="v2-more-menu" role="dialog" aria-modal="true" aria-label="အခြားလုပ်ဆောင်ချက်များ" data-testid="v2-more-menu" onClick={(event) => event.stopPropagation()} className="flex max-h-[85vh] w-full max-w-lg min-w-0 flex-col gap-3 overflow-y-auto rounded-xl border border-[#475569] bg-[#131B2E] p-3 shadow-xl">
@@ -430,17 +445,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               </div>
               {developerMode && <button type="button" data-testid="v2-legacy-blueprint-menu" aria-label="Legacy Blueprint" onClick={toggleLegacyBlueprint} disabled={busy || isRunLocked} className="min-h-[44px] rounded-lg border border-[#6366F1]/50 bg-[#6366F1]/10 px-3 text-sm text-[#F1F5F9] disabled:opacity-40 disabled:cursor-not-allowed">Legacy Blueprint</button>}
               <button type="button" data-testid="v2-reload-checkpoint" disabled={!controller || busy || isRunLocked} onClick={() => { setMenuOpen(false); if (controller) void controller.reload(); }} className="min-h-[44px] rounded-lg bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-40 disabled:cursor-not-allowed">Reload checkpoint</button>
-              {controllerState.keyRotations.map((item, index) => {
-                const safeFrom = /^Key [1-9][0-9]*$/.test(item.fromLabel) ? item.fromLabel : null;
-                const safeTo = /^Key [1-9][0-9]*$/.test(item.toLabel) ? item.toLabel : null;
-                const safeKeyLabel = safeTo ?? safeFrom;
-                return (
-                  <p key={index} className="relative z-0 flex flex-wrap items-center gap-1.5 break-words text-xs text-[#94A3B8]" data-testid="v2-key-rotation-row">
-                    {safeKeyLabel ? <><span>{safeFrom && safeTo && safeFrom !== safeTo ? safeFrom + ' → ' + safeTo : safeKeyLabel}</span><span className="rounded bg-[#F59E0B]/15 px-2 py-0.5 text-[#F59E0B]">Rotation #{index + 1}</span></> : <span>{'Rotation #' + (index + 1)}</span>}
-                    <span>· {safeRotationReason(item.reason)} · S{item.stage ?? '?'}</span>
-                  </p>
-                );
-              })}
+
               </section>
             </div>
           )}
@@ -550,8 +555,8 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                     </label>
                   </div>
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                    <button type="button" className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-50" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S2 · Generate / Regen', 'Confirm S2 regeneration', 'S2 ကို Generate / Regen လုပ်ပါက အောက်ပါအခန်းနှင့် shot များ reset ဖြစ်ပါမည်။', s2ResetItems, () => runStage2WithDraft({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</button>
                     {!gate2 && <button type="button" className="min-h-[44px] flex-1 rounded-xl border border-[#6366F1] bg-[#6366F1]/10 px-3 text-sm text-[#F1F5F9] disabled:opacity-50" disabled={!pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 2', () => controller.approveStage2())}>Gate 2 အတည်ပြုမယ်</button>}
+                    <button type="button" className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-50" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S2 · Generate / Regen', 'Confirm S2 regeneration', 'S2 ကို Generate / Regen လုပ်ပါက အောက်ပါအခန်းနှင့် shot များ reset ဖြစ်ပါမည်။', s2ResetItems, () => runStage2WithDraft({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</button>
                   </div>
                 </div>
 
@@ -794,7 +799,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                         if (hasLater && forceConfirmChapter !== selectedChapter.chapter_number) { setForceConfirmChapter(selectedChapter.chapter_number); return; }
                         setForceConfirmChapter(null);
                         controller && void run('Regenerating Chapter ' + selectedChapter.chapter_number + ' · S3–S5', () => controller.runChapter(selectedChapter.chapter_number, true));
-                      }}>{forceConfirmChapter === selectedChapter.chapter_number ? (developerMode ? 'Confirm Force Regen' : 'အတည်ပြု၍ ပြန်ထုတ်မယ်') : (developerMode ? 'Force Regen Ch ' + selectedChapter.chapter_number : 'အခန်းကို ပြန်ထုတ်မယ်')}</button>
+                      }}>{forceConfirmChapter === selectedChapter.chapter_number ? ('အတည်ပြု၍ ပြန်ထုတ်မယ်') : (developerMode ? 'Force Regen Ch ' + selectedChapter.chapter_number : 'အခန်းကို ပြန်ထုတ်မယ်')}</button>
                     </div>
                     {forceConfirmChapter === selectedChapter.chapter_number && chapters.some((item) => item.chapter_number > selectedChapter.chapter_number) && <p role="alert" className="rounded-lg bg-[#EF4444]/10 p-2 text-xs leading-[1.7] text-[#FCA5A5]">{'ဤအခန်းကို အတင်းပြန်ထုတ်ပါက နောက်ပိုင်းအခန်းများအားလုံး ပျက်ပြယ်မည်။ ဆက်ရန် “အတည်ပြု၍ ပြန်ထုတ်မယ်” ကို နှိပ်ပါ။'}</p>}
                   </article>
