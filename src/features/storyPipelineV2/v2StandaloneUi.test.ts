@@ -160,7 +160,7 @@ test('S2 and S4 cards map the canonical inner TypeScript fields with safe fallba
   for (const field of ['visual_style', 'ending_direction', 'world_rule', 'normalizationWarnings', 'visual_lock', 'voice_tone', 'chapter.turn', 'chapter.chars', 'chapter.loc']) {
     assert.equal(workspace.includes(field), true, 'missing S2 field: ' + field);
   }
-  for (const field of ['state_in', 'state_out', 'scene.locationId', 'scene.characterIds', 'scene.action', 'scene.dialogue', 'line.speakerId', 'line.line', 'line.tone']) {
+  for (const field of ['state_in', 'state_out', 'scene.locationId', 'scene.characterIds', 'scene.action', 'scene.dialogue', 'scene.props', 'scene.sourceBeatIds', 'line.speakerId', 'line.line', 'line.tone']) {
     assert.equal(workspace.includes(field), true, 'missing S4 field: ' + field);
   }
 });
@@ -180,4 +180,12 @@ test('Natural Burmese reset counts and existing reset confirmation modal remain 
   assert.equal(workspace.includes("title={pendingConfirmation?.title ?? 'Confirm reset'}"), true);
   assert.equal(workspace.includes('data-testid="v2-reset-confirmation-modal"'), true);
   assert.equal(workspace.includes('disabled={busy || isRunLocked}'), true);
+});
+
+test('Resume banner remains conditional on validated resume state and calls the existing controller action', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /const resumeState = getV2StandaloneResumeState\(project\)/);
+  assert.match(workspace, /return resumeState\.canResume &&/);
+  assert.match(workspace, /controller\.resumeChapters\(\)/);
+  assert.match(workspace, /disabled=\{!gate2 \|\| busy \|\| isRunLocked \|\| !byok\}/);
 });
