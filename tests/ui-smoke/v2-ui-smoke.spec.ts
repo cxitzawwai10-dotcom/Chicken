@@ -253,9 +253,9 @@ test('Completed Ch1 — structured S3/S4/S5 cards, Three-Box copy, Run Ch2, Rege
   await page.getByRole('tab', { name: 'S5 Prompt' }).click();
 
   await expect(page.getByText('Shot 1')).toBeVisible();
-  await expect(page.getByText('Maya opens the brass archive door.')).toBeVisible();
-  await expect(page.getByText('Aung holds the letter beneath the lantern.')).toBeVisible();
-  await expect(page.getByText('A slow dolly reveals both siblings standing together.')).toBeVisible();
+  await expect(page.getByText('Maya opens the brass archive door.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Aung holds the letter beneath the lantern.', { exact: true })).toBeVisible();
+  await expect(page.getByText('A slow dolly reveals both siblings standing together.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy Box 1' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Copy Box 2' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Copy Box 3' })).toBeEnabled();
