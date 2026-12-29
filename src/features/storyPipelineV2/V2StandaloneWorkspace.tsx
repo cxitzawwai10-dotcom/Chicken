@@ -400,7 +400,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               </div>
               <div className="grid grid-cols-1 gap-2 rounded-lg bg-[#1E293B] p-3 text-xs text-[#94A3B8]">
                 <p><strong className="text-[#F1F5F9]">Checkpoint:</strong> S{pipeline?.checkpoint?.stage ?? '—'} · Chapter {pipeline?.checkpoint?.chapter_number ?? '—'}</p>
-                <p><strong className="text-[#F1F5F9]">AI budget:</strong> {(controllerState.callBudget ?? pipeline?.callBudget) ? (controllerState.callBudget ?? pipeline?.callBudget)?.used + '/' + (controllerState.callBudget ?? pipeline?.callBudget)?.limit + ' used · ' + (controllerState.callBudget ?? pipeline?.callBudget)?.remaining + ' remaining' : 'No call budget recorded.'}</p>
+                <p data-testid="standalone-call-budget"><strong className="text-[#F1F5F9]">AI budget:</strong> {(controllerState.callBudget ?? pipeline?.callBudget) ? (controllerState.callBudget ?? pipeline?.callBudget)?.used + '/' + (controllerState.callBudget ?? pipeline?.callBudget)?.limit + ' used · ' + (controllerState.callBudget ?? pipeline?.callBudget)?.remaining + ' remaining' : 'No call budget recorded.'}</p>
                 {developerMode && <p><strong className="text-[#F1F5F9]">Completed stages:</strong> {(pipeline?.checkpoint?.completed_stages ?? []).join(', ') || '—'}</p>}
               </div>
               {developerMode && <button type="button" data-testid="v2-legacy-blueprint-menu" aria-label="Legacy Blueprint" onClick={toggleLegacyBlueprint} disabled={busy || isRunLocked} className="min-h-[44px] rounded-lg border border-[#6366F1]/50 bg-[#6366F1]/10 px-3 text-sm text-[#F1F5F9]">Legacy Blueprint</button>}
