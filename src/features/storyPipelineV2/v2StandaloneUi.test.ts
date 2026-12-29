@@ -16,7 +16,7 @@ test('approved Gate 2 reports completion or the next chapter accurately', () => 
 test('Gate 2 approval remains locked until Gate 1 is approved', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
   assert.equal(workspace.includes("{!gate1 ? ("), true);
-  assert.equal(workspace.includes("'အဆင့် ၁ အရင်အတည်ပြုပါ'"), true);
+  assert.equal(workspace.includes('Gate 1 အရင် အတည်ပြုပါ'), true);
   assert.equal(workspace.includes("disabled={!pipeline?.stage2 || busy || isRunLocked}"), true);
 });
 
@@ -130,7 +130,7 @@ test('Simple Mode preserves copy actions and the two-tap chapter regeneration gu
   assert.equal(workspace.includes('onClick={() => copy(outline ?? {})}'), true);
   assert.equal(workspace.includes('onClick={() => copy(chaptersForCopy)}'), true);
   assert.equal(workspace.includes('onClick={() => copy(chapters)}'), false);
-  assert.equal(workspace.includes('if (hasLater && forceConfirmChapter !== chapter.chapter_number)'), true);
+  assert.equal(workspace.includes('if (hasLater && forceConfirmChapter !== selectedChapter.chapter_number)'), true);
   assert.equal(workspace.includes("!gate1 ? 'အဆင့် ၁ အရင်အတည်ပြုပါ'"), false);
   assert.equal(workspace.includes('Gate 1 အရင် အတည်ပြုပါ'), true);
 });
