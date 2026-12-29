@@ -363,7 +363,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
 
   return (
     <>
-      <style>{'[data-testid="v2-legacy-controls"]:has(+ [data-testid="v2-standalone-workspace"]) { display: none !important; }'}</style>
+      <style>{'[data-testid="v2-legacy-controls"]:has(~ [data-testid="v2-standalone-workspace"]) { display: none !important; }'}</style>
       <div className="relative mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-3 overflow-x-hidden bg-[#0B1020] px-2 py-3 text-[#F1F5F9] leading-[1.68] sm:px-4" data-testid="v2-standalone-workspace">
         <header className="sticky top-0 z-20 -mx-2 flex min-w-0 flex-col gap-2 border-b border-[#334155] bg-[#0B1020]/95 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
           <div className="flex min-h-[44px] items-center justify-between gap-3">
@@ -551,6 +551,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                           {character.role && <p className="text-xs text-[#94A3B8]">{character.role}</p>}
                           {character.visual_lock && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[#94A3B8]">Visual lock: {character.visual_lock}</p>}
                           {character.voice_tone && <p className="text-xs text-[#94A3B8]">Voice: {character.voice_tone}</p>}
+                          {character.gender && <p className="text-xs text-[#94A3B8]">Gender: {character.gender}</p>}
                         </article>)}
                         {(outline.characters ?? []).length === 0 && <p className="text-sm text-[#64748B]">ဇာတ်ကောင်မရှိသေးပါ</p>}
                       </div>
@@ -691,6 +692,8 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                             <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="font-semibold text-[#F1F5F9]">{title}</h5><span className="text-[10px] text-[#94A3B8]">{scene.locationId ? locationLabel(String(scene.locationId)) : ''}</span></div>
                             {scene.action && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{String(scene.action)}</p>}
                             {characterIds.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Characters: {characterIds.map(characterLabel).join(', ')}</p>}
+                            {Array.isArray(scene.props) && scene.props.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Props: {scene.props.filter((item): item is string => typeof item === 'string').join(' · ')}</p>}
+                            {Array.isArray(scene.sourceBeatIds) && scene.sourceBeatIds.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Source beats: {scene.sourceBeatIds.filter((item): item is string => typeof item === 'string').join(', ')}</p>}
                             {dialogue.map((line, lineIndex) => <div key={lineIndex} className="mt-2 rounded-lg border-l-2 border-[#6366F1] bg-[#0B1020] p-2">
                               <p className="text-[10px] font-semibold text-[#6366F1]">{characterLabel(String(line.speakerId ?? line.speaker_id ?? 'Speaker'))}</p>
                               <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{String(line.line ?? line.text ?? 'Dialogue မရှိပါ')}</p>
@@ -737,6 +740,11 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                                 <div><dt className="text-[#94A3B8]">camera</dt><dd className="break-words text-[#F1F5F9]">{String(rawShot.camera ?? '—')}</dd></div>
                                 <div><dt className="text-[#94A3B8]">duration_sec</dt><dd className="text-[#F1F5F9]">{String(rawShot.duration_sec ?? '—')}</dd></div>
                                 <div><dt className="text-[#94A3B8]">locationId</dt><dd className="break-words text-[#F1F5F9]">{String(rawShot.locationId ?? '—')}</dd></div>
+                                <div><dt className="text-[#94A3B8]">characterIds</dt><dd className="break-words text-[#F1F5F9]">{Array.isArray(rawShot.characterIds) ? rawShot.characterIds.join(', ') : '—'}</dd></div>
+                                <div><dt className="text-[#94A3B8]">first_frame_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{String(rawShot.first_frame_state ?? shot.first_frame_state ?? '—')}</dd></div>
+                                <div><dt className="text-[#94A3B8]">last_frame_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{String(rawShot.last_frame_state ?? shot.last_frame_state ?? '—')}</dd></div>
+                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">action</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{String(rawShot.action ?? '—')}</dd></div>
+                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">dialogue</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{Array.isArray(rawShot.dialogue) ? rawShot.dialogue.map((entry) => { const line = entry as Record<string, unknown>; return String(line.line ?? ''); }).filter(Boolean).join('\n') : '—'}</dd></div>
                                 <div className="sm:col-span-2"><dt className="text-[#94A3B8]">sound_cues</dt><dd className="break-words text-[#F1F5F9]">{Array.isArray(rawShot.sound_cues) ? rawShot.sound_cues.join(' · ') : String(rawShot.sound_cues ?? '—')}</dd></div>
                                 <div className="sm:col-span-2"><dt className="text-[#94A3B8]">scene_end_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{String(rawShot.scene_end_state ?? shot.scene_end_state ?? '—')}</dd></div>
                               </dl>
