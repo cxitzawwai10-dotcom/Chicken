@@ -167,13 +167,13 @@ test('Discard is disabled during a running V2 stage', async ({ page }) => {
   expect(externalRequests).toEqual([]);
 });
 
-test('Resume UI displays the S5 additional-token disclosure', async ({ page }) => {
+test('Resume UI explains continuation from the pending stage', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete');
   await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   await expect(page.getByTestId('v2-resume-token-note')).toBeVisible();
-  await expect(page.getByTestId('v2-resume-token-note')).toHaveText(
-    'ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)',
-  );
+  const resumeNote = page.getByTestId('v2-resume-token-note');
+  await expect(resumeNote).toContainText('မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည်');
+  await expect(resumeNote).not.toContainText('S5');
   expect(externalRequests).toEqual([]);
 });
 
@@ -214,6 +214,7 @@ test('S2 ready — Gate 2 required; completion is not shown while pending', asyn
   const externalRequests = await openHarness(page, 's2-ready');
   await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
   await expect(page.getByText('GATE 2 · PENDING')).toBeVisible();
+  await expect(page.getByTestId('v2-gate2-draft-pending')).toContainText('S2 မူကြမ်းရှိပြီးပါပြီ');
   const progress = page.getByTestId('v2-progress-strip');
   for (const label of ['S2 pending', 'S3 pending', 'S4 pending', 'S5 pending']) {
     await expect(progress.getByRole('button', { name: label })).toBeVisible();
@@ -319,7 +320,10 @@ test('Completed Ch1 — structured S3/S4/S5 cards, Three-Box copy, Run Ch2, Rege
   await captureViewportScreenshot(page, 's3-complete-ch1-three-boxes.png');
 
   await page.getByRole('button', { name: 'Force Regen Ch 1' }).click();
-  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းရှိ အခန်းများအားလုံးကို မမှန်ကန်တော့သောအဖြစ် သတ်မှတ်မည်');
+  const forceWarning = page.getByRole('alert');
+  await expect(forceWarning).toContainText('နောက်ပိုင်းအခန်းများအားလုံး ပျက်ပြယ်မည်');
+  await forceWarning.scrollIntoViewIfNeeded();
+  await expect(forceWarning).toBeInViewport();
   await captureViewportScreenshot(page, 's3-force-regen-ch1-warning.png');
 
   await page.getByTestId('v2-more-menu-toggle').click();
@@ -342,6 +346,13 @@ test('Busy V2 run — stage progress visible, Cancel active, Legacy toggle locke
   await page.getByTestId('v2-more-menu-toggle').click();
   const legacy = page.getByRole('button', { name: 'Legacy Blueprint' });
   await expect(legacy).toBeDisabled();
+  await expect(legacy).toHaveAttribute('disabled', '');
+  await expect(legacy).toHaveClass(/disabled:opacity-40/);
+  const reload = page.getByRole('button', { name: 'Reload checkpoint' });
+  await expect(reload).toBeDisabled();
+  await expect(reload).toHaveAttribute('disabled', '');
+  await expect(reload).toHaveClass(/disabled:opacity-40/);
+  await expect(reload).toHaveClass(/disabled:cursor-not-allowed/);
   await captureViewportScreenshot(page, 'v2-busy-progress-cancel-legacy-locked.png');
   await page.getByRole('button', { name: 'Close more menu' }).click();
   await page.getByTestId('v2-active-cancel').click();
@@ -382,6 +393,9 @@ test('Simple Mode — Gate 2 pending shows only the approval lock card', async (
 test('Simple Mode — approved chapter Three-Box copy labels are Burmese', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete', false);
   await page.getByRole('tab', { name: 'အခန်းများ', exact: true }).click();
+  const pendingStageNote = page.getByTestId('v2-resume-token-note');
+  await expect(pendingStageNote).not.toContainText('S5');
+  await expect(pendingStageNote).toContainText('မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည်');
   await page.getByTestId('v2-more-menu-toggle').click();
   const copyChapters = page.getByRole('button', { name: 'အခန်းများ ကူးမယ်' });
   await expect(copyChapters).toBeVisible();
@@ -446,7 +460,7 @@ test('Simple Mode — S2 copy and two-tap regenerate warning stay usable', async
   const regen = page.getByRole('button', { name: 'အခန်းကို ပြန်ထုတ်မယ်' }).first();
   await expect(regen).toBeVisible();
   await regen.click();
-  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းရှိ အခန်းများအားလုံးကို မမှန်ကန်တော့သောအဖြစ် သတ်မှတ်မည်');
+  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းအခန်းများအားလုံး ပျက်ပြယ်မည်');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });

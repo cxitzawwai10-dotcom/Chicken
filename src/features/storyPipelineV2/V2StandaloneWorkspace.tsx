@@ -428,14 +428,14 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 <p data-testid="standalone-call-budget"><strong className="text-[#F1F5F9]">AI budget:</strong> {(controllerState.callBudget ?? pipeline?.callBudget) ? (controllerState.callBudget ?? pipeline?.callBudget)?.used + '/' + (controllerState.callBudget ?? pipeline?.callBudget)?.limit + ' used · ' + (controllerState.callBudget ?? pipeline?.callBudget)?.remaining + ' remaining' : 'No call budget recorded.'}</p>
                 {developerMode && <p><strong className="text-[#F1F5F9]">Completed stages:</strong> {(pipeline?.checkpoint?.completed_stages ?? []).join(', ') || '—'}</p>}
               </div>
-              {developerMode && <button type="button" data-testid="v2-legacy-blueprint-menu" aria-label="Legacy Blueprint" onClick={toggleLegacyBlueprint} disabled={busy || isRunLocked} className="min-h-[44px] rounded-lg border border-[#6366F1]/50 bg-[#6366F1]/10 px-3 text-sm text-[#F1F5F9]">Legacy Blueprint</button>}
-              <button type="button" data-testid="v2-reload-checkpoint" disabled={!controller || busy || isRunLocked} onClick={() => { setMenuOpen(false); if (controller) void controller.reload(); }} className="min-h-[44px] rounded-lg bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020]">Reload checkpoint</button>
+              {developerMode && <button type="button" data-testid="v2-legacy-blueprint-menu" aria-label="Legacy Blueprint" onClick={toggleLegacyBlueprint} disabled={busy || isRunLocked} className="min-h-[44px] rounded-lg border border-[#6366F1]/50 bg-[#6366F1]/10 px-3 text-sm text-[#F1F5F9] disabled:opacity-40 disabled:cursor-not-allowed">Legacy Blueprint</button>}
+              <button type="button" data-testid="v2-reload-checkpoint" disabled={!controller || busy || isRunLocked} onClick={() => { setMenuOpen(false); if (controller) void controller.reload(); }} className="min-h-[44px] rounded-lg bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-40 disabled:cursor-not-allowed">Reload checkpoint</button>
               {controllerState.keyRotations.map((item, index) => {
                 const safeFrom = /^Key [1-9][0-9]*$/.test(item.fromLabel) ? item.fromLabel : null;
                 const safeTo = /^Key [1-9][0-9]*$/.test(item.toLabel) ? item.toLabel : null;
                 const safeKeyLabel = safeTo ?? safeFrom;
                 return (
-                  <p key={index} className="flex flex-wrap items-center gap-1.5 break-words text-xs text-[#94A3B8]" data-testid="v2-key-rotation-row">
+                  <p key={index} className="relative z-0 flex flex-wrap items-center gap-1.5 break-words text-xs text-[#94A3B8]" data-testid="v2-key-rotation-row">
                     {safeKeyLabel ? <><span>{safeFrom && safeTo && safeFrom !== safeTo ? safeFrom + ' → ' + safeTo : safeKeyLabel}</span><span className="rounded bg-[#F59E0B]/15 px-2 py-0.5 text-[#F59E0B]">Rotation #{index + 1}</span></> : <span>{'Rotation #' + (index + 1)}</span>}
                     <span>· {safeRotationReason(item.reason)} · S{item.stage ?? '?'}</span>
                   </p>
@@ -453,7 +453,6 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
             <button type="button" data-testid="v2-active-cancel" onClick={() => controller?.cancel()} className="min-h-[44px] rounded-lg border border-[#EF4444] bg-[#EF4444]/10 px-4 text-sm font-semibold text-[#F1F5F9]">Cancel</button>
           </div>
         )}
-        {controllerState.error && <div role="alert" aria-live="assertive" data-testid="v2-controller-error" className="rounded-xl border border-[#EF4444]/50 bg-[#EF4444]/10 p-3 text-sm text-[#FCA5A5]">{controllerState.error}</div>}
         {copyFeedback && <p data-testid="v2-copy-feedback" role="status" aria-live="polite" className="min-w-0 max-w-full break-words rounded-lg border border-[#10B981]/30 bg-[#10B981]/10 px-3 py-2 text-xs text-[#10B981]">{copyFeedback}</p>}
 
         <nav role="tablist" aria-label="ဇာတ်လမ်းအဆင့်များ" data-testid="v2-stage-tabs" className="grid grid-cols-3 gap-1">
@@ -467,6 +466,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
             </button>
           ))}
         </nav>
+        {controllerState.error && <div role="alert" aria-live="assertive" data-testid="v2-controller-error" className="rounded-xl border border-[#EF4444]/50 bg-[#EF4444]/10 p-3 text-sm text-[#FCA5A5]">{controllerState.error}</div>}
 
         {activeTab === 's1' && (
           <section id="v2-tab-panel-s1" role="tabpanel" data-testid="v2-tab-panel-s1" className="min-w-0 space-y-3">
@@ -532,11 +532,12 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                     <h2 className="font-semibold text-[#F1F5F9]">S2 · အကျဉ်းနှင့် Canon</h2>
                     <span className={'rounded-full px-3 py-1 text-[10px] font-semibold ' + (gate2 ? 'bg-[#10B981]/15 text-[#10B981]' : 'bg-[#F59E0B]/15 text-[#F59E0B]')}>{gate2 ? 'GATE 2 APPROVED' : 'GATE 2 · PENDING'}</span>
                   </div>
+                  {pipeline?.stage2 && !gate2 && <p role="status" data-testid="v2-gate2-draft-pending" className="mb-3 rounded-lg border-2 border-[#F59E0B]/70 bg-[#F59E0B]/10 p-3 text-sm font-semibold leading-[1.7] text-[#FDE68A]">S2 မူကြမ်းရှိပြီးပါပြီ။ Gate 2 အတည်ပြုပြီးမှ အခန်းများကို ဆက်လုပ်နိုင်ပါမည်။</p>}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="space-y-1 text-xs text-[#94A3B8]">အခန်းအရေအတွက် · Target chapters (1–12)
                       <input aria-label="Target chapters (1–12)" type="number" min={1} max={12} value={targetChapters} disabled={busy || isRunLocked} onChange={(event) => setTargetChapters(Math.max(1, Math.min(12, Number(event.target.value) || 1)))} className="min-h-[44px] w-full rounded-xl border border-[#475569] bg-[#0B1020] px-3 py-2 text-sm text-[#F1F5F9]" />
                     </label>
-                    <label className="space-y-1 text-xs text-[#94A3B8]">Visual style · ပုံစံ
+                    <label className="space-y-1 text-xs text-[#94A3B8]">ပုံရိပ်ပုံစံ · Visual style
                       <select aria-label="Visual style" value={visualStyleId} disabled={busy || isRunLocked} onChange={(event) => setVisualStyleId(event.target.value as Stage2VisualStyleId)} className="min-h-[44px] w-full rounded-xl border border-[#475569] bg-[#0B1020] px-3 py-2 text-sm text-[#F1F5F9]">
                         {styles.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
                       </select>
@@ -649,7 +650,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                   {(() => {
                     const resumeState = getV2StandaloneResumeState(project);
                     return resumeState.canResume && (
-                      <div data-testid="v2-resume-banner" className="mt-2 flex flex-col gap-2 rounded-xl border border-[#6366F1]/50 bg-[#6366F1]/10 p-3 sm:flex-row sm:items-center">
+                      <div data-testid="v2-resume-banner" className="mt-2 flex flex-col gap-2 rounded-xl border border-[#6366F1]/50 bg-[#6366F1]/10 p-3 leading-[1.7] sm:flex-row sm:items-center">
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold text-[#F1F5F9]">Resume · မပြီးသေးသောအခန်းများ</p>
                           <p className="text-xs text-[#94A3B8]">{resumeState.chapterNumbers.length} chapters · S3–S5</p>
@@ -658,7 +659,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                       </div>
                     );
                   })()}
-                  <p data-testid="v2-resume-token-note" className="mt-2 text-xs text-[#F59E0B]">ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)</p>
+                  <p data-testid="v2-resume-token-note" className="mt-2 text-xs leading-[1.7] text-[#F59E0B]">ပြီးပြီးသားအခန်းများကို ကျော်ပြီး မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည် (AI token ထပ်ကုန်နိုင်သည်)</p>
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <button type="button" className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-50" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run('Running Chapter ' + nextChapter + ' · S3–S5', () => controller.runChapter(nextChapter))}>{developerMode ? getChapterActionLabel(gate2, nextChapter) : 'အခန်းဖန်တီးမယ်'}</button>
                     <button type="button" className="min-h-[44px] flex-1 rounded-xl border border-[#475569] bg-[#1E293B] px-3 text-sm text-[#F1F5F9] disabled:opacity-50" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run('Retrying Chapter ' + nextChapter + ' · S3–S5', () => controller.runChapter(nextChapter))}>{developerMode ? 'Retry current chapter' : 'ထပ်ကြိုးစားမယ်'}</button>
@@ -795,7 +796,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                         controller && void run('Regenerating Chapter ' + selectedChapter.chapter_number + ' · S3–S5', () => controller.runChapter(selectedChapter.chapter_number, true));
                       }}>{forceConfirmChapter === selectedChapter.chapter_number ? (developerMode ? 'Confirm Force Regen' : 'အတည်ပြု၍ ပြန်ထုတ်မယ်') : (developerMode ? 'Force Regen Ch ' + selectedChapter.chapter_number : 'အခန်းကို ပြန်ထုတ်မယ်')}</button>
                     </div>
-                    {forceConfirmChapter === selectedChapter.chapter_number && chapters.some((item) => item.chapter_number > selectedChapter.chapter_number) && <p role="alert" className="rounded-lg bg-[#EF4444]/10 p-2 text-xs text-[#FCA5A5]">{'ဤအခန်းကို အတင်းပြန်ထုတ်ပါက နောက်ပိုင်းရှိ အခန်းများအားလုံးကို မမှန်ကန်တော့သောအဖြစ် သတ်မှတ်မည်။ ဆက်လုပ်ရန် “အတည်ပြု၍ ပြန်ထုတ်မယ်” ကို နှိပ်ပါ။'}</p>}
+                    {forceConfirmChapter === selectedChapter.chapter_number && chapters.some((item) => item.chapter_number > selectedChapter.chapter_number) && <p role="alert" className="rounded-lg bg-[#EF4444]/10 p-2 text-xs leading-[1.7] text-[#FCA5A5]">{'ဤအခန်းကို အတင်းပြန်ထုတ်ပါက နောက်ပိုင်းအခန်းများအားလုံး ပျက်ပြယ်မည်။ ဆက်ရန် “အတည်ပြု၍ ပြန်ထုတ်မယ်” ကို နှိပ်ပါ။'}</p>}
                   </article>
                 ) : <p className="rounded-xl bg-[#1E293B] p-3 text-sm text-[#94A3B8]">အခန်းမရှိသေးပါ။</p>}
               </>
