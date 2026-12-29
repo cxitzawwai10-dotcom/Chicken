@@ -50,21 +50,21 @@ test('busy V2 runs expose an accessible active stage/progress label and retain C
   assert.equal(workspace.includes('data-testid="v2-active-progress"'), true);
   assert.equal(workspace.includes('aria-live="polite"'), true);
   assert.equal(workspace.includes('data-testid="v2-active-cancel"'), true);
-  assert.equal(workspace.includes('Running Chapter ${nextChapter} · S3–S5'), true);
+  assert.equal(workspace.includes("Running Chapter ' + nextChapter + ' · S3–S5"), true);
   assert.equal(shell.includes('disabled={isRunning}'), true);
 });
 
 test('Simple Mode keeps Cancel active while busy and hides only nonessential developer controls', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
-  const cancelStart = workspace.indexOf('<StudioButton variant="danger" size="sm" data-testid="v2-active-cancel"');
-  const cancelEnd = workspace.indexOf('>Cancel</StudioButton>', cancelStart);
-  const cancel = cancelStart >= 0 && cancelEnd >= 0 ? workspace.slice(cancelStart, cancelEnd + '>Cancel</StudioButton>'.length) : '';
+  const cancelStart = workspace.indexOf('data-testid="v2-active-cancel"');
+  const cancelEnd = workspace.indexOf('</button>', cancelStart);
+  const cancel = cancelStart >= 0 && cancelEnd >= 0 ? workspace.slice(cancelStart, cancelEnd) : '';
   assert.equal(cancel.includes('onClick={() => controller?.cancel()}'), true);
   assert.doesNotMatch(cancel, /disabled=/);
-  assert.match(workspace, /developerMode \? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်'/);
+  assert.match(workspace, /AI နဲ့ စိတ်ကူးဖန်တီးမယ်/);
   assert.match(workspace, /developerMode \? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'/);
-  assert.match(workspace, /\(gate2 \|\| developerMode\) && <StudioCard/);
-  assert.match(workspace, /grid \$\{developerMode \? "grid-cols-4" : "grid-cols-3"\}/);
+  assert.match(workspace, /\{gate2 && \(/);
+  assert.match(workspace, /data-testid="v2-stage-tabs".*grid grid-cols-3/);
 });
 
 test('Simple Mode library cards hide Process 01 metadata but retain chapter count', () => {
@@ -108,8 +108,9 @@ test('Simple Mode hides V2 preview and legacy/diagnostic controls without deleti
   assert.equal(app.includes("if (!developerMode && section === 'v2_preview')"), true);
   assert.equal(app.includes("window.history.replaceState({ section: 'v2_studio' }"), true);
   assert.equal(shell.includes('{developerMode && <div'), true);
-  assert.equal(workspace.includes("{developerMode && <p className=\"text-xs text-slate-400\">"), true);
-  assert.equal(workspace.includes("{developerMode && activeTab === 'info' && ("), true);
+  assert.equal(workspace.includes('data-testid="v2-more-menu-toggle"'), true);
+  assert.equal(workspace.includes('data-testid="v2-more-menu"'), true);
+  assert.equal(workspace.includes('data-testid="v2-legacy-blueprint-menu"'), true);
   assert.equal(workspace.includes("developerMode ? 'Force Regen Ch '"), true);
   assert.equal(workspace.includes('controller.reload()'), true);
 });
@@ -119,7 +120,7 @@ test('Copy chapters omits internal scene checkpoints without mutating stored cha
   assert.match(workspace, /const chaptersForCopy = chapters\.map\(\(chapter\) => \{/);
   assert.match(workspace, /const copyChapter = \{ \.\.\.chapter \};/);
   assert.match(workspace, /delete copyChapter\.stage5SceneCheckpoints;/);
-  assert.equal((workspace.match(/onClick=\{\(\) => copy\(chaptersForCopy\)\}/g) ?? []).length, 2);
+  assert.equal((workspace.match(/onClick=\{\(\) => copy\(chaptersForCopy\)\}/g) ?? []).length, 1);
   assert.doesNotMatch(workspace, /copy\(chapters\)/);
 });
 
@@ -131,7 +132,7 @@ test('Simple Mode preserves copy actions and the two-tap chapter regeneration gu
   assert.equal(workspace.includes('onClick={() => copy(chapters)}'), false);
   assert.equal(workspace.includes('if (hasLater && forceConfirmChapter !== chapter.chapter_number)'), true);
   assert.equal(workspace.includes("!gate1 ? 'အဆင့် ၁ အရင်အတည်ပြုပါ'"), false);
-  assert.equal(workspace.includes("'အဆင့် ၁ အရင်အတည်ပြုပါ'"), true);
+  assert.equal(workspace.includes('Gate 1 အရင် အတည်ပြုပါ'), true);
 });
 
 test('Developer Mode preference is an explicit local UI setting only', () => {
@@ -141,4 +142,42 @@ test('Developer Mode preference is an explicit local UI setting only', () => {
   assert.equal(settings.includes('onDeveloperModeChange?.(event.target.checked)'), true);
   assert.equal(app.includes("window.localStorage.setItem(DEVELOPER_MODE_STORAGE_KEY, String(enabled))"), true);
   assert.equal(app.includes("window.localStorage.getItem(DEVELOPER_MODE_STORAGE_KEY) === 'true'"), true);
+});
+
+test('Dark V2 Studio exposes only three main tabs and a separate More actions sheet', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.equal(workspace.includes('data-testid="v2-progress-strip"'), true);
+  assert.equal(workspace.includes('data-testid="v2-more-menu-toggle"'), true);
+  assert.equal(workspace.includes('data-testid="v2-more-menu"'), true);
+  assert.equal(workspace.includes("label: 'S1 စိတ်ကူး'"), true);
+  assert.equal(workspace.includes("label: 'S2 အကျဉ်း'"), true);
+  assert.equal(workspace.includes("label: 'အခန်းများ'"), true);
+  assert.equal(workspace.includes("label: 'info'"), false);
+});
+
+test('S2 and S4 cards map the canonical inner TypeScript fields with safe fallbacks', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  for (const field of ['visual_style', 'ending_direction', 'world_rule', 'normalizationWarnings', 'visual_lock', 'voice_tone', 'chapter.turn', 'chapter.chars', 'chapter.loc']) {
+    assert.equal(workspace.includes(field), true, 'missing S2 field: ' + field);
+  }
+  for (const field of ['state_in', 'state_out', 'scene.locationId', 'scene.characterIds', 'scene.action', 'scene.dialogue', 'line.speakerId', 'line.line', 'line.tone']) {
+    assert.equal(workspace.includes(field), true, 'missing S4 field: ' + field);
+  }
+});
+
+test('Chapter UI has separate S3/S4/S5 cards and keeps metadata JSON collapsed', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  for (const selector of ['v2-chapter-s3', 'v2-chapter-s4', 'v2-chapter-s5', 'v2-json-s3-ch', 'v2-json-s4-ch', 'Shot metadata / Preview']) {
+    assert.equal(workspace.includes(selector), true, 'missing chapter UI selector: ' + selector);
+  }
+  assert.match(workspace, /aria-label=\{developerMode \? 'Copy Box '/);
+  assert.match(workspace, /min-h-\[44px\] w-full/);
+});
+
+test('Natural Burmese reset counts and existing reset confirmation modal remain wired', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.equal(workspace.includes("count === 1 ? 'အခန်း ၁ ခန်း'"), true);
+  assert.equal(workspace.includes("title={pendingConfirmation?.title ?? 'Confirm reset'}"), true);
+  assert.equal(workspace.includes('data-testid="v2-reset-confirmation-modal"'), true);
+  assert.equal(workspace.includes('disabled={busy || isRunLocked}'), true);
 });
