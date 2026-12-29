@@ -665,8 +665,8 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="font-semibold text-[#F1F5F9]">{beatId}</h5><span className="text-[10px] text-[#94A3B8]">{beat.locationId ? locationLabel(String(beat.locationId)) : '—'}</span></div>
                             <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{String(beat.visualAction ?? beat.summary ?? 'ဇာတ်ကွက်အကြောင်းအရာ မရှိသေးပါ')}</p>
                             {characterIds.length > 0 && <p className="mt-2 text-xs text-[#94A3B8]">Characters: {characterIds.map(characterLabel).join(', ')}</p>}
-                            {beat.soundCue && <p className="mt-1 text-xs text-[#94A3B8]">Sound: {String(beat.soundCue)}</p>}
-                            {beat.dialogueOrConflict && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[#94A3B8]">{String(beat.dialogueOrConflict)}</p>}
+                            {typeof beat.soundCue === 'string' && beat.soundCue.trim().length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Sound: {beat.soundCue}</p>}
+                            {typeof beat.dialogueOrConflict === 'string' && beat.dialogueOrConflict.trim().length > 0 && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[#94A3B8]">{beat.dialogueOrConflict}</p>}
                           </article>;
                         }) : <p className="rounded-xl bg-[#1E293B] p-3 text-sm text-[#94A3B8]">Beat data မရှိသေးပါ။</p>}
                         <details className="rounded-xl border border-[#475569] bg-[#1E293B] p-3" data-testid={'v2-json-s3-ch' + selectedChapter.chapter_number}>
@@ -690,14 +690,14 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                           const characterIds = Array.isArray(scene.characterIds) ? scene.characterIds.filter((id): id is string => typeof id === 'string') : [];
                           return <article key={sceneId} className="min-w-0 rounded-xl border border-[#334155] bg-[#1E293B] p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="font-semibold text-[#F1F5F9]">{title}</h5><span className="text-[10px] text-[#94A3B8]">{scene.locationId ? locationLabel(String(scene.locationId)) : ''}</span></div>
-                            {scene.action && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{String(scene.action)}</p>}
+                            {typeof scene.action === 'string' && scene.action.trim().length > 0 && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{scene.action}</p>}
                             {characterIds.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Characters: {characterIds.map(characterLabel).join(', ')}</p>}
                             {Array.isArray(scene.props) && scene.props.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Props: {scene.props.filter((item): item is string => typeof item === 'string').join(' · ')}</p>}
                             {Array.isArray(scene.sourceBeatIds) && scene.sourceBeatIds.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Source beats: {scene.sourceBeatIds.filter((item): item is string => typeof item === 'string').join(', ')}</p>}
                             {dialogue.map((line, lineIndex) => <div key={lineIndex} className="mt-2 rounded-lg border-l-2 border-[#6366F1] bg-[#0B1020] p-2">
                               <p className="text-[10px] font-semibold text-[#6366F1]">{characterLabel(String(line.speakerId ?? line.speaker_id ?? 'Speaker'))}</p>
                               <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{String(line.line ?? line.text ?? 'Dialogue မရှိပါ')}</p>
-                              {line.tone && <p className="text-[10px] text-[#94A3B8]">{String(line.tone)}</p>}
+                              {typeof line.tone === 'string' && line.tone.trim().length > 0 && <p className="text-[10px] text-[#94A3B8]">{line.tone}</p>}
                             </div>)}
                           </article>;
                         }) : <p className="rounded-xl bg-[#1E293B] p-3 text-sm text-[#94A3B8]">Scene data မရှိသေးပါ။</p>}
@@ -730,7 +730,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                               return <div key={entry.key} className="space-y-2 rounded-lg border border-[#475569] bg-[#0B1020] p-3">
                                 <p className="text-xs font-semibold text-[#F59E0B]">{entry.label}</p>
                                 <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{value || '—'}</p>
-                                <button type="button" aria-label={developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + (boxIndex + 1) + ' ကူးမယ်'} onClick={() => copy(boxes[entry.key] ?? '')} className="min-h-[44px] w-full rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 text-sm font-semibold text-[#F59E0B]">{developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + (boxIndex + 1) + ' ကူးမယ်'}</button>
+                                <button type="button" aria-label={developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + ['၁', '၂', '၃'][boxIndex] + ' ကူးမယ်'} onClick={() => copy(boxes[entry.key] ?? '')} className="min-h-[44px] w-full rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 text-sm font-semibold text-[#F59E0B]">{developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + ['၁', '၂', '၃'][boxIndex] + ' ကူးမယ်'}</button>
                               </div>;
                             })}
                             <details className="rounded-lg border border-[#475569] p-3">
