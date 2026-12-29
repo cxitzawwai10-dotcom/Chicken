@@ -128,6 +128,7 @@ async function assertAllStageTabs(page: Page, gate1Approved: boolean): Promise<v
   await expect(menu.getByRole('button', { name: 'Copy S2' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Copy chapters' })).toBeVisible();
   await expect(menu.getByTestId('standalone-call-budget')).toBeVisible();
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 }
 
 test('V2 local draft restores after reload with isolated localStorage', async ({ page }) => {
@@ -191,8 +192,15 @@ test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {
 
 test('S1 filled — Gate 1 approved at 360x800', async ({ page }) => {
   const externalRequests = await openHarness(page, 's1-filled');
-  await captureViewportScreenshot(page, 's1-filled-gate1-approved.png');
+  const s1Tab = page.getByRole('tab', { name: 'S1 စိတ်ကူး', exact: true });
+  await s1Tab.click();
+  await expect(s1Tab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('GATE 1 APPROVED')).toBeVisible();
+  const progress = page.getByTestId('v2-progress-strip');
+  for (const label of ['S1 completed', 'S2 pending', 'S3 pending', 'S4 pending', 'S5 pending']) {
+    await expect(progress.getByRole('button', { name: label })).toBeVisible();
+  }
+  await captureViewportScreenshot(page, 's1-filled-gate1-approved.png');
   await expect(page.getByLabel('Title')).toHaveValue('The Lantern at Dawn');
   await page.getByLabel('Title').fill('Unsaved approved S1 draft');
   await assertAllStageTabs(page, true);
@@ -204,9 +212,13 @@ test('S1 filled — Gate 1 approved at 360x800', async ({ page }) => {
 
 test('S2 ready — Gate 2 required; completion is not shown while pending', async ({ page }) => {
   const externalRequests = await openHarness(page, 's2-ready');
-  await captureViewportScreenshot(page, 's2-ready-gate2-required.png');
   await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
   await expect(page.getByText('GATE 2 · PENDING')).toBeVisible();
+  const progress = page.getByTestId('v2-progress-strip');
+  for (const label of ['S2 pending', 'S3 pending', 'S4 pending', 'S5 pending']) {
+    await expect(progress.getByRole('button', { name: label })).toBeVisible();
+  }
+  await captureViewportScreenshot(page, 's2-ready-gate2-required.png');
   await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   await expect(page.getByText('GATE 2 REQUIRED', { exact: true })).toBeVisible();
   await expect(page.getByText('All chapters complete', { exact: true })).toHaveCount(0);
@@ -218,12 +230,18 @@ test('S2 ready — Gate 2 required; completion is not shown while pending', asyn
     });
   });
   await page.getByTestId('v2-more-menu-toggle').click();
+  const moreSheet = page.getByTestId('v2-more-menu');
+  await expect(moreSheet).toBeVisible();
+  await expect(moreSheet).toHaveAttribute('aria-modal', 'true');
+  await expect(page.getByTestId('v2-more-menu-backdrop')).toHaveCSS('position', 'fixed');
+  await captureViewportScreenshot(page, 'more-actions-sheet-open.png');
   const copyFeedback = page.getByTestId('v2-copy-feedback');
   await page.getByRole('button', { name: 'Copy S3–S5' }).click();
   await expect(copyFeedback).toHaveText('Copied');
   await page.getByRole('button', { name: 'Copy S1' }).click();
   await expect(copyFeedback).toHaveText('Copied');
   await assertMobileLayout(page);
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 
   await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
   await page.getByLabel('Optional ending hint').fill('Unsaved S2 draft');
@@ -246,10 +264,29 @@ test('Completed Ch1 — structured S3/S4/S5 cards, Three-Box copy, Run Ch2, Rege
   await page.getByRole('tab', { name: 'S3 ဇာတ်ကွက်' }).click();
   await expect(page.getByText('Maya discovers the hidden letter.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('v2-json-s3-ch1')).toBeVisible();
+  const stageTabs = page.getByTestId('v2-chapter-stage-tabs');
+  const tabBounds = await stageTabs.evaluate((element) => {
+    const container = element.getBoundingClientRect();
+    const tabs = Array.from(element.querySelectorAll('[role="tab"]')).map((tab) => {
+      const rect = tab.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, width: rect.width };
+    });
+    return { clientWidth: element.clientWidth, scrollWidth: element.scrollWidth, left: container.left, right: container.right, tabs };
+  });
+  expect(tabBounds.scrollWidth).toBeLessThanOrEqual(tabBounds.clientWidth + 1);
+  for (const tab of tabBounds.tabs) {
+    expect(tab.left).toBeGreaterThanOrEqual(tabBounds.left - 1);
+    expect(tab.right).toBeLessThanOrEqual(tabBounds.right + 1);
+    expect(tab.width).toBeGreaterThan(0);
+  }
+  await page.getByTestId('v2-chapter-s3').scrollIntoViewIfNeeded();
+  await captureViewportScreenshot(page, 's3-beats-card.png');
   await page.getByRole('tab', { name: 'S4 စကားပြော' }).click();
   await expect(page.getByRole('heading', { name: 'The Riverside Archive', exact: true })).toBeVisible();
   await expect(page.getByText('We keep the truth together.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('v2-json-s4-ch1')).toBeVisible();
+  await page.getByTestId('v2-chapter-s4').scrollIntoViewIfNeeded();
+  await captureViewportScreenshot(page, 's4-scene-dialogue-card.png');
   await page.getByRole('tab', { name: 'S5 Prompt' }).click();
 
   await expect(page.getByText('Shot 1')).toBeVisible();
@@ -282,7 +319,7 @@ test('Completed Ch1 — structured S3/S4/S5 cards, Three-Box copy, Run Ch2, Rege
   await captureViewportScreenshot(page, 's3-complete-ch1-three-boxes.png');
 
   await page.getByRole('button', { name: 'Force Regen Ch 1' }).click();
-  await expect(page.getByRole('alert')).toContainText('This will mark all later chapters stale.');
+  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းရှိ အခန်းများအားလုံးကို မမှန်ကန်တော့သောအဖြစ် သတ်မှတ်မည်');
   await captureViewportScreenshot(page, 's3-force-regen-ch1-warning.png');
 
   await page.getByTestId('v2-more-menu-toggle').click();
@@ -306,9 +343,12 @@ test('Busy V2 run — stage progress visible, Cancel active, Legacy toggle locke
   const legacy = page.getByRole('button', { name: 'Legacy Blueprint' });
   await expect(legacy).toBeDisabled();
   await captureViewportScreenshot(page, 'v2-busy-progress-cancel-legacy-locked.png');
+  await page.getByRole('button', { name: 'Close more menu' }).click();
   await page.getByTestId('v2-active-cancel').click();
   await expect(progress).toBeHidden();
+  await page.getByTestId('v2-more-menu-toggle').click();
   await expect(legacy).toBeEnabled();
+  await page.getByRole('button', { name: 'Close more menu' }).click();
   expect(externalRequests).toEqual([]);
 });
 
@@ -347,7 +387,7 @@ test('Simple Mode — approved chapter Three-Box copy labels are Burmese', async
   await expect(copyChapters).toBeVisible();
   await copyChapters.click();
   await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
-  await page.getByTestId('v2-more-menu-toggle').click();
+  await page.getByRole('button', { name: 'Close more menu' }).click();
   await page.getByRole('tab', { name: 'S5 Prompt' }).click();
   for (const label of ['အကွက် ၁ ကူးမယ်', 'အကွက် ၂ ကူးမယ်', 'အကွက် ၃ ကူးမယ်']) {
     await expect(page.getByRole('button', { name: label })).toBeVisible();
@@ -359,12 +399,15 @@ test('Simple Mode — approved chapter Three-Box copy labels are Burmese', async
 
 test('HTTP 404 — readable error banner and one Suggested fix label', async ({ page }) => {
   const externalRequests = await openHarness(page, 'http-404');
-  await captureViewportScreenshot(page, 'http-404-error-banner.png');
-
   const panel = page.getByTestId('workflow-http400-panel');
   const fix = page.getByTestId('workflow-400-fix');
   await expect(panel).toBeVisible();
   await expect(page.getByText('HTTP 404')).toBeVisible();
+  await expect(panel).toBeInViewport();
+  const bannerTop = await panel.evaluate((element) => element.getBoundingClientRect().top);
+  expect(bannerTop).toBeGreaterThanOrEqual(0);
+  expect(bannerTop).toBeLessThan(220);
+  await captureViewportScreenshot(page, 'http-404-error-banner.png');
 
   const layout = await panel.evaluate((element) => {
     const fixElement = element.querySelector('[data-testid="workflow-400-fix"]');
@@ -381,11 +424,11 @@ test('HTTP 404 — readable error banner and one Suggested fix label', async ({ 
   expect(layout.whiteSpace).not.toBe('nowrap');
   expect(layout.suggestedFixCount).toBe(1);
 
+  await page.getByTestId('workflow-dismiss-400-btn').click();
+  await expect(panel).toBeHidden();
   await assertAllStageTabs(page, false);
-  await expect(panel).toBeVisible();
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
-  expect((await fix.innerText()).match(/Suggested fix:/g) ?? []).toHaveLength(1);
 });
 
 
@@ -397,12 +440,13 @@ test('Simple Mode — S2 copy and two-tap regenerate warning stay usable', async
   await expect(page.getByRole('button', { name: 'အကျဉ်း ကူးမယ်' })).toBeVisible();
   await page.getByRole('button', { name: 'အကျဉ်း ကူးမယ်' }).click();
   await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 
   await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   const regen = page.getByRole('button', { name: 'အခန်းကို ပြန်ထုတ်မယ်' }).first();
   await expect(regen).toBeVisible();
   await regen.click();
-  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းအခန်းများကိုလည်း ပြန်လည်ဖန်တီးရန် လိုအပ်နိုင်သည်။ ထပ်နှိပ်ပါ။');
+  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းရှိ အခန်းများအားလုံးကို မမှန်ကန်တော့သောအဖြစ် သတ်မှတ်မည်');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
@@ -432,6 +476,7 @@ test('Simple Mode — V2-only launch, Burmese workspace, editable S1, blocked S2
   await page.getByRole('button', { name: 'စိတ်ကူး ကူးမယ်' }).click();
   await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
   await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 
   await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
   await expect(page.getByTestId('v2-lock-notice-s2')).toContainText('Gate 1 အရင် အတည်ပြုပါ');
@@ -570,6 +615,7 @@ test('Full App shell — Simple Mode utilities remain reachable; Developer Mode 
   await expect(page.getByText('AI budget:')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toBeVisible();
   await assertAppShellScreen(page, diagnostics, 'app-shell-v2-studio-developer.png');
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 
   await openProfileUtility(page, 'API Manager');
   await expect(page.getByTestId('api-manager-saved-keys-empty')).toContainText('No saved API keys yet');

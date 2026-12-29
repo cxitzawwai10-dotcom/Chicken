@@ -31,6 +31,18 @@ const safeRotationReason = (reason: string): string => {
   if (value.includes('network')) return 'network_error';
   return 'provider_fallback';
 };
+export const safeDisplayValue = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'object') return String(value);
+  if (Array.isArray(value) && value.every((item) => item === null || item === undefined || typeof item !== 'object')) {
+    return value.map((item) => item === null || item === undefined ? '' : String(item)).join(', ');
+  }
+  try {
+    return JSON.stringify(value) ?? '';
+  } catch {
+    return '';
+  }
+};
 const styles: Array<{ id: Stage2VisualStyleId; label: string }> = [
   { id: 'realistic_film', label: 'Realistic Film' },
   { id: 'dark_2d_anime', label: 'Dark 2D Anime' },
@@ -363,7 +375,18 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
 
   return (
     <>
-      <style>{'[data-testid="v2-legacy-controls"]:has(~ [data-testid="v2-standalone-workspace"]) { display: none !important; }'}</style>
+      <style>{`
+[data-testid="v2-legacy-controls"]:has(~ [data-testid="v2-standalone-workspace"]) { display: none !important; }
+[data-testid="workflow-live-controls-container"] {
+  position: fixed !important;
+  top: calc(env(safe-area-inset-top, 0px) + 9.5rem);
+  left: max(0.5rem, calc((100vw - 64rem) / 2));
+  right: max(0.5rem, calc((100vw - 64rem) / 2));
+  z-index: 60;
+  max-height: 32vh;
+  overflow-y: auto;
+}
+`}</style>
       <div className="relative mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-3 overflow-x-hidden bg-[#0B1020] px-2 py-3 text-[#F1F5F9] leading-[1.68] sm:px-4" data-testid="v2-standalone-workspace">
         <header className="sticky top-0 z-20 -mx-2 flex min-w-0 flex-col gap-2 border-b border-[#334155] bg-[#0B1020]/95 px-3 py-2 backdrop-blur sm:-mx-4 sm:px-4">
           <div className="flex min-h-[44px] items-center justify-between gap-3">
@@ -377,17 +400,19 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
             {([
               { id: 's1', label: 'S1', done: gate1, action: () => changeTab('s1') },
               { id: 's2', label: 'S2', done: gate2, action: () => changeTab('s2') },
-              { id: 's3', label: 'S3', done: !!selectedChapter?.stage3, action: () => { setChapterSubTab('s3'); changeTab('chapters'); } },
-              { id: 's4', label: 'S4', done: !!selectedChapter?.stage4, action: () => { setChapterSubTab('s4'); changeTab('chapters'); } },
-              { id: 's5', label: 'S5', done: !!selectedChapter?.stage5, action: () => { setChapterSubTab('s5'); changeTab('chapters'); } },
+              { id: 's3', label: 'S3', done: gate2 && (stage3Data?.beats?.length ?? 0) > 0, action: () => { setChapterSubTab('s3'); changeTab('chapters'); } },
+              { id: 's4', label: 'S4', done: gate2 && (stage4Data?.scenes?.length ?? 0) > 0, action: () => { setChapterSubTab('s4'); changeTab('chapters'); } },
+              { id: 's5', label: 'S5', done: gate2 && (selectedChapter?.shots?.length ?? 0) > 0, action: () => { setChapterSubTab('s5'); changeTab('chapters'); } },
             ]).map((step) => (
               <button key={step.id} type="button" onClick={step.action} aria-label={step.label + (step.done ? ' completed' : ' pending')} className={'min-h-[40px] rounded-lg border px-1 text-xs font-semibold ' + (step.done ? 'border-[#10B981]/60 bg-[#10B981]/10 text-[#10B981]' : 'border-[#334155] bg-[#131B2E] text-[#94A3B8]')}>
                 {step.label}<span className="ml-1" aria-hidden="true">{step.done ? '✓' : '·'}</span>
               </button>
             ))}
           </nav>
+        </header>
           {menuOpen && (
-            <section id="v2-more-menu" role="dialog" aria-label="အခြားလုပ်ဆောင်ချက်များ" data-testid="v2-more-menu" className="flex max-h-[60vh] min-w-0 flex-col gap-3 overflow-y-auto rounded-xl border border-[#475569] bg-[#131B2E] p-3 shadow-xl">
+            <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/65 p-3 sm:items-center" data-testid="v2-more-menu-backdrop" onClick={() => setMenuOpen(false)}>
+              <section id="v2-more-menu" role="dialog" aria-modal="true" aria-label="အခြားလုပ်ဆောင်ချက်များ" data-testid="v2-more-menu" onClick={(event) => event.stopPropagation()} className="flex max-h-[85vh] w-full max-w-lg min-w-0 flex-col gap-3 overflow-y-auto rounded-xl border border-[#475569] bg-[#131B2E] p-3 shadow-xl">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[#F1F5F9]">အခြားလုပ်ဆောင်ချက်များ</h2>
                 <button type="button" aria-label="Close more menu" onClick={() => setMenuOpen(false)} className="min-h-[44px] min-w-[44px] rounded-lg border border-[#475569] text-lg text-[#F1F5F9]">×</button>
@@ -416,9 +441,9 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                   </p>
                 );
               })}
-            </section>
+              </section>
+            </div>
           )}
-        </header>
 
         {busy && (
           <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-2" data-testid="v2-persistent-run-controls">
@@ -453,7 +478,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {fields.map(({ key, label }) => (
                   <label key={key} htmlFor={'v2-s1-' + key} className="min-w-0 space-y-1.5 text-xs text-[#94A3B8]">
-                    <span className="flex flex-wrap items-center justify-between gap-2"><span>{({ title: 'ခေါင်းစဉ်', genre_tone: 'အမျိုးအစား / ခံစားမှု', setting: 'နေရာနှင့်ခေတ်', hook: 'ထူးခြားချက်', premise: 'အဓိကအကြောင်းအရာ', stakes: 'အရေးပါမှု' } as Record<string, string>)[key]} <span className="text-[#64748B]">· {key}</span></span><span className="text-[10px] text-[#64748B]">S1</span></span>
+                    <span className="flex flex-wrap items-center justify-between gap-2"><span>{({ title: 'ခေါင်းစဉ်', genre_tone: 'အမျိုးအစား / ခံစားမှု', setting: 'နေရာနှင့်ခေတ်', hook: 'ထူးခြားချက်', premise: 'အဓိကအကြောင်းအရာ', stakes: 'အရေးပါမှု' } as Record<string, string>)[key]} <span className="text-[#64748B]">· {key}</span></span></span>
                     <textarea id={'v2-s1-' + key} aria-label={label} value={idea[key]} disabled={busy || isRunLocked} onChange={(event) => setIdea((prev) => ({ ...prev, [key]: event.target.value }))} rows={key === 'premise' || key === 'stakes' ? 3 : 2} className="w-full min-w-0 rounded-xl border border-[#475569] bg-[#0B1020] px-3 py-2 text-sm leading-[1.68] text-[#F1F5F9] outline-none focus:border-[#F59E0B] disabled:opacity-60" />
                   </label>
                 ))}
@@ -647,23 +672,23 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                       {developerMode && <span className="rounded-full bg-[#10B981]/15 px-3 py-1 text-[10px] text-[#10B981]">{(selectedChapter.status ?? 'pending').toUpperCase()}</span>}
                     </div>
                     {selectedChapter.stale && <p role="alert" className="rounded-lg bg-[#EF4444]/10 p-2 text-xs text-[#FCA5A5]">{developerMode ? 'This chapter is stale. Regenerating an earlier chapter may invalidate this and every later chapter.' : 'ဤအခန်းကို ပြန်လည်ဖန်တီးရန် လိုအပ်သည်။'}</p>}
-                    <div className="flex min-w-0 gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Chapter stages" data-testid="v2-chapter-stage-tabs">
+                    <div className="mt-3 grid min-w-0 grid-cols-3 gap-1" role="tablist" aria-label="Chapter stages" data-testid="v2-chapter-stage-tabs">
                       {([
                         { id: 's3', label: 'S3 ဇာတ်ကွက်' },
                         { id: 's4', label: 'S4 စကားပြော' },
                         { id: 's5', label: 'S5 Prompt' },
-                      ] as const).map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={chapterSubTab === tab.id} onClick={() => setChapterSubTab(tab.id)} className={'min-h-[44px] shrink-0 rounded-lg border px-3 text-xs ' + (chapterSubTab === tab.id ? 'border-[#F59E0B] bg-[#F59E0B]/10 text-[#F59E0B]' : 'border-[#475569] bg-[#1E293B] text-[#94A3B8]')}>{tab.label}</button>)}
+                      ] as const).map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={chapterSubTab === tab.id} onClick={() => setChapterSubTab(tab.id)} className={'min-h-[44px] min-w-0 whitespace-nowrap rounded-lg border px-1 text-[10px] leading-tight ' + (chapterSubTab === tab.id ? 'border-[#F59E0B] bg-[#F59E0B]/10 text-[#F59E0B]' : 'border-[#475569] bg-[#1E293B] text-[#94A3B8]')}>{tab.label}</button>)}
                     </div>
 
                     {chapterSubTab === 's3' && (
                       <section data-testid="v2-chapter-s3" className="space-y-2">
                         <h4 className="text-sm font-semibold text-[#F1F5F9]">S3 · ဇာတ်ကွက် Beats</h4>
                         {(stage3Data?.beats ?? []).length > 0 ? (stage3Data?.beats ?? []).map((beat, index) => {
-                          const beatId = String(beat.beatId ?? beat.id ?? 'Beat ' + (index + 1));
+                          const beatId = safeDisplayValue(beat.beatId ?? beat.id) || 'Beat ' + (index + 1);
                           const characterIds = Array.isArray(beat.characterIds) ? beat.characterIds.filter((id): id is string => typeof id === 'string') : [];
                           return <article key={beatId} className="min-w-0 rounded-xl border border-[#334155] bg-[#1E293B] p-3">
-                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="font-semibold text-[#F1F5F9]">{beatId}</h5><span className="text-[10px] text-[#94A3B8]">{beat.locationId ? locationLabel(String(beat.locationId)) : '—'}</span></div>
-                            <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{String(beat.visualAction ?? beat.summary ?? 'ဇာတ်ကွက်အကြောင်းအရာ မရှိသေးပါ')}</p>
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="font-semibold text-[#F1F5F9]">{beatId}</h5><span className="text-[10px] text-[#94A3B8]">{beat.locationId ? locationLabel(safeDisplayValue(beat.locationId)) : '—'}</span></div>
+                            <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{safeDisplayValue(beat.visualAction ?? beat.summary ?? 'ဇာတ်ကွက်အကြောင်းအရာ မရှိသေးပါ')}</p>
                             {characterIds.length > 0 && <p className="mt-2 text-xs text-[#94A3B8]">Characters: {characterIds.map(characterLabel).join(', ')}</p>}
                             {typeof beat.soundCue === 'string' && beat.soundCue.trim().length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Sound: {beat.soundCue}</p>}
                             {typeof beat.dialogueOrConflict === 'string' && beat.dialogueOrConflict.trim().length > 0 && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[#94A3B8]">{beat.dialogueOrConflict}</p>}
@@ -681,29 +706,34 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                         <h4 className="text-sm font-semibold text-[#F1F5F9]">S4 · Scene နှင့် Dialogue</h4>
                         <div className="rounded-xl bg-[#1E293B] p-3">
                           <p className="text-[10px] font-semibold text-[#94A3B8]">STATE IN</p>
-                          <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{stage4Data?.state_in || 'အစအခြေအနေ မသတ်မှတ်ရသေးပါ'}</p>
+                          <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{safeDisplayValue(stage4Data?.state_in) || 'အစအခြေအနေ မသတ်မှတ်ရသေးပါ'}</p>
                         </div>
                         {(stage4Data?.scenes ?? []).length > 0 ? (stage4Data?.scenes ?? []).map((scene, index) => {
-                          const sceneId = String(scene.id ?? 'Scene ' + (index + 1));
-                          const title = String(scene.title ?? sceneId);
-                          const dialogue = Array.isArray(scene.dialogue) ? scene.dialogue as Array<Record<string, unknown>> : [];
+                          const sceneId = safeDisplayValue(scene.id) || 'Scene ' + (index + 1);
+                          const title = safeDisplayValue(scene.title ?? sceneId) || sceneId;
+                          const actionText = safeDisplayValue(scene.action);
+                          const dialogue = Array.isArray(scene.dialogue) && scene.dialogue.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item))
+                            ? scene.dialogue as Array<Record<string, unknown>>
+                            : [];
+                          const dialogueText = dialogue.length > 0 ? '' : safeDisplayValue(scene.dialogue);
                           const characterIds = Array.isArray(scene.characterIds) ? scene.characterIds.filter((id): id is string => typeof id === 'string') : [];
                           return <article key={sceneId} className="min-w-0 rounded-xl border border-[#334155] bg-[#1E293B] p-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="font-semibold text-[#F1F5F9]">{title}</h5><span className="text-[10px] text-[#94A3B8]">{scene.locationId ? locationLabel(String(scene.locationId)) : ''}</span></div>
-                            {typeof scene.action === 'string' && scene.action.trim().length > 0 && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{scene.action}</p>}
+                            <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="font-semibold text-[#F1F5F9]">{title}</h5><span className="text-[10px] text-[#94A3B8]">{scene.locationId ? locationLabel(safeDisplayValue(scene.locationId)) : ''}</span></div>
+                            {actionText && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{actionText}</p>}
+                            {dialogueText && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{dialogueText}</p>}
                             {characterIds.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Characters: {characterIds.map(characterLabel).join(', ')}</p>}
-                            {Array.isArray(scene.props) && scene.props.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Props: {scene.props.filter((item): item is string => typeof item === 'string').join(' · ')}</p>}
-                            {Array.isArray(scene.sourceBeatIds) && scene.sourceBeatIds.length > 0 && <p className="mt-1 text-xs text-[#94A3B8]">Source beats: {scene.sourceBeatIds.filter((item): item is string => typeof item === 'string').join(', ')}</p>}
+                            {safeDisplayValue(scene.props) && <p className="mt-1 text-xs text-[#94A3B8]">Props: {safeDisplayValue(scene.props)}</p>}
+                            {safeDisplayValue(scene.sourceBeatIds) && <p className="mt-1 text-xs text-[#94A3B8]">Source beats: {safeDisplayValue(scene.sourceBeatIds)}</p>}
                             {dialogue.map((line, lineIndex) => <div key={lineIndex} className="mt-2 rounded-lg border-l-2 border-[#6366F1] bg-[#0B1020] p-2">
-                              <p className="text-[10px] font-semibold text-[#6366F1]">{characterLabel(String(line.speakerId ?? line.speaker_id ?? 'Speaker'))}</p>
-                              <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{String(line.line ?? line.text ?? 'Dialogue မရှိပါ')}</p>
-                              {typeof line.tone === 'string' && line.tone.trim().length > 0 && <p className="text-[10px] text-[#94A3B8]">{line.tone}</p>}
+                              <p className="text-[10px] font-semibold text-[#6366F1]">{characterLabel(safeDisplayValue(line.speakerId ?? line.speaker_id ?? 'Speaker'))}</p>
+                              <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{safeDisplayValue(line.line ?? line.text ?? 'Dialogue မရှိပါ')}</p>
+                              {safeDisplayValue(line.tone) && <p className="text-[10px] text-[#94A3B8]">{safeDisplayValue(line.tone)}</p>}
                             </div>)}
                           </article>;
                         }) : <p className="rounded-xl bg-[#1E293B] p-3 text-sm text-[#94A3B8]">Scene data မရှိသေးပါ။</p>}
                         <div className="rounded-xl bg-[#1E293B] p-3">
                           <p className="text-[10px] font-semibold text-[#94A3B8]">STATE OUT</p>
-                          <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{stage4Data?.state_out || 'နောက်အခန်းသို့ ဆက်ရန် အခြေအနေ မရှိသေးပါ'}</p>
+                          <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{safeDisplayValue(stage4Data?.state_out) || 'နောက်အခန်းသို့ ဆက်ရန် အခြေအနေ မရှိသေးပါ'}</p>
                         </div>
                         <details className="rounded-xl border border-[#475569] bg-[#1E293B] p-3" data-testid={'v2-json-s4-ch' + selectedChapter.chapter_number}>
                           <summary className="min-h-[44px] cursor-pointer py-2 text-xs font-semibold text-[#94A3B8]">S4 JSON · အချက်အလက်ကြည့်ရန်</summary>
@@ -726,27 +756,27 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                           return <article key={shot.shot_id} className="min-w-0 space-y-3 rounded-xl border border-[#334155] bg-[#1E293B] p-3" data-testid={'v2-shot-card-' + (index + 1)}>
                             <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="font-semibold text-[#F1F5F9]">Shot {index + 1}</h5><span className="text-[10px] text-[#94A3B8]">{shot.shot_id}</span></div>
                             {boxEntries.map((entry, boxIndex) => {
-                              const value = String(boxes[entry.key] ?? '');
+                              const value = safeDisplayValue(boxes?.[entry.key] ?? '');
                               return <div key={entry.key} className="space-y-2 rounded-lg border border-[#475569] bg-[#0B1020] p-3">
                                 <p className="text-xs font-semibold text-[#F59E0B]">{entry.label}</p>
                                 <p className="whitespace-pre-wrap break-words text-sm text-[#F1F5F9]">{value || '—'}</p>
-                                <button type="button" aria-label={developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + ['၁', '၂', '၃'][boxIndex] + ' ကူးမယ်'} onClick={() => copy(boxes[entry.key] ?? '')} className="min-h-[44px] w-full rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 text-sm font-semibold text-[#F59E0B]">{developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + ['၁', '၂', '၃'][boxIndex] + ' ကူးမယ်'}</button>
+                                <button type="button" aria-label={developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + ['၁', '၂', '၃'][boxIndex] + ' ကူးမယ်'} onClick={() => copy(boxes?.[entry.key] ?? '')} className="min-h-[44px] w-full rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-3 text-sm font-semibold text-[#F59E0B]">{developerMode ? 'Copy Box ' + (boxIndex + 1) : 'အကွက် ' + ['၁', '၂', '၃'][boxIndex] + ' ကူးမယ်'}</button>
                               </div>;
                             })}
                             <details className="rounded-lg border border-[#475569] p-3">
                               <summary className="min-h-[44px] cursor-pointer py-2 text-xs font-semibold text-[#94A3B8]">Shot metadata / Preview</summary>
                               <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                                <div><dt className="text-[#94A3B8]">shotId</dt><dd className="break-words text-[#F1F5F9]">{String(rawShot.shotId ?? shot.shot_id)}</dd></div>
-                                <div><dt className="text-[#94A3B8]">camera</dt><dd className="break-words text-[#F1F5F9]">{String(rawShot.camera ?? '—')}</dd></div>
-                                <div><dt className="text-[#94A3B8]">duration_sec</dt><dd className="text-[#F1F5F9]">{String(rawShot.duration_sec ?? '—')}</dd></div>
-                                <div><dt className="text-[#94A3B8]">locationId</dt><dd className="break-words text-[#F1F5F9]">{String(rawShot.locationId ?? '—')}</dd></div>
-                                <div><dt className="text-[#94A3B8]">characterIds</dt><dd className="break-words text-[#F1F5F9]">{Array.isArray(rawShot.characterIds) ? rawShot.characterIds.join(', ') : '—'}</dd></div>
-                                <div><dt className="text-[#94A3B8]">first_frame_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{String(rawShot.first_frame_state ?? shot.first_frame_state ?? '—')}</dd></div>
-                                <div><dt className="text-[#94A3B8]">last_frame_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{String(rawShot.last_frame_state ?? shot.last_frame_state ?? '—')}</dd></div>
-                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">action</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{String(rawShot.action ?? '—')}</dd></div>
-                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">dialogue</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{Array.isArray(rawShot.dialogue) ? rawShot.dialogue.map((entry) => { const line = entry as Record<string, unknown>; return String(line.line ?? ''); }).filter(Boolean).join('\n') : '—'}</dd></div>
-                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">sound_cues</dt><dd className="break-words text-[#F1F5F9]">{Array.isArray(rawShot.sound_cues) ? rawShot.sound_cues.join(' · ') : String(rawShot.sound_cues ?? '—')}</dd></div>
-                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">scene_end_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{String(rawShot.scene_end_state ?? shot.scene_end_state ?? '—')}</dd></div>
+                                <div><dt className="text-[#94A3B8]">shotId</dt><dd className="break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.shotId ?? shot.shot_id) || '—'}</dd></div>
+                                <div><dt className="text-[#94A3B8]">camera</dt><dd className="break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.camera) || '—'}</dd></div>
+                                <div><dt className="text-[#94A3B8]">duration_sec</dt><dd className="text-[#F1F5F9]">{safeDisplayValue(rawShot.duration_sec) || '—'}</dd></div>
+                                <div><dt className="text-[#94A3B8]">locationId</dt><dd className="break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.locationId) || '—'}</dd></div>
+                                <div><dt className="text-[#94A3B8]">characterIds</dt><dd className="break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.characterIds) || '—'}</dd></div>
+                                <div><dt className="text-[#94A3B8]">first_frame_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.first_frame_state ?? shot.first_frame_state) || '—'}</dd></div>
+                                <div><dt className="text-[#94A3B8]">last_frame_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.last_frame_state ?? shot.last_frame_state) || '—'}</dd></div>
+                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">action</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.action) || '—'}</dd></div>
+                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">dialogue</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.dialogue) || '—'}</dd></div>
+                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">sound_cues</dt><dd className="break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.sound_cues) || '—'}</dd></div>
+                                <div className="sm:col-span-2"><dt className="text-[#94A3B8]">scene_end_state</dt><dd className="whitespace-pre-wrap break-words text-[#F1F5F9]">{safeDisplayValue(rawShot.scene_end_state ?? shot.scene_end_state) || '—'}</dd></div>
                               </dl>
                               <pre className="mt-2 max-w-full overflow-x-auto whitespace-pre-wrap break-words text-[10px] text-[#94A3B8]">{JSON.stringify(rawShot, null, 2)}</pre>
                             </details>
@@ -765,7 +795,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                         controller && void run('Regenerating Chapter ' + selectedChapter.chapter_number + ' · S3–S5', () => controller.runChapter(selectedChapter.chapter_number, true));
                       }}>{forceConfirmChapter === selectedChapter.chapter_number ? (developerMode ? 'Confirm Force Regen' : 'အတည်ပြု၍ ပြန်ထုတ်မယ်') : (developerMode ? 'Force Regen Ch ' + selectedChapter.chapter_number : 'အခန်းကို ပြန်ထုတ်မယ်')}</button>
                     </div>
-                    {forceConfirmChapter === selectedChapter.chapter_number && chapters.some((item) => item.chapter_number > selectedChapter.chapter_number) && <p role="alert" className="rounded-lg bg-[#EF4444]/10 p-2 text-xs text-[#FCA5A5]">{developerMode ? 'This will mark all later chapters stale. Tap Confirm Force Regen to continue.' : 'နောက်ပိုင်းအခန်းများကိုလည်း ပြန်လည်ဖန်တီးရန် လိုအပ်နိုင်သည်။ ထပ်နှိပ်ပါ။'}</p>}
+                    {forceConfirmChapter === selectedChapter.chapter_number && chapters.some((item) => item.chapter_number > selectedChapter.chapter_number) && <p role="alert" className="rounded-lg bg-[#EF4444]/10 p-2 text-xs text-[#FCA5A5]">{'ဤအခန်းကို အတင်းပြန်ထုတ်ပါက နောက်ပိုင်းရှိ အခန်းများအားလုံးကို မမှန်ကန်တော့သောအဖြစ် သတ်မှတ်မည်။ ဆက်လုပ်ရန် “အတည်ပြု၍ ပြန်ထုတ်မယ်” ကို နှိပ်ပါ။'}</p>}
                   </article>
                 ) : <p className="rounded-xl bg-[#1E293B] p-3 text-sm text-[#94A3B8]">အခန်းမရှိသေးပါ။</p>}
               </>

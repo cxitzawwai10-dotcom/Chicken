@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { getChapterActionLabel } from './v2StandaloneUi';
+import { safeDisplayValue } from './V2StandaloneWorkspace';
 
 test('Gate 2 pending never reports that all chapters are complete', () => {
   assert.equal(getChapterActionLabel(false, null), 'Gate 2 required');
@@ -11,6 +12,52 @@ test('Gate 2 pending never reports that all chapters are complete', () => {
 test('approved Gate 2 reports completion or the next chapter accurately', () => {
   assert.equal(getChapterActionLabel(true, null), 'All chapters complete');
   assert.equal(getChapterActionLabel(true, 3), 'Run Ch 3');
+});
+
+test('safe display helper handles null, primitives, primitive arrays, and objects', () => {
+  assert.equal(safeDisplayValue(undefined), '');
+  assert.equal(safeDisplayValue(null), '');
+  assert.equal(safeDisplayValue('Maya'), 'Maya');
+  assert.equal(safeDisplayValue(42), '42');
+  assert.equal(safeDisplayValue(false), 'false');
+  assert.equal(safeDisplayValue(['Maya', 2, true]), 'Maya, 2, true');
+  const objectDisplay = safeDisplayValue({ id: 'SCENE-01', action: 'Enter' });
+  assert.equal(objectDisplay, '{"id":"SCENE-01","action":"Enter"}');
+  assert.notEqual(objectDisplay, '[object Object]');
+  assert.equal(safeDisplayValue([{ id: 'BEAT-01' }]), '[{"id":"BEAT-01"}]');
+});
+
+test('undefined three_boxes is safe for display and copy', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /const value = safeDisplayValue\(boxes\?\.\[entry\.key\] \?\? ''\);/);
+  assert.match(workspace, /copy\(boxes\?\.\[entry\.key\] \?\? ''\)/);
+  assert.equal(workspace.includes('boxes[entry.key]'), false);
+  assert.equal(safeDisplayValue(undefined), '');
+});
+
+test('non-string scene.action and malformed dialogue remain visible safely', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /const actionText = safeDisplayValue\(scene\.action\);/);
+  assert.match(workspace, /\{actionText && <p[^>]*>\{actionText\}<\/p>\}/);
+  assert.match(workspace, /const dialogueText = dialogue\.length > 0 \? '' : safeDisplayValue\(scene\.dialogue\);/);
+  assert.equal(workspace.includes("typeof scene.action === 'string'"), false);
+  assert.equal(safeDisplayValue({ move: 'Enter the archive' }), '{"move":"Enter the archive"}');
+});
+
+test('S3–S5 progress requires Gate 2 and non-empty stage content', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /done: gate2 && \(stage3Data\?\.beats\?\.length \?\? 0\) > 0/);
+  assert.match(workspace, /done: gate2 && \(stage4Data\?\.scenes\?\.length \?\? 0\) > 0/);
+  assert.match(workspace, /done: gate2 && \(selectedChapter\?\.shots\?\.length \?\? 0\) > 0/);
+});
+
+test('S3–S5 tabs fit a three-column mobile grid and More actions is modal', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /className="mt-3 grid min-w-0 grid-cols-3 gap-1" role="tablist" aria-label="Chapter stages" data-testid="v2-chapter-stage-tabs"/);
+  assert.match(workspace, /data-testid="v2-more-menu-backdrop"/);
+  assert.match(workspace, /fixed inset-0 z-40/);
+  assert.match(workspace, /aria-modal="true"/);
+  assert.match(workspace, /data-testid="workflow-live-controls-container"/);
 });
 
 test('Gate 2 approval remains locked until Gate 1 is approved', () => {
@@ -149,6 +196,7 @@ test('Dark V2 Studio exposes only three main tabs and a separate More actions sh
   assert.equal(workspace.includes('data-testid="v2-progress-strip"'), true);
   assert.equal(workspace.includes('data-testid="v2-more-menu-toggle"'), true);
   assert.equal(workspace.includes('data-testid="v2-more-menu"'), true);
+  assert.equal(workspace.includes('aria-modal="true"'), true);
   assert.equal(workspace.includes("label: 'S1 စိတ်ကူး'"), true);
   assert.equal(workspace.includes("label: 'S2 အကျဉ်း'"), true);
   assert.equal(workspace.includes("label: 'အခန်းများ'"), true);
