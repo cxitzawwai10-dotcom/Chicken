@@ -69,7 +69,7 @@ async function capture(page: Page, fileName: string): Promise<void> {
 }
 
 test('V2 UI walkthrough — paced 360x800 mock-only recording', async ({ page }) => {
-  await openHarness(page, 's1-empty');
+  await openHarness(page, 's1-filled');
   await hold(page);
   await capture(page, '01-initial-s1.png');
   await slowScroll(page);
@@ -120,6 +120,12 @@ test('V2 UI walkthrough — paced 360x800 mock-only recording', async ({ page })
   await expect(page.getByText('Shot 1')).toBeVisible();
   await hold(page, 1_900);
   await capture(page, '07-s3-s5-chapter-detail.png');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => undefined },
+    });
+  });
 
   for (const label of ['Copy Box 1', 'Copy Box 2', 'Copy Box 3']) {
     await page.getByRole('button', { name: label, exact: true }).click();
