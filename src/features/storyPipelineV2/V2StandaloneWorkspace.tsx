@@ -629,7 +629,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                           <p className="text-sm font-semibold text-[#F1F5F9]">Resume · မပြီးသေးသောအခန်းများ</p>
                           <p className="text-xs text-[#94A3B8]">{resumeState.chapterNumbers.length} chapters · S3–S5</p>
                         </div>
-                        <button type="button" data-testid="v2-resume-pending-chapters" className="min-h-[44px] rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!gate2 || busy || isRunLocked || !byok} onClick={() => controller && void run('Resuming ' + resumeState.chapterNumbers.length + ' chapters · S3–S5', () => controller.resumeChapters())}>Resume</button>
+                        <button type="button" data-testid="v2-resume-pending-chapters" className="min-h-[44px] rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!gate2 || busy || isRunLocked || !byok} onClick={() => controller && void run('Resuming ' + resumeState.chapterNumbers.length + ' chapters · S3–S5', () => controller.resumeChapters())}>{developerMode ? `Resume ${resumeState.chapterNumbers.length} chapters` : `အခန်း ${resumeState.chapterNumbers.length} ခန်း ပြန်ဆက်မယ်`}</button>
                       </div>
                     );
                   })()}
