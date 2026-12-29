@@ -75,6 +75,7 @@ test('V2 UI walkthrough — paced 360x800 mock-only recording', async ({ page })
   await slowScroll(page);
 
   const title = page.getByLabel('Title');
+  await title.fill('');
   await title.pressSequentially('Lantern draft for the walkthrough', { delay: 70 });
   await expect(page.getByTestId('v2-local-draft-status')).toContainText('Local draft saved on this device.');
   await hold(page);
