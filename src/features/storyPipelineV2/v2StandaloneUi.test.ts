@@ -63,7 +63,7 @@ test('Simple Mode keeps Cancel active while busy and hides only nonessential dev
   assert.doesNotMatch(cancel, /disabled=/);
   assert.match(workspace, /AI နဲ့ စိတ်ကူးဖန်တီးမယ်/);
   assert.match(workspace, /developerMode \? 'Copy S1' : 'စိတ်ကူး ကူးမယ်'/);
-  assert.match(workspace, /\{gate2 && \(/);
+  assert.match(workspace, /\{gate2 \? \(/);
   assert.match(workspace, /data-testid="v2-stage-tabs".*grid grid-cols-3/);
 });
 
@@ -78,7 +78,7 @@ test('Simple Mode library cards hide Process 01 metadata but retain chapter coun
 test('key rotation UI pairs allowlisted Key N labels with Rotation #N and never renders key IDs', () => {
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
   assert.equal(workspace.includes('/^Key [1-9][0-9]*$/'), true);
-  assert.equal(workspace.includes('Rotation #${index + 1}'), true);
+  assert.equal(workspace.includes('Rotation #{index + 1}'), true);
   assert.equal(workspace.includes('data-testid="v2-key-rotation-row"'), true);
   assert.equal(workspace.includes('item.keyId'), false);
   assert.equal(workspace.includes('SECRET_KEY_ID'), false);
@@ -178,7 +178,7 @@ test('Natural Burmese reset counts and existing reset confirmation modal remain 
   const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
   assert.equal(workspace.includes("count === 1 ? 'အခန်း ၁ ခန်း'"), true);
   assert.equal(workspace.includes("title={pendingConfirmation?.title ?? 'Confirm reset'}"), true);
-  assert.equal(workspace.includes('data-testid="v2-reset-confirmation-modal"'), true);
+  assert.equal(workspace.includes('testId="v2-reset-confirmation-modal"'), true);
   assert.equal(workspace.includes('disabled={busy || isRunLocked}'), true);
 });
 
