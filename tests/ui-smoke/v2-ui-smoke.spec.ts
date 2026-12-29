@@ -247,7 +247,7 @@ test('Completed Ch1 — structured S3/S4/S5 cards, Three-Box copy, Run Ch2, Rege
   await expect(page.getByText('Maya discovers the hidden letter.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('v2-json-s3-ch1')).toBeVisible();
   await page.getByRole('tab', { name: 'S4 စကားပြော' }).click();
-  await expect(page.getByText('The Riverside Archive')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The Riverside Archive', exact: true })).toBeVisible();
   await expect(page.getByText('We keep the truth together.')).toBeVisible();
   await expect(page.getByTestId('v2-json-s4-ch1')).toBeVisible();
   await page.getByRole('tab', { name: 'S5 Prompt' }).click();
