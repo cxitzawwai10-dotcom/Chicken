@@ -206,7 +206,7 @@ test('S2 ready — Gate 2 required; completion is not shown while pending', asyn
   const externalRequests = await openHarness(page, 's2-ready');
   await captureViewportScreenshot(page, 's2-ready-gate2-required.png');
   await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
-  await expect(page.getByText('READY TO GENERATE')).toBeVisible();
+  await expect(page.getByText('GATE 2 · PENDING')).toBeVisible();
   await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   await expect(page.getByText('GATE 2 REQUIRED', { exact: true })).toBeVisible();
   await expect(page.getByText('All chapters complete', { exact: true })).toHaveCount(0);
@@ -244,7 +244,7 @@ test('Completed Ch1 — structured S3/S4/S5 cards, Three-Box copy, Run Ch2, Rege
   await expect(page.getByText('COMPLETED', { exact: true })).toBeVisible();
 
   await page.getByRole('tab', { name: 'S3 ဇာတ်ကွက်' }).click();
-  await expect(page.getByText('Maya discovers the hidden letter.')).toBeVisible();
+  await expect(page.getByText('Maya discovers the hidden letter.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('v2-json-s3-ch1')).toBeVisible();
   await page.getByRole('tab', { name: 'S4 စကားပြော' }).click();
   await expect(page.getByText('The Riverside Archive')).toBeVisible();
