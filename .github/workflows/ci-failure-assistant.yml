@@ -2,16 +2,7 @@ name: CI Failure Assistant
 
 on:
   workflow_run:
-    workflows:
-      - Auto Merge Verified Pull Requests
-      - ChatGPT Telegram Report
-      - CI
-      - Gemini Hybrid CI Alert and On-Demand Fix
-      - PR Failure Comment and Telegram Alert
-      - Publish Immutable Debug APK and Signed Latest Manifest
-      - Signed In-App Updater Release
-      - PR Safety Guards
-      - Zero-Quota Telegram Notifications
+    workflows: ["CI", "Publish Immutable Debug APK and Signed Latest Manifest"]
     types: [completed]
 
 permissions:
