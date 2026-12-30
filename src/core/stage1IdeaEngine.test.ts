@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   appendStage1AvoidRecent,
   buildStage1HooksPrompt,
+  buildStage1HookExpansionPrompt,
   expandStage1Hook,
   generateStage1Hooks,
   normalizeStage1HookAvoidRecent,
@@ -322,13 +323,25 @@ test('Stage 1 Call A prompt enforces five distinct dimensions and includes compa
   assert.ok(prompt.includes("for clearly non-Myanmar settings, use clean personal names appropriate to that setting's region and culture"));
   assert.ok(prompt.includes('Avoid bare single-syllable names unless explicitly supplied.'));
   assert.ok(prompt.includes('Keep protagonist_name as a clean personal name only; do not add honorifics or titles such as U, Daw, Ko, Ma, or Maung.'));
-  assert.ok(prompt.includes('Preserve any explicitly supplied user_hint character name exactly as supplied.'));
+  assert.ok(prompt.includes('Preserve explicitly supplied Latin-script names exactly.'));
+  assert.ok(prompt.includes('For names supplied in Burmese script, transliterate to natural English spelling'));
   assert.ok(!prompt.includes('Match protagonist names and honorifics to the setting'));
   assert.match(prompt, /Old title/);
   assert.match(prompt, /Old name/);
   assert.match(prompt, /Old motif/);
 });
 
+test('Stage 1 Call A prompt locks all hook fields to English while preserving Burmese hint input', () => {
+  const hint = 'ဇာတ်ကောင်အမည် မောင်အောင် ဖြစ်ရမည်။';
+  const prompt = buildStage1HooksPrompt({ target_chapters: 1, user_hint: hint });
+  assert.ok(prompt.includes(hint));
+  assert.match(prompt, /English-only output lock/);
+  assert.match(prompt, /never output Burmese script/);
+  assert.match(prompt, /Burmese user_hint input is allowed and its meaning must be preserved/);
+  assert.match(prompt, /Transliterate any character names written in Burmese script into natural English spelling/);
+  assert.match(prompt, /For names supplied in Burmese script, transliterate to natural English spelling/);
+  assert.match(prompt, /Preserve explicitly supplied Latin-script names exactly/);
+});
 test('Stage 1 Call A and Call B each make exactly one provider call and preserve Stage 2 mapping', async () => {
   let callACount = 0;
   const hooks = await generateStage1Hooks({ target_chapters: 8, avoid_recent: ['Ash Orchard'] }, async (prompt) => {
@@ -369,6 +382,29 @@ test('Stage 1 Call A and Call B each make exactly one provider call and preserve
   }
 });
 
+test('Stage 1 Call B defaults to one chapter, locks English output, and excludes user_hint', async () => {
+  const selected = hookFixtures[0];
+  const expanded = {
+    title: selected.title,
+    genre_tone: selected.genre + ' drama',
+    setting: selected.location + ' at dawn',
+    hook: selected.protagonist_name + ': ' + selected.hook,
+    premise: 'A causal story arc.',
+    stakes: 'The community faces consequences.',
+  };
+  const prompt = buildStage1HookExpansionPrompt(selected);
+  assert.match(prompt, /Target chapter count: 1/);
+  assert.match(prompt, /English-only output lock/);
+  assert.match(prompt, /never output Burmese script/);
+  assert.ok(!prompt.includes('user_hint'));
+  let calls = 0;
+  await expandStage1Hook(selected, async (actualPrompt) => {
+    calls += 1;
+    assert.equal(actualPrompt, prompt);
+    return JSON.stringify(expanded);
+  });
+  assert.equal(calls, 1);
+});
 test('Stage 1 Call B accepts Run 50836696616 Bagan wording and rejects unrelated location', async () => {
   const selected={...hookFixtures[0],location:'Bagan temple plains, dry zone'};
   const common={title:selected.title,genre_tone:selected.genre,hook:selected.protagonist_name+': '+selected.hook,premise:'A causal story arc.',stakes:'The community faces consequences.'};
@@ -474,6 +510,27 @@ test('Stage 1 Call A and Call B provider failures are surfaced without retries',
   assert.equal(bCalls, 1);
 });
 
+test('Stage 1 Call A and Call B make at most one request when JSON is malformed', async () => {
+  let callACount = 0;
+  await assert.rejects(
+    () => generateStage1Hooks({ target_chapters: 1 }, async () => {
+      callACount += 1;
+      return '{broken';
+    }),
+    Stage1IdeaJsonParseError
+  );
+  assert.equal(callACount, 1);
+
+  let callBCount = 0;
+  await assert.rejects(
+    () => expandStage1Hook(hookFixtures[0], async () => {
+      callBCount += 1;
+      return '{broken';
+    }),
+    Stage1IdeaJsonParseError
+  );
+  assert.equal(callBCount, 1);
+});
 test('Stage 1 Call B parser extracts a JSON object surrounded by prose', () => {
   const raw = `Here is the expanded story idea:
 ${validJson}
