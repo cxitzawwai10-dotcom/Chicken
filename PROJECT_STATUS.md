@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-30T19:01:50.601Z
-- **Current main commit:** [7e0b99cc3082](https://github.com/cxitzawwai10-dotcom/Chicken/commit/7e0b99cc3082343fd076528a9313c89f97cc5612)
+- **Last updated (UTC):** 2026-12-30T19:49:38.132Z
+- **Current main commit:** [eb17a700c876](https://github.com/cxitzawwai10-dotcom/Chicken/commit/eb17a700c87674b12991b3303e4bf92a051d6dcb)
 
 ## Last 5 merged PRs
 
@@ -17,6 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
+| [#314](https://github.com/cxitzawwai10-dotcom/Chicken/pull/314) | chore(ci): harden P2 auto-merge and Telegram reporting | QUEUED | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52827120358) |
 | [#310](https://github.com/cxitzawwai10-dotcom/Chicken/pull/310) | CI: Record paced V2 UI walkthrough video | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52422191606) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
