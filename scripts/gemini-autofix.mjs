@@ -40,6 +40,10 @@ const forbiddenMarkers = [/firebase/i, /@capacitor-firebase/i, /firestore/i, /mo
 function isProtectedPath(path) {
   return path.startsWith(".github/workflows/") ||
     path === "scripts/gemini-autofix.mjs" ||
+    path === "android/app/build.gradle" ||
+    path === "android/gradle.properties" ||
+    /(^|\/)KeystoreMasterKeyManager\.kt$/i.test(path) ||
+    /keystore|signing/i.test(path) ||
     /(^|\/)AndroidManifest\.xml$/i.test(path) ||
     /(^|\/)StudioSqlCipherOpenHelper\.kt$/i.test(path);
 }
