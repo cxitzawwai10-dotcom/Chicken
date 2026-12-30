@@ -1,12 +1,7 @@
 name: Smart Auto-Merge Safe Pull Requests
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
-  workflow_run:
-    workflows: ["CI", "PR Safety Guards"]
-    types: [completed]
+  workflow_dispatch:
 
 permissions:
   actions: read

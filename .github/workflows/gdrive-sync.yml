@@ -1,9 +1,6 @@
 name: Sync Main Branch to Google Drive
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 jobs:
