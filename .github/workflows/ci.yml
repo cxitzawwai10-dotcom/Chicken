@@ -79,7 +79,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_TOPIC_ID: ${{ secrets.TELEGRAM_TOPIC_ID }}
           BUILD_NUMBER: ${{ github.run_number }}
-          ANDROID_RESULT: ${{ needs.android-build.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         shell: bash
         run: |
@@ -187,12 +186,7 @@ jobs:
           bun run build 2>&1 | tee -a build.log
 
       - name: Update Telegram live card after Web / TypeScript checks
-        if: >-
-      ${{ !cancelled() &&
-        needs.verify.result == 'success' &&
-        (needs.android-build.result == 'success' || needs.android-build.result == 'skipped') &&
-        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-      }}
+        if: ${{ success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -473,7 +467,12 @@ jobs:
   notify-main-success:
     name: Finalize Telegram live status card
     needs: [verify, android-build]
-    if: ${{ success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: >-
+      ${{ !cancelled() &&
+        needs.verify.result == 'success' &&
+        (needs.android-build.result == 'success' || needs.android-build.result == 'skipped') &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -489,6 +488,7 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
           RUN_STARTED_AT: ${{ needs.verify.outputs.telegram_started_at }}
           BUILD_NUMBER: ${{ github.run_number }}
+          ANDROID_RESULT: ${{ needs.android-build.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ARTIFACT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts
           REF_NAME: ${{ github.ref }}
