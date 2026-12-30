@@ -336,7 +336,6 @@ export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
   return [
     'Generate exactly FIVE distinct short story hooks for a Myanmar-inspired story development pipeline.',
     'English-only output lock: Write every hook field in English only; never output Burmese script. Burmese user_hint input is allowed and its meaning must be preserved. Transliterate any character names written in Burmese script into natural English spelling and use that spelling consistently across all hook fields.',
-
     `Target story length: ${input.target_chapters} chapters.`,
     ...(input.user_hint?.trim() ? [`User hint (preserve meaning, may be Burmese): ${input.user_hint.trim()}`] : []),
     'All five candidates MUST use mutually different genres, settings/locations, protagonist names, and core conflicts.',
