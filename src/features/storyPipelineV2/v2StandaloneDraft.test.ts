@@ -95,12 +95,13 @@ test('V2 standalone draft drops malformed pending hooks without losing the saved
 
   const restored = readV2StandaloneDraft(storage, scope, watermark);
   assert.equal(restored.status, 'saved');
+  assert.deepEqual(restored.fields, baseFields);
   assert.deepEqual(restored.fields?.idea, baseFields.idea);
   assert.equal(restored.fields?.pendingHooks, undefined);
   assert.equal(restored.fields?.selectedHookId, undefined);
 });
 
-test('V2 standalone draft drops an orphan selectedHookId without losing hooks or idea', () => {
+test('V2 standalone draft drops orphan selection and pending hooks without losing the saved idea', () => {
   const storage = createMemoryStorage();
   seedDraft(storage, {
     ...baseFields,
