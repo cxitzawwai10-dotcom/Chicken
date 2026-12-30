@@ -335,13 +335,15 @@ export function buildStage1HooksPrompt(input: Stage1HooksInput): string {
   const history = normalizeStage1HookAvoidRecent(input.avoid_recent);
   return [
     'Generate exactly FIVE distinct short story hooks for a Myanmar-inspired story development pipeline.',
+    'English-only output lock: Write every hook field in English only; never output Burmese script. Burmese user_hint input is allowed and its meaning must be preserved. Transliterate any character names written in Burmese script into natural English spelling and use that spelling consistently across all hook fields.',
+
     `Target story length: ${input.target_chapters} chapters.`,
     ...(input.user_hint?.trim() ? [`User hint (preserve meaning, may be Burmese): ${input.user_hint.trim()}`] : []),
     'All five candidates MUST use mutually different genres, settings/locations, protagonist names, and core conflicts.',
     'Prefer varied geography and non-waterfront locations; do not default to ports, rivers, harbors, lanterns, or tea stalls.',
     "Avoid defaulting to ledger, archive, records-clerk, or water-rights plots.",
     "Choose protagonist names according to the setting: for Myanmar or unspecified settings, use natural Myanmar personal names in English spelling, generally 2-3 syllables; for clearly non-Myanmar settings, use clean personal names appropriate to that setting's region and culture. Avoid bare single-syllable names unless explicitly supplied.",
-    'Keep protagonist_name as a clean personal name only; do not add honorifics or titles such as U, Daw, Ko, Ma, or Maung. Preserve any explicitly supplied user_hint character name exactly as supplied. Do not infer a character\'s ethnicity from geography or attach an ethnicity-specific honorific solely from the location.',
+    'Keep protagonist_name as a clean personal name only; do not add honorifics or titles such as U, Daw, Ko, Ma, or Maung. Preserve explicitly supplied Latin-script names exactly. For names supplied in Burmese script, transliterate to natural English spelling while preserving the person’s identity and pronunciation; use that same English spelling consistently in every hook field. Do not infer a character\'s ethnicity from geography or attach an ethnicity-specific honorific solely from the location.',
     'Include active physical obstacles and observable actions, not just paperwork or secret files.',
     'Each hook must be 1-2 concise sentences and describe a specific protagonist, goal, obstacle, and consequence.',
     `Avoid recent titles: ${history.titles.join(' | ') || 'none'}.`,
@@ -411,13 +413,14 @@ export async function generateStage1Hooks(
 
 export function buildStage1HookExpansionPrompt(
   selectedHook: Stage1Hook,
-  targetChapters = 8
+  targetChapters = 1
 ): string {
   if (!Number.isInteger(targetChapters) || targetChapters < 1) {
     throw new Stage1IdeaValidationError('target_chapters must be a positive integer.');
   }
   return [
     'Expand the selected story hook into one complete, coherent story idea.',
+    'English-only output lock: Write all six output fields in English only; never output Burmese script. Preserve the selected hook meaning and protagonist identity, using natural English transliteration for any name that originated in Burmese script.',
     'Treat the selected hook as locked canon: preserve its title, genre, location, protagonist name, and central conflict.',
     `Target chapter count: ${targetChapters}.`,
     `Selected hook: ${JSON.stringify(selectedHook)}`,
@@ -433,7 +436,7 @@ export function buildStage1HookExpansionPrompt(
 export async function expandStage1Hook(
   selectedHook: Stage1Hook,
   generateRaw: (prompt: string) => Promise<string>,
-  targetChapters = 8
+  targetChapters = 1
 ): Promise<Stage1Idea> {
   const prompt = buildStage1HookExpansionPrompt(selectedHook, targetChapters);
   let raw: string;
