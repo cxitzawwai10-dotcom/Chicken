@@ -79,6 +79,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_TOPIC_ID: ${{ secrets.TELEGRAM_TOPIC_ID }}
           BUILD_NUMBER: ${{ github.run_number }}
+          ANDROID_RESULT: ${{ needs.android-build.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         shell: bash
         run: |
@@ -186,7 +187,12 @@ jobs:
           bun run build 2>&1 | tee -a build.log
 
       - name: Update Telegram live card after Web / TypeScript checks
-        if: ${{ success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: >-
+      ${{ !cancelled() &&
+        needs.verify.result == 'success' &&
+        (needs.android-build.result == 'success' || needs.android-build.result == 'skipped') &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -508,7 +514,10 @@ jobs:
           minutes, remainder = divmod(seconds, 60)
           duration = f"{minutes}m {remainder}s"
           warning = "\n⚠️ <b>Duration warning:</b> Build took at least 10 minutes." if seconds >= 600 else ""
-          summary = "Web/TypeScript စစ်ဆေးမှုနှင့် Android APK build အောင်မြင်ပါသည်။ Build artifacts များကို Actions run မှ ရယူနိုင်ပါသည်။"
+          if os.environ.get("ANDROID_RESULT") == "skipped":
+              summary = "Web/TypeScript စစ်ဆေးမှု အောင်မြင်ပါသည်။ Android APK build ကို non-main PR ဖြစ်သောကြောင့် SKIPPED လုပ်ထားပါသည်။ Android APK artifact မရှိပါ။"
+          else:
+              summary = "Web/TypeScript စစ်ဆေးမှုနှင့် Android APK build အောင်မြင်ပါသည်။ Build artifacts များကို Actions run မှ ရယူနိုင်ပါသည်။"
           run_url=os.environ["RUN_URL"]
           text=(f"🟢 <b>{html.escape(card_title)}</b>\n"
                 f"{branch_line}"
