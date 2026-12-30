@@ -441,16 +441,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 6cf845ff9e28d48fc9494b63796f93209b787d90
-- Updated (UTC): 2026-12-28T23:49:37.990Z
-- Latest commit: feat(v2): resume Stage 5 from validated scene checkpoints (#309)
+- Main HEAD: c5981c9e8179590b25e81e5a311b070e4bbdd0cc
+- Updated (UTC): 2026-12-30T00:25:04.389Z
+- Latest commit: Merge pull request #311 from cxitzawwai10-dotcom/feat/dark-v2-studio-ui
 
 Last 5 commits on main:
-- 6cf845f — feat(v2): resume Stage 5 from validated scene checkpoints (#309)
-- ca5f137 — chore(status): refresh project status [skip ci]
-- 350c88c — chore(status): refresh project status [skip ci]
-- e70a39c — chore(status): refresh project status [skip ci]
-- 04756d8 — chore(status): refresh project status [skip ci]
+- c5981c9 — Merge pull request #311 from cxitzawwai10-dotcom/feat/dark-v2-studio-ui
+- 4232fa5 — chore(status): refresh project status [skip ci]
+- d64d64a — chore(status): refresh project status [skip ci]
+- d737aa6 — fix(ui): polish V2 regen and modal layering
+- 474fcf7 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
