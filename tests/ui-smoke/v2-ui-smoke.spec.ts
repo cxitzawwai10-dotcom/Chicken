@@ -54,7 +54,7 @@ async function openHarness(page: Page, state: string, developerMode = true, seed
   });
   await expect(page.locator('html')).toHaveAttribute('data-ui-smoke-ready', 'true');
   await expect(page.getByTestId('v2-standalone-workspace')).toBeVisible();
-  if (state !== 's3-complete') await expect(page.getByRole('button', { name: developerMode ? 'Generate Idea with AI' : 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်' })).toBeDisabled();
+  if (state !== 's3-complete') await expect(page.getByRole('button', { name: 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်' })).toBeDisabled();
   return externalRequests;
 }
 
@@ -64,7 +64,7 @@ async function confirmManualS1Reset(page: Page): Promise<void> {
   await expect(modal).toContainText('Confirm S1 reset');
   await expect(modal).toContainText('S1 ကို ကိုယ်တိုင်သိမ်းပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။');
   await expect(modal).toContainText('Gate 1');
-  await expect(modal).toContainText('1 chapters');
+  await expect(modal).toContainText('အခန်း ၁ ခန်း');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(modal).toBeHidden();
 }
@@ -99,33 +99,36 @@ async function assertAllStageTabs(page: Page, gate1Approved: boolean): Promise<v
     await assertMobileLayout(page);
   };
 
-  await visit('S1', 'v2-tab-panel-s1');
-  await visit('S2', 'v2-tab-panel-s2');
+  await visit('S1 စိတ်ကူး', 'v2-tab-panel-s1');
+  await visit('S2 အကျဉ်း', 'v2-tab-panel-s2');
   if (!gate1Approved) {
     await expect(page.getByTestId('v2-lock-notice-s2')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Go to S1' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'S1 ကို ပြန်သွားမယ်' })).toBeVisible();
     await expect(page.getByLabel('Target chapters (1–12)')).toBeDisabled();
-    await page.getByRole('button', { name: 'Go to S1' }).click();
-    await expect(page.getByRole('tab', { name: 'S1' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'S1 ကို ပြန်သွားမယ်' }).click();
+    await expect(page.getByRole('tab', { name: 'S1 စိတ်ကူး' })).toHaveAttribute('aria-selected', 'true');
   } else {
     await expect(page.getByTestId('v2-lock-notice-s2')).toHaveCount(0);
     await expect(page.getByLabel('Target chapters (1–12)')).toBeEnabled();
   }
 
-  await visit('Chapters', 'v2-tab-panel-chapters');
+  await visit('အခန်းများ', 'v2-tab-panel-chapters');
   const chaptersGateLabel = gate1Approved ? 'GATE 2 REQUIRED' : 'GATE 1 REQUIRED';
   await expect(page.getByText(chaptersGateLabel, { exact: true })).toBeVisible();
   await expect(page.getByTestId('v2-lock-notice-chapters')).toBeVisible();
-  const jumpLabel = gate1Approved ? 'Go to S2' : 'Go to S1';
+  const jumpLabel = gate1Approved ? 'S2 ကို ပြန်သွားမယ်' : 'S1 ကို ပြန်သွားမယ်';
   await expect(page.getByRole('button', { name: jumpLabel })).toBeVisible();
   await page.getByRole('button', { name: jumpLabel }).click();
-  await expect(page.getByRole('tab', { name: gate1Approved ? 'S2' : 'S1' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: gate1Approved ? 'S2 အကျဉ်း' : 'S1 စိတ်ကူး' })).toHaveAttribute('aria-selected', 'true');
 
-  await visit('Info', 'v2-tab-panel-info');
-  await expect(page.getByRole('button', { name: 'Reload checkpoint' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copy S1' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copy S2' })).toBeVisible();
-  await expect(page.getByTestId('standalone-call-budget')).toBeVisible();
+  await page.getByTestId('v2-more-menu-toggle').click();
+  const menu = page.getByTestId('v2-more-menu');
+  await expect(menu.getByRole('button', { name: 'Reload checkpoint' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Copy S1' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Copy S2' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Copy chapters' })).toBeVisible();
+  await expect(menu.getByTestId('standalone-call-budget')).toBeVisible();
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 }
 
 test('V2 local draft restores after reload with isolated localStorage', async ({ page }) => {
@@ -164,13 +167,13 @@ test('Discard is disabled during a running V2 stage', async ({ page }) => {
   expect(externalRequests).toEqual([]);
 });
 
-test('Resume UI displays the S5 additional-token disclosure', async ({ page }) => {
+test('Resume UI explains continuation from the pending stage', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete');
-  await page.getByRole('tab', { name: 'Chapters' }).click();
+  await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   await expect(page.getByTestId('v2-resume-token-note')).toBeVisible();
-  await expect(page.getByTestId('v2-resume-token-note')).toHaveText(
-    'ပြီးပြီးသားအခန်းကျော်ပြီး မပြီးသေး/ပျက်အခန်းတွင် S5 ကို အသစ်ပြန်ထုတ်မည် (AI token ထပ်ကုန်နိုင်သည်)',
-  );
+  const resumeNote = page.getByTestId('v2-resume-token-note');
+  await expect(resumeNote).toContainText('မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည်');
+  await expect(resumeNote).not.toContainText('S5');
   expect(externalRequests).toEqual([]);
 });
 
@@ -181,7 +184,7 @@ test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {
   await expect(page.getByText('Fill all 6 fields to save.')).toBeVisible();
   await page.getByLabel('Title').fill('Unsaved S1 draft');
   await assertAllStageTabs(page, false);
-  await page.getByRole('tab', { name: 'S1' }).click();
+  await page.getByRole('tab', { name: 'S1 စိတ်ကူး' }).click();
   await expect(page.getByLabel('Title')).toHaveValue('Unsaved S1 draft');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
@@ -189,12 +192,19 @@ test('S1 empty — Gate 1 pending at 360x800', async ({ page }) => {
 
 test('S1 filled — Gate 1 approved at 360x800', async ({ page }) => {
   const externalRequests = await openHarness(page, 's1-filled');
-  await captureViewportScreenshot(page, 's1-filled-gate1-approved.png');
+  const s1Tab = page.getByRole('tab', { name: 'S1 စိတ်ကူး', exact: true });
+  await s1Tab.click();
+  await expect(s1Tab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('GATE 1 APPROVED')).toBeVisible();
+  const progress = page.getByTestId('v2-progress-strip');
+  for (const label of ['S1 completed', 'S2 pending', 'S3 pending', 'S4 pending', 'S5 pending']) {
+    await expect(progress.getByRole('button', { name: label })).toBeVisible();
+  }
+  await captureViewportScreenshot(page, 's1-filled-gate1-approved.png');
   await expect(page.getByLabel('Title')).toHaveValue('The Lantern at Dawn');
   await page.getByLabel('Title').fill('Unsaved approved S1 draft');
   await assertAllStageTabs(page, true);
-  await page.getByRole('tab', { name: 'S1' }).click();
+  await page.getByRole('tab', { name: 'S1 စိတ်ကူး' }).click();
   await expect(page.getByLabel('Title')).toHaveValue('Unsaved approved S1 draft');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
@@ -202,12 +212,16 @@ test('S1 filled — Gate 1 approved at 360x800', async ({ page }) => {
 
 test('S2 ready — Gate 2 required; completion is not shown while pending', async ({ page }) => {
   const externalRequests = await openHarness(page, 's2-ready');
+  await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
+  await expect(page.getByText('GATE 2 · PENDING')).toBeVisible();
+  await expect(page.getByTestId('v2-gate2-draft-pending')).toContainText('S2 မူကြမ်းရှိပြီးပါပြီ');
+  const progress = page.getByTestId('v2-progress-strip');
+  for (const label of ['S2 pending', 'S3 pending', 'S4 pending', 'S5 pending']) {
+    await expect(progress.getByRole('button', { name: label })).toBeVisible();
+  }
   await captureViewportScreenshot(page, 's2-ready-gate2-required.png');
-  await page.getByRole('tab', { name: 'S2' }).click();
-  await expect(page.getByText('READY TO GENERATE')).toBeVisible();
-  await page.getByRole('tab', { name: 'Chapters' }).click();
+  await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   await expect(page.getByText('GATE 2 REQUIRED', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Gate 2 required' })).toBeVisible();
   await expect(page.getByText('All chapters complete', { exact: true })).toHaveCount(0);
 
   await page.evaluate(() => {
@@ -216,41 +230,70 @@ test('S2 ready — Gate 2 required; completion is not shown while pending', asyn
       value: { writeText: async () => undefined },
     });
   });
+  await page.getByTestId('v2-more-menu-toggle').click();
+  const moreSheet = page.getByTestId('v2-more-menu');
+  await expect(moreSheet).toBeVisible();
+  await expect(moreSheet).toHaveAttribute('aria-modal', 'true');
+  await expect(page.getByTestId('v2-more-menu-backdrop')).toHaveCSS('position', 'fixed');
+  await captureViewportScreenshot(page, 'more-actions-sheet-open.png');
   const copyFeedback = page.getByTestId('v2-copy-feedback');
   await page.getByRole('button', { name: 'Copy S3–S5' }).click();
   await expect(copyFeedback).toHaveText('Copied');
-  await assertMobileLayout(page);
-  await expect(copyFeedback).toBeHidden({ timeout: 3000 });
-
-  await page.getByRole('tab', { name: 'Info' }).click();
   await page.getByRole('button', { name: 'Copy S1' }).click();
   await expect(copyFeedback).toHaveText('Copied');
   await assertMobileLayout(page);
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 
-  await page.getByRole('tab', { name: 'S2' }).click();
+  await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
   await page.getByLabel('Optional ending hint').fill('Unsaved S2 draft');
   await assertAllStageTabs(page, true);
-  await page.getByRole('tab', { name: 'S2' }).click();
+  await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
   await expect(page.getByLabel('Optional ending hint')).toHaveValue('Unsaved S2 draft');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
 
-test('Completed Ch1 — expanded S3/S4/S5, Three-Box copy, Run Ch2, Regen warning, and safe rotation', async ({ page }) => {
+test('Completed Ch1 — structured S3/S4/S5 cards, Three-Box copy, Run Ch2, Regen warning, and safe rotation', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete');
   await expect(page.getByText('GATE 1 APPROVED')).toBeVisible();
-  await page.getByRole('tab', { name: 'S2' }).click();
+  await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
   await expect(page.getByText('GATE 2 APPROVED')).toBeVisible();
-  await page.getByRole('tab', { name: 'Chapters' }).click();
+  await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   await expect(page.getByText('GATE 2 UNLOCKED')).toBeVisible();
   await expect(page.getByText('COMPLETED', { exact: true })).toBeVisible();
-  await page.getByRole('article').filter({ hasText: 'Chapter 1' }).getByText('View S3 beats and S4 scenes / dialogue').click();
-  await expect(page.getByText('Maya discovers the hidden letter.')).toBeVisible();
-  await expect(page.getByText('The Riverside Archive')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'S3 ဇာတ်ကွက်' }).click();
+  await expect(page.getByText('Maya discovers the hidden letter.', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('v2-json-s3-ch1')).toBeVisible();
+  const stageTabs = page.getByTestId('v2-chapter-stage-tabs');
+  const tabBounds = await stageTabs.evaluate((element) => {
+    const container = element.getBoundingClientRect();
+    const tabs = Array.from(element.querySelectorAll('[role="tab"]')).map((tab) => {
+      const rect = tab.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, width: rect.width };
+    });
+    return { clientWidth: element.clientWidth, scrollWidth: element.scrollWidth, left: container.left, right: container.right, tabs };
+  });
+  expect(tabBounds.scrollWidth).toBeLessThanOrEqual(tabBounds.clientWidth + 1);
+  for (const tab of tabBounds.tabs) {
+    expect(tab.left).toBeGreaterThanOrEqual(tabBounds.left - 1);
+    expect(tab.right).toBeLessThanOrEqual(tabBounds.right + 1);
+    expect(tab.width).toBeGreaterThan(0);
+  }
+  await page.getByTestId('v2-chapter-s3').scrollIntoViewIfNeeded();
+  await captureViewportScreenshot(page, 's3-beats-card.png');
+  await page.getByRole('tab', { name: 'S4 စကားပြော' }).click();
+  await expect(page.getByRole('heading', { name: 'The Riverside Archive', exact: true })).toBeVisible();
+  await expect(page.getByText('We keep the truth together.', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('v2-json-s4-ch1')).toBeVisible();
+  await page.getByTestId('v2-chapter-s4').scrollIntoViewIfNeeded();
+  await captureViewportScreenshot(page, 's4-scene-dialogue-card.png');
+  await page.getByRole('tab', { name: 'S5 Prompt' }).click();
+
   await expect(page.getByText('Shot 1')).toBeVisible();
-  await expect(page.getByText('Maya opens the brass archive door.')).toBeVisible();
-  await expect(page.getByText('Aung holds the letter beneath the lantern.')).toBeVisible();
-  await expect(page.getByText('A slow dolly reveals both siblings standing together.')).toBeVisible();
+  await expect(page.getByText('Maya opens the brass archive door.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Aung holds the letter beneath the lantern.', { exact: true })).toBeVisible();
+  await expect(page.getByText('A slow dolly reveals both siblings standing together.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy Box 1' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Copy Box 2' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Copy Box 3' })).toBeEnabled();
@@ -277,12 +320,17 @@ test('Completed Ch1 — expanded S3/S4/S5, Three-Box copy, Run Ch2, Regen warnin
   await captureViewportScreenshot(page, 's3-complete-ch1-three-boxes.png');
 
   await page.getByRole('button', { name: 'Force Regen Ch 1' }).click();
-  await expect(page.getByRole('alert')).toContainText('This will mark all later chapters stale.');
+  const forceWarning = page.getByRole('alert');
+  await expect(forceWarning).toContainText('နောက်ပိုင်းအခန်းများအားလုံး ပျက်ပြယ်မည်');
+  await forceWarning.scrollIntoViewIfNeeded();
+  await expect(forceWarning).toBeInViewport();
   await captureViewportScreenshot(page, 's3-force-regen-ch1-warning.png');
 
-  await page.getByRole('tab', { name: 'Info' }).click();
-  await expect(page.getByTestId('v2-key-rotation-row')).toContainText('Key 1 → Key 2');
-  await expect(page.getByTestId('v2-key-rotation-row')).toContainText('Rotation #1');
+  await page.getByTestId('v2-more-menu-toggle').click();
+  const rotationRow = page.getByTestId('v2-key-rotation-row');
+  await rotationRow.scrollIntoViewIfNeeded();
+  await expect(rotationRow).toContainText('Key 1 → Key 2');
+  await expect(rotationRow).toContainText('Rotation #1');
   await captureViewportScreenshot(page, 'v2-key-rotation-badge.png');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
@@ -295,17 +343,28 @@ test('Busy V2 run — stage progress visible, Cancel active, Legacy toggle locke
   const progress = page.getByTestId('v2-active-progress');
   await expect(progress).toContainText('Running S1 · Manual save');
   await expect(page.getByTestId('v2-active-cancel')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toBeDisabled();
+  await page.getByTestId('v2-more-menu-toggle').click();
+  const legacy = page.getByRole('button', { name: 'Legacy Blueprint' });
+  await expect(legacy).toBeDisabled();
+  await expect(legacy).toHaveAttribute('disabled', '');
+  await expect(legacy).toHaveClass(/disabled:opacity-40/);
+  const reload = page.getByRole('button', { name: 'Reload checkpoint' });
+  await expect(reload).toBeDisabled();
+  await expect(reload).toHaveAttribute('disabled', '');
+  await expect(reload).toHaveClass(/disabled:opacity-40/);
+  await expect(reload).toHaveClass(/disabled:cursor-not-allowed/);
   await captureViewportScreenshot(page, 'v2-busy-progress-cancel-legacy-locked.png');
+  await page.getByRole('button', { name: 'Close more menu' }).click();
   await page.getByTestId('v2-active-cancel').click();
   await expect(progress).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toBeEnabled();
+  await page.getByTestId('v2-more-menu-toggle').click();
+  await expect(legacy).toBeEnabled();
+  await page.getByRole('button', { name: 'Close more menu' }).click();
   expect(externalRequests).toEqual([]);
 });
 
 test('Simple Mode busy run — Cancel remains visible, enabled, and cancels the run', async ({ page }) => {
   const externalRequests = await openHarness(page, 'busy', false);
-  await page.getByText('ကိုယ်တိုင်ဖြည့်မယ်').click();
   await page.getByRole('button', { name: 'ကိုယ်တိုင်သိမ်းမယ်' }).click();
   await confirmManualS1Reset(page);
   const progress = page.getByTestId('v2-active-progress');
@@ -320,25 +379,33 @@ test('Simple Mode busy run — Cancel remains visible, enabled, and cancels the 
 
 test('Simple Mode — Gate 2 pending shows only the approval lock card', async ({ page }) => {
   const externalRequests = await openHarness(page, 's2-ready', false);
-  await page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true }).click();
+  await page.getByRole('tab', { name: 'အခန်းများ', exact: true }).click();
   await expect(page.getByTestId('v2-lock-notice-chapters')).toContainText('အဆင့် ၂ အရင် အတည်ပြုပါ');
-  await expect(page.getByRole('button', { name: 'ပြန်သွားမယ်' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'S2 ကို ပြန်သွားမယ်' })).toBeVisible();
   await expect(page.locator('#v2-tab-panel-chapters article')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'အခန်းဖန်တီးမယ်' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'ထပ်ကြိုးစားမယ်' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'အခန်းများ ကူးမယ်' })).toHaveCount(0);
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
 
 test('Simple Mode — approved chapter Three-Box copy labels are Burmese', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete', false);
-  await page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' })).toBeVisible();
-  await page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' }).click();
+  await page.getByRole('tab', { name: 'အခန်းများ', exact: true }).click();
+  const pendingStageNote = page.getByTestId('v2-resume-token-note');
+  await expect(pendingStageNote).not.toContainText('S5');
+  await expect(pendingStageNote).toContainText('မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည်');
+  await page.getByTestId('v2-more-menu-toggle').click();
+  const copyChapters = page.getByRole('button', { name: 'အခန်းများ ကူးမယ်' });
+  await expect(copyChapters).toBeVisible();
+  await copyChapters.click();
   await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await page.getByRole('button', { name: 'Close more menu' }).click();
+  await page.getByRole('tab', { name: 'S5 Prompt' }).click();
   for (const label of ['အကွက် ၁ ကူးမယ်', 'အကွက် ၂ ကူးမယ်', 'အကွက် ၃ ကူးမယ်']) {
     await expect(page.getByRole('button', { name: label })).toBeVisible();
+    await expect(page.getByRole('button', { name: label })).toBeEnabled();
   }
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
@@ -346,12 +413,15 @@ test('Simple Mode — approved chapter Three-Box copy labels are Burmese', async
 
 test('HTTP 404 — readable error banner and one Suggested fix label', async ({ page }) => {
   const externalRequests = await openHarness(page, 'http-404');
-  await captureViewportScreenshot(page, 'http-404-error-banner.png');
-
   const panel = page.getByTestId('workflow-http400-panel');
   const fix = page.getByTestId('workflow-400-fix');
   await expect(panel).toBeVisible();
   await expect(page.getByText('HTTP 404')).toBeVisible();
+  await expect(panel).toBeInViewport();
+  const bannerTop = await panel.evaluate((element) => element.getBoundingClientRect().top);
+  expect(bannerTop).toBeGreaterThanOrEqual(0);
+  expect(bannerTop).toBeLessThan(220);
+  await captureViewportScreenshot(page, 'http-404-error-banner.png');
 
   const layout = await panel.evaluate((element) => {
     const fixElement = element.querySelector('[data-testid="workflow-400-fix"]');
@@ -368,62 +438,68 @@ test('HTTP 404 — readable error banner and one Suggested fix label', async ({ 
   expect(layout.whiteSpace).not.toBe('nowrap');
   expect(layout.suggestedFixCount).toBe(1);
 
+  await page.getByTestId('workflow-dismiss-400-btn').click();
+  await expect(panel).toBeHidden();
   await assertAllStageTabs(page, false);
-  await expect(panel).toBeVisible();
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
-  expect((await fix.innerText()).match(/Suggested fix:/g) ?? []).toHaveLength(1);
 });
 
 
 test('Simple Mode — S2 copy and two-tap regenerate warning stay usable', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete', false);
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } }));
-  await page.getByRole('tab', { name: '၂။ အကျဉ်း' }).click();
+  await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
+  await page.getByTestId('v2-more-menu-toggle').click();
   await expect(page.getByRole('button', { name: 'အကျဉ်း ကူးမယ်' })).toBeVisible();
   await page.getByRole('button', { name: 'အကျဉ်း ကူးမယ်' }).click();
   await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 
-  await page.getByRole('tab', { name: '၃။ အခန်းများ' }).click();
-  const regen = page.getByRole('button', { name: 'ပြန်ထုတ်မယ်' }).first();
+  await page.getByRole('tab', { name: 'အခန်းများ' }).click();
+  const regen = page.getByRole('button', { name: 'အခန်းကို ပြန်ထုတ်မယ်' }).first();
   await expect(regen).toBeVisible();
   await regen.click();
-  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းအခန်းများကိုလည်း ပြန်လည်ဖန်တီးရန် လိုအပ်နိုင်သည်။ ထပ်နှိပ်ပါ။');
+  await expect(page.getByRole('alert')).toContainText('နောက်ပိုင်းအခန်းများအားလုံး ပျက်ပြယ်မည်');
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
 
-test('Simple Mode — V2-only launch, Burmese workspace, collapsed S1, blocked S2, and utilities', async ({ page }) => {
+test('Simple Mode — V2-only launch, Burmese workspace, editable S1, blocked S2, and More actions', async ({ page }) => {
   const externalRequests = await openHarness(page, 's1-empty', false);
   const workspace = page.getByTestId('v2-standalone-workspace');
   await expect(workspace).toBeVisible();
-  await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: '၂။ အကျဉ်း', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး', exact: true })).toHaveCSS('white-space', 'nowrap');
-  await expect(page.getByRole('tab', { name: '၂။ အကျဉ်း', exact: true })).toHaveCSS('white-space', 'nowrap');
-  await expect(page.getByRole('tab', { name: '၃။ အခန်းများ', exact: true })).toHaveCSS('white-space', 'nowrap');
+  for (const label of ['S1 စိတ်ကူး', 'S2 အကျဉ်း', 'အခန်းများ']) {
+    await expect(page.getByRole('tab', { name: label, exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: label, exact: true })).toHaveCSS('white-space', 'nowrap');
+  }
   await expect(page.getByRole('tab', { name: 'Info', exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('v2-more-menu-toggle')).toBeVisible();
   await expect(page.getByRole('button', { name: 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်' })).toBeVisible();
-  const s1Buttons = await page.getByTestId('v2-tab-panel-s1').getByRole('button').allTextContents();
-  expect(s1Buttons[0]).toBe('AI နဲ့ စိတ်ကူးဖန်တီးမယ်');
+  for (const label of ['Title', 'Genre / Tone', 'Setting', 'Hook', 'Premise', 'Stakes']) {
+    await expect(page.getByLabel(label)).toBeVisible();
+  }
+  await expect(page.getByRole('button', { name: 'ကိုယ်တိုင်သိမ်းမယ်' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ကိုယ်တိုင်သိမ်းမယ်' })).toBeDisabled();
+
+  const simpleText = await workspace.innerText();
+  expect(simpleText).not.toMatch(/telemetry|checkpoint|JSON|0 AI Calls|Legacy Blueprint|STANDALONE|Rotation #/);
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } }));
+  await page.getByTestId('v2-more-menu-toggle').click();
+  await expect(page.getByRole('button', { name: 'စိတ်ကူး ကူးမယ်' })).toBeVisible();
   await page.getByRole('button', { name: 'စိတ်ကူး ကူးမယ်' }).click();
   await expect(page.getByTestId('v2-copy-feedback')).toHaveText('Copied');
-  await expect(page.getByText('ကိုယ်တိုင်ဖြည့်မယ်')).toBeVisible();
-  await expect(page.locator('details').filter({ hasText: 'ကိုယ်တိုင်ဖြည့်မယ်' })).not.toHaveAttribute('open', '');
-  await expect(page.getByRole('button', { name: 'ကိုယ်တိုင်သိမ်းမယ်' })).toBeHidden();
-  const simpleText = (await workspace.innerText()).replace(/စိတ်ကူး ကူးမယ်/g, '');
-  expect(simpleText).not.toMatch(/\bS[1-5]\b|Gate [12]|GATE [12]|Rotation #|telemetry|checkpoint|JSON|0 AI Calls|Legacy Blueprint|STANDALONE/);
+  await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 
-  await page.getByRole('tab', { name: '၂။ အကျဉ်း' }).click();
-  await expect(page.getByTestId('v2-lock-notice-s2')).toHaveText('အဆင့် ၁ အရင်အတည်ပြုပါ');
+  await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
+  await expect(page.getByTestId('v2-lock-notice-s2')).toContainText('Gate 1 အရင် အတည်ပြုပါ');
   await expect(page.getByLabel('Target chapters (1–12)')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Generate / Regen S2' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်' })).toHaveCount(0);
 
-  await page.getByRole('tab', { name: '၃။ အခန်းများ' }).click();
+  await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   await expect(page.getByTestId('v2-lock-notice-chapters')).toContainText('အဆင့် ၂ အရင် အတည်ပြုပါ');
-  await expect(page.getByRole('button', { name: 'အခန်းအားလုံး ကူးမယ်' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'အခန်းများ ကူးမယ်' })).toHaveCount(0);
   await assertMobileLayout(page);
   expect(externalRequests).toEqual([]);
 });
@@ -515,9 +591,9 @@ test('Full App shell — Simple Mode utilities remain reachable; Developer Mode 
   await expect.poll(() => new URL(page.url()).searchParams.get('section')).toBe('v2_studio');
   const workspace = page.getByTestId('v2-standalone-workspace');
 
-  await expect(page.getByRole('tab', { name: '၁။ စိတ်ကူး' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: '၂။ အကျဉ်း' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: '၃။ အခန်းများ' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'S1 စိတ်ကူး' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'S2 အကျဉ်း' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'အခန်းများ' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Info' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toHaveCount(0);
   await expect(workspace).toBeVisible();
@@ -548,11 +624,12 @@ test('Full App shell — Simple Mode utilities remain reachable; Developer Mode 
   await assertAppShellScreen(page, diagnostics, 'app-shell-v2-preview-developer.png');
 
   await page.getByTestId('workflow-nav-v2_studio').click();
-  await page.getByRole('tab', { name: 'Info', exact: true }).click();
+  await page.getByTestId('v2-more-menu-toggle').click();
   await expect(page.getByRole('button', { name: 'Reload checkpoint' })).toBeVisible();
-  await expect(page.getByText('Run telemetry')).toBeVisible();
+  await expect(page.getByText('AI budget:')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toBeVisible();
   await assertAppShellScreen(page, diagnostics, 'app-shell-v2-studio-developer.png');
+  await page.getByRole('button', { name: 'Close more menu' }).click();
 
   await openProfileUtility(page, 'API Manager');
   await expect(page.getByTestId('api-manager-saved-keys-empty')).toContainText('No saved API keys yet');
