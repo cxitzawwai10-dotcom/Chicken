@@ -4,6 +4,7 @@ import type { Stage1Hook } from '../../core/stage1IdeaEngine';
 import {
   createV2StandaloneHookBankRecord,
   createV2StandaloneHookId,
+  finishV2StandaloneDraftAfterRun,
   getV2StandaloneDraftKey,
   readV2StandaloneDraft,
   writeV2StandaloneDraft,
@@ -197,4 +198,45 @@ test('Hook Bank save payload reuses one durable hook_id and canonical UTC timest
     hook: validHooks[0],
     sourceProjectId: null,
   }), /durable UUID/);
+});
+
+
+test('Call B draft rebase preserves identical pending hooks instead of clearing the staging draft', () => {
+  const storage = createMemoryStorage();
+  const fields: V2StandaloneDraftFields = {
+    ...baseFields,
+    pendingHooks: validHooks,
+    selectedHookId: 'H2',
+    hookIdBySlot: {
+      H1: '11111111-1111-4111-8111-111111111111',
+      H2: '22222222-2222-4222-8222-222222222222',
+      H3: '33333333-3333-4333-8333-333333333333',
+      H4: '44444444-4444-4444-8444-444444444444',
+      H5: '55555555-5555-4555-8555-555555555555',
+    },
+  };
+  assert.equal(writeV2StandaloneDraft(storage, scope, watermark, fields, watermark), 'saved');
+
+  const updatedWatermark = {
+    ...watermark,
+    s1s2Fingerprint: 'updated-after-call-b',
+  };
+  assert.equal(
+    finishV2StandaloneDraftAfterRun(
+      storage,
+      scope,
+      fields,
+      fields,
+      watermark,
+      updatedWatermark,
+      true,
+    ),
+    'rebased',
+  );
+
+  const restored = readV2StandaloneDraft(storage, scope, updatedWatermark);
+  assert.equal(restored.status, 'saved');
+  assert.deepEqual(restored.fields?.pendingHooks, validHooks);
+  assert.equal(restored.fields?.selectedHookId, 'H2');
+  assert.deepEqual(restored.fields?.hookIdBySlot, fields.hookIdBySlot);
 });
