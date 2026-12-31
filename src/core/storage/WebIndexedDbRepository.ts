@@ -26,14 +26,16 @@ import type {
   OwnerScopedAnimationReferenceRecord,
   ProcessCheckpointRecord,
   RevisionSnapshotRecord,
+  HookBankRecord,
   StorageRepository,
   StorageStatsSummary,
   WorkspaceStateRecord,
   ProjectSaveOptions,
+  validateHookBankRecord,
 } from './StorageRepository';
 
 const DEFAULT_DB_NAME = 'cinematic_ai_studio_local_v1';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 const STORES = {
   WORKSPACE_STATE: 'workspace_state',
@@ -47,6 +49,7 @@ const STORES = {
   ANIMATION_REFERENCES: 'animation_references',
   BACKUPS: 'backups',
   TELEMETRY_EVENTS: 'telemetry_events',
+  HOOK_BANK: 'hook_bank',
 } as const;
 
 interface StoredProjectRootRecord {
@@ -296,6 +299,14 @@ function createV2Stores(db: IDBDatabase): void {
   }
 }
 
+function createV3HookBankStore(db: IDBDatabase, tx: IDBTransaction): void {
+  // Resolve the store first, then ensure its owner index independently of the store-exists branch.
+  const store = db.objectStoreNames.contains(STORES.HOOK_BANK)
+    ? tx.objectStore(STORES.HOOK_BANK)
+    : db.createObjectStore(STORES.HOOK_BANK, { keyPath: ['owner_uid', 'hook_id'] });
+  ensureIndex(store, 'by_owner', 'owner_uid');
+}
+
 function migrateV1ToV2InUpgradeTx(db: IDBDatabase, tx: IDBTransaction): void {
   const rekeyStore = (
     storeName: string,
@@ -479,6 +490,9 @@ export class WebIndexedDbRepository implements StorageRepository {
           migrateV1ToV2InUpgradeTx(db, request.transaction);
         }
         createV2Stores(db);
+        if (oldVersion < 3 && request.transaction) {
+          createV3HookBankStore(db, request.transaction);
+        }
       };
 
       request.onsuccess = () => {
@@ -1544,6 +1558,70 @@ export class WebIndexedDbRepository implements StorageRepository {
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, Math.max(1, limit))
       .map(stripInternalTelemetryFields);
+  }
+
+  async saveHookBankRecord(ownerUid: string, record: HookBankRecord): Promise<HookBankRecord> {
+    const uid = requireOwnerUid(ownerUid);
+    const clean = validateHookBankRecord(uid, record);
+    const db = await this.getDb();
+    const tx = db.transaction([STORES.HOOK_BANK], 'readwrite');
+    const txDone = idbTxDone(tx);
+    const store = tx.objectStore(STORES.HOOK_BANK);
+    const existing = await idbReq<HookBankRecord | undefined>(store.get([uid, clean.hook_id]));
+    if (existing && existing.owner_uid !== uid) {
+      tx.abort();
+      await txDone.catch(() => undefined);
+      throw new Error('Hook bank record belongs to another account and cannot be overwritten.');
+    }
+    const saved = validateHookBankRecord(uid, {
+      ...clean,
+      created_at: existing?.created_at ?? clean.created_at,
+    });
+    store.put(saved);
+    await txDone;
+    return structuredClone(saved);
+  }
+
+  async getHookBankRecord(ownerUid: string, hookId: string): Promise<HookBankRecord | null> {
+    const uid = requireOwnerUid(ownerUid);
+    const cleanHookId = requireNonEmptyId(hookId, 'hook_id');
+    const db = await this.getDb();
+    const tx = db.transaction([STORES.HOOK_BANK], 'readonly');
+    const txDone = idbTxDone(tx);
+    const row = await idbReq<HookBankRecord | undefined>(
+      tx.objectStore(STORES.HOOK_BANK).get([uid, cleanHookId])
+    );
+    await txDone;
+    return row?.owner_uid === uid ? structuredClone(row) : null;
+  }
+
+  async listHookBankRecords(ownerUid: string): Promise<HookBankRecord[]> {
+    const uid = requireOwnerUid(ownerUid);
+    const db = await this.getDb();
+    const tx = db.transaction([STORES.HOOK_BANK], 'readonly');
+    const txDone = idbTxDone(tx);
+    const rows = await idbReq<HookBankRecord[]>(
+      tx.objectStore(STORES.HOOK_BANK).index('by_owner').getAll(uid)
+    );
+    await txDone;
+    return rows
+      .filter((row) => row.owner_uid === uid)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((row) => structuredClone(row));
+  }
+
+  async deleteHookBankRecord(ownerUid: string, hookId: string): Promise<void> {
+    const uid = requireOwnerUid(ownerUid);
+    const cleanHookId = requireNonEmptyId(hookId, 'hook_id');
+    const db = await this.getDb();
+    const tx = db.transaction([STORES.HOOK_BANK], 'readwrite');
+    const txDone = idbTxDone(tx);
+    const store = tx.objectStore(STORES.HOOK_BANK);
+    const row = await idbReq<HookBankRecord | undefined>(store.get([uid, cleanHookId]));
+    if (row?.owner_uid === uid) {
+      store.delete([uid, cleanHookId]);
+    }
+    await txDone;
   }
 
   async getStorageStats(ownerUid: string): Promise<StorageStatsSummary> {
