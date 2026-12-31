@@ -654,7 +654,7 @@ export async function runOrchestratorSmoke(): Promise<void> {
     v2Pipeline: pipeline,
     checkpoints,
     keyRotations: pipeline.keyRotations ?? [],
-    callBudget: pipeline.callBudget ?? { used: 0, limit: 20, remaining: 20 },
+    callBudget: pipeline.callBudget ?? { used: 0 },
     generatedAt: new Date().toISOString(),
   };
   await writeFile("v2-s1-s5-e2e-output.json", JSON.stringify(summary, null, 2) + "\n", "utf8");
@@ -670,7 +670,7 @@ export async function runOrchestratorSmoke(): Promise<void> {
     "- Shots persisted: " + pipeline.chapters.reduce((sum, item) => sum + item.shots.length, 0),
     "- Checkpoints persisted: " + checkpoints.length,
     "- Key rotations: " + (pipeline.keyRotations?.length ?? 0),
-    "- Call budget: " + (pipeline.callBudget?.used ?? 0) + "/20 used; " + (pipeline.callBudget?.remaining ?? 20) + " remaining",
+    "- AI calls: " + (pipeline.callBudget?.used ?? 0) + " (unlimited)",
     "",
     "\u0060\u0060\u0060json",
     JSON.stringify(summary, null, 2),
