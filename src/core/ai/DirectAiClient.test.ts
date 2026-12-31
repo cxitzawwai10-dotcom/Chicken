@@ -2233,25 +2233,19 @@ test('S1-S5 stage budgets are 8192 for Stage 1 and 16384 for Stages 2-5, clamped
   assert.equal(requests[0].maxTokens, 4_096);
 });
 
-test('S1-S5 shared 20-call cap blocks call 21 before the client dispatch callback', async () => {
+test('S1-S5 structured requests continue past 20 while tracking every dispatch', async () => {
   const byok = makeS1S5PolicyByok(3);
   const { client, requests } = makeStudioStructuredJsonSpy();
 
-  for (let call = 0; call < 20; call += 1) {
+  for (let call = 0; call < 25; call += 1) {
     await runS1S5Concept(byok, client);
   }
 
-  assert.equal(byok.s1S5CallBudget?.used, 20);
-  assert.equal(requests.length, 20);
-  await assert.rejects(
-    () => runS1S5Concept(byok, client),
-    (error: unknown) =>
-      error instanceof AiClientError &&
-      error.code === 'INVALID_REQUEST' &&
-      /20\/20.*blocked before network dispatch/.test(error.message)
-  );
-  assert.equal(byok.s1S5CallBudget?.used, 20);
-  assert.equal(requests.length, 20);
+  assert.equal(byok.s1S5CallBudget?.used, 25);
+  assert.equal(requests.length, 25);
+  await runS1S5Concept(byok, client);
+  assert.equal(byok.s1S5CallBudget?.used, 26);
+  assert.equal(requests.length, 26);
 });
 
 test('S1-S5 call budget is shared across copied session context and its pool factory', async () => {
