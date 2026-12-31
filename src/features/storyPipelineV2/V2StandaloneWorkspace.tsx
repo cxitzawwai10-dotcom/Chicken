@@ -174,6 +174,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     let initialFields = cloneV2StandaloneDraftFields(
       restored.status === 'saved' && restored.fields ? restored.fields : savedFields,
     );
+    setHookRailError(null);
     if (ownerUid && projectId && initialFields.pendingHooks?.length) {
       const ids: V2StandaloneHookIdBySlot = { ...initialFields.hookIdBySlot };
       try {
@@ -196,7 +197,6 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     setPendingHooks(initialFields.pendingHooks ?? []);
     setSelectedHookId(initialFields.selectedHookId ?? null);
     setHookIdBySlot(initialFields.hookIdBySlot ?? {});
-    setHookRailError(null);
     setHookSaveErrors({});
     setHookRailCollapsed(
       (initialFields.pendingHooks?.length ?? 0) === 5 &&
@@ -381,6 +381,206 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     }
     setPendingConfirmation({ runLabel, title, description, items, action });
   };
+  const selectedPendingHook = pendingHooks.find((hook) => hook.id === selectedHookId) ?? null;
+  const isHookSaved = (hook: Stage1Hook): boolean => {
+    const durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
+    const record = durableId ? hookBankRecords[durableId] : undefined;
+    return record?.owner_uid === ownerUid && record.status === 'saved';
+  };
+  const hasUnsavedPendingHooks = pendingHooks.some((hook) => !isHookSaved(hook));
+
+  const generateFiveHooks = async () => {
+    if (!controller || !project || !byok) return null;
+    setHookRailError(null);
+    try {
+      // Allocate all durable IDs before dispatch so a missing secure RNG never burns a Call A.
+      const freshIds: V2StandaloneHookIdBySlot = {
+        H1: createV2StandaloneHookId(),
+        H2: createV2StandaloneHookId(),
+        H3: createV2StandaloneHookId(),
+        H4: createV2StandaloneHookId(),
+        H5: createV2StandaloneHookId(),
+      };
+      const generated = await controller.runStage1Hooks({ targetChapters, userHint });
+      const hooks = validateStage1HooksJson(JSON.stringify(generated));
+      const ids = Object.fromEntries(hooks.map((hook) => [
+        hook.id,
+        freshIds[hook.id as keyof V2StandaloneHookIdBySlot],
+      ])) as V2StandaloneHookIdBySlot;
+      const nextFields = cloneV2StandaloneDraftFields({
+        ...draftFieldsRef.current,
+        pendingHooks: hooks,
+        selectedHookId: hooks[0]?.id ?? null,
+        hookIdBySlot: ids,
+      });
+      setPendingHooks(hooks);
+      setSelectedHookId(nextFields.selectedHookId ?? null);
+      setHookIdBySlot(nextFields.hookIdBySlot ?? {});
+      setHookSaveErrors({});
+      setHookRailCollapsed(false);
+      const flushResult = syncFlushDraftFields(nextFields);
+      if (flushResult !== 'saved') {
+        setHookRailError('Five hooks were generated, but the staging draft could not be saved on this device.');
+      }
+      return hooks;
+    } catch (error) {
+      setHookRailError(
+        error instanceof Error && error.message.includes('Secure random')
+          ? error.message
+          : 'Call A failed or returned invalid JSON. Existing hooks were kept.',
+      );
+      throw error;
+    }
+  };
+
+  const saveHookToBank = async (hook: Stage1Hook) => {
+    if (!ownerUid || !project) return;
+    if (isHookSaved(hook)) return;
+    setSavingHookSlots((current) => current.includes(hook.id) ? current : [...current, hook.id]);
+    setHookSaveErrors((current) => {
+      const next = { ...current };
+      delete next[hook.id];
+      return next;
+    });
+    try {
+      let durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
+      if (!durableId) {
+        durableId = createV2StandaloneHookId();
+        const nextIds = { ...hookIdBySlot, [hook.id]: durableId } as V2StandaloneHookIdBySlot;
+        setHookIdBySlot(nextIds);
+        const nextFields = cloneV2StandaloneDraftFields({
+          ...draftFieldsRef.current,
+          pendingHooks,
+          selectedHookId,
+          hookIdBySlot: nextIds,
+        });
+        const flushResult = syncFlushDraftFields(nextFields);
+        if (flushResult === 'stale') {
+          throw new Error('The staging draft is stale; reload the project before saving this hook.');
+        }
+      }
+      const existingRecord = hookBankRecords[durableId] ??
+        await repo.getHookBankRecord(ownerUid, durableId);
+      const record = createV2StandaloneHookBankRecord({
+        ownerUid,
+        hookId: durableId,
+        hook,
+        sourceProjectId: projectId || null,
+        existingRecord: existingRecord ?? undefined,
+      });
+      const saved = await repo.saveHookBankRecord(ownerUid, record);
+      if (saved.owner_uid !== ownerUid || saved.hook_id !== durableId || saved.status !== 'saved') {
+        throw new Error('Hook Bank returned an unexpected record.');
+      }
+      setHookBankRecords((current) => ({ ...current, [saved.hook_id]: saved }));
+    } catch {
+      setHookSaveErrors((current) => ({
+        ...current,
+        [hook.id]: 'Save failed. This hook remains unsaved; retry to save it.',
+      }));
+    } finally {
+      setSavingHookSlots((current) => current.filter((slot) => slot !== hook.id));
+    }
+  };
+
+  const clearPendingHooksNow = async () => {
+    const clearedFields = cloneV2StandaloneDraftFields({
+      ...draftFieldsRef.current,
+      pendingHooks: [],
+      selectedHookId: null,
+      hookIdBySlot: {},
+    });
+    setPendingHooks([]);
+    setSelectedHookId(null);
+    setHookIdBySlot({});
+    setHookSaveErrors({});
+    setHookRailError(null);
+    setHookRailCollapsed(false);
+    syncFlushDraftFields(clearedFields);
+  };
+
+  const requestClearPendingHooks = () => {
+    if (pendingHooks.length === 0) return;
+    if (hasUnsavedPendingHooks) {
+      requestConfirmation(
+        'Clearing S1 hooks',
+        'Confirm clear hooks',
+        'Unsaved hooks will be lost; saved hooks stay safe.',
+        ['Only the five pending staging hooks will be cleared. Saved Hook Bank records will not be deleted.'],
+        clearPendingHooksNow,
+      );
+      return;
+    }
+    void clearPendingHooksNow();
+  };
+
+  const useSelectedHook = async () => {
+    if (!controller || !project || !byok || !selectedPendingHook) return null;
+    const submittedFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
+    const submittedWatermark = { ...draftBaseWatermarkRef.current };
+    const eligible = draftStatus !== 'stale' &&
+      sameV2StandaloneDraftWatermark(submittedWatermark, projectWatermarkRef.current);
+    const flushResult = syncFlushDraftFields(submittedFields);
+    const updated = await controller.runStage1FromHook({
+      selectedHook: selectedPendingHook,
+      targetChapters,
+    });
+    if (updated) {
+      const nextIdea = { ...emptyIdea(), ...(updated.v2Pipeline?.stage1 ?? {}) };
+      setIdea(nextIdea);
+      const currentFields = cloneV2StandaloneDraftFields({
+        ...draftFieldsRef.current,
+        idea: nextIdea,
+        pendingHooks,
+        selectedHookId,
+        hookIdBySlot,
+      });
+      draftFieldsRef.current = currentFields;
+      setHookRailCollapsed(true);
+      finishDraftForSuccessfulRun(
+        submittedFields,
+        submittedWatermark,
+        updated,
+        eligible && flushResult !== 'stale',
+        true,
+      );
+    }
+    return updated;
+  };
+
+  const approveGate1AndClearStaging = async () => {
+    if (!controller || !project) return null;
+    const submittedFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
+    const submittedWatermark = { ...draftBaseWatermarkRef.current };
+    const eligible = draftStatus !== 'stale' &&
+      sameV2StandaloneDraftWatermark(submittedWatermark, projectWatermarkRef.current);
+    const flushResult = syncFlushDraftFields(submittedFields);
+    const updated = await controller.approveStage1();
+    if (updated) {
+      const clearedFields = cloneV2StandaloneDraftFields({
+        ...draftFieldsRef.current,
+        pendingHooks: [],
+        selectedHookId: null,
+        hookIdBySlot: {},
+      });
+      setPendingHooks([]);
+      setSelectedHookId(null);
+      setHookIdBySlot({});
+      setHookSaveErrors({});
+      setHookRailError(null);
+      setHookRailCollapsed(false);
+      draftFieldsRef.current = clearedFields;
+      finishDraftForSuccessfulRun(
+        submittedFields,
+        submittedWatermark,
+        updated,
+        eligible && flushResult !== 'stale',
+        true,
+      );
+    }
+    return updated;
+  };
+
   const copy = async (value: unknown) => {
     const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
     try {
@@ -578,6 +778,58 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               </div>
             </div>
 
+            <section data-testid="v2-s1-hook-rail" className="rounded-2xl border border-[#334155] bg-[#131B2E] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-[#F1F5F9]">Option B · Five story hooks</h3>
+                  <p className="text-xs text-[#94A3B8]">Generate five candidates, then save only the hooks you choose.</p>
+                </div>
+                {pendingHooks.length > 0 && <button type="button" data-testid="v2-s1-clear-hooks" disabled={busy || isRunLocked || !project} onClick={requestClearPendingHooks} className="min-h-[36px] rounded-lg border border-[#475569] px-3 text-xs text-[#F1F5F9] disabled:opacity-40">Clear hooks</button>}
+              </div>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <button type="button" data-testid="v2-s1-generate-hooks" disabled={busy || isRunLocked || !controller || !project || !byok} onClick={() => {
+                  if (hasUnsavedPendingHooks) {
+                    requestConfirmation(
+                      'Running S1 · Generate 5 hooks',
+                      'Confirm hook regeneration',
+                      'Unsaved hooks will be lost; saved hooks stay safe.',
+                      ['Only the current unsaved staging hooks will be replaced. Saved Hook Bank records will not be changed.'],
+                      generateFiveHooks,
+                    );
+                  } else {
+                    void run('Running S1 · Generate 5 hooks', generateFiveHooks);
+                  }
+                }} className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-50">Generate 5 hooks</button>
+                <button type="button" data-testid="v2-s1-use-selected-hook" disabled={busy || isRunLocked || !controller || !project || !byok || !selectedPendingHook} onClick={() => void run('Running S1 · Use selected hook', useSelectedHook)} className="min-h-[44px] flex-1 rounded-xl border border-[#6366F1] bg-[#6366F1]/10 px-3 text-sm font-semibold text-[#F1F5F9] disabled:opacity-50">Use selected hook</button>
+              </div>
+              {hookRailError && <p role="alert" data-testid="v2-s1-hook-rail-error" className="mt-2 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-2 text-xs text-[#FCA5A5]">{hookRailError}</p>}
+              {pendingHooks.length === 5 && hookRailCollapsed ? (
+                <button type="button" data-testid="v2-s1-hooks-collapsed" onClick={() => setHookRailCollapsed(false)} className="mt-3 min-h-[44px] w-full rounded-xl border border-[#475569] bg-[#1E293B] px-3 text-left text-sm font-semibold text-[#F1F5F9]">Saved hooks (5) - open</button>
+              ) : pendingHooks.length > 0 ? (
+                <div className="mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2" data-testid="v2-s1-hook-cards" aria-label="Swipeable S1 hook cards">
+                  {pendingHooks.map((hook) => {
+                    const durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
+                    const savedRecord = durableId ? hookBankRecords[durableId] : undefined;
+                    const saved = savedRecord?.owner_uid === ownerUid && savedRecord.status === 'saved';
+                    const saving = savingHookSlots.includes(hook.id);
+                    return (
+                      <article key={hook.id} data-testid={'v2-s1-hook-card-' + hook.id} className={'w-[min(82vw,19rem)] min-w-[min(82vw,19rem)] snap-start rounded-xl border p-3 ' + (selectedHookId === hook.id ? 'border-[#F59E0B] bg-[#1E293B]' : 'border-[#475569] bg-[#0B1020]')}>
+                        <button type="button" aria-pressed={selectedHookId === hook.id} onClick={() => setSelectedHookId(hook.id)} disabled={busy || isRunLocked} className="min-h-[44px] w-full text-left disabled:opacity-60">
+                          <span className="block text-xs font-semibold text-[#F59E0B]">{hook.id}</span>
+                          <span className="mt-1 block break-words text-sm font-semibold text-[#F1F5F9]">{hook.title}</span>
+                          <span className="mt-1 block break-words text-xs text-[#94A3B8]">{hook.genre} · {hook.location}</span>
+                          <span className="mt-2 block break-words text-xs text-[#CBD5E1]">{hook.protagonist_name}</span>
+                          <span className="mt-1 block whitespace-normal break-words text-xs text-[#94A3B8]">{hook.hook}</span>
+                        </button>
+                        <button type="button" data-testid={'v2-s1-save-hook-' + hook.id} disabled={busy || isRunLocked || !ownerUid || !project || saving || saved} onClick={() => void saveHookToBank(hook)} className="mt-3 min-h-[40px] w-full rounded-lg border border-[#475569] px-3 text-xs font-semibold text-[#F1F5F9] disabled:opacity-50">{saving ? 'Saving…' : saved ? '★ Saved' : '☆ Save'}</button>
+                        {hookSaveErrors[hook.id] && <p role="alert" className="mt-2 text-xs text-[#FCA5A5]">{hookSaveErrors[hook.id]}</p>}
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </section>
+
             {draftReadyScope === draftScopeId && (draftStatus === 'saved' || draftStatus === 'stale' || draftStatus === 'corrupt' || draftStatus === 'unavailable') && (
               <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl border border-[#475569] bg-[#1E293B] px-3 py-2" data-testid={draftStatus === 'corrupt' ? 'v2-local-draft-corrupt' : 'v2-local-draft-status'}>
                 <span role="status" className="min-w-0 text-xs text-[#94A3B8]">{draftStatus === 'stale' ? (developerMode ? 'Local draft is older than the saved project; it was not restored.' : 'Project အသစ်သိမ်းထားသောကြောင့် local draft အဟောင်းကို မတင်ထားပါ။') : draftStatus === 'corrupt' ? (developerMode ? 'Local draft JSON is corrupt and cannot be restored.' : 'Local draft ဖိုင်ပျက်နေသဖြင့် ပြန်မတင်နိုင်ပါ။') : draftStatus === 'unavailable' ? (developerMode ? 'Local draft storage is unavailable on this device.' : 'ဤစက်တွင် local draft သိမ်းဆည်း၍မရပါ။') : (developerMode ? 'Local draft saved on this device.' : 'မသိမ်းရသေးသော ပြင်ဆင်ချက်များကို စက်တွင်း သိမ်းထားသည်။')}</span>
@@ -595,7 +847,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               <div className="rounded-2xl border border-[#334155] bg-[#131B2E] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-[#F59E0B]">Gate 1 · အတည်ပြုရန်</p>
-                  <button type="button" className="min-h-[44px] rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white" disabled={!pipeline?.stage1 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 1', () => controller.approveStage1())}>Gate 1 အတည်ပြုမယ်</button>
+                  <button type="button" className="min-h-[44px] rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white" disabled={!pipeline?.stage1 || busy || isRunLocked || !controller || !project} onClick={() => void run('Approving Gate 1', approveGate1AndClearStaging)}>Gate 1 အတည်ပြုမယ်</button>
                 </div>
               </div>
             )}
