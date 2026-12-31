@@ -6,13 +6,13 @@ import type { AiGenerationResult, ClientGenerationExecutionContext } from '../..
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { NovelProject, V2PipelineRecord } from '../../core/types';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
-import type { Stage1Idea } from '../../core/stage1IdeaEngine';
+import type { Stage1Hook, Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2Outline } from '../../core/stage2OutlineEngine';
 import type { Stage3ChapterBeatsResult } from '../../core/stage3ChapterBeatsEngine';
 import type { Stage4ChapterBlueprint } from '../../core/stage4ChapterBlueprintEngine';
 import type { Stage5ChapterShots } from '../../core/stage5ShotPromptEngine';
 import { createV1ByokGenerateRaw, type V1GenerateClient } from './v1ByokGenerateRaw';
-import { approveV2StandaloneStage1, approveV2StandaloneStage2, runV2StandaloneChapter, runV2StandaloneStage1, runV2StandaloneStage2, type V2StandaloneRunnerDependencies, type V2StandaloneRunnerOptions } from './v2StandaloneRunner';
+import { approveV2StandaloneStage1, approveV2StandaloneStage2, runV2StandaloneChapter, runV2StandaloneStage1, runV2StandaloneStage1FromHook, runV2StandaloneStage1Hooks, runV2StandaloneStage2, type V2StandaloneRunnerDependencies, type V2StandaloneRunnerOptions } from './v2StandaloneRunner';
 
 const idea: Stage1Idea = { title: 'The River Bell', genre_tone: 'Mystery / restrained', setting: 'A river town', hook: 'A bell rings underwater', premise: 'A ferryman traces a vanished bell', stakes: 'The town loses its flood warning.' };
 const s2: Stage2Outline = {
@@ -102,6 +102,161 @@ async function gates(x: ReturnType<typeof setup>, d: V2StandaloneRunnerDependenc
  await runV2StandaloneStage2(x.options, { targetChapters: 2, visualStyleId: 'realistic_film' }, d);
  await approveV2StandaloneStage2(x.options, d);
 }
+
+
+function makeApprovedStage1Pipeline(): V2PipelineRecord {
+ return {
+  schema_version: 1,
+  mode: 'standalone',
+  status: 'completed',
+  stage1: { ...idea, title: 'Previously approved idea' },
+  stage1ApprovedHash: 'previous-approved-hash',
+  chapters: [],
+  warnings: [],
+  keyRotations: [],
+  checkpoint: { stage: 1, chapter_number: null, completed_stages: [1], updated_at: 'saved-at' },
+  updated_at: 'saved-at',
+ } as unknown as V2PipelineRecord;
+}
+function fiveStage1Hooks(): Stage1Hook[] {
+ return Array.from({ length: 5 }, (_, index) => ({
+  id: `H${index + 1}`,
+  title: `Distinct story ${index + 1}`,
+  genre: `Genre ${index + 1}`,
+  location: `Place ${index + 1}`,
+  protagonist_name: `Person ${index + 1}`,
+  hook: `Person ${index + 1} faces a distinct concrete obstacle.`,
+ }));
+}
+
+test('Call A returns five validated hooks without persisting the existing idea or Gate 1 hash', async () => {
+ const x = setup();
+ await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: makeApprovedStage1Pipeline() }, x.repo);
+ const before = structuredClone(x.project());
+ const hooks = fiveStage1Hooks();
+ let capturedPrompt = '';
+ const result = await runV2StandaloneStage1Hooks(
+  x.options,
+  { targetChapters: 5, userHint: 'A quiet mystery' },
+  dependencies(x.save, {
+   generateRaw: async (stage, prompt) => {
+    assert.equal(stage, 1);
+    capturedPrompt = prompt;
+    return JSON.stringify(hooks);
+   },
+  }),
+ );
+ assert.equal(result.length, 5);
+ assert.deepEqual(result.map((hook) => hook.id), ['H1', 'H2', 'H3', 'H4', 'H5']);
+ assert.deepEqual(result.map((hook) => hook.protagonist_name), hooks.map((hook) => hook.protagonist_name));
+ assert.match(capturedPrompt, /Target story length: 5 chapters\./);
+ assert.deepEqual(x.project(), before, 'Call A must not write the project or its approval hash');
+ assert.equal(x.project().v2Pipeline?.stage1?.title, 'Previously approved idea');
+ assert.equal(x.project().v2Pipeline?.stage1ApprovedHash, 'previous-approved-hash');
+});
+
+test('Call A provider errors and malformed JSON propagate without mutating the idea', async () => {
+ const hooks = fiveStage1Hooks();
+ const cases: Array<{ label: string; run: (x: ReturnType<typeof setup>) => Promise<unknown>; error: RegExp }> = [
+  {
+   label: 'provider error',
+   run: (x) => runV2StandaloneStage1Hooks(x.options, { targetChapters: 5 }, dependencies(x.save, {
+    generateRaw: async () => { throw new Error('provider transport failed'); },
+   })),
+   error: /provider transport failed/,
+  },
+  {
+   label: 'malformed JSON',
+   run: (x) => runV2StandaloneStage1Hooks(x.options, { targetChapters: 5 }, dependencies(x.save, {
+    generateRaw: async () => '{ malformed json',
+   })),
+   error: /broken JSON/,
+  },
+  {
+   label: 'invalid hook count',
+   run: (x) => runV2StandaloneStage1Hooks(x.options, { targetChapters: 5 }, dependencies(x.save, {
+    generateRaw: async () => JSON.stringify(hooks.slice(0, 4)),
+   })),
+   error: /exactly five hook objects/,
+  },
+ ];
+ for (const item of cases) {
+  const x = setup();
+  await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: makeApprovedStage1Pipeline() }, x.repo);
+  const before = structuredClone(x.project());
+  await assert.rejects(item.run(x), item.error);
+  assert.deepEqual(x.project(), before, `Call A ${item.label} must not mutate the project`);
+  assert.equal(x.project().v2Pipeline?.stage1?.title, 'Previously approved idea');
+  assert.equal(x.project().v2Pipeline?.stage1ApprovedHash, 'previous-approved-hash');
+ }
+});
+
+test('Call A abort propagates as AbortError without mutating the idea', async () => {
+ const x = setup();
+ await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: makeApprovedStage1Pipeline() }, x.repo);
+ const before = structuredClone(x.project());
+ const aborter = new AbortController();
+ const abortOptions = { ...x.options, signal: aborter.signal };
+ const abortDeps = dependencies(x.save, {
+  generateRaw: async () => {
+   aborter.abort();
+   return JSON.stringify(fiveStage1Hooks());
+  },
+ });
+ await assert.rejects(
+  runV2StandaloneStage1Hooks(abortOptions, { targetChapters: 5 }, abortDeps),
+  { name: 'AbortError' },
+ );
+ assert.deepEqual(x.project(), before, 'aborted Call A must not mutate the project');
+ assert.equal(x.project().v2Pipeline?.stage1?.title, 'Previously approved idea');
+ assert.equal(x.project().v2Pipeline?.stage1ApprovedHash, 'previous-approved-hash');
+});
+
+test('Call B forwards five chapters and persists its expanded idea through the existing Stage 1 path', async () => {
+ const x = setup();
+ await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: makeApprovedStage1Pipeline() }, x.repo);
+ const selectedHook: Stage1Hook = {
+  id: 'H1',
+  title: 'The Quiet Bell',
+  genre: 'Mystery',
+  location: 'Old Market',
+  protagonist_name: 'Aye Thiri',
+  hook: 'Aye Thiri discovers a bell that rings before crimes.',
+ };
+ const expandedIdea: Stage1Idea = {
+  title: 'The Quiet Bell',
+  genre_tone: 'Mystery / suspense',
+  setting: 'Old Market, a crowded trading quarter',
+  hook: 'Aye Thiri discovers a bell that rings before crimes.',
+  premise: 'Aye Thiri follows the bell through five linked investigations.',
+  stakes: 'The market community will lose trust if the crimes continue.',
+ };
+ let prompt = '';
+ let stage: 1 | 2 | 3 | 4 | 5 | undefined;
+ let writes = 0;
+ const trackedSave: NonNullable<V2StandaloneRunnerDependencies['saveProjectPatch']> = async (uid, id, patch, repo, expectedUpdatedAt) => {
+  writes += 1;
+  return x.save(uid, id, patch, repo, expectedUpdatedAt);
+ };
+ const result = await runV2StandaloneStage1FromHook(
+  x.options,
+  { selectedHook, targetChapters: 5 },
+  dependencies(trackedSave, {
+   generateRaw: async (requestStage, requestPrompt) => {
+    stage = requestStage;
+    prompt = requestPrompt;
+    return JSON.stringify(expandedIdea);
+   },
+  }),
+ );
+ assert.equal(stage, 1);
+ assert.match(prompt, /Target chapter count: 5\./);
+ assert.equal(writes, 1, 'Call B must use the existing single Stage 1 persist path');
+ assert.deepEqual(result.v2Pipeline?.stage1, expandedIdea);
+ assert.equal(result.v2Pipeline?.stage1ApprovedHash, undefined, 'new S1 idea intentionally invalidates the previous Gate 1 approval');
+ assert.deepEqual(x.project().v2Pipeline?.stage1, expandedIdea);
+ assert.equal(x.project().v2Pipeline?.stage1ApprovedHash, undefined);
+});
 
 test('legacy persisted callBudget resumes from used 5 and increments to 6', async () => {
  const x = setup();
