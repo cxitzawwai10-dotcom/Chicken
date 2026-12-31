@@ -1418,7 +1418,7 @@ test('Hook Bank validator rejects owner mismatch, incomplete hooks, non-ISO time
 
   const invalidTimestamp = structuredClone(valid);
   invalidTimestamp.created_at = '2026-12-30T10:00';
-  assert.throws(() => validateHookBankRecord('uid_validate', invalidTimestamp), /ISO-8601/);
+  assert.throws(() => validateHookBankRecord('uid_validate', invalidTimestamp), /canonical UTC/);
 
   const invalidChapters = structuredClone(valid);
   invalidChapters.target_chapters = 0;
