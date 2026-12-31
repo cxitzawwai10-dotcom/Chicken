@@ -381,16 +381,18 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     }
     setPendingConfirmation({ runLabel, title, description, items, action });
   };
-  const selectedPendingHook = pendingHooks.find((hook) => hook.id === selectedHookId) ?? null;
+  const hooksBelongToActiveScope = draftReadyScope === draftScopeId;
+  const visiblePendingHooks = hooksBelongToActiveScope ? pendingHooks : [];
+  const selectedPendingHook = visiblePendingHooks.find((hook) => hook.id === selectedHookId) ?? null;
   const isHookSaved = (hook: Stage1Hook): boolean => {
     const durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
     const record = durableId ? hookBankRecords[durableId] : undefined;
     return record?.owner_uid === ownerUid && record.status === 'saved';
   };
-  const hasUnsavedPendingHooks = pendingHooks.some((hook) => !isHookSaved(hook));
+  const hasUnsavedPendingHooks = visiblePendingHooks.some((hook) => !isHookSaved(hook));
 
   const generateFiveHooks = async () => {
-    if (!controller || !project || !byok) return null;
+    if (!controller || !project || !byok || !hooksBelongToActiveScope) return null;
     setHookRailError(null);
     try {
       // Allocate all durable IDs before dispatch so a missing secure RNG never burns a Call A.
@@ -434,7 +436,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   };
 
   const saveHookToBank = async (hook: Stage1Hook) => {
-    if (!ownerUid || !project) return;
+    if (!ownerUid || !project || !hooksBelongToActiveScope) return;
     if (isHookSaved(hook)) return;
     setSavingHookSlots((current) => current.includes(hook.id) ? current : [...current, hook.id]);
     setHookSaveErrors((current) => {
@@ -484,6 +486,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   };
 
   const clearPendingHooksNow = async () => {
+    if (!hooksBelongToActiveScope) return;
     const clearedFields = cloneV2StandaloneDraftFields({
       ...draftFieldsRef.current,
       pendingHooks: [],
@@ -515,7 +518,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   };
 
   const useSelectedHook = async () => {
-    if (!controller || !project || !byok || !selectedPendingHook) return null;
+    if (!controller || !project || !byok || !hooksBelongToActiveScope || !selectedPendingHook) return null;
     const submittedFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
     const submittedWatermark = { ...draftBaseWatermarkRef.current };
     const eligible = draftStatus !== 'stale' &&
@@ -778,16 +781,16 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               </div>
             </div>
 
-            <section data-testid="v2-s1-hook-rail" className="rounded-2xl border border-[#334155] bg-[#131B2E] p-3">
+            {hooksBelongToActiveScope && <section data-testid="v2-s1-hook-rail" className="rounded-2xl border border-[#334155] bg-[#131B2E] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-[#F1F5F9]">Option B · Five story hooks</h3>
                   <p className="text-xs text-[#94A3B8]">Generate five candidates, then save only the hooks you choose.</p>
                 </div>
-                {pendingHooks.length > 0 && <button type="button" data-testid="v2-s1-clear-hooks" disabled={busy || isRunLocked || !project} onClick={requestClearPendingHooks} className="min-h-[36px] rounded-lg border border-[#475569] px-3 text-xs text-[#F1F5F9] disabled:opacity-40">Clear hooks</button>}
+                {visiblePendingHooks.length > 0 && <button type="button" data-testid="v2-s1-clear-hooks" disabled={busy || isRunLocked || !project} onClick={requestClearPendingHooks} className="min-h-[36px] rounded-lg border border-[#475569] px-3 text-xs text-[#F1F5F9] disabled:opacity-40">Clear hooks</button>}
               </div>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <button type="button" data-testid="v2-s1-generate-hooks" disabled={busy || isRunLocked || !controller || !project || !byok} onClick={() => {
+                <button type="button" data-testid="v2-s1-generate-hooks" disabled={busy || isRunLocked || !controller || !project || !byok || !hooksBelongToActiveScope} onClick={() => {
                   if (hasUnsavedPendingHooks) {
                     requestConfirmation(
                       'Running S1 · Generate 5 hooks',
@@ -800,14 +803,14 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                     void run('Running S1 · Generate 5 hooks', generateFiveHooks);
                   }
                 }} className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-50">Generate 5 hooks</button>
-                <button type="button" data-testid="v2-s1-use-selected-hook" disabled={busy || isRunLocked || !controller || !project || !byok || !selectedPendingHook} onClick={() => void run('Running S1 · Use selected hook', useSelectedHook)} className="min-h-[44px] flex-1 rounded-xl border border-[#6366F1] bg-[#6366F1]/10 px-3 text-sm font-semibold text-[#F1F5F9] disabled:opacity-50">Use selected hook</button>
+                <button type="button" data-testid="v2-s1-use-selected-hook" disabled={busy || isRunLocked || !controller || !project || !byok || !hooksBelongToActiveScope || !selectedPendingHook} onClick={() => void run('Running S1 · Use selected hook', useSelectedHook)} className="min-h-[44px] flex-1 rounded-xl border border-[#6366F1] bg-[#6366F1]/10 px-3 text-sm font-semibold text-[#F1F5F9] disabled:opacity-50">Use selected hook</button>
               </div>
               {hookRailError && <p role="alert" data-testid="v2-s1-hook-rail-error" className="mt-2 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-2 text-xs text-[#FCA5A5]">{hookRailError}</p>}
-              {pendingHooks.length === 5 && hookRailCollapsed ? (
+              {visiblePendingHooks.length === 5 && hookRailCollapsed ? (
                 <button type="button" data-testid="v2-s1-hooks-collapsed" onClick={() => setHookRailCollapsed(false)} className="mt-3 min-h-[44px] w-full rounded-xl border border-[#475569] bg-[#1E293B] px-3 text-left text-sm font-semibold text-[#F1F5F9]">Saved hooks (5) - open</button>
-              ) : pendingHooks.length > 0 ? (
+              ) : visiblePendingHooks.length > 0 ? (
                 <div className="mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2" data-testid="v2-s1-hook-cards" aria-label="Swipeable S1 hook cards">
-                  {pendingHooks.map((hook) => {
+                  {visiblePendingHooks.map((hook) => {
                     const durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
                     const savedRecord = durableId ? hookBankRecords[durableId] : undefined;
                     const saved = savedRecord?.owner_uid === ownerUid && savedRecord.status === 'saved';
@@ -821,14 +824,14 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                           <span className="mt-2 block break-words text-xs text-[#CBD5E1]">{hook.protagonist_name}</span>
                           <span className="mt-1 block whitespace-normal break-words text-xs text-[#94A3B8]">{hook.hook}</span>
                         </button>
-                        <button type="button" data-testid={'v2-s1-save-hook-' + hook.id} disabled={busy || isRunLocked || !ownerUid || !project || saving || saved} onClick={() => void saveHookToBank(hook)} className="mt-3 min-h-[40px] w-full rounded-lg border border-[#475569] px-3 text-xs font-semibold text-[#F1F5F9] disabled:opacity-50">{saving ? 'Saving…' : saved ? '★ Saved' : '☆ Save'}</button>
+                        <button type="button" data-testid={'v2-s1-save-hook-' + hook.id} disabled={busy || isRunLocked || !ownerUid || !project || !hooksBelongToActiveScope || saving || saved} onClick={() => void saveHookToBank(hook)} className="mt-3 min-h-[40px] w-full rounded-lg border border-[#475569] px-3 text-xs font-semibold text-[#F1F5F9] disabled:opacity-50">{saving ? 'Saving…' : saved ? '★ Saved' : '☆ Save'}</button>
                         {hookSaveErrors[hook.id] && <p role="alert" className="mt-2 text-xs text-[#FCA5A5]">{hookSaveErrors[hook.id]}</p>}
                       </article>
                     );
                   })}
                 </div>
               ) : null}
-            </section>
+            </section>}
 
             {draftReadyScope === draftScopeId && (draftStatus === 'saved' || draftStatus === 'stale' || draftStatus === 'corrupt' || draftStatus === 'unavailable') && (
               <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-2 rounded-xl border border-[#475569] bg-[#1E293B] px-3 py-2" data-testid={draftStatus === 'corrupt' ? 'v2-local-draft-corrupt' : 'v2-local-draft-status'}>
