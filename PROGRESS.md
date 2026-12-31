@@ -441,16 +441,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 02190df60d85e52741945ad226b63e430e7c73ea
-- Updated (UTC): 2026-12-30T04:47:48.420Z
-- Latest commit: chore(ci): workflow cleanup P1
+- Main HEAD: 7bd2fb79fde4a46d59723eab05865dbb7609b2be
+- Updated (UTC): 2026-12-31T00:17:01.955Z
+- Latest commit: chore(ci): harden P2 auto-merge and Telegram reporting (#314)
 
 Last 5 commits on main:
-- 02190df — chore(ci): workflow cleanup P1
-- 75568e9 — chore(status): refresh project status [skip ci]
-- 5bdb68a — chore(progress): update auto markers [skip ci]
-- 48e3c98 — chore(status): refresh project status [skip ci]
-- ff1df65 — chore(status): refresh project status [skip ci]
+- 7bd2fb7 — chore(ci): harden P2 auto-merge and Telegram reporting (#314)
+- fff339d — chore(status): refresh project status [skip ci]
+- 8e88a7a — chore(progress): update auto markers [skip ci]
+- ab15ea8 — chore(status): refresh project status [skip ci]
+- e76d0f9 — chore(progress): update auto markers [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
