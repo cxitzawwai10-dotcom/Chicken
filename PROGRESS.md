@@ -1,19 +1,19 @@
 ## Unlimited S1-S5 calls — PR #315 OPEN + DRAFT
 
-- Branch: `feat/unlimited-s1s5-calls`; base: `main` at `eb9d4a4e1f0b22d46fb6533cd88dbe98ea379dc7`.
+- Branch: `feat/unlimited-s1s5-calls`; initial base `eb9d4a4e1f0b22d46fb6533cd88dbe98ea379dc7`; synchronized with latest `main` `03f7fe2b33fa5392dd54a7e1226cb6c353ef099e`.
 - Initial source implementation HEAD: `b91eacff933b7075b9537cacf544c108cad2102f`; follow-up safety/UI fixes completed at source HEAD `ff02c6f1b7b5455516b7ce4baa36dcb5e1d2c3bb`.
 - Removes the S1-S5 20-call hard rejection from structured JSON and raw BYOK paths; retains both synchronous `used += 1` increments and invalid-counter guards.
 - Persists/telemeters `{ used }`; `limit` and `remaining` are optional for backward compatibility. Regression coverage includes 25+ raw/structured calls and reopening legacy `{ used: 5, limit: 20, remaining: 15 }` at 6, including stale-session counter reconciliation.
 - Updates V2 standalone and Blueprint UI, mock UI smoke assertions, and the FreeModel E2E artifact label. The independent FreeModel E2E dispatch cap remains unchanged.
 - Safety unchanged: retryTransientErrors=false, singleAttempt/failFast/failover policy, BYOK/auth/canon integrity, cancellation, and running-state locks.
 - **Verified on source HEAD `ff02c6f`:** CI #2504 verify **SUCCESS** — `bun run lint`, `bun run test` (**850/850 passed, 0 failed**), zero-token V2 orchestrator smoke PASS, and `bun run build` PASS. App + V2 UI Smoke #152 **SUCCESS — 16/16 passed at 360x800**. PR Safety Guards #1041 SUCCESS.
-- Android debug/release APK + JVM build job was still running at this tracker update; final Android result is not claimed.
+- CI #2505 Android debug/release APK builds and JVM unit tests: **SUCCESS**.
 - No live AI calls, workflow_dispatch, merge, or edits to `feat/dark-v2-studio-ui`.
 - PR #315: https://github.com/cxitzawwai10-dotcom/Chicken/pull/315 — OPEN + DRAFT.
-- **Next:** Check the Android build job for PR #315, then keep the PR OPEN + DRAFT; do not mark ready or merge.
+- Main sync preserves the latest `PROGRESS.md` and `PROJECT_STATUS.md`; the seven intervening main commits changed no application source files.
+- **Next:** Verify PR checks on the main-synchronized HEAD; keep PR OPEN + DRAFT. Do not mark ready or merge.
 
 ---
-
 # V2-only Simple UI — PR #306
 
 ## V2 standalone reset confirmations and duplicate-run guard — PR #307 OPEN + DRAFT
@@ -474,11 +474,11 @@ Last 5 commits on main:
 
 | Run # | UTC date | Model | Result | Failed Stage | Total Tokens | Raw error (truncated) | Workflow |
 |---|---|---|---|---|---:|---|---|
+| [#401](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52929664377) | 2026-12-31 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52929664377) |
 | [#400](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52866354175) | 2026-12-30 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52866354175) |
 | [#399](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52866326748) | 2026-12-30 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52866326748) |
 | [#398](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52827158799) | 2026-12-30 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52827158799) |
 | [#397](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52679374559) | 2026-12-30 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52679374559) |
-| [#396](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52445440153) | 2026-12-29 | unknown | unknown | unknown | unknown | unknown | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52445440153) |
 <!-- AUTO-E2E:END -->
 
 ## PR #268 — V1 fail-fast and S1-S5 policy
