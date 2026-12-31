@@ -104,7 +104,7 @@ test('V2 standalone draft drops malformed pending hooks without losing the saved
   assert.equal(restored.fields?.selectedHookId, undefined);
 });
 
-test('V2 standalone draft drops orphan selection and pending hooks without losing the saved idea', () => {
+test('V2 standalone draft retains valid pending hooks and clears an orphan selection', () => {
   const storage = createMemoryStorage();
   seedDraft(storage, {
     ...baseFields,
@@ -115,8 +115,8 @@ test('V2 standalone draft drops orphan selection and pending hooks without losin
   const restored = readV2StandaloneDraft(storage, scope, watermark);
   assert.equal(restored.status, 'saved');
   assert.deepEqual(restored.fields?.idea, baseFields.idea);
-  assert.equal(restored.fields?.pendingHooks, undefined);
-  assert.equal(restored.fields?.selectedHookId, undefined);
+  assert.deepEqual(restored.fields?.pendingHooks, validHooks);
+  assert.equal(restored.fields?.selectedHookId, null);
 });
 
 test('V2 draft retains all valid hooks and durable IDs when the selected slot is stale', () => {
@@ -191,8 +191,8 @@ test('Hook Bank save payload reuses one durable hook_id and canonical UTC timest
   assert.equal(second.status, 'saved');
   assert.equal(second.source_project_id, 'project-1');
   assert.deepEqual(second.used_project_ids, []);
-  assert.match(second.created_at, /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/);
-  assert.match(second.updated_at, /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/);
+  assert.match(second.created_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.match(second.updated_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   assert.throws(() => createV2StandaloneHookBankRecord({
     ownerUid: 'owner-1',
     hookId: 'H1',
