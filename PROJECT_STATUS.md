@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-31T16:36:42.565Z
-- **Current main commit:** [352625b3edb4](https://github.com/cxitzawwai10-dotcom/Chicken/commit/352625b3edb40ea3618f63b200b1d4aa8bd5f4a6)
+- **Last updated (UTC):** 2026-12-31T16:36:59.067Z
+- **Current main commit:** [b57b551c2212](https://github.com/cxitzawwai10-dotcom/Chicken/commit/b57b551c2212973a4b93c7236da73753c32af83f)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#318](https://github.com/cxitzawwai10-dotcom/Chicken/pull/318) | feat(storage): add durable owner-scoped Hook Bank storage | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/53000852720) |
+| [#318](https://github.com/cxitzawwai10-dotcom/Chicken/pull/318) | feat(storage): add durable owner-scoped Hook Bank storage | IN_PROGRESS | QUEUED | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/53000852720) |
 | [#310](https://github.com/cxitzawwai10-dotcom/Chicken/pull/310) | CI: Record paced V2 UI walkthrough video | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52422191606) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
