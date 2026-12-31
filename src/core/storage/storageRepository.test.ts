@@ -15,6 +15,7 @@ import {
   verifySha256Hex,
 } from './integrity';
 import { WebIndexedDbRepository } from './WebIndexedDbRepository';
+import { validateHookBankRecord } from './StorageRepository';
 import type { HookBankRecord } from './StorageRepository';
 import { computeLegacyNovelChaptersDigest } from '../twoStageProcess';
 
@@ -1383,4 +1384,42 @@ test('Deleting a project does not delete Hook Bank records that reference it', a
   assert.equal(await repo.getProject('uid_hook_owner', 'PROJECT_HOOK_SOURCE'), null);
   assert.equal((await repo.getHookBankRecord('uid_hook_owner', 'hook_from_source'))?.source_project_id, 'PROJECT_HOOK_SOURCE');
   await repo.close();
+});
+
+
+test('Hook Bank v3 upgrade ensures by_owner index on an already-present hook_bank store', async () => {
+  const dbName = 'test_hook_bank_existing_store_index';
+  const { factory, inspectRawStore, inspectStoreSchema, seedV1Store } = createFakeIndexedDbFactory();
+  const existingRecord = makeHookBankFixture('uid_existing', 'hook_preexisting');
+  seedV1Store(dbName, [{
+    name: 'hook_bank',
+    keyPath: ['owner_uid', 'hook_id'],
+    rows: [existingRecord],
+  }], 2);
+
+  const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+  assert.deepEqual(inspectStoreSchema(dbName, 'hook_bank'), {
+    keyPath: ['owner_uid', 'hook_id'],
+    indexes: { by_owner: 'owner_uid' },
+  });
+  assert.equal((await repo.getHookBankRecord('uid_existing', 'hook_preexisting'))?.hook_id, 'hook_preexisting');
+  assert.deepEqual(inspectRawStore(dbName, 'hook_bank'), [existingRecord]);
+  await repo.close();
+});
+
+test('Hook Bank validator rejects owner mismatch, incomplete hooks, non-ISO timestamps, and invalid chapter counts', () => {
+  const valid = makeHookBankFixture('uid_validate', 'hook_valid');
+  assert.throws(() => validateHookBankRecord('uid_other', valid), /owner_uid does not match/);
+
+  const missingHookField = structuredClone(valid);
+  missingHookField.hook.title = '';
+  assert.throws(() => validateHookBankRecord('uid_validate', missingHookField), /hook.title/);
+
+  const invalidTimestamp = structuredClone(valid);
+  invalidTimestamp.created_at = '2026-12-30T10:00';
+  assert.throws(() => validateHookBankRecord('uid_validate', invalidTimestamp), /ISO-8601/);
+
+  const invalidChapters = structuredClone(valid);
+  invalidChapters.target_chapters = 0;
+  assert.throws(() => validateHookBankRecord('uid_validate', invalidChapters), /target_chapters/);
 });
