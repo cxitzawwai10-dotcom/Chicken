@@ -50,6 +50,18 @@ async function projectOf(o: V2StandaloneRunnerOptions): Promise<NovelProject> {
   const p = await o.repo.getProject(o.ownerUid, o.projectId); if (!p) throw new Error('V2 standalone project not found.'); return p;
 }
 function pipelineOf(p: NovelProject): V2PipelineRecord | null { return p.v2Pipeline?.mode === 'standalone' ? p.v2Pipeline : null; }
+function restoreProjectCallBudget(byok: StudioByokContext, pipeline: V2PipelineRecord): { used: number } {
+  const budget = ensureStudioS1S5CallBudget(byok);
+  const persistedUsed = pipeline.callBudget?.used;
+  if (typeof persistedUsed === 'number') {
+    if (!Number.isSafeInteger(persistedUsed) || persistedUsed < 0) {
+      budget.used = persistedUsed;
+    } else if (Number.isSafeInteger(budget.used) && budget.used >= 0) {
+      budget.used = Math.max(budget.used, persistedUsed);
+    }
+  }
+  return budget;
+}
 function freshPipeline(o: V2StandaloneRunnerOptions): V2PipelineRecord {
   const timestamp = now(o);
   return { schema_version: 1, mode: 'standalone', status: 'running', chapters: [], warnings: [], keyRotations: [],
@@ -98,7 +110,7 @@ export async function runV2StandaloneStage1(o: V2StandaloneRunnerOptions, input:
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   try {
-    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 1; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 1; b.s1S5CallBudget = restoreProjectCallBudget(b, p);
     raw = makeRaw(o, d);
     const idea = await generateStage1Idea(() => rawFor(o, d, 1, raw!)(buildStage1IdeaPrompt({ target_chapters: targetChapters, user_hint: input.userHint })));
     abortIfNeeded(o.signal);
@@ -130,7 +142,7 @@ export async function runV2StandaloneStage2(o: V2StandaloneRunnerOptions, input:
   const b = o.byok, previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
   let raw: V2GenerateRaw | null = null;
   try {
-    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 2; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 2; b.s1S5CallBudget = restoreProjectCallBudget(b, p);
     raw = makeRaw(o, d);
     const input2: Stage2OutlineInput = { idea: p.stage1 as Stage1Idea, target_chapters: input.targetChapters, visual_style_id: input.visualStyleId, protagonist_name: normalizeOptionalHint(input.protagonist_name), ending_hint: normalizeOptionalHint(input.ending_hint) };
     const s2 = await (d.stage2 ?? generateStage2Outline)(input2, rawFor(o, d, 2, raw));
@@ -279,7 +291,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
   };
 
   try {
-    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 3; b.s1S5CallBudget = previous.budget ?? { used: p.callBudget?.used ?? 0 };
+    b.signal = o.signal; b.s1S5Policy = true; b.s1S5Stage = 3; b.s1S5CallBudget = restoreProjectCallBudget(b, p);
     p.status = 'running';
     raw = makeRaw(o, d);
     if (runOptions.forceRegen) {
