@@ -25,6 +25,15 @@ const fields: Array<{ key: IdeaField; label: string }> = [
   { key: 'premise', label: 'Premise' }, { key: 'stakes', label: 'Stakes' },
 ];
 const emptyIdea = (): Stage1Idea => ({ title: '', genre_tone: '', setting: '', hook: '', premise: '', stakes: '' });
+function createUniqueHookId(usedIds: Set<string>): string {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = createV2StandaloneHookId();
+    if (usedIds.has(candidate)) continue;
+    usedIds.add(candidate);
+    return candidate;
+  }
+  throw new Error('Secure random generation did not produce a unique Hook Bank ID.');
+}
 const safeRotationReason = (reason: string): string => {
   const value = reason.toLowerCase();
   if (value.includes('credit')) return 'insufficient_credit';
@@ -178,9 +187,10 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     if (ownerUid && projectId && initialFields.pendingHooks?.length) {
       const ids: V2StandaloneHookIdBySlot = { ...initialFields.hookIdBySlot };
       try {
+        const usedIds = new Set(Object.values(ids).filter((id): id is string => typeof id === 'string'));
         for (const hook of initialFields.pendingHooks) {
           if (!ids[hook.id as keyof V2StandaloneHookIdBySlot]) {
-            ids[hook.id as keyof V2StandaloneHookIdBySlot] = createV2StandaloneHookId();
+            ids[hook.id as keyof V2StandaloneHookIdBySlot] = createUniqueHookId(usedIds);
           }
         }
         initialFields = cloneV2StandaloneDraftFields({ ...initialFields, hookIdBySlot: ids });
@@ -396,12 +406,14 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     setHookRailError(null);
     try {
       // Allocate all durable IDs before dispatch so a missing secure RNG never burns a Call A.
+      const usedIds = new Set<string>();
+      const nextUniqueId = () => createUniqueHookId(usedIds);
       const freshIds: V2StandaloneHookIdBySlot = {
-        H1: createV2StandaloneHookId(),
-        H2: createV2StandaloneHookId(),
-        H3: createV2StandaloneHookId(),
-        H4: createV2StandaloneHookId(),
-        H5: createV2StandaloneHookId(),
+        H1: nextUniqueId(),
+        H2: nextUniqueId(),
+        H3: nextUniqueId(),
+        H4: nextUniqueId(),
+        H5: nextUniqueId(),
       };
       const generated = await controller.runStage1Hooks({ targetChapters, userHint });
       const hooks = validateStage1HooksJson(JSON.stringify(generated));
@@ -447,7 +459,9 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     try {
       let durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
       if (!durableId) {
-        durableId = createV2StandaloneHookId();
+        durableId = createUniqueHookId(new Set(
+          Object.values(hookIdBySlot).filter((id): id is string => typeof id === 'string'),
+        ));
         const nextIds = { ...hookIdBySlot, [hook.id]: durableId } as V2StandaloneHookIdBySlot;
         setHookIdBySlot(nextIds);
         const nextFields = cloneV2StandaloneDraftFields({
