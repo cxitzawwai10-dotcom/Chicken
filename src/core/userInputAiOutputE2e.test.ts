@@ -3,7 +3,7 @@ import test from 'node:test';
 import { interpretStoryInputDirect } from './ai/studioAiClient';
 import type { DirectAiClientRuntimeOptions } from './ai/DirectAiClient';
 import { nativeCreateProject, nativeLoadWorkspaceProjects, nativeSaveProjectPatch } from './storage/nativeStudioService';
-import type { StorageRepository, WorkspaceStateRecord } from './storage/StorageRepository';
+import type { HookBankRecord, StorageRepository, WorkspaceStateRecord } from './storage/StorageRepository';
 import type { NovelProject, StoryInputForm, StoryInputProfile } from './types';
 
 function createSseResponse(events: unknown[]): Response {
@@ -17,6 +17,15 @@ function createSseResponse(events: unknown[]): Response {
 function createLocalRepository(): StorageRepository {
   const projectsByOwner = new Map<string, Map<string, NovelProject>>();
   const workspaceByOwner = new Map<string, WorkspaceStateRecord>();
+  const hookBankByOwner = new Map<string, Map<string, HookBankRecord>>();
+  const getOwnerHookBank = (ownerUid: string) => {
+    let records = hookBankByOwner.get(ownerUid);
+    if (!records) {
+      records = new Map<string, HookBankRecord>();
+      hookBankByOwner.set(ownerUid, records);
+    }
+    return records;
+  };
 
   return {
     backend: 'sqlite_cipher',
@@ -38,6 +47,26 @@ function createLocalRepository(): StorageRepository {
     async saveWorkspaceState(state: WorkspaceStateRecord) {
       workspaceByOwner.set(state.owner_uid, structuredClone(state));
       return structuredClone(state);
+    },
+    async saveHookBankRecord(ownerUid: string, record: HookBankRecord) {
+      if (record.owner_uid !== ownerUid) throw new Error('Hook bank owner mismatch.');
+      const records = getOwnerHookBank(ownerUid);
+      const existing = records.get(record.hook_id);
+      const saved = structuredClone({ ...record, created_at: existing?.created_at ?? record.created_at });
+      records.set(saved.hook_id, saved);
+      return structuredClone(saved);
+    },
+    async getHookBankRecord(ownerUid: string, hookId: string) {
+      const record = getOwnerHookBank(ownerUid).get(hookId);
+      return record ? structuredClone(record) : null;
+    },
+    async listHookBankRecords(ownerUid: string) {
+      return Array.from(getOwnerHookBank(ownerUid).values())
+        .map((record) => structuredClone(record))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    async deleteHookBankRecord(ownerUid: string, hookId: string) {
+      getOwnerHookBank(ownerUid).delete(hookId);
     },
     async getAnimationReferenceLibrary() {
       return null;
