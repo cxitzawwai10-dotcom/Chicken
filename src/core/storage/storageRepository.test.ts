@@ -1394,7 +1394,7 @@ test('Hook Bank v3 upgrade ensures by_owner index on an already-present hook_ban
   seedV1Store(dbName, [{
     name: 'hook_bank',
     keyPath: ['owner_uid', 'hook_id'],
-    rows: [existingRecord],
+    rows: [{ ...existingRecord }],
   }], 2);
 
   const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
