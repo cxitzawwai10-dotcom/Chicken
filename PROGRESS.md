@@ -1,3 +1,18 @@
+## Unlimited S1-S5 calls — PR #315 OPEN + DRAFT
+
+- Branch: `feat/unlimited-s1s5-calls`; base: `main` at `eb9d4a4e1f0b22d46fb6533cd88dbe98ea379dc7`.
+- Implementation HEAD before this tracker update: `b91eacff933b7075b9537cacf544c108cad2102f`.
+- Removes the S1-S5 20-call hard rejection from structured JSON and raw BYOK paths; retains both synchronous `used += 1` increments and invalid-counter guards.
+- Persists/telemeters `{ used }`; `limit` and `remaining` are optional for backward compatibility. Regression coverage includes 25+ raw/structured calls and reopening legacy `{ used: 5, limit: 20, remaining: 15 }` at 6.
+- Updates V2 standalone and Blueprint UI, mock UI smoke assertions, and the FreeModel E2E artifact label. The independent FreeModel E2E dispatch cap remains unchanged.
+- Safety unchanged: retryTransientErrors=false, singleAttempt/failFast/failover policy, BYOK/auth/canon integrity, cancellation, and running-state locks.
+- No live AI calls, workflow_dispatch, merge, or edits to `feat/dark-v2-studio-ui`.
+- GitHub CI: pending on PR #315. App + V2 UI Smoke is not dispatched. Local bun commands were unavailable because the checkout is not mounted and shell network access is disabled.
+- PR #315: https://github.com/cxitzawwai10-dotcom/Chicken/pull/315 — OPEN + DRAFT.
+- **Next:** Verify final-head CI (typecheck, unit tests, web build) and inspect any failures; keep OPEN + DRAFT and do not merge.
+
+---
+
 # V2-only Simple UI — PR #306
 
 ## V2 standalone reset confirmations and duplicate-run guard — PR #307 OPEN + DRAFT
