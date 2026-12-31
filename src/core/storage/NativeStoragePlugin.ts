@@ -10,6 +10,7 @@ import type {
 } from '../types';
 import type {
   BackupManifestRecord,
+  HookBankRecord,
   LocalTelemetryEvent,
   OwnerScopedAnimationReferenceRecord,
   ProcessCheckpointRecord,
@@ -50,6 +51,11 @@ export interface NativeStoragePlugin {
   getProject(options: { ownerUid: string; projectId: string }): Promise<{ project: NovelProject | null }>;
   saveProjectAtomic(options: { ownerUid: string; project: NovelProject } & ProjectSaveOptions): Promise<{ project: NovelProject }>;
   deleteProject(options: { ownerUid: string; projectId: string }): Promise<{ deleted: boolean }>;
+
+  saveHookBankRecord(options: { ownerUid: string; record: HookBankRecord }): Promise<{ record: HookBankRecord }>;
+  getHookBankRecord(options: { ownerUid: string; hookId: string }): Promise<{ record: HookBankRecord | null }>;
+  listHookBankRecords(options: { ownerUid: string }): Promise<{ records: HookBankRecord[] }>;
+  deleteHookBankRecord(options: { ownerUid: string; hookId: string }): Promise<{ deleted: boolean }>;
 
   getProjectChapters(options: {
     ownerUid: string;
