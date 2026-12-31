@@ -33,7 +33,7 @@ const HOOK_BANK_STATUSES = new Set<HookBankStatus>(['saved', 'used', 'archived']
 const HOOK_BANK_HOOK_FIELDS = ['id', 'title', 'genre', 'location', 'protagonist_name', 'hook'] as const;
 
 function requireHookBankIsoTimestamp(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value) || !Number.isFinite(Date.parse(value))) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) {
     throw new Error('Hook bank ' + field + ' must be an ISO-8601 timestamp.');
   }
   return value;
