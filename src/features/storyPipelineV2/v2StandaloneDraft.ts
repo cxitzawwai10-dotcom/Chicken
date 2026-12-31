@@ -391,7 +391,9 @@ export function finishV2StandaloneDraftAfterRun(
         !sameV2StandaloneDraftFields(latest.fields, submittedFields)) {
       return 'preserved';
     }
-    if (sameV2StandaloneDraftFields(submittedFields, currentFields) && !preserveDraftOnNoChange) {
+    const hasPendingHooks = currentFields.pendingHooks?.length === 5;
+    if (sameV2StandaloneDraftFields(submittedFields, currentFields) &&
+        !preserveDraftOnNoChange && !hasPendingHooks) {
       storage.removeItem(key);
       return 'cleared';
     }
