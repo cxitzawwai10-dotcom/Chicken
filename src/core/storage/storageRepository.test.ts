@@ -1482,7 +1482,11 @@ test('Hook Bank listing sorts parsed UTC instants newest-first and hook_id ascen
     name: 'hook_bank',
     keyPath: ['owner_uid', 'hook_id'],
     indexes: { by_owner: 'owner_uid' },
-    rows: [sameInstantLaterId, sameInstantEarlierId, halfSecondNewer],
+    rows: [
+      { ...sameInstantLaterId },
+      { ...sameInstantEarlierId },
+      { ...halfSecondNewer },
+    ],
   }], 3);
 
   const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
