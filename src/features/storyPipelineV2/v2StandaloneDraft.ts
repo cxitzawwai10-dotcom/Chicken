@@ -153,10 +153,10 @@ function normalizePendingHookState(
   }
 
   const selectedHookId = hasSelectedHookId ? fields.selectedHookId : null;
-  if (selectedHookId !== null &&
-      (typeof selectedHookId !== 'string' || !pendingHooks.some((hook) => hook.id === selectedHookId))) {
-    return {};
-  }
+  const normalizedSelectedHookId =
+    typeof selectedHookId === 'string' && pendingHooks.some((hook) => hook.id === selectedHookId)
+      ? selectedHookId
+      : null;
 
   return {
     pendingHooks: pendingHooks.map((hook) => ({
@@ -167,7 +167,7 @@ function normalizePendingHookState(
       protagonist_name: hook.protagonist_name,
       hook: hook.hook,
     })),
-    selectedHookId: selectedHookId as string | null,
+    selectedHookId: normalizedSelectedHookId,
   };
 }
 
@@ -313,6 +313,46 @@ export function finishV2StandaloneDraftAfterRun(
       return 'cleared';
     }
     storage.setItem(key, JSON.stringify(makeDraftRecord(scope, updatedWatermark, currentFields)));
+    return 'rebased';
+  } catch (error) {
+    return isCorruptDraftError(error) ? 'corrupt' : 'unavailable';
+  }
+}
+
+export function rebaseV2StandaloneDraftAfterStage1Change(
+  storage: V2StandaloneDraftStorage | null,
+  scope: V2StandaloneDraftScope,
+  submittedFields: V2StandaloneDraftFields,
+  currentFields: V2StandaloneDraftFields,
+  submittedWatermark: V2StandaloneDraftWatermark,
+  updatedWatermark: V2StandaloneDraftWatermark,
+  options: { clearHooks: boolean; createIfMissing: boolean },
+): 'rebased' | 'cleared' | 'preserved' | 'corrupt' | 'unavailable' {
+  if (!scope.ownerUid || !scope.projectId) return 'preserved';
+  if (!storage) return 'unavailable';
+  try {
+    const key = getV2StandaloneDraftKey(scope);
+    const latestRaw = storage.getItem(key);
+    if (latestRaw === null && !options.createIfMissing) return 'cleared';
+
+    let latest: V2StandaloneDraftRecord | null = null;
+    if (latestRaw !== null) {
+      latest = parseDraft(latestRaw, scope);
+      if (!latest || !sameV2StandaloneDraftWatermark(latest.baseWatermark, submittedWatermark)) {
+        return 'preserved';
+      }
+      if (!sameV2StandaloneDraftFields(latest.fields, submittedFields) &&
+          !sameV2StandaloneDraftFields(latest.fields, currentFields)) {
+        return 'preserved';
+      }
+    }
+
+    const nextFields = cloneV2StandaloneDraftFields(currentFields);
+    if (options.clearHooks) {
+      delete nextFields.pendingHooks;
+      delete nextFields.selectedHookId;
+    }
+    storage.setItem(key, JSON.stringify(makeDraftRecord(scope, updatedWatermark, nextFields)));
     return 'rebased';
   } catch (error) {
     return isCorruptDraftError(error) ? 'corrupt' : 'unavailable';
