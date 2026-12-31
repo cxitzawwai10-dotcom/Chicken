@@ -155,9 +155,9 @@ test('Call A returns five validated hooks without persisting the existing idea o
  assert.equal(x.project().v2Pipeline?.stage1ApprovedHash, 'previous-approved-hash');
 });
 
-test('Call A provider errors, malformed JSON and aborts propagate without mutating the idea', async () => {
+test('Call A provider errors and malformed JSON propagate without mutating the idea', async () => {
  const hooks = fiveStage1Hooks();
- const cases: Array<{ label: string; run: (x: ReturnType<typeof setup>, signal?: AbortSignal) => Promise<unknown>; error: RegExp | { name: string } }> = [
+ const cases: Array<{ label: string; run: (x: ReturnType<typeof setup>) => Promise<unknown>; error: RegExp }> = [
   {
    label: 'provider error',
    run: (x) => runV2StandaloneStage1Hooks(x.options, { targetChapters: 5 }, dependencies(x.save, {
@@ -179,43 +179,37 @@ test('Call A provider errors, malformed JSON and aborts propagate without mutati
    })),
    error: /exactly five hook objects/,
   },
-  {
-   label: 'abort after response',
-   run: (x, signal) => runV2StandaloneStage1Hooks(
-    { ...x.options, signal },
-    { targetChapters: 5 },
-    dependencies(x.save, {
-     generateRaw: async () => {
-      (signal as AbortSignal & { abort?: () => void }).abort?.();
-      return JSON.stringify(hooks);
-     },
-    }),
-   ),
-   error: { name: 'AbortError' },
-  },
  ];
  for (const item of cases) {
   const x = setup();
   await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: makeApprovedStage1Pipeline() }, x.repo);
   const before = structuredClone(x.project());
-  const aborter = new AbortController();
-  const signal = item.label === 'abort after response' ? aborter.signal : undefined;
-  if (item.label === 'abort after response') {
-   const options = { ...x.options, signal: aborter.signal };
-   const abortDeps = dependencies(x.save, {
-    generateRaw: async () => {
-     aborter.abort();
-     return JSON.stringify(hooks);
-    },
-   });
-   await assert.rejects(runV2StandaloneStage1Hooks(options, { targetChapters: 5 }, abortDeps), item.error as { name: string });
-  } else {
-   await assert.rejects(item.run(x, signal), item.error as RegExp);
-  }
+  await assert.rejects(item.run(x), item.error);
   assert.deepEqual(x.project(), before, `Call A ${item.label} must not mutate the project`);
   assert.equal(x.project().v2Pipeline?.stage1?.title, 'Previously approved idea');
   assert.equal(x.project().v2Pipeline?.stage1ApprovedHash, 'previous-approved-hash');
  }
+});
+
+test('Call A abort propagates as AbortError without mutating the idea', async () => {
+ const x = setup();
+ await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: makeApprovedStage1Pipeline() }, x.repo);
+ const before = structuredClone(x.project());
+ const aborter = new AbortController();
+ const abortOptions = { ...x.options, signal: aborter.signal };
+ const abortDeps = dependencies(x.save, {
+  generateRaw: async () => {
+   aborter.abort();
+   return JSON.stringify(fiveStage1Hooks());
+  },
+ });
+ await assert.rejects(
+  runV2StandaloneStage1Hooks(abortOptions, { targetChapters: 5 }, abortDeps),
+  { name: 'AbortError' },
+ );
+ assert.deepEqual(x.project(), before, 'aborted Call A must not mutate the project');
+ assert.equal(x.project().v2Pipeline?.stage1?.title, 'Previously approved idea');
+ assert.equal(x.project().v2Pipeline?.stage1ApprovedHash, 'previous-approved-hash');
 });
 
 test('Call B forwards five chapters and persists its expanded idea through the existing Stage 1 path', async () => {
