@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NovelProject, V2PipelineChapterRecord } from '../../core/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
-import type { StorageRepository } from '../../core/storage/StorageRepository';
-import type { Stage1Idea } from '../../core/stage1IdeaEngine';
+import type { HookBankRecord, StorageRepository } from '../../core/storage/StorageRepository';
+import { validateStage1HooksJson } from '../../core/stage1IdeaEngine';
+import type { Stage1Hook, Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 import { StudioButton, StudioCard, StudioModal, StudioStatusBadge } from '../../components/ui/StudioPrimitives';
 import { V2StandaloneController, getNextChapterToRun, getV2StandaloneResumeState, type V2StandaloneControllerState } from './v2StandaloneController';
 import {
-  cloneV2StandaloneDraftFields, createV2StandaloneDraftDebouncer, discardV2StandaloneDraft,
-  finishV2StandaloneDraftAfterRun, getV2StandaloneDraftScopeId, getV2StandaloneDraftStorage,
+  cloneV2StandaloneDraftFields, createV2StandaloneDraftDebouncer, createV2StandaloneHookBankRecord,
+  createV2StandaloneHookId, discardV2StandaloneDraft, finishV2StandaloneDraftAfterRun,
+  getV2StandaloneDraftScopeId, getV2StandaloneDraftStorage,
   getV2StandaloneDraftWatermark, readV2StandaloneDraft, sameV2StandaloneDraftFields,
   sameV2StandaloneDraftWatermark, writeV2StandaloneDraft,
   type V2StandaloneDraftFields, type V2StandaloneDraftScope, type V2StandaloneDraftStatus,
-  type V2StandaloneDraftStorage, type V2StandaloneDraftWatermark,
+  type V2StandaloneDraftStorage, type V2StandaloneDraftWatermark, type V2StandaloneHookIdBySlot,
 } from './v2StandaloneDraft';
 import { getChapterActionLabel } from './v2StandaloneUi';
 
@@ -71,6 +73,14 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const [visualStyleId, setVisualStyleId] = useState<Stage2VisualStyleId>(project?.v2Pipeline?.visualStyleId ?? 'realistic_film');
   const [protagonistName, setProtagonistName] = useState('');
   const [endingHint, setEndingHint] = useState('');
+  const [pendingHooks, setPendingHooks] = useState<Stage1Hook[]>([]);
+  const [selectedHookId, setSelectedHookId] = useState<string | null>(null);
+  const [hookIdBySlot, setHookIdBySlot] = useState<V2StandaloneHookIdBySlot>({});
+  const [hookRailCollapsed, setHookRailCollapsed] = useState(false);
+  const [hookBankRecords, setHookBankRecords] = useState<Record<string, HookBankRecord>>({});
+  const [savingHookSlots, setSavingHookSlots] = useState<string[]>([]);
+  const [hookSaveErrors, setHookSaveErrors] = useState<Record<string, string>>({});
+  const [hookRailError, setHookRailError] = useState<string | null>(null);
   const [draftStatus, setDraftStatus] = useState<V2StandaloneDraftStatus>('none');
   const [draftReadyScope, setDraftReadyScope] = useState('');
   const draftScope: V2StandaloneDraftScope = { ownerUid, projectId };
@@ -84,6 +94,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const draftBaseWatermarkRef = useRef<V2StandaloneDraftWatermark>(projectWatermark);
   const currentDraftFields: V2StandaloneDraftFields = {
     idea: { ...idea }, userHint, targetChapters, visualStyleId, protagonistName, endingHint,
+    pendingHooks, selectedHookId, hookIdBySlot,
   };
   const draftFieldsRef = useRef<V2StandaloneDraftFields>(currentDraftFields);
   draftFieldsRef.current = currentDraftFields;
@@ -112,6 +123,19 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   };
   const byokRef = useRef(byok);
   byokRef.current = byok;
+  useEffect(() => {
+    let active = true;
+    setHookBankRecords({});
+    if (!ownerUid) return () => { active = false; };
+    void repo.listHookBankRecords(ownerUid).then((records) => {
+      if (!active) return;
+      const owned = records.filter((record) => record.owner_uid === ownerUid);
+      setHookBankRecords(Object.fromEntries(owned.map((record) => [record.hook_id, record])));
+    }).catch(() => {
+      if (active) setHookBankRecords({});
+    });
+    return () => { active = false; };
+  }, [ownerUid, repo]);
   const onProjectUpdatedRef = useRef(onProjectUpdated);
   const getActiveProjectIdRef = useRef(getActiveProjectId);
   onProjectUpdatedRef.current = onProjectUpdated;
@@ -147,18 +171,51 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     const restored = ownerUid && projectId
       ? readV2StandaloneDraft(storage, scope, watermark)
       : { status: 'none' as const };
-    const initialFields = cloneV2StandaloneDraftFields(
+    let initialFields = cloneV2StandaloneDraftFields(
       restored.status === 'saved' && restored.fields ? restored.fields : savedFields,
     );
+    if (ownerUid && projectId && initialFields.pendingHooks?.length) {
+      const ids: V2StandaloneHookIdBySlot = { ...initialFields.hookIdBySlot };
+      try {
+        for (const hook of initialFields.pendingHooks) {
+          if (!ids[hook.id as keyof V2StandaloneHookIdBySlot]) {
+            ids[hook.id as keyof V2StandaloneHookIdBySlot] = createV2StandaloneHookId();
+          }
+        }
+        initialFields = cloneV2StandaloneDraftFields({ ...initialFields, hookIdBySlot: ids });
+      } catch {
+        setHookRailError('Secure random generation is unavailable; hooks remain available but cannot be saved yet.');
+      }
+    }
     setIdea(initialFields.idea);
     setTargetChapters(initialFields.targetChapters);
     setVisualStyleId(initialFields.visualStyleId);
     setUserHint(initialFields.userHint);
     setProtagonistName(initialFields.protagonistName);
     setEndingHint(initialFields.endingHint);
+    setPendingHooks(initialFields.pendingHooks ?? []);
+    setSelectedHookId(initialFields.selectedHookId ?? null);
+    setHookIdBySlot(initialFields.hookIdBySlot ?? {});
+    setHookRailError(null);
+    setHookSaveErrors({});
+    setHookRailCollapsed(
+      (initialFields.pendingHooks?.length ?? 0) === 5 &&
+      Boolean(initialFields.idea.title.trim()) &&
+      !current?.v2Pipeline?.stage1ApprovedHash,
+    );
     draftFieldsRef.current = initialFields;
     draftBaselineFieldsRef.current = initialFields;
     setDraftStatus(restored.status);
+    if (initialFields.pendingHooks?.length && ownerUid && projectId &&
+        (restored.status === 'saved' || restored.status === 'none')) {
+      const flushResult = writeV2StandaloneDraft(storage, scope, watermark, initialFields, watermark);
+      if (flushResult === 'saved') {
+        draftBaselineFieldsRef.current = cloneV2StandaloneDraftFields(initialFields);
+        setDraftStatus('saved');
+      } else if (flushResult !== 'stale') {
+        setDraftStatus(flushResult);
+      }
+    }
     setDraftReadyScope(scopeId);
     setForceConfirmChapter(null);
     setPendingConfirmation(null);
@@ -212,7 +269,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         draftStatus === 'stale' || draftStatus === 'corrupt' || draftStatus === 'unavailable') return;
     if (sameV2StandaloneDraftFields(draftFieldsRef.current, draftBaselineFieldsRef.current)) return;
     draftWriterRef.current?.schedule(draftFieldsRef.current, draftBaseWatermarkRef.current);
-  }, [draftReadyScope, draftScopeId, draftStatus, ownerUid, projectId, idea, userHint, targetChapters, visualStyleId, protagonistName, endingHint]);
+  }, [draftReadyScope, draftScopeId, draftStatus, ownerUid, projectId, idea, userHint, targetChapters, visualStyleId, protagonistName, endingHint, pendingHooks, selectedHookId, hookIdBySlot]);
   const pipeline = project?.v2Pipeline?.mode === 'standalone' ? project.v2Pipeline : null;
   const gate1 = !!pipeline?.stage1ApprovedHash;
   const gate2 = !!pipeline?.stage2ApprovedHash && !!pipeline?.standalone_provenance;
@@ -233,13 +290,36 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
       }
     }
   };
-  const finishDraftForSuccessfulRun = (submittedFields: V2StandaloneDraftFields, submittedWatermark: V2StandaloneDraftWatermark, updated: NovelProject, eligible: boolean) => {
+  const syncFlushDraftFields = (fieldsToSave: V2StandaloneDraftFields) => {
+    draftWriterRef.current?.cancel();
+    const snapshot = cloneV2StandaloneDraftFields(fieldsToSave);
+    draftFieldsRef.current = snapshot;
+    if (!ownerUid || !projectId) return 'stale' as const;
+    const result = writeV2StandaloneDraft(
+      draftStorageRef.current,
+      draftScopeRef.current,
+      draftBaseWatermarkRef.current,
+      snapshot,
+      projectWatermarkRef.current,
+    );
+    if (result === 'saved') draftBaselineFieldsRef.current = cloneV2StandaloneDraftFields(snapshot);
+    setDraftStatus(result === 'stale' ? 'stale' : result);
+    return result;
+  };
+  const finishDraftForSuccessfulRun = (
+    submittedFields: V2StandaloneDraftFields,
+    submittedWatermark: V2StandaloneDraftWatermark,
+    updated: NovelProject,
+    eligible: boolean,
+    preserveDraftOnNoChange = false,
+  ) => {
     if (!eligible) return;
     draftWriterRef.current?.cancel();
     const currentFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
     const nextWatermark = getV2StandaloneDraftWatermark(updated);
     const result = finishV2StandaloneDraftAfterRun(
       draftStorageRef.current, draftScopeRef.current, submittedFields, currentFields, submittedWatermark, nextWatermark,
+      preserveDraftOnNoChange,
     );
     draftBaseWatermarkRef.current = nextWatermark;
     projectWatermarkRef.current = nextWatermark;
