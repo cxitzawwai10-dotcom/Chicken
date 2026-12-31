@@ -338,7 +338,7 @@ test('runs S1 projection then S2-S5 sequentially and persists P5.3 states under 
   assert.ok(harness.checkpoints.some((entry) => entry.checkpoint.current_stage_number === 5));
 });
 
-test('captures sanitized key rotation and shared 20-call budget in persisted V2 telemetry', async () => {
+test('captures sanitized key rotation and cumulative S1-S5 calls in persisted V2 telemetry', async () => {
   const project = makeProject();
   const order: string[] = [];
   const harness = makeHarness(project, makeRunners(order));
@@ -372,9 +372,7 @@ test('captures sanitized key rotation and shared 20-call budget in persisted V2 
   assert.equal(telemetry?.keyRotations?.[0].toLabel, 'Key');
   assert.equal(telemetry?.keyRotations?.[0].reason, 'HTTP 429 rate limit');
   assert.equal(telemetry?.keyRotations?.[0].stage, 2);
-  assert.equal(telemetry?.callBudget?.used, 7);
-  assert.equal(telemetry?.callBudget?.limit, 20);
-  assert.equal(telemetry?.callBudget?.remaining, 13);
+  assert.deepEqual(telemetry?.callBudget, { used: 7 });
   const serialized = JSON.stringify(telemetry);
   assert.ok(!serialized.includes('sk-0123456789abcdef0123456789'));
   assert.ok(!serialized.includes('supersecret-token-value'));
@@ -401,7 +399,7 @@ test('in-memory smoke bootstrap uses the real default stage runner with injected
   );
   assert.equal(transportCalls, 1);
   assert.equal(harness.read().v2Pipeline?.status, 'failed');
-  assert.equal(harness.read().v2Pipeline?.callBudget?.limit, 20);
+  assert.deepEqual(harness.read().v2Pipeline?.callBudget, { used: 0 });
 });
 
 test('approved Blueprint projection rejects missing required canon instead of inventing it', async () => {

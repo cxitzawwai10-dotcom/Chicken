@@ -419,7 +419,7 @@ test('S1-S5 token budget clamps to the selected model output limit', async () =>
   assert.equal(receivedRequest?.maxTokens, 4_096);
 });
 
-test('S1-S5 shared 20-call budget rejects call 21 before client.generate', async () => {
+test('S1-S5 raw adapter continues past 20 and tracks every dispatch', async () => {
   const byok = makeByok();
   byok.s1S5Policy = true;
   byok.s1S5Stage = 2;
@@ -430,12 +430,14 @@ test('S1-S5 shared 20-call budget rejects call 21 before client.generate', async
   });
   const generateRaw = createV1ByokGenerateRaw(byok, client);
 
-  for (let call = 0; call < 20; call += 1) {
+  for (let call = 0; call < 25; call += 1) {
     assert.equal(await generateRaw(`prompt ${call + 1}`), 'budgeted');
   }
-  await assert.rejects(generateRaw('call 21'), /shared call cap reached \(20\/20\)/);
-  assert.equal(attempts, 20);
-  assert.equal(byok.s1S5CallBudget?.used, 20);
+  assert.equal(attempts, 25);
+  assert.equal(byok.s1S5CallBudget?.used, 25);
+  assert.equal(await generateRaw('call 26'), 'budgeted');
+  assert.equal(attempts, 26);
+  assert.equal(byok.s1S5CallBudget?.used, 26);
 });
 
 test('Stage 1 and Stage 3/4 caller wrappers retain the same shared policy counter', async () => {
