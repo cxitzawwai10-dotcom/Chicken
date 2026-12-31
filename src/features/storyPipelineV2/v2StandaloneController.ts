@@ -7,10 +7,14 @@ import {
   approveV2StandaloneStage2,
   runV2StandaloneChapter,
   runV2StandaloneStage1,
+  runV2StandaloneStage1FromHook,
+  runV2StandaloneStage1Hooks,
   runV2StandaloneStage2,
+  type RunStandaloneStage1FromHookInput,
+  type RunStandaloneStage1HooksInput,
   type V2StandaloneRunnerDependencies,
 } from './v2StandaloneRunner';
-import type { Stage1Idea } from '../../core/stage1IdeaEngine';
+import type { Stage1Hook, Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 
 export interface V2StandaloneControllerOptions {
@@ -26,6 +30,8 @@ export interface V2StandaloneControllerOptions {
   runnerDependencies?: V2StandaloneRunnerDependencies;
   operations?: Partial<{
     runStage1: typeof runV2StandaloneStage1;
+    runStage1Hooks: typeof runV2StandaloneStage1Hooks;
+    runStage1FromHook: typeof runV2StandaloneStage1FromHook;
     approveStage1: typeof approveV2StandaloneStage1;
     runStage2: typeof runV2StandaloneStage2;
     approveStage2: typeof approveV2StandaloneStage2;
@@ -126,7 +132,10 @@ export class V2StandaloneController {
   private isCurrent(token: number): boolean {
     return token === this.generation && this.options.getActiveProjectId() === this.options.projectId;
   }
-  private async execute(run: (signal: AbortSignal, dependencies: V2StandaloneRunnerDependencies) => Promise<NovelProject>): Promise<NovelProject | null> {
+  private async execute<T>(
+    run: (signal: AbortSignal, dependencies: V2StandaloneRunnerDependencies) => Promise<T>,
+    onSuccess?: (value: T) => void,
+  ): Promise<T | null> {
     if (this.abortController || this.state.running) {
       const error = new Error('Another V2 generation is already running.');
       throw error;
@@ -172,11 +181,16 @@ export class V2StandaloneController {
       },
     };
     try {
-      const project = await run(controller.signal, dependencies);
+      const value = await run(controller.signal, dependencies);
       if (!this.isCurrent(token)) return null;
-      this.options.onProjectUpdated(project);
-      this.emit({ callBudget: project.v2Pipeline?.callBudget ?? null });
-      return project;
+      if (onSuccess) {
+        onSuccess(value);
+      } else {
+        const project = value as unknown as NovelProject;
+        this.options.onProjectUpdated(project);
+        this.emit({ callBudget: project.v2Pipeline?.callBudget ?? null });
+      }
+      return value;
     } catch (error) {
       if (this.isCurrent(token)) this.emit({ error: controller.signal.aborted ? null : error instanceof Error ? error.message : 'Standalone generation failed.' });
       throw error;
@@ -188,6 +202,19 @@ export class V2StandaloneController {
   }
   runStage1(input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }): Promise<NovelProject | null> {
     return this.execute((signal, dependencies) => (this.options.operations?.runStage1 ?? runV2StandaloneStage1)(this.runnerOptions(signal), input, dependencies));
+  }
+  runStage1Hooks(input: RunStandaloneStage1HooksInput): Promise<Stage1Hook[] | null> {
+    return this.execute(
+      (signal, dependencies) => (this.options.operations?.runStage1Hooks ?? runV2StandaloneStage1Hooks)(this.runnerOptions(signal), input, dependencies),
+      () => {
+        const byok = this.options.getByok?.() ?? this.options.byok;
+        const used = byok?.s1S5CallBudget?.used;
+        if (typeof used === 'number') this.emit({ callBudget: { used } });
+      },
+    );
+  }
+  runStage1FromHook(input: RunStandaloneStage1FromHookInput): Promise<NovelProject | null> {
+    return this.execute((signal, dependencies) => (this.options.operations?.runStage1FromHook ?? runV2StandaloneStage1FromHook)(this.runnerOptions(signal), input, dependencies));
   }
   approveStage1(): Promise<NovelProject | null> {
     return this.execute((signal, dependencies) => (this.options.operations?.approveStage1 ?? approveV2StandaloneStage1)(this.runnerOptions(signal), dependencies));
