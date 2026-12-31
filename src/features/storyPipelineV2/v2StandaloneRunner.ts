@@ -1,5 +1,5 @@
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
-import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
+import { ensureStudioS1S5CallBudget } from '../../core/ai/studioAiSession';
 import { buildStage1IdeaPrompt, generateStage1Idea, validateStage1IdeaJson, type Stage1Idea } from '../../core/stage1IdeaEngine';
 import { generateStage2Outline, type Stage2Outline, type Stage2OutlineInput, type Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 import { buildStage3ChapterBeatsPrompt, mapStage2ChapterToStage3Input, validateStage3ChapterBeatsJson, type Stage3ChapterBeatsResult } from '../../core/stage3ChapterBeatsEngine';
@@ -77,7 +77,7 @@ async function persist(o: V2StandaloneRunnerOptions, p: V2PipelineRecord, stage:
   p.checkpoint = { stage, chapter_number: ch, completed_stages: [...completed], updated_at: now(o) };
   p.updated_at = now(o);
   const budget = o.byok ? ensureStudioS1S5CallBudget(o.byok) : { used: p.callBudget?.used ?? 0 };
-  p.callBudget = { used: budget.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used) };
+  p.callBudget = { used: budget.used };
   return save(o.ownerUid, o.projectId, { v2Pipeline: structuredClone(p) }, o.repo, expectedUpdatedAt);
 }
 const s1Hash = (idea: Stage1Idea) => hash({ schema: 'v2-s1-idea-v1', idea });
@@ -535,11 +535,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
             failedPipeline.status = cancelled ? 'cancelled' : 'failed';
             failedPipeline.updated_at = now(o);
             const budget = ensureStudioS1S5CallBudget(b);
-            failedPipeline.callBudget = {
-              used: budget.used,
-              limit: STUDIO_S1S5_CALL_LIMIT,
-              remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used),
-            };
+            failedPipeline.callBudget = { used: budget.used };
             await save(o.ownerUid, o.projectId, { v2Pipeline: failedPipeline }, o.repo, latest.project.updated_at);
             Object.assign(p, failedPipeline);
           }
@@ -550,11 +546,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       p.updated_at = now(o);
       try {
         const budget = ensureStudioS1S5CallBudget(b);
-        p.callBudget = {
-          used: budget.used,
-          limit: STUDIO_S1S5_CALL_LIMIT,
-          remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used),
-        };
+        p.callBudget = { used: budget.used };
         await save(o.ownerUid, o.projectId, { v2Pipeline: p }, o.repo);
       } catch { /* retain the original failure */ }
     }
