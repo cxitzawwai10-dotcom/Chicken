@@ -460,16 +460,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: ad9ddc6e30fede281af672a8b1d784a43b245723
-- Updated (UTC): 2026-12-31T13:49:02.575Z
-- Latest commit: feat(v2): prepare Stage 1 Option B hook flow (#313) (#316)
+- Main HEAD: 78c768b0c7a6e63774279e261f1a9b9558c429d6
+- Updated (UTC): 2026-12-31T14:32:17.503Z
+- Latest commit: chore(status): refresh project status [skip ci]
 
 Last 5 commits on main:
-- ad9ddc6 — feat(v2): prepare Stage 1 Option B hook flow (#313) (#316)
-- 4d6fc33 — chore(status): refresh project status [skip ci]
-- ce88c91 — chore(status): refresh project status [skip ci]
-- 309a7b1 — chore(status): refresh project status [skip ci]
-- 4dea023 — chore(status): refresh project status [skip ci]
+- 78c768b — chore(status): refresh project status [skip ci]
+- c84e82b — feat(v2): add standalone Stage 1 hook calls (#317)
+- fe78c02 — chore(status): refresh project status [skip ci]
+- 5946380 — chore(status): refresh project status [skip ci]
+- 95c1e2a — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
