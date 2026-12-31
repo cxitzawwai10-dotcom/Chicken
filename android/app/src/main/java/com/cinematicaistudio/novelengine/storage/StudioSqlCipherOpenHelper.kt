@@ -54,11 +54,14 @@ private const val MAX_HOOK_BANK_PAYLOAD_BYTES = 64 * 1024
 internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObject): JSONObject {
   val uid = ownerUid.trim()
   if (uid.isEmpty()) throw IllegalArgumentException("owner_uid is required for hook bank operations.")
-  if (record.optString("owner_uid", "").trim() != uid) {
+  val declaredOwner = record.opt("owner_uid")
+  if (declaredOwner !is String || declaredOwner.trim() != uid) {
     throw SecurityException("Hook bank record owner_uid does not match the active account.")
   }
 
-  val hookId = record.optString("hook_id", "").trim()
+  val rawHookId = record.opt("hook_id")
+  if (rawHookId !is String) throw IllegalArgumentException("hook_id must be a durable string ID.")
+  val hookId = rawHookId.trim()
   if (hookId.isEmpty() || hookId.length > 128 || Regex("^H[1-5]$").matches(hookId)) {
     throw IllegalArgumentException("hook_id must be durable and cannot be a transient H1-H5 slot.")
   }
@@ -74,8 +77,8 @@ internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObjec
     hook.put(field, value.trim())
   }
 
-  val status = record.optString("status", "")
-  if (status !in setOf("saved", "used", "archived")) {
+  val rawStatus = record.opt("status")
+  if (rawStatus !is String || rawStatus !in setOf("saved", "used", "archived")) {
     throw IllegalArgumentException("Hook bank status must be saved, used, or archived.")
   }
   if (!record.has("source_project_id")) {
@@ -123,23 +126,28 @@ internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObjec
     value
   } else null
 
-  val createdAt = record.optString("created_at", "")
-  val updatedAt = record.optString("updated_at", "")
+  val rawCreatedAt = record.opt("created_at")
+  val rawUpdatedAt = record.opt("updated_at")
+  if (rawCreatedAt !is String || rawUpdatedAt !is String) {
+    throw IllegalArgumentException("Hook bank created_at and updated_at must be ISO-8601 strings.")
+  }
   try {
-    Instant.parse(createdAt)
-    Instant.parse(updatedAt)
+    Instant.parse(rawCreatedAt)
+    Instant.parse(rawUpdatedAt)
   } catch (error: Exception) {
     throw IllegalArgumentException("Hook bank created_at and updated_at must be ISO-8601 timestamps.", error)
   }
 
-  val clean = JSONObject(record.toString())
-  clean.put("owner_uid", uid)
-  clean.put("hook_id", hookId)
-  clean.put("hook", hook)
-  clean.put("status", status)
-  if (sourceProjectId == null) clean.put("source_project_id", JSONObject.NULL)
-  else clean.put("source_project_id", sourceProjectId)
-  clean.put("used_project_ids", usedProjects)
+  // Rebuild only the supported schema fields; never persist arbitrary caller-supplied JSON members.
+  val clean = JSONObject()
+    .put("owner_uid", uid)
+    .put("hook_id", hookId)
+    .put("hook", hook)
+    .put("status", rawStatus)
+    .put("source_project_id", sourceProjectId ?: JSONObject.NULL)
+    .put("used_project_ids", usedProjects)
+    .put("created_at", rawCreatedAt)
+    .put("updated_at", rawUpdatedAt)
   if (targetChapters != null) clean.put("target_chapters", targetChapters)
   if (userHint != null) clean.put("user_hint", userHint)
 
@@ -148,7 +156,6 @@ internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObjec
   }
   return clean
 }
-
 data class EncryptedApiKeyRow(
   val keyId: String,
   val ownerUid: String,
