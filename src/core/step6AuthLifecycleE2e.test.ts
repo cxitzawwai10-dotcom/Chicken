@@ -42,6 +42,7 @@ import {
 import type { NativeStoragePlugin } from './storage/NativeStoragePlugin';
 import type {
   BackupManifestRecord,
+  HookBankRecord,
   OwnerScopedAnimationReferenceRecord,
   ProcessCheckpointRecord,
   RevisionSnapshotRecord,
@@ -56,6 +57,7 @@ function createStatefulMockEnvironment() {
   const checkpoints = new Map<string, Map<string, ProcessCheckpointRecord>>();
   const revisions = new Map<string, Map<string, RevisionSnapshotRecord>>();
   const refLibs = new Map<string, AnimationReferenceLibraryState>();
+  const hookBank = new Map<string, Map<string, HookBankRecord>>();
   const backups = new Map<string, Map<string, { manifest: BackupManifestRecord; envelopeJson: string }>>();
   const vaultKeys = new Map<string, Map<string, { meta: PublicApiKeyMetadata; secret: string }>>();
   let keyCounter = 0;
@@ -102,6 +104,37 @@ function createStatefulMockEnvironment() {
     async deleteProject({ ownerUid, projectId }) {
       requireNativeOwner(ownerUid);
       return { deleted: Boolean(projects.get(ownerUid)?.delete(projectId)) };
+    },
+    async saveHookBankRecord({ ownerUid, record }) {
+      requireNativeOwner(ownerUid);
+      if (record.owner_uid !== ownerUid) {
+        throw new Error('SECURITY: Foreign hook bank owner mismatch.');
+      }
+      if (!hookBank.has(ownerUid)) hookBank.set(ownerUid, new Map());
+      const ownerRecords = hookBank.get(ownerUid)!;
+      const existing = ownerRecords.get(record.hook_id);
+      const saved = structuredClone({
+        ...record,
+        created_at: existing?.created_at ?? record.created_at,
+      });
+      ownerRecords.set(saved.hook_id, saved);
+      return { record: structuredClone(saved) };
+    },
+    async getHookBankRecord({ ownerUid, hookId }) {
+      requireNativeOwner(ownerUid);
+      const record = hookBank.get(ownerUid)?.get(hookId) ?? null;
+      return { record: record ? structuredClone(record) : null };
+    },
+    async listHookBankRecords({ ownerUid }) {
+      requireNativeOwner(ownerUid);
+      const records = Array.from(hookBank.get(ownerUid)?.values() ?? [])
+        .map((record) => structuredClone(record))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { records };
+    },
+    async deleteHookBankRecord({ ownerUid, hookId }) {
+      requireNativeOwner(ownerUid);
+      return { deleted: Boolean(hookBank.get(ownerUid)?.delete(hookId)) };
     },
     async getProjectChapters({ ownerUid, projectId }) {
       requireNativeOwner(ownerUid);
