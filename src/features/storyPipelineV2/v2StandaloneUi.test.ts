@@ -272,6 +272,8 @@ test('S1 Option B wires owner-scoped hook staging, selective save, and guarded C
   assert.match(workspace, /targetChapters,/);
   assert.match(workspace, /finishDraftForSuccessfulRun\([\s\S]*?true,/);
   assert.match(draft, /preserveDraftOnNoChange = false/);
+  assert.match(draft, /const hasPendingHooks = currentFields\.pendingHooks\?\.length === 5/);
+  assert.match(workspace, /function createUniqueHookId\(usedIds: Set<string>\)/);
 
   assert.match(workspace, /Unsaved hooks will be lost; saved hooks stay safe\./);
   assert.match(workspace, /const clearPendingHooksNow = async/);
