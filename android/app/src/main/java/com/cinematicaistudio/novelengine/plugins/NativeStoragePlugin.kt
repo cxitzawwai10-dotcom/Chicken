@@ -167,6 +167,54 @@ class NativeStoragePlugin : Plugin() {
   }
 
   @PluginMethod
+  fun saveHookBankRecord(call: PluginCall) {
+    runAsync(call) { helper ->
+      val record = call.getObject("record")
+        ?: throw IllegalArgumentException("Hook bank record is required.")
+      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
+      val embeddedOwnerUid = record.opt("owner_uid")
+      if (embeddedOwnerUid !is String || embeddedOwnerUid.trim() != session.ownerUid) {
+        throw SecurityException("Hook bank payload owner_uid does not match the active authenticated session owner.")
+      }
+      val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.saveHookBankRecord(session.ownerUid, record)
+      }
+      resolveForSession(call, session, JSObject().put("record", saved))
+    }
+  }
+
+  @PluginMethod
+  fun getHookBankRecord(call: PluginCall) {
+    runAsync(call) { helper ->
+      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
+      val hookId = call.getString("hookId")?.trim().orEmpty()
+      val record = helper.getHookBankRecord(session.ownerUid, hookId)
+      resolveForSession(call, session, JSObject().put("record", record ?: JSONObject.NULL))
+    }
+  }
+
+  @PluginMethod
+  fun listHookBankRecords(call: PluginCall) {
+    runAsync(call) { helper ->
+      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
+      val records = helper.listHookBankRecords(session.ownerUid)
+      resolveForSession(call, session, JSObject().put("records", records))
+    }
+  }
+
+  @PluginMethod
+  fun deleteHookBankRecord(call: PluginCall) {
+    runAsync(call) { helper ->
+      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
+      val hookId = call.getString("hookId")?.trim().orEmpty()
+      val deleted = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
+        helper.deleteHookBankRecord(session.ownerUid, hookId)
+      }
+      resolveForSession(call, session, JSObject().put("deleted", deleted))
+    }
+  }
+
+  @PluginMethod
   fun getProjectChapters(call: PluginCall) {
     runAsync(call) { helper ->
       val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))

@@ -49,6 +49,125 @@ internal fun requireExpectedSqlCipherVersion(
   }
 }
 
+private const val MAX_HOOK_BANK_PAYLOAD_BYTES = 64 * 1024
+private val HOOK_BANK_CANONICAL_UTC_TIMESTAMP =
+  Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")
+
+private fun requireCanonicalHookBankUtcTimestamp(value: String, field: String) {
+  if (!HOOK_BANK_CANONICAL_UTC_TIMESTAMP.matches(value)) {
+    throw IllegalArgumentException(
+      "Hook bank $field must use canonical UTC ISO-8601 with exactly three fractional digits."
+    )
+  }
+  try {
+    Instant.parse(value)
+  } catch (error: Exception) {
+    throw IllegalArgumentException("Hook bank $field must be a valid UTC timestamp.", error)
+  }
+}
+
+
+internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObject): JSONObject {
+  val uid = ownerUid.trim()
+  if (uid.isEmpty()) throw IllegalArgumentException("owner_uid is required for hook bank operations.")
+  val declaredOwner = record.opt("owner_uid")
+  if (declaredOwner !is String || declaredOwner.trim() != uid) {
+    throw SecurityException("Hook bank record owner_uid does not match the active account.")
+  }
+
+  val rawHookId = record.opt("hook_id")
+  if (rawHookId !is String) throw IllegalArgumentException("hook_id must be a durable string ID.")
+  val hookId = rawHookId.trim()
+  if (hookId.isEmpty() || hookId.length > 128 || Regex("^H[1-5]$", RegexOption.IGNORE_CASE).matches(hookId)) {
+    throw IllegalArgumentException("hook_id must be durable and cannot be a transient H1-H5 slot.")
+  }
+
+  val sourceHook = record.optJSONObject("hook")
+    ?: throw IllegalArgumentException("Hook bank hook payload is required.")
+  val hook = JSONObject()
+  for (field in listOf("id", "title", "genre", "location", "protagonist_name", "hook")) {
+    val value = sourceHook.opt(field)
+    if (value !is String || value.trim().isEmpty() || value.trim().length > 4096) {
+      throw IllegalArgumentException("Hook bank hook.$field must be a non-empty string of at most 4096 characters.")
+    }
+    hook.put(field, value.trim())
+  }
+
+  val rawStatus = record.opt("status")
+  if (rawStatus !is String || rawStatus !in setOf("saved", "used", "archived")) {
+    throw IllegalArgumentException("Hook bank status must be saved, used, or archived.")
+  }
+  if (!record.has("source_project_id")) {
+    throw IllegalArgumentException("source_project_id is required and may be null.")
+  }
+  val sourceProjectId = if (record.isNull("source_project_id")) null else {
+    val value = record.opt("source_project_id")
+    if (value !is String || value.trim().isEmpty() || value.trim().length > 256) {
+      throw IllegalArgumentException("source_project_id must be a non-empty project ID or null.")
+    }
+    value.trim()
+  }
+
+  val sourceUsedProjects = record.optJSONArray("used_project_ids")
+    ?: throw IllegalArgumentException("used_project_ids must be an array.")
+  if (sourceUsedProjects.length() > 500) {
+    throw IllegalArgumentException("used_project_ids cannot contain more than 500 project IDs.")
+  }
+  val usedProjects = JSONArray()
+  val uniqueProjects = mutableSetOf<String>()
+  for (index in 0 until sourceUsedProjects.length()) {
+    val value = sourceUsedProjects.opt(index)
+    if (value !is String || value.trim().isEmpty() || value.trim().length > 256) {
+      throw IllegalArgumentException("used_project_ids entries must be non-empty project IDs of at most 256 characters.")
+    }
+    val projectId = value.trim()
+    if (!uniqueProjects.add(projectId)) {
+      throw IllegalArgumentException("used_project_ids cannot contain duplicate project IDs.")
+    }
+    usedProjects.put(projectId)
+  }
+
+  val targetChapters = if (record.has("target_chapters")) {
+    val value = record.opt("target_chapters")
+    if (value !is Number || value.toInt().toDouble() != value.toDouble() || value.toInt() !in 1..1000) {
+      throw IllegalArgumentException("target_chapters must be an integer between 1 and 1000.")
+    }
+    value.toInt()
+  } else null
+  val userHint = if (record.has("user_hint")) {
+    val value = record.opt("user_hint")
+    if (value !is String || value.length > 8192) {
+      throw IllegalArgumentException("user_hint must be a string of at most 8192 characters.")
+    }
+    value
+  } else null
+
+  val rawCreatedAt = record.opt("created_at")
+  val rawUpdatedAt = record.opt("updated_at")
+  if (rawCreatedAt !is String || rawUpdatedAt !is String) {
+    throw IllegalArgumentException("Hook bank created_at and updated_at must be ISO-8601 strings.")
+  }
+  requireCanonicalHookBankUtcTimestamp(rawCreatedAt, "created_at")
+  requireCanonicalHookBankUtcTimestamp(rawUpdatedAt, "updated_at")
+
+  // Rebuild only the supported schema fields; never persist arbitrary caller-supplied JSON members.
+  val clean = JSONObject()
+    .put("owner_uid", uid)
+    .put("hook_id", hookId)
+    .put("hook", hook)
+    .put("status", rawStatus)
+    .put("source_project_id", sourceProjectId ?: JSONObject.NULL)
+    .put("used_project_ids", usedProjects)
+    .put("created_at", rawCreatedAt)
+    .put("updated_at", rawUpdatedAt)
+  if (targetChapters != null) clean.put("target_chapters", targetChapters)
+  if (userHint != null) clean.put("user_hint", userHint)
+
+  if (clean.toString().toByteArray(Charsets.UTF_8).size > MAX_HOOK_BANK_PAYLOAD_BYTES) {
+    throw IllegalArgumentException("Hook bank payload exceeds the 64 KiB limit.")
+  }
+  return clean
+}
 data class EncryptedApiKeyRow(
   val keyId: String,
   val ownerUid: String,
@@ -103,7 +222,7 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
 
   companion object {
     private const val DB_NAME = "cinematic_ai_studio_cipher.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
 
     @Volatile
     private var instance: StudioSqlCipherOpenHelper? = null
@@ -157,6 +276,10 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
 
         override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
           createSchema(db)
+        }
+
+        override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+          throw IllegalStateException("SQLCipher database downgrade from $oldVersion to $newVersion is not supported.")
         }
       }
 
@@ -356,6 +479,20 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
       """.trimIndent()
     )
     db.execSQL("CREATE INDEX IF NOT EXISTS idx_telemetry_owner ON telemetry_events(owner_uid, created_at)")
+
+    db.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS hook_bank (
+        owner_uid TEXT NOT NULL,
+        hook_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (owner_uid, hook_id)
+      )
+      """.trimIndent()
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS idx_hook_bank_owner_created ON hook_bank(owner_uid, created_at)")
 
     db.execSQL(
       """
@@ -1235,6 +1372,61 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
     }
     db.insert("workspace_state", SQLiteDatabase.CONFLICT_REPLACE, wsValues)
     Pair(resolvedActive, restoredIds.size)
+  }
+
+  fun saveHookBankRecord(ownerUid: String, recordObj: JSONObject): JSObject = inWriteTx { db ->
+    val uid = requireOwner(ownerUid)
+    val clean = validateSqlCipherHookBankRecord(uid, recordObj)
+    val hookId = clean.optString("hook_id")
+    val existingCreatedAt = db.query(
+      "SELECT created_at FROM hook_bank WHERE owner_uid = ? AND hook_id = ? LIMIT 1",
+      arrayOf(uid, hookId)
+    ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    if (existingCreatedAt != null) clean.put("created_at", existingCreatedAt)
+
+    val payloadJson = clean.toString()
+    if (payloadJson.toByteArray(Charsets.UTF_8).size > MAX_HOOK_BANK_PAYLOAD_BYTES) {
+      throw IllegalArgumentException("Hook bank payload exceeds the 64 KiB limit.")
+    }
+    val values = ContentValues().apply {
+      put("owner_uid", uid)
+      put("hook_id", hookId)
+      put("payload_json", payloadJson)
+      put("created_at", clean.optString("created_at"))
+      put("updated_at", clean.optString("updated_at"))
+    }
+    db.insert("hook_bank", SQLiteDatabase.CONFLICT_REPLACE, values)
+    return@inWriteTx JSObject.fromJSONObject(clean)
+  }
+
+  fun getHookBankRecord(ownerUid: String, hookId: String): JSObject? = inRead { db ->
+    val uid = requireOwner(ownerUid)
+    val cleanHookId = requireNonEmpty(hookId, "hook_id")
+    db.query(
+      "SELECT payload_json FROM hook_bank WHERE owner_uid = ? AND hook_id = ? LIMIT 1",
+      arrayOf(uid, cleanHookId)
+    ).use { cursor ->
+      if (!cursor.moveToFirst()) return@inRead null
+      return@inRead JSObject(cursor.getString(0))
+    }
+  }
+
+  fun listHookBankRecords(ownerUid: String): JSArray = inRead { db ->
+    val uid = requireOwner(ownerUid)
+    val records = JSArray()
+    db.query(
+      "SELECT payload_json FROM hook_bank WHERE owner_uid = ? ORDER BY created_at DESC, hook_id ASC",
+      arrayOf(uid)
+    ).use { cursor ->
+      while (cursor.moveToNext()) records.put(JSObject(cursor.getString(0)))
+    }
+    return@inRead records
+  }
+
+  fun deleteHookBankRecord(ownerUid: String, hookId: String): Boolean = inWriteTx { db ->
+    val uid = requireOwner(ownerUid)
+    val cleanHookId = requireNonEmpty(hookId, "hook_id")
+    db.delete("hook_bank", "owner_uid = ? AND hook_id = ?", arrayOf(uid, cleanHookId)) > 0
   }
 
   fun appendTelemetryEvent(eventObj: JSONObject) = inWriteTx { db ->

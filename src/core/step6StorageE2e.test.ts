@@ -26,6 +26,7 @@ import {
 import type { NativeStoragePlugin } from './storage/NativeStoragePlugin';
 import type {
   BackupManifestRecord,
+  HookBankRecord,
   OwnerScopedAnimationReferenceRecord,
   ProcessCheckpointRecord,
   RevisionSnapshotRecord,
@@ -62,6 +63,13 @@ function createStatefulMockNativeStoragePlugin(): {
     Map<string, { manifest: BackupManifestRecord; envelopeJson: string }>
   >();
   const telemetry = new Map<string, Array<{ event_id: string; owner_uid: string; created_at: string }>>();
+  const hookBank = new Map<string, Map<string, HookBankRecord>>();
+
+  const assertOwnHookBankRecord = (ownerUid: string, record: HookBankRecord) => {
+    if (record.owner_uid !== ownerUid) {
+      throw new Error('SQLCipher policy violation: hook bank owner mismatch.');
+    }
+  };
 
   const assertOwnProject = (ownerUid: string, declaredOwner?: string | null) => {
     if (declaredOwner && declaredOwner.trim() && declaredOwner.trim() !== ownerUid) {
@@ -121,6 +129,34 @@ function createStatefulMockNativeStoragePlugin(): {
         }
       }
       return { deleted };
+    },
+    async saveHookBankRecord({ ownerUid, record }) {
+      assertOwnHookBankRecord(ownerUid, record);
+      let ownerRecords = hookBank.get(ownerUid);
+      if (!ownerRecords) {
+        ownerRecords = new Map<string, HookBankRecord>();
+        hookBank.set(ownerUid, ownerRecords);
+      }
+      const existing = ownerRecords.get(record.hook_id);
+      const saved = structuredClone({
+        ...record,
+        created_at: existing?.created_at ?? record.created_at,
+      });
+      ownerRecords.set(saved.hook_id, saved);
+      return { record: structuredClone(saved) };
+    },
+    async getHookBankRecord({ ownerUid, hookId }) {
+      const record = hookBank.get(ownerUid)?.get(hookId) ?? null;
+      return { record: record ? structuredClone(record) : null };
+    },
+    async listHookBankRecords({ ownerUid }) {
+      const records = Array.from(hookBank.get(ownerUid)?.values() ?? [])
+        .map((record) => structuredClone(record))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { records };
+    },
+    async deleteHookBankRecord({ ownerUid, hookId }) {
+      return { deleted: Boolean(hookBank.get(ownerUid)?.delete(hookId)) };
     },
     async getProjectChapters({ ownerUid, projectId }) {
       const p = projects.get(ownerUid)?.get(projectId);
@@ -782,4 +818,82 @@ test('NativeSqliteRepository forwards expectedUpdatedAt to the native transactio
   assert.equal(afterConflict?.project.title, 'Winning update');
   assert.equal(afterConflict?.project.updated_at, saved.project.updated_at);
   assert.equal(await repo.getProject('uid_other_owner', created.project.project_id), null);
+});
+
+
+test('Native SQLCipher repository bridge keeps Hook Bank owner-scoped and independent from project deletion', async () => {
+  const mock = createStatefulMockNativeStoragePlugin();
+  const repo = new NativeSqliteRepository({ plugin: mock.plugin });
+  const makeRecord = (
+    ownerUid: string,
+    hookId: string,
+    createdAt = '2026-12-30T10:00:00.000Z',
+    sourceProjectId: string | null = null,
+  ): HookBankRecord => ({
+    owner_uid: ownerUid,
+    hook_id: hookId,
+    hook: {
+      id: 'H1',
+      title: 'The Rain Archive',
+      genre: 'Mystery',
+      location: 'Mandalay',
+      protagonist_name: 'Mya',
+      hook: 'Mya must cross the flooded market before the evidence disappears.',
+    },
+    status: 'saved',
+    source_project_id: sourceProjectId,
+    used_project_ids: [],
+    target_chapters: 8,
+    created_at: createdAt,
+    updated_at: createdAt,
+  });
+
+  const source = await repo.saveProjectAtomic(
+    'uid_native_alice',
+    createEmptyProject('PROJECT_HOOK_SOURCE', 'Hook source'),
+  );
+  const first = makeRecord('uid_native_alice', 'hook_batch_001', '2026-12-29T10:00:00.000Z', source.project.project_id);
+  const second = makeRecord('uid_native_alice', 'hook_batch_002', '2026-12-30T10:00:00.000Z', source.project.project_id);
+  const bob = makeRecord('uid_native_bob', 'hook_batch_001');
+
+  await repo.saveHookBankRecord('uid_native_alice', first);
+  await repo.saveHookBankRecord('uid_native_alice', second);
+  await repo.saveHookBankRecord('uid_native_bob', bob);
+  assert.deepEqual(
+    (await repo.listHookBankRecords('uid_native_alice')).map((record) => record.hook_id),
+    ['hook_batch_002', 'hook_batch_001'],
+  );
+  assert.equal((await repo.getHookBankRecord('uid_native_bob', 'hook_batch_001'))?.owner_uid, 'uid_native_bob');
+
+  const updated = await repo.saveHookBankRecord('uid_native_alice', {
+    ...first,
+    status: 'used',
+    created_at: '2026-12-31T10:00:00.000Z',
+    updated_at: '2026-12-31T11:00:00.000Z',
+    used_project_ids: ['PROJECT_USED'],
+  });
+  assert.equal(updated.created_at, first.created_at);
+  await assert.rejects(
+    () => repo.saveHookBankRecord('uid_native_alice', bob),
+    /owner_uid does not match/,
+  );
+
+  await repo.deleteHookBankRecord('uid_native_alice', 'hook_batch_001');
+  assert.equal(await repo.getHookBankRecord('uid_native_alice', 'hook_batch_001'), null);
+  assert.ok(await repo.getHookBankRecord('uid_native_alice', 'hook_batch_002'));
+  assert.ok(await repo.getHookBankRecord('uid_native_bob', 'hook_batch_001'));
+
+  const survivesDelete = makeRecord(
+    'uid_native_alice',
+    'hook_project_independent',
+    '2026-12-31T12:00:00.000Z',
+    source.project.project_id,
+  );
+  await repo.saveHookBankRecord('uid_native_alice', survivesDelete);
+  assert.equal(await repo.deleteProject('uid_native_alice', source.project.project_id), true);
+  assert.equal(
+    (await repo.getHookBankRecord('uid_native_alice', 'hook_project_independent'))?.source_project_id,
+    source.project.project_id,
+  );
+  await repo.close();
 });

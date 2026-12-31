@@ -15,6 +15,8 @@ import {
   verifySha256Hex,
 } from './integrity';
 import { WebIndexedDbRepository } from './WebIndexedDbRepository';
+import { validateHookBankRecord } from './StorageRepository';
+import type { HookBankRecord } from './StorageRepository';
 import { computeLegacyNovelChaptersDigest } from '../twoStageProcess';
 
 // ============================================================================
@@ -22,7 +24,7 @@ import { computeLegacyNovelChaptersDigest } from '../twoStageProcess';
 // ============================================================================
 
 interface FakeStoreSpec {
-  keyPath: string;
+  keyPath: string | string[];
   indexes: Map<string, string>;
   rows: Map<string, Record<string, unknown>>;
 }
@@ -32,17 +34,27 @@ interface FakeDatabaseRecord {
   stores: Map<string, FakeStoreSpec>;
 }
 
+function fakeStoreKey(record: Record<string, unknown>, keyPath: string | string[]): string {
+  return Array.isArray(keyPath) ? JSON.stringify(keyPath.map((field) => record[field])) : String(record[keyPath]);
+}
+
+function fakeIdbKey(key: IDBValidKey): string {
+  return Array.isArray(key) ? JSON.stringify(key) : String(key);
+}
+
 function createFakeIndexedDbFactory(): {
   factory: IDBFactory;
   inspectRawStore: (dbName: string, storeName: string) => Array<Record<string, unknown>>;
+  inspectStoreSchema: (dbName: string, storeName: string) => { keyPath: string | string[]; indexes: Record<string, string> } | null;
   seedV1Store: (
     dbName: string,
     storeSpecs: Array<{
       name: string;
-      keyPath: string;
+      keyPath: string | string[];
       indexes?: Record<string, string>;
       rows?: Array<Record<string, unknown>>;
-    }>
+    }>,
+    version?: number
   ) => void;
 } {
   const databases = new Map<string, FakeDatabaseRecord>();
@@ -79,9 +91,9 @@ function createFakeIndexedDbFactory(): {
         spec.indexes.set(name, keyPath);
         return {} as IDBIndex;
       },
-      get(key: string) {
+      get(key: IDBValidKey) {
         return makeRequest(() => {
-          const hit = spec.rows.get(String(key));
+          const hit = spec.rows.get(fakeIdbKey(key));
           return hit ? structuredClone(hit) : undefined;
         });
       },
@@ -92,13 +104,13 @@ function createFakeIndexedDbFactory(): {
             return values.map((v) => structuredClone(v));
           }
           return values
-            .filter((v) => v[spec.keyPath] === filterValue)
+            .filter((v) => typeof spec.keyPath === 'string' && v[spec.keyPath] === filterValue)
             .map((v) => structuredClone(v));
         });
       },
       put(value: Record<string, unknown>) {
         const cloned = structuredClone(value);
-        const key = String(cloned[spec.keyPath]);
+        const key = fakeStoreKey(cloned, spec.keyPath);
         const hadPrev = spec.rows.has(key);
         const prev = hadPrev ? structuredClone(spec.rows.get(key)) : undefined;
         txRollbackLog.push(() => {
@@ -111,8 +123,8 @@ function createFakeIndexedDbFactory(): {
         spec.rows.set(key, cloned);
         return makeRequest(() => key);
       },
-      delete(key: string) {
-        const k = String(key);
+      delete(key: IDBValidKey) {
+        const k = fakeIdbKey(key);
         const hadPrev = spec.rows.has(k);
         const prev = hadPrev ? structuredClone(spec.rows.get(k)) : undefined;
         txRollbackLog.push(() => {
@@ -277,7 +289,7 @@ function createFakeIndexedDbFactory(): {
               length: names.length,
             };
           },
-          createObjectStore(storeName: string, opts: { keyPath: string }) {
+          createObjectStore(storeName: string, opts: { keyPath: string | string[] }) {
             const spec: FakeStoreSpec = {
               keyPath: opts.keyPath,
               indexes: new Map(),
@@ -325,12 +337,19 @@ function createFakeIndexedDbFactory(): {
       const store = databases.get(dbName)?.stores.get(storeName);
       return store ? Array.from(store.rows.values()).map((r) => structuredClone(r)) : [];
     },
-    seedV1Store(dbName, storeSpecs) {
+    inspectStoreSchema(dbName: string, storeName: string) {
+      const store = databases.get(dbName)?.stores.get(storeName);
+      return store ? {
+        keyPath: Array.isArray(store.keyPath) ? [...store.keyPath] : store.keyPath,
+        indexes: Object.fromEntries(store.indexes),
+      } : null;
+    },
+    seedV1Store(dbName, storeSpecs, version = 1) {
       const stores = new Map<string, FakeStoreSpec>();
       for (const s of storeSpecs) {
         const rows = new Map<string, Record<string, unknown>>();
         for (const r of s.rows ?? []) {
-          rows.set(String(r[s.keyPath]), structuredClone(r));
+          rows.set(fakeStoreKey(r, s.keyPath), structuredClone(r));
         }
         stores.set(s.name, {
           keyPath: s.keyPath,
@@ -338,7 +357,7 @@ function createFakeIndexedDbFactory(): {
           rows,
         });
       }
-      databases.set(dbName, { version: 1, stores });
+      databases.set(dbName, { version, stores });
     },
   };
 }
@@ -1241,3 +1260,240 @@ test('WebIndexedDbRepository.saveProjectAtomic enforces expectedUpdatedAt optimi
   await repo.close();
 });
 
+
+
+function makeHookBankFixture(
+  ownerUid: string,
+  hookId: string,
+  createdAt = '2026-12-30T10:00:00.000Z',
+  sourceProjectId: string | null = null,
+): HookBankRecord {
+  return {
+    owner_uid: ownerUid,
+    hook_id: hookId,
+    hook: {
+      id: 'H1',
+      title: 'The Rain Archive',
+      genre: 'Mystery',
+      location: 'Mandalay',
+      protagonist_name: 'Mya',
+      hook: 'Mya must cross the flooded market before the evidence disappears.',
+    },
+    status: 'saved',
+    source_project_id: sourceProjectId,
+    used_project_ids: [],
+    target_chapters: 8,
+    user_hint: 'Keep the central conflict physical and visible.',
+    created_at: createdAt,
+    updated_at: createdAt,
+  };
+}
+
+test('Hook Bank v3 upgrade preserves existing v2 project and animation-reference rows', async () => {
+  const dbName = 'test_hook_bank_v2_upgrade';
+  const { factory, inspectRawStore, inspectStoreSchema, seedV1Store } = createFakeIndexedDbFactory();
+  const projectRow = {
+    composite_key: 'uid_upgrade::PROJECT_KEEP',
+    project_id: 'PROJECT_KEEP',
+    owner_uid: 'uid_upgrade',
+    updated_at: '2026-12-30T10:00:00.000Z',
+    root_payload: { project: { project_id: 'PROJECT_KEEP', title: 'Keep me' } },
+  };
+  const referenceRow = {
+    owner_uid: 'uid_upgrade',
+    library: { total_uploaded_count: 2 },
+    updated_at: '2026-12-30T10:00:00.000Z',
+  };
+  seedV1Store(dbName, [
+    {
+      name: 'projects',
+      keyPath: 'composite_key',
+      indexes: { by_owner: 'owner_uid', by_project: 'project_id' },
+      rows: [projectRow],
+    },
+    { name: 'animation_references', keyPath: 'owner_uid', rows: [referenceRow] },
+  ], 2);
+
+  const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+  assert.deepEqual(await repo.listHookBankRecords('uid_upgrade'), []);
+  assert.deepEqual(inspectRawStore(dbName, 'projects'), [projectRow]);
+  assert.deepEqual(inspectRawStore(dbName, 'animation_references'), [referenceRow]);
+  assert.deepEqual(inspectStoreSchema(dbName, 'hook_bank'), {
+    keyPath: ['owner_uid', 'hook_id'],
+    indexes: { by_owner: 'owner_uid' },
+  });
+  await repo.close();
+});
+
+test('Hook Bank isolates owners, keeps repeated H1 source slots, preserves created_at, and deletes only the requested key', async () => {
+  const dbName = 'test_hook_bank_owner_isolation';
+  const { factory } = createFakeIndexedDbFactory();
+  const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+  const first = makeHookBankFixture('uid_alice', 'hook_batch_001', '2026-12-29T10:00:00.000Z');
+  const second = makeHookBankFixture('uid_alice', 'hook_batch_002', '2026-12-30T10:00:00.000Z');
+  const bob = { ...makeHookBankFixture('uid_bob', 'hook_batch_001'), hook: { ...first.hook, title: 'Bob private hook' } };
+
+  await repo.saveHookBankRecord('uid_alice', first);
+  await repo.saveHookBankRecord('uid_alice', second);
+  await repo.saveHookBankRecord('uid_bob', bob);
+
+  const aliceList = await repo.listHookBankRecords('uid_alice');
+  assert.deepEqual(aliceList.map((record) => record.hook_id), ['hook_batch_002', 'hook_batch_001']);
+  assert.equal(aliceList[0].hook.id, 'H1');
+  assert.equal(aliceList[1].hook.id, 'H1');
+  assert.equal((await repo.getHookBankRecord('uid_alice', 'hook_batch_001'))?.hook.title, 'The Rain Archive');
+  assert.equal((await repo.getHookBankRecord('uid_bob', 'hook_batch_001'))?.hook.title, 'Bob private hook');
+
+  const update = {
+    ...first,
+    status: 'used' as const,
+    created_at: '2026-12-31T10:00:00.000Z',
+    updated_at: '2026-12-31T11:00:00.000Z',
+    used_project_ids: ['PROJECT_NEW'],
+  };
+  const saved = await repo.saveHookBankRecord('uid_alice', update);
+  assert.equal(saved.created_at, first.created_at);
+  assert.equal(saved.status, 'used');
+
+  await assert.rejects(
+    () => repo.saveHookBankRecord('uid_alice', bob),
+    /owner_uid does not match/,
+  );
+  await assert.rejects(
+    () => repo.saveHookBankRecord('uid_alice', makeHookBankFixture('uid_alice', 'H1')),
+    /durable ID/,
+  );
+
+  await repo.deleteHookBankRecord('uid_alice', 'hook_batch_001');
+  assert.equal(await repo.getHookBankRecord('uid_alice', 'hook_batch_001'), null);
+  assert.ok(await repo.getHookBankRecord('uid_alice', 'hook_batch_002'));
+  assert.equal((await repo.getHookBankRecord('uid_bob', 'hook_batch_001'))?.hook.title, 'Bob private hook');
+  await repo.close();
+});
+
+test('Deleting a project does not delete Hook Bank records that reference it', async () => {
+  const dbName = 'test_hook_bank_survives_project_delete';
+  const { factory } = createFakeIndexedDbFactory();
+  const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+  const project = makeSampleProject('PROJECT_HOOK_SOURCE', 'uid_hook_owner', 'Source project');
+  await repo.saveProjectAtomic('uid_hook_owner', project);
+  const record = makeHookBankFixture('uid_hook_owner', 'hook_from_source', '2026-12-30T10:00:00.000Z', 'PROJECT_HOOK_SOURCE');
+  await repo.saveHookBankRecord('uid_hook_owner', record);
+
+  assert.equal(await repo.deleteProject('uid_hook_owner', 'PROJECT_HOOK_SOURCE'), true);
+  assert.equal(await repo.getProject('uid_hook_owner', 'PROJECT_HOOK_SOURCE'), null);
+  assert.equal((await repo.getHookBankRecord('uid_hook_owner', 'hook_from_source'))?.source_project_id, 'PROJECT_HOOK_SOURCE');
+  await repo.close();
+});
+
+
+test('Hook Bank v3 upgrade ensures by_owner index on an already-present hook_bank store', async () => {
+  const dbName = 'test_hook_bank_existing_store_index';
+  const { factory, inspectRawStore, inspectStoreSchema, seedV1Store } = createFakeIndexedDbFactory();
+  const existingRecord = makeHookBankFixture('uid_existing', 'hook_preexisting');
+  seedV1Store(dbName, [{
+    name: 'hook_bank',
+    keyPath: ['owner_uid', 'hook_id'],
+    rows: [{ ...existingRecord }],
+  }], 2);
+
+  const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+  await repo.listHookBankRecords('uid_existing');
+  assert.deepEqual(inspectStoreSchema(dbName, 'hook_bank'), {
+    keyPath: ['owner_uid', 'hook_id'],
+    indexes: { by_owner: 'owner_uid' },
+  });
+  assert.equal((await repo.getHookBankRecord('uid_existing', 'hook_preexisting'))?.hook_id, 'hook_preexisting');
+  assert.deepEqual(inspectRawStore(dbName, 'hook_bank'), [existingRecord]);
+  await repo.close();
+});
+
+test('Hook Bank validator rejects owner mismatch, incomplete hooks, non-ISO timestamps, and invalid chapter counts', () => {
+  const valid = makeHookBankFixture('uid_validate', 'hook_valid');
+  assert.throws(() => validateHookBankRecord('uid_other', valid), /owner_uid does not match/);
+
+  const missingHookField = structuredClone(valid);
+  missingHookField.hook.title = '';
+  assert.throws(() => validateHookBankRecord('uid_validate', missingHookField), /hook.title/);
+
+  const invalidTimestamp = structuredClone(valid);
+  invalidTimestamp.created_at = '2026-12-30T10:00';
+  assert.throws(() => validateHookBankRecord('uid_validate', invalidTimestamp), /canonical UTC/);
+
+  const invalidChapters = structuredClone(valid);
+  invalidChapters.target_chapters = 0;
+  assert.throws(() => validateHookBankRecord('uid_validate', invalidChapters), /target_chapters/);
+});
+
+test('Hook Bank rejects case-insensitive transient H1-H5 IDs and non-canonical UTC timestamps', () => {
+  const valid = makeHookBankFixture('uid_canonical', 'hook_canonical');
+
+  for (const hookId of ['h1', ' h5 ']) {
+    assert.throws(
+      () => validateHookBankRecord('uid_canonical', { ...valid, hook_id: hookId }),
+      /durable ID/,
+    );
+  }
+
+  for (const createdAt of [
+    '2026-12-30T10:00:00Z',
+    '2026-12-30T11:00:00.000+01:00',
+    '2026-02-30T10:00:00.000Z',
+  ]) {
+    assert.throws(
+      () => validateHookBankRecord('uid_canonical', { ...valid, created_at: createdAt }),
+      /canonical UTC timestamp/,
+    );
+  }
+
+  assert.throws(
+    () => validateHookBankRecord('uid_canonical', {
+      ...valid,
+      updated_at: '2026-12-30T10:00:00Z',
+    }),
+    /canonical UTC timestamp/,
+  );
+  assert.equal(
+    validateHookBankRecord('uid_canonical', valid).created_at,
+    '2026-12-30T10:00:00.000Z',
+  );
+});
+
+test('Hook Bank listing sorts parsed UTC instants newest-first and hook_id ascending on ties', async () => {
+  const dbName = 'test_hook_bank_utc_epoch_sort';
+  const { factory, seedV1Store } = createFakeIndexedDbFactory();
+  const sameInstantLaterId = makeHookBankFixture(
+    'uid_sort',
+    'hook_z',
+    '2026-12-30T10:00:00.000Z',
+  );
+  const sameInstantEarlierId = makeHookBankFixture(
+    'uid_sort',
+    'hook_a',
+    '2026-12-30T11:00:00.000+01:00',
+  );
+  const halfSecondNewer = makeHookBankFixture(
+    'uid_sort',
+    'hook_newer',
+    '2026-12-30T10:00:00.500Z',
+  );
+
+  seedV1Store(dbName, [{
+    name: 'hook_bank',
+    keyPath: ['owner_uid', 'hook_id'],
+    indexes: { by_owner: 'owner_uid' },
+    rows: [
+      { ...sameInstantLaterId },
+      { ...sameInstantEarlierId },
+      { ...halfSecondNewer },
+    ],
+  }], 3);
+
+  const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+  const records = await repo.listHookBankRecords('uid_sort');
+  assert.deepEqual(
+    records.map((record) => record.hook_id),
+    ['hook_newer', 'hook_a', 'hook_z'],
+  );
+  await repo.close();
+});

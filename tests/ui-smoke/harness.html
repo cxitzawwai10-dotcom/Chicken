@@ -35,6 +35,10 @@
           return project;
         }
         async deleteProject(_ownerUid, projectId) { return this.projects.delete(projectId); }
+        async saveHookBankRecord(_ownerUid, record) { return record; }
+        async getHookBankRecord() { return null; }
+        async listHookBankRecords() { return []; }
+        async deleteHookBankRecord() {}
         async getProjectChapters() { return []; }
         async saveChapterPartAtomic(_ownerUid, _projectId, _chapterId, part) { return part; }
         async getProjectScenesAndShots() { return { scenes: [], shots: [] }; }

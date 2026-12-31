@@ -22,8 +22,10 @@ import {
   NativeStorage,
   type NativeStoragePlugin,
 } from './NativeStoragePlugin';
+import { validateHookBankRecord } from './StorageRepository';
 import type {
   BackupManifestRecord,
+  HookBankRecord,
   LocalBackupPackage,
   LocalBackupPayload,
   LocalTelemetryEvent,
@@ -649,6 +651,47 @@ export class NativeSqliteRepository implements StorageRepository {
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, Math.max(1, limit))
       .map((e) => structuredClone(e));
+  }
+
+  async saveHookBankRecord(ownerUid: string, record: HookBankRecord): Promise<HookBankRecord> {
+    const uid = requireOwnerUid(ownerUid);
+    const clean = validateHookBankRecord(uid, record);
+    const res = await this.plugin.saveHookBankRecord({ ownerUid: uid, record: clean });
+    if (!res.record || res.record.owner_uid !== uid) {
+      throw new Error('Native hook bank returned a record for a different owner.');
+    }
+    return validateHookBankRecord(uid, res.record);
+  }
+
+  async getHookBankRecord(ownerUid: string, hookId: string): Promise<HookBankRecord | null> {
+    const uid = requireOwnerUid(ownerUid);
+    const cleanHookId = requireNonEmptyId(hookId, 'hook_id');
+    const res = await this.plugin.getHookBankRecord({ ownerUid: uid, hookId: cleanHookId });
+    if (!res.record) return null;
+    if (res.record.owner_uid !== uid) {
+      throw new Error('Native hook bank read returned a record for a different owner.');
+    }
+    return validateHookBankRecord(uid, res.record);
+  }
+
+  async listHookBankRecords(ownerUid: string): Promise<HookBankRecord[]> {
+    const uid = requireOwnerUid(ownerUid);
+    const res = await this.plugin.listHookBankRecords({ ownerUid: uid });
+    return (res.records ?? [])
+      .filter((record) => {
+        if (record.owner_uid !== uid) {
+          throw new Error('Native hook bank list returned a record for a different owner.');
+        }
+        return true;
+      })
+      .map((record) => validateHookBankRecord(uid, record))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  async deleteHookBankRecord(ownerUid: string, hookId: string): Promise<void> {
+    const uid = requireOwnerUid(ownerUid);
+    const cleanHookId = requireNonEmptyId(hookId, 'hook_id');
+    await this.plugin.deleteHookBankRecord({ ownerUid: uid, hookId: cleanHookId });
   }
 
   async getStorageStats(ownerUid: string): Promise<StorageStatsSummary> {

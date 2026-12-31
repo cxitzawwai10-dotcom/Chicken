@@ -3,6 +3,8 @@ package com.cinematicaistudio.novelengine.storage
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 class SqlCipherMonotonicVersionTest {
@@ -55,6 +57,95 @@ class SqlCipherMonotonicVersionTest {
     }
     requireSqlCipherProjectOwner("project-1", "owner-A", "owner-A")
     requireSqlCipherProjectOwner("project-1", "owner-A", null)
+  }
+
+  private fun makeHookBankRecord(ownerUid: String, hookId: String = "hook_durable_001"): JSONObject {
+    val hook = JSONObject()
+      .put("id", "H1")
+      .put("title", "The Rain Archive")
+      .put("genre", "Mystery")
+      .put("location", "Mandalay")
+      .put("protagonist_name", "Mya")
+      .put("hook", "Mya must cross the flooded market before the evidence disappears.")
+    return JSONObject()
+      .put("owner_uid", ownerUid)
+      .put("hook_id", hookId)
+      .put("hook", hook)
+      .put("status", "saved")
+      .put("source_project_id", JSONObject.NULL)
+      .put("used_project_ids", JSONArray())
+      .put("created_at", "2026-12-31T10:00:00.000Z")
+      .put("updated_at", "2026-12-31T10:00:00.000Z")
+  }
+
+  @Test
+  fun hookBankRejectsForeignOwnersAndTransientSlotIds() {
+    assertThrows(SecurityException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-B"))
+    }
+    assertThrows(SecurityException::class.java) {
+      validateSqlCipherHookBankRecord("123", makeHookBankRecord("123").put("owner_uid", 123))
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A", "H1"))
+    }
+    val valid = validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A"))
+    assertEquals("owner-A", valid.getString("owner_uid"))
+    assertEquals("hook_durable_001", valid.getString("hook_id"))
+    assertEquals("H1", valid.getJSONObject("hook").getString("id"))
+  }
+
+  @Test
+  fun hookBankRejectsCaseInsensitiveTransientSlotIdsAfterTrim() {
+    for (hookId in listOf("h1", " h5 ")) {
+      assertThrows(IllegalArgumentException::class.java) {
+        validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A", hookId))
+      }
+    }
+  }
+
+  @Test
+  fun hookBankRequiresCanonicalUtcTimestampsForCreatedAndUpdatedAt() {
+    val missingMilliseconds = makeHookBankRecord("owner-A")
+      .put("created_at", "2026-12-31T10:00:00Z")
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", missingMilliseconds)
+    }
+
+    val offsetTimestamp = makeHookBankRecord("owner-A")
+      .put("updated_at", "2026-12-31T11:00:00.000+01:00")
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", offsetTimestamp)
+    }
+
+    val invalidCalendarDate = makeHookBankRecord("owner-A")
+      .put("created_at", "2026-02-30T10:00:00.000Z")
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", invalidCalendarDate)
+    }
+
+    val valid = validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A"))
+    assertEquals("2026-12-31T10:00:00.000Z", valid.getString("created_at"))
+    assertEquals("2026-12-31T10:00:00.000Z", valid.getString("updated_at"))
+  }
+
+  @Test
+  fun hookBankRejectsMalformedPayloadAndOversizedJson() {
+    val malformed = makeHookBankRecord("owner-A")
+    malformed.put("updated_at", "not-an-instant")
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", malformed)
+    }
+
+    val oversized = makeHookBankRecord("owner-A")
+    val usedProjectIds = JSONArray()
+    repeat(500) { index ->
+      usedProjectIds.put("PROJECT_" + index + "_" + "x".repeat(240))
+    }
+    oversized.put("used_project_ids", usedProjectIds)
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", oversized)
+    }
   }
 
   @Test
