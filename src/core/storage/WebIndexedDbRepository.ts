@@ -18,6 +18,7 @@ import {
   verifyBackupEnvelope,
   type VerifiedBackupEnvelope,
 } from './integrity';
+import { validateHookBankRecord } from './StorageRepository';
 import type {
   BackupManifestRecord,
   LocalBackupPackage,
@@ -31,7 +32,6 @@ import type {
   StorageStatsSummary,
   WorkspaceStateRecord,
   ProjectSaveOptions,
-  validateHookBankRecord,
 } from './StorageRepository';
 
 const DEFAULT_DB_NAME = 'cinematic_ai_studio_local_v1';
