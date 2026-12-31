@@ -126,7 +126,7 @@ test('V2 draft retains all valid hooks and durable IDs when the selected slot is
     H2: '22222222-2222-4222-8222-222222222222',
     H3: '33333333-3333-4333-8333-333333333333',
     H4: 'H4',
-    H5: '44444444-4444-4444-8444-444444444444',
+    H5: '33333333-3333-4333-8333-333333333333',
   };
   seedDraft(storage, {
     ...baseFields,
@@ -143,9 +143,10 @@ test('V2 draft retains all valid hooks and durable IDs when the selected slot is
     H1: ids.H1,
     H2: ids.H2,
     H3: ids.H3,
-    H5: ids.H5,
   });
-  assert.equal(Object.values(restored.fields?.hookIdBySlot ?? {}).some((id) => /^H[1-5]$/.test(id)), false);
+  const restoredIds = Object.values(restored.fields?.hookIdBySlot ?? {});
+  assert.equal(new Set(restoredIds).size, restoredIds.length);
+  assert.equal(restoredIds.some((id) => /^H[1-5]$/.test(id)), false);
 });
 
 test('Hook Bank UUID generation uses secure getRandomValues when randomUUID is unavailable', () => {
