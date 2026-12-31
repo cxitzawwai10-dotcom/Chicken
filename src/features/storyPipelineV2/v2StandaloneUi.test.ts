@@ -261,8 +261,8 @@ test('S1 Option B wires owner-scoped hook staging, selective save, and guarded C
   assert.doesNotMatch(callA, /finishDraftForSuccessfulRun/);
   assert.match(callA, /Existing hooks were kept/);
 
-  assert.match(workspace, /repo\.saveHookBankRecord\(ownerUid, record\)/);
-  assert.match(workspace, /repo\.getHookBankRecord\(ownerUid, durableId\)/);
+  assert.match(workspace, /repo\.saveHookBankRecord\(saveOwnerUid, record\)/);
+  assert.match(workspace, /repo\.getHookBankRecord\(saveOwnerUid, durableId\)/);
   assert.match(workspace, /'Save failed\. This hook remains unsaved; retry to save it\.'/);
   assert.match(workspace, /'★ Saved' : '☆ Save'/);
   assert.match(workspace, /data-testid=\{'v2-s1-save-hook-' \+ hook\.id\}/);
