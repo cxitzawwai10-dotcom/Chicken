@@ -1,4 +1,5 @@
 import type { NovelProject } from '../../core/types';
+import type { HookBankRecord } from '../../core/storage/StorageRepository';
 import { validateStage1HooksJson } from '../../core/stage1IdeaEngine';
 import type { Stage1Hook, Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
@@ -7,6 +8,9 @@ export interface V2StandaloneDraftScope {
   ownerUid: string;
   projectId: string;
 }
+
+export type V2StandaloneHookSlotId = 'H1' | 'H2' | 'H3' | 'H4' | 'H5';
+export type V2StandaloneHookIdBySlot = Partial<Record<V2StandaloneHookSlotId, string>>;
 
 export interface V2StandaloneDraftFields {
   idea: Stage1Idea;
@@ -17,6 +21,7 @@ export interface V2StandaloneDraftFields {
   endingHint: string;
   pendingHooks?: Stage1Hook[];
   selectedHookId?: string | null;
+  hookIdBySlot?: V2StandaloneHookIdBySlot;
 }
 
 export interface V2StandaloneDraftWatermark {
@@ -134,10 +139,74 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Drops only the optional hook selection when its payload is malformed or orphaned. */
+const DURABLE_HOOK_UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Creates a durable UUID without relying on randomUUID support in older WebViews. */
+export function createV2StandaloneHookId(cryptoProvider: Crypto | null | undefined = globalThis.crypto): string {
+  try {
+    const randomUuid = cryptoProvider?.randomUUID;
+    if (typeof randomUuid === 'function') {
+      const candidate = randomUuid.call(cryptoProvider);
+      if (DURABLE_HOOK_UUID_V4.test(candidate)) return candidate.toLowerCase();
+    }
+  } catch {
+    // Fall through to the secure getRandomValues implementation.
+  }
+
+  if (!cryptoProvider?.getRandomValues) {
+    throw new Error('Secure random generation is unavailable on this device.');
+  }
+
+  const bytes = new Uint8Array(16);
+  cryptoProvider.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'));
+  return [
+    hex.slice(0, 4).join(''),
+    hex.slice(4, 6).join(''),
+    hex.slice(6, 8).join(''),
+    hex.slice(8, 10).join(''),
+    hex.slice(10, 16).join(''),
+  ].join('-');
+}
+
+/** Builds the owner-scoped Hook Bank payload while retaining the first creation timestamp. */
+export function createV2StandaloneHookBankRecord(input: {
+  ownerUid: string;
+  hookId: string;
+  hook: Stage1Hook;
+  sourceProjectId: string | null;
+  existingRecord?: Pick<HookBankRecord, 'created_at'>;
+  now?: Date;
+}): HookBankRecord {
+  if (!DURABLE_HOOK_UUID_V4.test(input.hookId)) {
+    throw new Error('Hook Bank hook_id must be a durable UUID and cannot be an H1-H5 slot.');
+  }
+  const timestamp = (input.now ?? new Date()).toISOString();
+  return {
+    owner_uid: input.ownerUid.trim(),
+    hook_id: input.hookId.toLowerCase(),
+    hook: {
+      id: input.hook.id,
+      title: input.hook.title,
+      genre: input.hook.genre,
+      location: input.hook.location,
+      protagonist_name: input.hook.protagonist_name,
+      hook: input.hook.hook,
+    },
+    status: 'saved',
+    source_project_id: input.sourceProjectId || null,
+    used_project_ids: [],
+    created_at: input.existingRecord?.created_at ?? timestamp,
+    updated_at: timestamp,
+  };
+}
+
+/** Retains valid pending hooks even when their optional selection is stale. */
 function normalizePendingHookState(
   fields: Record<string, unknown>,
-): Pick<V2StandaloneDraftFields, 'pendingHooks' | 'selectedHookId'> {
+): Pick<V2StandaloneDraftFields, 'pendingHooks' | 'selectedHookId' | 'hookIdBySlot'> {
   const hasPendingHooks = Object.prototype.hasOwnProperty.call(fields, 'pendingHooks');
   const hasSelectedHookId = Object.prototype.hasOwnProperty.call(fields, 'selectedHookId');
   if (!hasPendingHooks) {
@@ -152,10 +221,22 @@ function normalizePendingHookState(
     return {};
   }
 
-  const selectedHookId = hasSelectedHookId ? fields.selectedHookId : null;
-  if (selectedHookId !== null &&
-      (typeof selectedHookId !== 'string' || !pendingHooks.some((hook) => hook.id === selectedHookId))) {
-    return {};
+  const selectedCandidate = hasSelectedHookId ? fields.selectedHookId : null;
+  const selectedHookId = typeof selectedCandidate === 'string' &&
+      pendingHooks.some((hook) => hook.id === selectedCandidate)
+    ? selectedCandidate
+    : null;
+
+  const rawIds = isObject(fields.hookIdBySlot) ? fields.hookIdBySlot : {};
+  const hookIdBySlot: V2StandaloneHookIdBySlot = {};
+  const seenDurableIds = new Set<string>();
+  for (const hook of pendingHooks) {
+    const candidate = rawIds[hook.id];
+    if (typeof candidate !== 'string' || !DURABLE_HOOK_UUID_V4.test(candidate)) continue;
+    const durableId = candidate.toLowerCase();
+    if (seenDurableIds.has(durableId)) continue;
+    seenDurableIds.add(durableId);
+    hookIdBySlot[hook.id as V2StandaloneHookSlotId] = durableId;
   }
 
   return {
@@ -167,7 +248,8 @@ function normalizePendingHookState(
       protagonist_name: hook.protagonist_name,
       hook: hook.hook,
     })),
-    selectedHookId: selectedHookId as string | null,
+    selectedHookId,
+    ...(Object.keys(hookIdBySlot).length > 0 ? { hookIdBySlot } : {}),
   };
 }
 
@@ -296,6 +378,7 @@ export function finishV2StandaloneDraftAfterRun(
   currentFields: V2StandaloneDraftFields,
   submittedWatermark: V2StandaloneDraftWatermark,
   updatedWatermark: V2StandaloneDraftWatermark,
+  preserveDraftOnNoChange = false,
 ): 'cleared' | 'rebased' | 'preserved' | 'corrupt' | 'unavailable' {
   if (!scope.ownerUid || !scope.projectId) return 'preserved';
   if (!storage) return 'unavailable';
@@ -308,7 +391,9 @@ export function finishV2StandaloneDraftAfterRun(
         !sameV2StandaloneDraftFields(latest.fields, submittedFields)) {
       return 'preserved';
     }
-    if (sameV2StandaloneDraftFields(submittedFields, currentFields)) {
+    const hasPendingHooks = currentFields.pendingHooks?.length === 5;
+    if (sameV2StandaloneDraftFields(submittedFields, currentFields) &&
+        !preserveDraftOnNoChange && !hasPendingHooks) {
       storage.removeItem(key);
       return 'cleared';
     }

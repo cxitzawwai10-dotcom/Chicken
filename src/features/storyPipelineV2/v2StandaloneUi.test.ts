@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { getChapterActionLabel } from './v2StandaloneUi';
-import { safeDisplayValue } from './V2StandaloneWorkspace';
+import { releaseV2HookSave, safeDisplayValue, tryAcquireV2HookSave } from './V2StandaloneWorkspace';
 
 test('Gate 2 pending never reports that all chapters are complete', () => {
   assert.equal(getChapterActionLabel(false, null), 'Gate 2 required');
@@ -236,4 +236,116 @@ test('Resume banner remains conditional on validated resume state and calls the 
   assert.match(workspace, /return resumeState\.canResume &&/);
   assert.match(workspace, /controller\.resumeChapters\(\)/);
   assert.match(workspace, /disabled=\{!gate2 \|\| busy \|\| isRunLocked \|\| !byok\}/);
+});
+
+
+test('S1 Option B wires owner-scoped hook staging, selective save, and guarded Call A/B actions', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const controller = readFileSync(new URL('./v2StandaloneController.ts', import.meta.url), 'utf8');
+  const draft = readFileSync(new URL('./v2StandaloneDraft.ts', import.meta.url), 'utf8');
+
+  assert.match(workspace, /pendingHooks, selectedHookId, hookIdBySlot/);
+  assert.match(workspace, /setPendingHooks\(initialFields\.pendingHooks \?\? \[\]\)/);
+  assert.match(workspace, /pendingHooks, selectedHookId, hookIdBySlot\]\);/);
+  assert.match(workspace, /writeV2StandaloneDraft\(storage, scope, watermark, initialFields, watermark\)/);
+  assert.match(workspace, /const syncFlushDraftFields =/);
+  assert.match(workspace, /controller\.runStage1Hooks\(\{ targetChapters, userHint \}\)/);
+  assert.match(workspace, /validateStage1HooksJson\(JSON\.stringify\(generated\)\)/);
+
+  const callAStart = workspace.indexOf('const generateFiveHooks = async () =>');
+  const callAEnd = workspace.indexOf('const saveHookToBank = async', callAStart);
+  const callA = workspace.slice(callAStart, callAEnd);
+  assert.ok(callAStart >= 0 && callAEnd > callAStart);
+  assert.ok(callA.indexOf('validateStage1HooksJson') < callA.indexOf('setPendingHooks(hooks)'));
+  assert.match(callA, /syncFlushDraftFields\(nextFields\)/);
+  assert.doesNotMatch(callA, /finishDraftForSuccessfulRun/);
+  assert.match(callA, /Existing hooks were kept/);
+
+  assert.match(workspace, /repo\.saveHookBankRecord\(saveOwnerUid, record\)/);
+  assert.match(workspace, /repo\.getHookBankRecord\(saveOwnerUid, durableId\)/);
+  assert.match(workspace, /'Save failed\. This hook remains unsaved; retry to save it\.'/);
+  assert.match(workspace, /'★ Saved' : '☆ Save'/);
+  assert.match(workspace, /data-testid=\{'v2-s1-save-hook-' \+ hook\.id\}/);
+
+  assert.match(workspace, /controller\.runStage1FromHook\(\{/);
+  assert.match(workspace, /selectedHook: selectedPendingHook,/);
+  assert.match(workspace, /targetChapters,/);
+  assert.match(workspace, /finishDraftForSuccessfulRun\([\s\S]*?true,/);
+  assert.match(draft, /preserveDraftOnNoChange = false/);
+  assert.match(draft, /const hasPendingHooks = currentFields\.pendingHooks\?\.length === 5/);
+  assert.match(workspace, /function createUniqueHookId\(usedIds: Set<string>\)/);
+
+  assert.match(workspace, /Unsaved hooks will be lost; saved hooks stay safe\./);
+  assert.match(workspace, /const clearPendingHooksNow = async/);
+  assert.match(workspace, /const approveGate1AndClearStaging = async/);
+  assert.match(workspace, /pendingHooks: \[\],\s*selectedHookId: null,\s*hookIdBySlot: \{\}/);
+  assert.doesNotMatch(workspace, /deleteHookBankRecord/);
+  assert.match(workspace, /Saved hooks \(5\) - open/);
+  assert.match(workspace, /!controller \|\| !project \|\| !byok/);
+  assert.match(workspace, /<strong className="text-\[#F1F5F9\]">AI calls:<\/strong> \{\(controllerState\.callBudget \?\? pipeline\?\.callBudget\)\?\.used \?\? 0\} \(unlimited\)/);
+
+  const callAController = controller.slice(
+    controller.indexOf('runStage1Hooks(input:'),
+    controller.indexOf('runStage1FromHook(input:'),
+  );
+  assert.match(callAController, /this\.execute\(/);
+  assert.doesNotMatch(callAController, /nativeSaveProjectPatch|saveProject/);
+});
+
+test('S1 hook rail keeps mobile swipe cards and leaves Cancel usable while running', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /snap-x snap-mandatory gap-2 overflow-x-auto/);
+  assert.match(workspace, /data-testid="v2-s1-hook-cards"/);
+  assert.match(workspace, /data-testid="v2-active-cancel" onClick=\{\(\) => controller\?\.cancel\(\)\}/);
+  assert.match(workspace, /data-testid="v2-s1-generate-hooks" disabled=\{busy \|\| isRunLocked \|\| !controller \|\| !project \|\| !byok \|\| !hooksBelongToActiveScope\}/);
+});
+
+
+test('Hook cards and draft writers are isolated while switching projects A to B', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const draft = readFileSync(new URL('./v2StandaloneDraft.ts', import.meta.url), 'utf8');
+  assert.match(workspace, /repo\.listHookBankRecords\(ownerUid\)/);
+  assert.match(workspace, /const hooksBelongToActiveScope = draftReadyScope === draftScopeId/);
+  assert.match(workspace, /if \(!controller \|\| !project \|\| draftReadyScope !== draftScopeId\) return null/);
+  assert.match(workspace, /hooksBelongToActiveScope && <section data-testid="v2-s1-hook-rail"/);
+  assert.match(workspace, /disabled=\{busy \|\| isRunLocked \|\| !byok \|\| !controller \|\| !project \|\| draftReadyScope !== draftScopeId\}/);
+  assert.match(draft, /export function getV2StandaloneDraftKey\(\{ ownerUid, projectId \}: V2StandaloneDraftScope\)/);
+  assert.match(draft, /encodeURIComponent\(ownerUid\).*encodeURIComponent\(projectId\)/);
+});
+
+
+test('Hook Bank save lock blocks duplicate taps per draft scope and releases for retry', () => {
+  const inFlight = new Set<string>();
+  const first = tryAcquireV2HookSave(inFlight, 'owner-a:project-a', 'H1');
+  assert.equal(first, 'owner-a:project-a:H1');
+  assert.equal(tryAcquireV2HookSave(inFlight, 'owner-a:project-a', 'H1'), null);
+  assert.equal(tryAcquireV2HookSave(inFlight, 'owner-a:project-a', 'H2'), 'owner-a:project-a:H2');
+  assert.equal(tryAcquireV2HookSave(inFlight, 'owner-b:project-b', 'H1'), 'owner-b:project-b:H1');
+  releaseV2HookSave(inFlight, first!);
+  assert.equal(tryAcquireV2HookSave(inFlight, 'owner-a:project-a', 'H1'), 'owner-a:project-a:H1');
+});
+
+test('Hook Bank save UI updates are fenced to the mounted owner/project scope', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const saveStart = workspace.indexOf('const saveHookToBank = async');
+  const saveEnd = workspace.indexOf('const clearPendingHooksNow = async', saveStart);
+  const save = workspace.slice(saveStart, saveEnd);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart);
+  assert.match(save, /tryAcquireV2HookSave\(inFlightHookSavesRef\.current, saveScopeId, hook\.id\)/);
+  assert.match(save, /latestOwnerUidRef\.current === saveOwnerUid/);
+  assert.match(save, /latestProjectIdRef\.current === saveProjectId/);
+  assert.match(save, /latestDraftScopeIdRef\.current === saveScopeId/);
+  assert.match(save, /if \(!isCurrentSaveScope\(\)\) return;/);
+  assert.match(save, /releaseV2HookSave\(inFlightHookSavesRef\.current, lockKey\)/);
+  assert.match(workspace, /setSavingHookSlots\(\[\]\);\s*setHookSaveErrors\(\{\}\);/);
+});
+
+test('Call A cancellation does not replace or label the existing five hooks as invalid JSON', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const callAStart = workspace.indexOf('const generateFiveHooks = async () =>');
+  const callAEnd = workspace.indexOf('const saveHookToBank = async', callAStart);
+  const callA = workspace.slice(callAStart, callAEnd);
+  assert.match(callA, /if \(generated === null\) \{\s*setHookRailError\(null\);\s*return null;/);
+  assert.match(callA, /error\.name === 'AbortError'[\s\S]*?setHookRailError\(null\)/);
+  assert.match(callA, /Existing hooks were kept/);
 });
