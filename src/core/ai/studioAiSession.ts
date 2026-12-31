@@ -10,7 +10,6 @@ export interface StudioS1S5CallBudgetState {
   used: number;
 }
 
-export const STUDIO_S1S5_CALL_LIMIT = 20;
 
 export function ensureStudioS1S5CallBudget(
   byok: { s1S5CallBudget?: StudioS1S5CallBudgetState }
