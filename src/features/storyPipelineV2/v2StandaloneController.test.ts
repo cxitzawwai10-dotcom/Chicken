@@ -126,8 +126,10 @@ describe('V2StandaloneController', () => {
       () => 'project-A',
       {
         runStage1Hooks: async (options) => new Promise<Stage1Hook[]>((_resolve, reject) => {
-          capturedSignal = options.signal;
-          capturedSignal.addEventListener('abort', () => {
+          const signal = options.signal;
+          assert.ok(signal);
+          capturedSignal = signal;
+          signal.addEventListener('abort', () => {
             const error = new Error('V2 standalone generation cancelled.');
             error.name = 'AbortError';
             reject(error);
