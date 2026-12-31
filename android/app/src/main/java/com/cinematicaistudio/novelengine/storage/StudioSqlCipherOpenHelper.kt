@@ -50,6 +50,22 @@ internal fun requireExpectedSqlCipherVersion(
 }
 
 private const val MAX_HOOK_BANK_PAYLOAD_BYTES = 64 * 1024
+private val HOOK_BANK_CANONICAL_UTC_TIMESTAMP =
+  Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$")
+
+private fun requireCanonicalHookBankUtcTimestamp(value: String, field: String) {
+  if (!HOOK_BANK_CANONICAL_UTC_TIMESTAMP.matches(value)) {
+    throw IllegalArgumentException(
+      "Hook bank $field must use canonical UTC ISO-8601 with exactly three fractional digits."
+    )
+  }
+  try {
+    Instant.parse(value)
+  } catch (error: Exception) {
+    throw IllegalArgumentException("Hook bank $field must be a valid UTC timestamp.", error)
+  }
+}
+
 
 internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObject): JSONObject {
   val uid = ownerUid.trim()
@@ -62,7 +78,7 @@ internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObjec
   val rawHookId = record.opt("hook_id")
   if (rawHookId !is String) throw IllegalArgumentException("hook_id must be a durable string ID.")
   val hookId = rawHookId.trim()
-  if (hookId.isEmpty() || hookId.length > 128 || Regex("^H[1-5]$").matches(hookId)) {
+  if (hookId.isEmpty() || hookId.length > 128 || Regex("^H[1-5]$", RegexOption.IGNORE_CASE).matches(hookId)) {
     throw IllegalArgumentException("hook_id must be durable and cannot be a transient H1-H5 slot.")
   }
 
@@ -131,12 +147,8 @@ internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObjec
   if (rawCreatedAt !is String || rawUpdatedAt !is String) {
     throw IllegalArgumentException("Hook bank created_at and updated_at must be ISO-8601 strings.")
   }
-  try {
-    Instant.parse(rawCreatedAt)
-    Instant.parse(rawUpdatedAt)
-  } catch (error: Exception) {
-    throw IllegalArgumentException("Hook bank created_at and updated_at must be ISO-8601 timestamps.", error)
-  }
+  requireCanonicalHookBankUtcTimestamp(rawCreatedAt, "created_at")
+  requireCanonicalHookBankUtcTimestamp(rawUpdatedAt, "updated_at")
 
   // Rebuild only the supported schema fields; never persist arbitrary caller-supplied JSON members.
   val clean = JSONObject()

@@ -74,8 +74,8 @@ class SqlCipherMonotonicVersionTest {
       .put("status", "saved")
       .put("source_project_id", JSONObject.NULL)
       .put("used_project_ids", JSONArray())
-      .put("created_at", "2026-12-31T10:00:00Z")
-      .put("updated_at", "2026-12-31T10:00:00Z")
+      .put("created_at", "2026-12-31T10:00:00.000Z")
+      .put("updated_at", "2026-12-31T10:00:00.000Z")
   }
 
   @Test
@@ -93,6 +93,40 @@ class SqlCipherMonotonicVersionTest {
     assertEquals("owner-A", valid.getString("owner_uid"))
     assertEquals("hook_durable_001", valid.getString("hook_id"))
     assertEquals("H1", valid.getJSONObject("hook").getString("id"))
+  }
+
+  @Test
+  fun hookBankRejectsCaseInsensitiveTransientSlotIdsAfterTrim() {
+    for (hookId in listOf("h1", " h5 ")) {
+      assertThrows(IllegalArgumentException::class.java) {
+        validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A", hookId))
+      }
+    }
+  }
+
+  @Test
+  fun hookBankRequiresCanonicalUtcTimestampsForCreatedAndUpdatedAt() {
+    val missingMilliseconds = makeHookBankRecord("owner-A")
+      .put("created_at", "2026-12-31T10:00:00Z")
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", missingMilliseconds)
+    }
+
+    val offsetTimestamp = makeHookBankRecord("owner-A")
+      .put("updated_at", "2026-12-31T11:00:00.000+01:00")
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", offsetTimestamp)
+    }
+
+    val invalidCalendarDate = makeHookBankRecord("owner-A")
+      .put("created_at", "2026-02-30T10:00:00.000Z")
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", invalidCalendarDate)
+    }
+
+    val valid = validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A"))
+    assertEquals("2026-12-31T10:00:00.000Z", valid.getString("created_at"))
+    assertEquals("2026-12-31T10:00:00.000Z", valid.getString("updated_at"))
   }
 
   @Test
