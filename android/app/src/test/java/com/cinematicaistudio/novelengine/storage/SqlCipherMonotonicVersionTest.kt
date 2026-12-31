@@ -83,6 +83,9 @@ class SqlCipherMonotonicVersionTest {
     assertThrows(SecurityException::class.java) {
       validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-B"))
     }
+    assertThrows(SecurityException::class.java) {
+      validateSqlCipherHookBankRecord("123", makeHookBankRecord("123").put("owner_uid", 123))
+    }
     assertThrows(IllegalArgumentException::class.java) {
       validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A", "H1"))
     }
@@ -101,7 +104,11 @@ class SqlCipherMonotonicVersionTest {
     }
 
     val oversized = makeHookBankRecord("owner-A")
-    oversized.put("untrusted_extra", "x".repeat(65 * 1024))
+    val usedProjectIds = JSONArray()
+    repeat(500) { index ->
+      usedProjectIds.put("PROJECT_" + index + "_" + "x".repeat(240))
+    }
+    oversized.put("used_project_ids", usedProjectIds)
     assertThrows(IllegalArgumentException::class.java) {
       validateSqlCipherHookBankRecord("owner-A", oversized)
     }
