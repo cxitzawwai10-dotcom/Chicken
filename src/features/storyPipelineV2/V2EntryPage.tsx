@@ -81,8 +81,8 @@ export function V2EntryPage({ storyBlueprint, onNavigate, onStart, onCancel, isR
         {runStatus !== 'idle' && <p className="break-words text-xs" style={{ color: STUDIO_PALETTE.textSecondary }}>Run status: {runStatus}</p>}
         {error && <p role="alert" className="break-words text-sm" style={{ color: STUDIO_PALETTE.textSecondary }}>{error}</p>}
         <section className="min-w-0 space-y-2" aria-label="V2 run telemetry">
-          <h3 className="text-xs font-semibold" style={{ color: STUDIO_PALETTE.textPrimary }}>API call budget</h3>
-          <p className="break-words text-xs" data-testid="v2-call-budget" style={{ color: STUDIO_PALETTE.textSecondary }}>{callBudget ? `${callBudget.used}/${callBudget.limit} used · ${callBudget.remaining} remaining` : 'No persisted run budget yet.'}</p>
+          <h3 className="text-xs font-semibold" style={{ color: STUDIO_PALETTE.textPrimary }}>AI call count</h3>
+          <p className="break-words text-xs" data-testid="v2-call-budget" style={{ color: STUDIO_PALETTE.textSecondary }}>`AI calls: ${callBudget?.used ?? 0} (unlimited)`</p>
           {keyRotations.length > 0 && <ul className="min-w-0 space-y-1 text-xs" aria-label="Key rotations">{keyRotations.map((rotation, index) => {
             const safeLabel = (value: string) => /^Key \d+$/.test(value) ? value : 'Key slot';
             return <li key={`${rotation.timestamp}-${index}`} className="break-words">{safeLabel(rotation.fromLabel)} → {safeLabel(rotation.toLabel)} · {rotation.reason}</li>;
