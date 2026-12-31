@@ -378,6 +378,7 @@ export function finishV2StandaloneDraftAfterRun(
   currentFields: V2StandaloneDraftFields,
   submittedWatermark: V2StandaloneDraftWatermark,
   updatedWatermark: V2StandaloneDraftWatermark,
+  preserveDraftOnNoChange = false,
 ): 'cleared' | 'rebased' | 'preserved' | 'corrupt' | 'unavailable' {
   if (!scope.ownerUid || !scope.projectId) return 'preserved';
   if (!storage) return 'unavailable';
@@ -390,7 +391,7 @@ export function finishV2StandaloneDraftAfterRun(
         !sameV2StandaloneDraftFields(latest.fields, submittedFields)) {
       return 'preserved';
     }
-    if (sameV2StandaloneDraftFields(submittedFields, currentFields)) {
+    if (sameV2StandaloneDraftFields(submittedFields, currentFields) && !preserveDraftOnNoChange) {
       storage.removeItem(key);
       return 'cleared';
     }
