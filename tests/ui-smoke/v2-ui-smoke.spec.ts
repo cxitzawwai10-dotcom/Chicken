@@ -127,7 +127,7 @@ async function assertAllStageTabs(page: Page, gate1Approved: boolean): Promise<v
   await expect(menu.getByRole('button', { name: 'Copy S1' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Copy S2' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Copy chapters' })).toBeVisible();
-  await expect(menu.getByTestId('standalone-call-budget')).toBeVisible();
+  await expect(menu.getByTestId('standalone-call-budget')).toHaveText('AI calls: 0 (unlimited)');
   await page.getByRole('button', { name: 'Close more menu' }).click();
 }
 
@@ -626,7 +626,7 @@ test('Full App shell — Simple Mode utilities remain reachable; Developer Mode 
   await page.getByTestId('workflow-nav-v2_studio').click();
   await page.getByTestId('v2-more-menu-toggle').click();
   await expect(page.getByRole('button', { name: 'Reload checkpoint' })).toBeVisible();
-  await expect(page.getByText('AI budget:')).toBeVisible();
+  await expect(page.getByText('AI calls:')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Legacy Blueprint' })).toBeVisible();
   await assertAppShellScreen(page, diagnostics, 'app-shell-v2-studio-developer.png');
   await page.getByRole('button', { name: 'Close more menu' }).click();
