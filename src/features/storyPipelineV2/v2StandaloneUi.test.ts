@@ -237,3 +237,63 @@ test('Resume banner remains conditional on validated resume state and calls the 
   assert.match(workspace, /controller\.resumeChapters\(\)/);
   assert.match(workspace, /disabled=\{!gate2 \|\| busy \|\| isRunLocked \|\| !byok\}/);
 });
+
+
+test('S1 Option B wires owner-scoped hook staging, selective save, and guarded Call A/B actions', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const controller = readFileSync(new URL('./v2StandaloneController.ts', import.meta.url), 'utf8');
+  const draft = readFileSync(new URL('./v2StandaloneDraft.ts', import.meta.url), 'utf8');
+
+  assert.match(workspace, /pendingHooks, selectedHookId, hookIdBySlot/);
+  assert.match(workspace, /setPendingHooks\(initialFields\.pendingHooks \?\? \[\]\)/);
+  assert.match(workspace, /pendingHooks, selectedHookId, hookIdBySlot\]\);/);
+  assert.match(workspace, /writeV2StandaloneDraft\(storage, scope, watermark, initialFields, watermark\)/);
+  assert.match(workspace, /const syncFlushDraftFields =/);
+  assert.match(workspace, /controller\.runStage1Hooks\(\{ targetChapters, userHint \}\)/);
+  assert.match(workspace, /validateStage1HooksJson\(JSON\.stringify\(generated\)\)/);
+
+  const callAStart = workspace.indexOf('const generateFiveHooks = async () =>');
+  const callAEnd = workspace.indexOf('const saveHookToBank = async', callAStart);
+  const callA = workspace.slice(callAStart, callAEnd);
+  assert.ok(callAStart >= 0 && callAEnd > callAStart);
+  assert.ok(callA.indexOf('validateStage1HooksJson') < callA.indexOf('setPendingHooks(hooks)'));
+  assert.match(callA, /syncFlushDraftFields\(nextFields\)/);
+  assert.doesNotMatch(callA, /finishDraftForSuccessfulRun/);
+  assert.match(callA, /Existing hooks were kept/);
+
+  assert.match(workspace, /repo\.saveHookBankRecord\(ownerUid, record\)/);
+  assert.match(workspace, /repo\.getHookBankRecord\(ownerUid, durableId\)/);
+  assert.match(workspace, /'Save failed\. This hook remains unsaved; retry to save it\.'/);
+  assert.match(workspace, /'★ Saved' : '☆ Save'/);
+  assert.match(workspace, /data-testid=\{'v2-s1-save-hook-' \+ hook\.id\}/);
+
+  assert.match(workspace, /controller\.runStage1FromHook\(\{/);
+  assert.match(workspace, /selectedHook: selectedPendingHook,/);
+  assert.match(workspace, /targetChapters,/);
+  assert.match(workspace, /finishDraftForSuccessfulRun\([\s\S]*?true,/);
+  assert.match(draft, /preserveDraftOnNoChange = false/);
+
+  assert.match(workspace, /Unsaved hooks will be lost; saved hooks stay safe\./);
+  assert.match(workspace, /const clearPendingHooksNow = async/);
+  assert.match(workspace, /const approveGate1AndClearStaging = async/);
+  assert.match(workspace, /pendingHooks: \[\],\s*selectedHookId: null,\s*hookIdBySlot: \{\}/);
+  assert.doesNotMatch(workspace, /deleteHookBankRecord/);
+  assert.match(workspace, /Saved hooks \(5\) - open/);
+  assert.match(workspace, /!controller \|\| !project \|\| !byok/);
+  assert.match(workspace, /<strong className="text-\[#F1F5F9\]">AI calls:<\/strong> \{\(controllerState\.callBudget \?\? pipeline\?\.callBudget\)\?\.used \?\? 0\} \(unlimited\)/);
+
+  const callAController = controller.slice(
+    controller.indexOf('runStage1Hooks(input:'),
+    controller.indexOf('runStage1FromHook(input:'),
+  );
+  assert.match(callAController, /this\.execute\(/);
+  assert.doesNotMatch(callAController, /nativeSaveProjectPatch|saveProject/);
+});
+
+test('S1 hook rail keeps mobile swipe cards and leaves Cancel usable while running', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  assert.match(workspace, /snap-x snap-mandatory gap-2 overflow-x-auto/);
+  assert.match(workspace, /data-testid="v2-s1-hook-cards"/);
+  assert.match(workspace, /data-testid="v2-active-cancel" onClick=\{\(\) => controller\?\.cancel\(\)\}/);
+  assert.match(workspace, /disabled=\{busy \|\| isRunLocked \|\| !controller \|\| !project \|\| !byok\}/);
+});
