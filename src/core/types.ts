@@ -1984,8 +1984,8 @@ export interface V2PipelineRecord {
   /** Shared S1-S5 provider dispatch budget snapshot. */
   callBudget?: {
     used: number;
-    limit: number;
-    remaining: number;
+    limit?: number;
+    remaining?: number;
   };
   checkpoint: V2PipelineCheckpoint;
   updated_at: string;
