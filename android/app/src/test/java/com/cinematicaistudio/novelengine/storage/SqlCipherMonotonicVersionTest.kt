@@ -3,6 +3,8 @@ package com.cinematicaistudio.novelengine.storage
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 class SqlCipherMonotonicVersionTest {
@@ -55,6 +57,54 @@ class SqlCipherMonotonicVersionTest {
     }
     requireSqlCipherProjectOwner("project-1", "owner-A", "owner-A")
     requireSqlCipherProjectOwner("project-1", "owner-A", null)
+  }
+
+  private fun makeHookBankRecord(ownerUid: String, hookId: String = "hook_durable_001"): JSONObject {
+    val hook = JSONObject()
+      .put("id", "H1")
+      .put("title", "The Rain Archive")
+      .put("genre", "Mystery")
+      .put("location", "Mandalay")
+      .put("protagonist_name", "Mya")
+      .put("hook", "Mya must cross the flooded market before the evidence disappears.")
+    return JSONObject()
+      .put("owner_uid", ownerUid)
+      .put("hook_id", hookId)
+      .put("hook", hook)
+      .put("status", "saved")
+      .put("source_project_id", JSONObject.NULL)
+      .put("used_project_ids", JSONArray())
+      .put("created_at", "2026-12-31T10:00:00Z")
+      .put("updated_at", "2026-12-31T10:00:00Z")
+  }
+
+  @Test
+  fun hookBankRejectsForeignOwnersAndTransientSlotIds() {
+    assertThrows(SecurityException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-B"))
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A", "H1"))
+    }
+    val valid = validateSqlCipherHookBankRecord("owner-A", makeHookBankRecord("owner-A"))
+    assertEquals("owner-A", valid.getString("owner_uid"))
+    assertEquals("hook_durable_001", valid.getString("hook_id"))
+    assertEquals("H1", valid.getJSONObject("hook").getString("id"))
+  }
+
+  @Test
+  fun hookBankRejectsMalformedPayloadAndOversizedJson() {
+    val malformed = makeHookBankRecord("owner-A")
+    malformed.put("updated_at", "not-an-instant")
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", malformed)
+    }
+
+    val oversized = makeHookBankRecord("owner-A")
+    oversized.put("untrusted_extra", "x".repeat(65 * 1024))
+    assertThrows(IllegalArgumentException::class.java) {
+      validateSqlCipherHookBankRecord("owner-A", oversized)
+    }
   }
 
   @Test
