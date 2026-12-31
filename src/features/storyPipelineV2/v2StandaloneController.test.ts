@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { NovelProject } from '../../core/types';
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import type { StorageRepository } from '../../core/storage/StorageRepository';
+import type { Stage1Hook } from '../../core/stage1IdeaEngine';
 import { V2StandaloneController, createV2StudioRunMutex, getNextChapterToRun, getV2StandaloneResumeState } from './v2StandaloneController';
 import { normalizeOptionalHint } from './v2StandaloneRunner';
 import type { V2StandaloneRunnerDependencies } from './v2StandaloneRunner';
@@ -36,6 +37,120 @@ const makeController = (
 };
 
 describe('V2StandaloneController', () => {
+
+  it('runs Call A under the controller lock and emits only the ephemeral { used } budget', async () => {
+    const mutex = createV2StudioRunMutex();
+    const byok = { s1S5CallBudget: { used: 4 } } as StudioByokContext;
+    const selectedHooks: Stage1Hook[] = [{
+      id: 'H1', title: 'Hook 1', genre: 'Mystery', location: 'Market',
+      protagonist_name: 'Aye Thiri', hook: 'Aye Thiri finds a hidden signal.',
+    }];
+    const lockEvents: boolean[] = [];
+    let capturedInput: unknown;
+    let capturedSignal: AbortSignal | undefined;
+    let projectUpdates = 0;
+    const controller = new V2StandaloneController({
+      ownerUid: 'owner',
+      projectId: 'project-A',
+      repo: { getProject: async () => makeProject() } as unknown as StorageRepository,
+      byok,
+      getByok: () => byok,
+      getActiveProjectId: () => 'project-A',
+      onProjectUpdated: () => { projectUpdates += 1; },
+      onRunningChange: (running) => {
+        lockEvents.push(running);
+        if (running) return mutex.tryAcquire();
+        mutex.release();
+        return true;
+      },
+      operations: {
+        runStage1Hooks: async (options, input) => {
+          capturedSignal = options.signal;
+          capturedInput = input;
+          byok.s1S5CallBudget = { used: 5 };
+          return selectedHooks;
+        },
+      },
+    });
+    const input = { targetChapters: 5, userHint: 'A quiet mystery' };
+    const result = await controller.runStage1Hooks(input);
+    assert.deepEqual(capturedInput, input);
+    assert.ok(capturedSignal instanceof AbortSignal);
+    assert.equal(capturedSignal.aborted, false);
+    assert.deepEqual(result, selectedHooks);
+    assert.deepEqual(controller.getState().callBudget, { used: 5 });
+    assert.equal(projectUpdates, 0, 'Call A must not invoke the project update callback');
+    assert.deepEqual(lockEvents, [true, false]);
+    assert.equal(mutex.isLocked(), false);
+  });
+
+  it('passes Call B targetChapters and selected hook unchanged through the controller', async () => {
+    const selectedHook: Stage1Hook = {
+      id: 'H1', title: 'The Quiet Bell', genre: 'Mystery', location: 'Old Market',
+      protagonist_name: 'Aye Thiri', hook: 'Aye Thiri discovers a warning bell.',
+    };
+    let capturedInput: unknown;
+    const controller = makeController(() => 'project-A', {
+      runStage1FromHook: async (_options, input) => {
+        capturedInput = input;
+        return makeProject();
+      },
+    });
+    await controller.runStage1FromHook({ selectedHook, targetChapters: 5 });
+    assert.deepEqual(capturedInput, { selectedHook, targetChapters: 5 });
+  });
+
+  it('propagates Call A validation errors and aborts while releasing the busy lock', async () => {
+    const failureMutex = createV2StudioRunMutex();
+    const failed = makeController(
+      () => 'project-A',
+      { runStage1Hooks: async () => { throw new Error('Stage 1 Call A must return exactly five hook objects.'); } },
+      undefined,
+      undefined,
+      (running) => {
+        if (running) return failureMutex.tryAcquire();
+        failureMutex.release();
+        return true;
+      },
+    );
+    await assert.rejects(
+      failed.runStage1Hooks({ targetChapters: 5 }),
+      /exactly five hook objects/,
+    );
+    assert.equal(failed.getState().running, false);
+    assert.equal(failureMutex.isLocked(), false);
+
+    const abortMutex = createV2StudioRunMutex();
+    let capturedSignal: AbortSignal | undefined;
+    const aborted = makeController(
+      () => 'project-A',
+      {
+        runStage1Hooks: async (options) => new Promise<Stage1Hook[]>((_resolve, reject) => {
+          capturedSignal = options.signal;
+          capturedSignal.addEventListener('abort', () => {
+            const error = new Error('V2 standalone generation cancelled.');
+            error.name = 'AbortError';
+            reject(error);
+          });
+        }),
+      },
+      undefined,
+      undefined,
+      (running) => {
+        if (running) return abortMutex.tryAcquire();
+        abortMutex.release();
+        return true;
+      },
+    );
+    const pending = aborted.runStage1Hooks({ targetChapters: 5 });
+    assert.equal(abortMutex.isLocked(), true);
+    aborted.cancel();
+    assert.equal(capturedSignal?.aborted, true);
+    assert.equal(abortMutex.isLocked(), false);
+    await assert.rejects(pending, { name: 'AbortError' });
+    assert.equal(aborted.getState().running, false);
+  });
+
   it('routes manual and AI S1 inputs through the standalone Stage 1 runner', async () => {
     const calls: unknown[] = [];
     const controller = makeController(() => 'project-A', {
