@@ -1398,6 +1398,7 @@ test('Hook Bank v3 upgrade ensures by_owner index on an already-present hook_ban
   }], 2);
 
   const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+  await repo.listHookBankRecords('uid_existing');
   assert.deepEqual(inspectStoreSchema(dbName, 'hook_bank'), {
     keyPath: ['owner_uid', 'hook_id'],
     indexes: { by_owner: 'owner_uid' },
