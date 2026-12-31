@@ -1,19 +1,22 @@
 ## Unlimited S1-S5 calls — PR #315 OPEN + DRAFT
 
-- Branch: `feat/unlimited-s1s5-calls`; initial base `eb9d4a4e1f0b22d46fb6533cd88dbe98ea379dc7`; synchronized with latest `main` `03f7fe2b33fa5392dd54a7e1226cb6c353ef099e`.
-- Initial source implementation HEAD: `b91eacff933b7075b9537cacf544c108cad2102f`; follow-up safety/UI fixes completed at source HEAD `ff02c6f1b7b5455516b7ce4baa36dcb5e1d2c3bb`.
+- Branch: `feat/unlimited-s1s5-calls`; initial implementation base `eb9d4a4e1f0b22d46fb6533cd88dbe98ea379dc7`.
+- Latest main sync commit: `f4bdff8f8b03703707ed39daca62794b90c47b49`; first parent was branch HEAD `831767e261a3d02461ad14441a00c4fceffd144a`, second parent was main `03f7fe2b33fa5392dd54a7e1226cb6c353ef099e`.
 - Removes the S1-S5 20-call hard rejection from structured JSON and raw BYOK paths; retains both synchronous `used += 1` increments and invalid-counter guards.
-- Persists/telemeters `{ used }`; `limit` and `remaining` are optional for backward compatibility. Regression coverage includes 25+ raw/structured calls and reopening legacy `{ used: 5, limit: 20, remaining: 15 }` at 6, including stale-session counter reconciliation.
-- Updates V2 standalone and Blueprint UI, mock UI smoke assertions, and the FreeModel E2E artifact label. The independent FreeModel E2E dispatch cap remains unchanged.
-- Safety unchanged: retryTransientErrors=false, singleAttempt/failFast/failover policy, BYOK/auth/canon integrity, cancellation, and running-state locks.
-- **Verified on source HEAD `ff02c6f`:** CI #2504 verify **SUCCESS** — `bun run lint`, `bun run test` (**850/850 passed, 0 failed**), zero-token V2 orchestrator smoke PASS, and `bun run build` PASS. App + V2 UI Smoke #152 **SUCCESS — 16/16 passed at 360x800**. PR Safety Guards #1041 SUCCESS.
-- CI #2505 Android debug/release APK builds and JVM unit tests: **SUCCESS**.
-- No live AI calls, workflow_dispatch, merge, or edits to `feat/dark-v2-studio-ui`.
-- PR #315: https://github.com/cxitzawwai10-dotcom/Chicken/pull/315 — OPEN + DRAFT.
-- Main sync preserves the latest `PROGRESS.md` and `PROJECT_STATUS.md`; the seven intervening main commits changed no application source files.
-- **Next:** Verify PR checks on the main-synchronized HEAD; keep PR OPEN + DRAFT. Do not mark ready or merge.
+- Persists/telemeters only `{ used }`; `limit` and `remaining` are optional for backward compatibility. Regression tests cover 25+ structured/raw calls and legacy `{ used: 5, limit: 20, remaining: 15 }` reopening at 6.
+- Updates standalone and Blueprint V2 call-count UI, mock UI smoke assertions, and FreeModel E2E artifact label. The separate FreeModel E2E call cap remains unchanged.
+- Safety preserved: `retryTransientErrors: false`, single-attempt/failFast/failover policy, BYOK/auth/canon integrity guards, AbortSignal cancellation, and busy-run locks.
+- **CI #2506 on synced HEAD:** `bun run lint` SUCCESS; `bun run test` **850/850 passed, 0 failed**; zero-token V2 orchestrator smoke PASS (`aiCalls=0`); `bun run build` PASS.
+- **App + V2 UI Smoke #154:** SUCCESS — **16/16 passed** at 360x800.
+- **PR Safety Guards #1043:** SUCCESS.
+- **Android CI #2506:** `./gradlew --no-daemon assembleDebug assembleRelease testDebugUnitTest` — **BUILD SUCCESSFUL in 1m 58s**; debug/release APKs and JVM test task completed successfully.
+- No live AI/provider generation, no AI tokens, no `workflow_dispatch`, no merge, and no edits to `feat/dark-v2-studio-ui`.
+- After the branch sync, Zero-Quota Auto Status produced one status-only `PROJECT_STATUS.md` update on main (`c53cefad2374a83b9b26dfecb036760e77f874be)); no application source files were added to this PR by that bot update.
+- PR #315: https://github.com/cxitzawwai10-dotcom/Chicken/pull/315 — **OPEN + DRAFT**.
+- **Next:** Review PR #315; keep it OPEN + DRAFT. Do not mark ready or merge.
 
 ---
+
 # V2-only Simple UI — PR #306
 
 ## V2 standalone reset confirmations and duplicate-run guard — PR #307 OPEN + DRAFT
