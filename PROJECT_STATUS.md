@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-31T10:52:45.387Z
-- **Current main commit:** [da744d0f9bc9](https://github.com/cxitzawwai10-dotcom/Chicken/commit/da744d0f9bc95de27aeb240b80384e5f37da206e)
+- **Last updated (UTC):** 2026-12-31T11:02:13.883Z
+- **Current main commit:** [0fdbc0bc7e0f](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0fdbc0bc7e0fc95e938db4755ed025aea31cb91c)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#315](https://github.com/cxitzawwai10-dotcom/Chicken/pull/315) | feat(ai): remove S1-S5 call cap; retain usage tracking |
 | [#314](https://github.com/cxitzawwai10-dotcom/Chicken/pull/314) | chore(ci): harden P2 auto-merge and Telegram reporting |
 | [#312](https://github.com/cxitzawwai10-dotcom/Chicken/pull/312) | Draft: chore(ci): workflow cleanup P1 |
 | [#311](https://github.com/cxitzawwai10-dotcom/Chicken/pull/311) | feat(ui): add Dark V2 Studio workspace |
 | [#309](https://github.com/cxitzawwai10-dotcom/Chicken/pull/309) | feat(v2): resume Stage 5 from validated scene checkpoints |
-| [#308](https://github.com/cxitzawwai10-dotcom/Chicken/pull/308) | feat(v2): scoped local drafts and explicit chapter resume |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#315](https://github.com/cxitzawwai10-dotcom/Chicken/pull/315) | feat(ai): remove S1-S5 call cap; retain usage tracking | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52951027375) |
 | [#310](https://github.com/cxitzawwai10-dotcom/Chicken/pull/310) | CI: Record paced V2 UI walkthrough video | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52422191606) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
