@@ -9,8 +9,109 @@ import type {
   SceneRecord,
   ShotRecord,
 } from '../types';
+import type { Stage1Hook } from '../stage1IdeaEngine';
 
 export type StorageBackendKind = 'indexeddb' | 'sqlite_cipher';
+
+export type HookBankStatus = 'saved' | 'used' | 'archived';
+
+export interface HookBankRecord {
+  owner_uid: string;
+  /** Durable record identity; deliberately distinct from the transient H1-H5 source slot. */
+  hook_id: string;
+  hook: Stage1Hook;
+  status: HookBankStatus;
+  source_project_id: string | null;
+  used_project_ids: string[];
+  target_chapters?: number;
+  user_hint?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+const HOOK_BANK_STATUSES = new Set<HookBankStatus>(['saved', 'used', 'archived']);
+const HOOK_BANK_HOOK_FIELDS = ['id', 'title', 'genre', 'location', 'protagonist_name', 'hook'] as const;
+
+function requireHookBankIsoTimestamp(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value) || !Number.isFinite(Date.parse(value))) {
+    throw new Error('Hook bank ' + field + ' must be an ISO-8601 timestamp.');
+  }
+  return value;
+}
+
+/** Validate and canonicalize one hook-bank record at every JS repository boundary. */
+export function validateHookBankRecord(ownerUid: string, input: HookBankRecord): HookBankRecord {
+  const uid = ownerUid?.trim();
+  if (!uid) throw new Error('owner_uid is required for hook bank operations.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('Hook bank record must be an object.');
+  }
+  if (input.owner_uid !== uid) {
+    throw new Error('Hook bank record owner_uid does not match the active owner.');
+  }
+  const hookId = typeof input.hook_id === 'string' ? input.hook_id.trim() : '';
+  if (!hookId || hookId.length > 128 || /^H[1-5]$/.test(hookId)) {
+    throw new Error('hook_id must be a durable ID and cannot be a transient H1-H5 slot.');
+  }
+  if (!input.hook || typeof input.hook !== 'object' || Array.isArray(input.hook)) {
+    throw new Error('Hook bank hook payload is required.');
+  }
+  const hook = {} as Record<(typeof HOOK_BANK_HOOK_FIELDS)[number], string>;
+  for (const field of HOOK_BANK_HOOK_FIELDS) {
+    const value = input.hook[field];
+    if (typeof value !== 'string' || !value.trim() || value.trim().length > 4096) {
+      throw new Error('Hook bank hook.' + field + ' must be a non-empty string of at most 4096 characters.');
+    }
+    hook[field] = value.trim();
+  }
+  if (!HOOK_BANK_STATUSES.has(input.status)) {
+    throw new Error('Hook bank status must be saved, used, or archived.');
+  }
+  let sourceProjectId: string | null;
+  if (input.source_project_id === null) {
+    sourceProjectId = null;
+  } else if (typeof input.source_project_id === 'string' && input.source_project_id.trim() && input.source_project_id.trim().length <= 256) {
+    sourceProjectId = input.source_project_id.trim();
+  } else {
+    throw new Error('source_project_id must be a non-empty project ID or null.');
+  }
+  if (!Array.isArray(input.used_project_ids) || input.used_project_ids.length > 500) {
+    throw new Error('used_project_ids must be an array containing at most 500 project IDs.');
+  }
+  const usedProjectIds = input.used_project_ids.map((value) => {
+    if (typeof value !== 'string' || !value.trim() || value.trim().length > 256) {
+      throw new Error('used_project_ids entries must be non-empty project IDs of at most 256 characters.');
+    }
+    return value.trim();
+  });
+  if (new Set(usedProjectIds).size !== usedProjectIds.length) {
+    throw new Error('used_project_ids cannot contain duplicate project IDs.');
+  }
+  if (input.target_chapters !== undefined &&
+      (!Number.isInteger(input.target_chapters) || input.target_chapters < 1 || input.target_chapters > 1000)) {
+    throw new Error('target_chapters must be an integer between 1 and 1000.');
+  }
+  if (input.user_hint !== undefined &&
+      (typeof input.user_hint !== 'string' || input.user_hint.length > 8192)) {
+    throw new Error('user_hint must be a string of at most 8192 characters.');
+  }
+  const record: HookBankRecord = {
+    owner_uid: uid,
+    hook_id: hookId,
+    hook,
+    status: input.status,
+    source_project_id: sourceProjectId,
+    used_project_ids: usedProjectIds,
+    ...(input.target_chapters === undefined ? {} : { target_chapters: input.target_chapters }),
+    ...(input.user_hint === undefined ? {} : { user_hint: input.user_hint }),
+    created_at: requireHookBankIsoTimestamp(input.created_at, 'created_at'),
+    updated_at: requireHookBankIsoTimestamp(input.updated_at, 'updated_at'),
+  };
+  if (new TextEncoder().encode(JSON.stringify(record)).byteLength > 64 * 1024) {
+    throw new Error('Hook bank record exceeds the 64 KiB payload limit.');
+  }
+  return record;
+}
 
 /**
  * Optimistic concurrency contract for project writes.
@@ -167,6 +268,12 @@ export interface StorageRepository {
   // Revision, rollback, and approved novel snapshots
   saveRevisionSnapshot(record: RevisionSnapshotRecord): Promise<RevisionSnapshotRecord>;
   listRevisionSnapshots(ownerUid: string, projectId: string): Promise<RevisionSnapshotRecord[]>;
+
+  // Durable owner-level Hook Bank (never cascades with project deletion)
+  saveHookBankRecord(ownerUid: string, record: HookBankRecord): Promise<HookBankRecord>;
+  getHookBankRecord(ownerUid: string, hookId: string): Promise<HookBankRecord | null>;
+  listHookBankRecords(ownerUid: string): Promise<HookBankRecord[]>;
+  deleteHookBankRecord(ownerUid: string, hookId: string): Promise<void>;
 
   // Owner-isolated Animation References
   getAnimationReferenceLibrary(ownerUid: string): Promise<AnimationReferenceLibraryState | null>;
