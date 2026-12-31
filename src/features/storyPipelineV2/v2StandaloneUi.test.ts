@@ -310,5 +310,5 @@ test('Hook cards and draft writers are isolated while switching projects A to B'
   assert.match(workspace, /hooksBelongToActiveScope && <section data-testid="v2-s1-hook-rail"/);
   assert.match(workspace, /disabled=\{busy \|\| isRunLocked \|\| !byok \|\| !controller \|\| !project \|\| draftReadyScope !== draftScopeId\}/);
   assert.match(draft, /export function getV2StandaloneDraftKey\(\{ ownerUid, projectId \}: V2StandaloneDraftScope\)/);
-  assert.match(draft, /scope\.ownerUid[\s\S]*scope\.projectId/);
+  assert.match(draft, /encodeURIComponent\(ownerUid\).*encodeURIComponent\(projectId\)/);
 });
