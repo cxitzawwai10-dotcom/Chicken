@@ -9,7 +9,7 @@ import {
 } from '../../core/ai/DirectAiClient';
 import type { ClientGenerationExecutionContext, ModelDefinition } from '../../core/ai/types';
 import { resolveProviderModel } from '../../core/ai/models';
-import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
+import { ensureStudioS1S5CallBudget } from '../../core/ai/studioAiSession';
 import type { PublicApiKeyMetadata } from '../../core/apiManager';
 import { AiClientError } from '../../core/ai/errors';
 import { buildV2BurmesePromptInstructions, naturalizeV2DialogueLine } from './v2ProductionInfra';
@@ -161,17 +161,8 @@ export function createV1ByokGenerateRaw(
               message: 'S1-S5 shared call-budget state is invalid; refusing network dispatch.',
             });
           }
-          if (callBudget.used >= STUDIO_S1S5_CALL_LIMIT) {
-            throw new AiClientError({
-              code: 'INVALID_REQUEST',
-              // This is a local policy rejection, not a provider HTTP 429.
-              statusCode: 400,
-              provider: byok.providerId,
-              message: `S1-S5 shared call cap reached (${STUDIO_S1S5_CALL_LIMIT}/${STUDIO_S1S5_CALL_LIMIT}); call blocked before network dispatch.`,
-            });
-          }
           // Increment synchronously immediately before dispatch so all stage callbacks
-          // sharing this context consume one common 20-call allowance.
+          // sharing this context consume the same cumulative call counter.
           callBudget.used += 1;
         }
         return client.generate(request, context, runtime);
