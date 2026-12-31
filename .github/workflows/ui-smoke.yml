@@ -137,6 +137,43 @@ jobs:
 
           bunx playwright test tests/ui-smoke/v2-ui-smoke.spec.ts --browser=chromium --workers=1 --reporter=line
 
+      - name: Record paced V2 UI walkthrough (mock only)
+        shell: bash
+        env:
+          UI_SMOKE_RECORD_VIDEO: 'true'
+        run: |
+          set -euo pipefail
+          bunx vite --config tests/ui-smoke/vite.ui-smoke.config.ts --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/ui-walkthrough-vite.log" 2>&1 &
+          vite_pid=$!
+          trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
+
+          ready=false
+          for _ in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:4173/tests/ui-smoke/harness.html >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/ui-walkthrough-vite.log"
+            echo "Vite UI walkthrough server did not start." >&2
+            exit 1
+          fi
+
+          bunx playwright test tests/ui-smoke/v2-ui-walkthrough.spec.ts --browser=chromium --workers=1 --reporter=line --timeout=180000 --output=test-results/v2-ui-walkthrough
+
+      - name: Upload V2 UI walkthrough video and key PNG screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-ui-walkthrough-video
+          path: |
+            test-results/v2-ui-walkthrough/**/*.webm
+            test-results/v2-ui-walkthrough/*.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload key-state 360x800 PNG screenshots
         if: always()
         uses: actions/upload-artifact@v4
