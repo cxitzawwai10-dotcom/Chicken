@@ -327,7 +327,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     setDraftStatus(result === 'cleared' ? 'none' : result === 'rebased' ? 'saved' : result === 'preserved' ? 'stale' : result === 'corrupt' ? 'corrupt' : 'unavailable');
   };
   const runStage1WithDraft = async (input: { idea?: Stage1Idea; targetChapters?: number; userHint?: string }) => {
-    if (!controller) return null;
+    if (!controller || !project || draftReadyScope !== draftScopeId) return null;
     const submittedFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
     const submittedWatermark = { ...draftBaseWatermarkRef.current };
     const eligible = draftStatus !== 'stale' && sameV2StandaloneDraftWatermark(submittedWatermark, projectWatermarkRef.current);
@@ -339,7 +339,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     return updated;
   };
   const runStage2WithDraft = async (input: { targetChapters: number; visualStyleId: Stage2VisualStyleId; protagonist_name?: string; ending_hint?: string }) => {
-    if (!controller) return null;
+    if (!controller || !project || draftReadyScope !== draftScopeId) return null;
     const submittedFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
     const submittedWatermark = { ...draftBaseWatermarkRef.current };
     const eligible = draftStatus !== 'stale' && sameV2StandaloneDraftWatermark(submittedWatermark, projectWatermarkRef.current);
@@ -552,7 +552,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   };
 
   const approveGate1AndClearStaging = async () => {
-    if (!controller || !project) return null;
+    if (!controller || !project || !hooksBelongToActiveScope) return null;
     const submittedFields = cloneV2StandaloneDraftFields(draftFieldsRef.current);
     const submittedWatermark = { ...draftBaseWatermarkRef.current };
     const eligible = draftStatus !== 'stale' &&
@@ -776,8 +776,8 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                 <textarea aria-label="Optional AI S1 hint" value={userHint} disabled={busy || isRunLocked} onChange={(event) => setUserHint(event.target.value)} rows={2} className="w-full rounded-xl border border-[#475569] bg-[#0B1020] px-3 py-2 text-sm text-[#F1F5F9]" />
               </label>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <button type="button" className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 py-2 text-sm font-semibold text-[#0B1020] disabled:opacity-50" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S1 · Generate Idea', 'Confirm S1 reset', 'S1 ကို ပြန်ဖန်တီးပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => runStage1WithDraft({ targetChapters, userHint }))}>AI နဲ့ စိတ်ကူးဖန်တီးမယ်</button>
-                <button type="button" className="min-h-[44px] flex-1 rounded-xl border border-[#475569] bg-[#1E293B] px-3 py-2 text-sm text-[#F1F5F9] disabled:opacity-50" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && requestConfirmation('Running S1 · Manual save', 'Confirm S1 reset', 'S1 ကို ကိုယ်တိုင်သိမ်းပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => runStage1WithDraft({ idea, targetChapters }))}>{developerMode ? 'Save Manual Idea · 0 AI Calls' : 'ကိုယ်တိုင်သိမ်းမယ်'}</button>
+                <button type="button" className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 py-2 text-sm font-semibold text-[#0B1020] disabled:opacity-50" disabled={busy || isRunLocked || !byok || !controller || !project || draftReadyScope !== draftScopeId} onClick={() => controller && requestConfirmation('Running S1 · Generate Idea', 'Confirm S1 reset', 'S1 ကို ပြန်ဖန်တီးပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => runStage1WithDraft({ targetChapters, userHint }))}>AI နဲ့ စိတ်ကူးဖန်တီးမယ်</button>
+                <button type="button" className="min-h-[44px] flex-1 rounded-xl border border-[#475569] bg-[#1E293B] px-3 py-2 text-sm text-[#F1F5F9] disabled:opacity-50" disabled={busy || isRunLocked || !controller || !project || draftReadyScope !== draftScopeId || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && requestConfirmation('Running S1 · Manual save', 'Confirm S1 reset', 'S1 ကို ကိုယ်တိုင်သိမ်းပါက အောက်ပါအချက်များ reset ဖြစ်ပါမည်။', s1ResetItems, () => runStage1WithDraft({ idea, targetChapters }))}>{developerMode ? 'Save Manual Idea · 0 AI Calls' : 'ကိုယ်တိုင်သိမ်းမယ်'}</button>
               </div>
             </div>
 
@@ -844,13 +844,13 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               <div data-testid="v2-gate1-approved-footer" className="flex flex-col gap-2 rounded-2xl border border-[#10B981]/40 bg-[#10B981]/10 p-3 sm:flex-row sm:items-center">
                 <p role="status" className="flex-1 text-sm font-semibold text-[#10B981]">Gate 1 အတည်ပြုပြီးပါပြီ</p>
                 <button type="button" className="min-h-[44px] rounded-xl bg-[#10B981] px-4 text-sm font-semibold text-[#0B1020]" onClick={() => changeTab('s2')}>S2 ဆက်မယ်</button>
-                <button type="button" className="min-h-[44px] rounded-xl border border-[#F59E0B]/60 px-4 text-sm text-[#F59E0B]" disabled={busy || isRunLocked || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && requestConfirmation('Running S1 · Reset', 'Confirm S1 reset', 'S1 ကို ပြန်သိမ်းပါက Gate 1၊ S2 နှင့် အခန်းများ reset ဖြစ်ပါမည်။', s1ResetItems, () => runStage1WithDraft({ idea, targetChapters }))}>{developerMode ? 'Reset' : 'ပြန်စမယ်'}</button>
+                <button type="button" className="min-h-[44px] rounded-xl border border-[#F59E0B]/60 px-4 text-sm text-[#F59E0B]" disabled={busy || isRunLocked || !controller || !project || draftReadyScope !== draftScopeId || fields.some(({ key }) => !idea[key].trim())} onClick={() => controller && requestConfirmation('Running S1 · Reset', 'Confirm S1 reset', 'S1 ကို ပြန်သိမ်းပါက Gate 1၊ S2 နှင့် အခန်းများ reset ဖြစ်ပါမည်။', s1ResetItems, () => runStage1WithDraft({ idea, targetChapters }))}>{developerMode ? 'Reset' : 'ပြန်စမယ်'}</button>
               </div>
             ) : (
               <div className="rounded-2xl border border-[#334155] bg-[#131B2E] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-[#F59E0B]">Gate 1 · အတည်ပြုရန်</p>
-                  <button type="button" className="min-h-[44px] rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white" disabled={!pipeline?.stage1 || busy || isRunLocked || !controller || !project} onClick={() => void run('Approving Gate 1', approveGate1AndClearStaging)}>Gate 1 အတည်ပြုမယ်</button>
+                  <button type="button" className="min-h-[44px] rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white" disabled={!pipeline?.stage1 || busy || isRunLocked || !controller || !project || draftReadyScope !== draftScopeId} onClick={() => void run('Approving Gate 1', approveGate1AndClearStaging)}>Gate 1 အတည်ပြုမယ်</button>
                 </div>
               </div>
             )}
@@ -891,7 +891,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                   </div>
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                     {!gate2 && <button type="button" className="min-h-[44px] flex-1 rounded-xl border border-[#6366F1] bg-[#6366F1]/10 px-3 text-sm text-[#F1F5F9] disabled:opacity-50" disabled={!pipeline?.stage2 || busy || isRunLocked} onClick={() => controller && void run('Approving Gate 2', () => controller.approveStage2())}>Gate 2 အတည်ပြုမယ်</button>}
-                    <button type="button" className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-50" disabled={busy || isRunLocked || !byok} onClick={() => controller && requestConfirmation('Running S2 · Generate / Regen', 'Confirm S2 regeneration', 'S2 ကို Generate / Regen လုပ်ပါက အောက်ပါအခန်းနှင့် shot များ reset ဖြစ်ပါမည်။', s2ResetItems, () => runStage2WithDraft({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</button>
+                    <button type="button" className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-50" disabled={busy || isRunLocked || !byok || !controller || !project || draftReadyScope !== draftScopeId} onClick={() => controller && requestConfirmation('Running S2 · Generate / Regen', 'Confirm S2 regeneration', 'S2 ကို Generate / Regen လုပ်ပါက အောက်ပါအခန်းနှင့် shot များ reset ဖြစ်ပါမည်။', s2ResetItems, () => runStage2WithDraft({ targetChapters, visualStyleId, protagonist_name: protagonistName || undefined, ending_hint: endingHint || undefined }))}>{developerMode ? 'Generate / Regen S2' : 'ဇာတ်လမ်းအကျဉ်း ဖန်တီးမယ်'}</button>
                   </div>
                 </div>
 
