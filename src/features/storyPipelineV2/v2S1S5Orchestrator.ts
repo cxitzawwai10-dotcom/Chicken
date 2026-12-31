@@ -1,5 +1,5 @@
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
-import { ensureStudioS1S5CallBudget, STUDIO_S1S5_CALL_LIMIT } from '../../core/ai/studioAiSession';
+import { ensureStudioS1S5CallBudget } from '../../core/ai/studioAiSession';
 import type { WorkflowPoolEvent } from '../../core/ai/apiKeyPoolManager';
 import { resolveApprovedBlueprintVersion, validateBlueprintPointerIntegrity } from '../../core/blueprintHash';
 import type { Stage1Idea } from '../../core/stage1IdeaEngine';
@@ -387,7 +387,7 @@ export async function runV2S1S5Orchestration(
     chapters: [],
     warnings: [],
     keyRotations: [],
-    callBudget: { used: callBudgetState.used, limit: STUDIO_S1S5_CALL_LIMIT, remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - callBudgetState.used) },
+    callBudget: { used: callBudgetState.used },
     checkpoint: { stage: 1, chapter_number: null, completed_stages: [], updated_at: now() },
     updated_at: now(),
   };
@@ -416,11 +416,7 @@ export async function runV2S1S5Orchestration(
     pipeline.checkpoint = { stage, chapter_number: chapterNumber, completed_stages: [...completedStages], updated_at: now() };
     pipeline.updated_at = now();
     const budget = ensureStudioS1S5CallBudget(byok);
-    pipeline.callBudget = {
-      used: budget.used,
-      limit: STUDIO_S1S5_CALL_LIMIT,
-      remaining: Math.max(0, STUDIO_S1S5_CALL_LIMIT - budget.used),
-    };
+    pipeline.callBudget = { used: budget.used };
     dependencies.onCallBudget?.(pipeline.callBudget);
     savedProject = await savePatch(ownerUid, projectId, { v2Pipeline: structuredClone(pipeline) }, repo);
     const checkpoint = makeCheckpoint(savedProject, runId, stage, chapterNumber, completedStages, now());
