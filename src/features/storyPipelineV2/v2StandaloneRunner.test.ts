@@ -103,6 +103,39 @@ async function gates(x: ReturnType<typeof setup>, d: V2StandaloneRunnerDependenc
  await approveV2StandaloneStage2(x.options, d);
 }
 
+test('legacy persisted callBudget resumes from used 5 and increments to 6', async () => {
+ const x = setup();
+ await gates(x, dependencies(x.save));
+ const persisted = x.project().v2Pipeline!;
+ persisted.callBudget = { used: 5, limit: 20, remaining: 15 };
+ await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: persisted }, x.repo);
+
+ const byokContext = x.options.byok!;
+ let dispatched = 0;
+ const makeResult = (text: string): AiGenerationResult => ({
+  provider: 'Gemini', modelId: 'gemini-4-hydrogen', modelDisplayName: 'Test',
+  text, finishReason: 'stop', usage: {} as AiGenerationResult['usage'], latencyMs: 1,
+ });
+ const client: V1GenerateClient = {
+  generate: (async (request: DirectAiGenerateRequest, _context: ClientGenerationExecutionContext) => {
+   dispatched += 1;
+   return makeResult(sceneShotResponse(request.userPrompt));
+  }) as DirectAiClient['generate'],
+ };
+ const d = dependencies(x.save, {
+  stage4: async input => s4(input.chapterNumber, input.prevStateOut),
+  stage5: undefined,
+  generateRaw: async (_stage, prompt) => {
+   const raw = createV1ByokGenerateRaw(byokContext, client);
+   try { return await raw(prompt); } finally { raw.dispose?.(); }
+  },
+ });
+
+ await runV2StandaloneChapter(x.options, 1, {}, d);
+ assert.equal(dispatched, 1);
+ assert.deepEqual(x.project().v2Pipeline?.callBudget, { used: 6 });
+});
+
 test('user S1 uses zero provider calls; Gate1 -> S2 without Blueprint hint -> Gate2', async () => {
  const x = setup(); let calls = 0; let captured: unknown;
  const d = dependencies(x.save, { generateRaw: async () => { calls++; return JSON.stringify(idea); }, stage2: async input => { captured = input; return s2; } });
@@ -474,13 +507,13 @@ test('forceRegen Chapter1 invalidates later chapter state; shot and Three-Box ca
  assert.equal(shot.standalone_provenance?.canon_id, p.standalone_provenance?.canon_id);
  assert.equal(shot.three_boxes.standalone_provenance?.canon_content_hash, p.standalone_provenance?.canon_content_hash);
 });
-test('V1 BYOK adapter enforces shared 20-call cap before dispatch 21', async () => {
+test('V1 BYOK adapter continues beyond 20 calls and tracks every dispatch', async () => {
  const b = byok(); b.s1S5Policy = true; b.s1S5Stage = 2; let dispatched = 0;
  const makeResult = (text: string): AiGenerationResult => ({ provider: 'Gemini', modelId: 'gemini-4-hydrogen', modelDisplayName: 'Test', text, finishReason: 'stop', usage: {} as AiGenerationResult['usage'], latencyMs: 1 });
  const client: V1GenerateClient = { generate: (async (_r: DirectAiGenerateRequest, _c: ClientGenerationExecutionContext) => { dispatched++; return makeResult('ok'); }) as DirectAiClient['generate'] };
- const raw = createV1ByokGenerateRaw(b, client); for (let i=0;i<20;i++) await raw(`call ${i+1}`);
- await assert.rejects(raw('call 21'), /shared call cap reached \(20\/20\)/);
- assert.equal(dispatched, 20); assert.equal(b.s1S5CallBudget?.used, 20); raw.dispose?.();
+ const raw = createV1ByokGenerateRaw(b, client); for (let i=0;i<25;i++) await raw(`call ${i+1}`);
+ assert.equal(dispatched, 25); assert.equal(b.s1S5CallBudget?.used, 25);
+ await raw('call 26'); assert.equal(dispatched, 26); assert.equal(b.s1S5CallBudget?.used, 26); raw.dispose?.();
 });
 test('legacy Blueprint provenance remains optional-compatible without changing status union', () => {
  const legacy = { schema_version: 1, status: 'completed', blueprint_provenance: { blueprint_version_number: 1, blueprint_version_id: 'bpv_1', blueprint_content_hash: 'bph_legacy', recorded_at: '2026-01-01T00:00:00Z' },
