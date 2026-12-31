@@ -460,16 +460,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 7bd2fb79fde4a46d59723eab05865dbb7609b2be
-- Updated (UTC): 2026-12-31T00:17:01.955Z
-- Latest commit: chore(ci): harden P2 auto-merge and Telegram reporting (#314)
+- Main HEAD: 0fdbc0bc7e0fc95e938db4755ed025aea31cb91c
+- Updated (UTC): 2026-12-31T11:02:06.217Z
+- Latest commit: feat(ai): remove S1-S5 call cap; retain usage tracking (#315)
 
 Last 5 commits on main:
-- 7bd2fb7 — chore(ci): harden P2 auto-merge and Telegram reporting (#314)
-- fff339d — chore(status): refresh project status [skip ci]
-- 8e88a7a — chore(progress): update auto markers [skip ci]
-- ab15ea8 — chore(status): refresh project status [skip ci]
-- e76d0f9 — chore(progress): update auto markers [skip ci]
+- 0fdbc0b — feat(ai): remove S1-S5 call cap; retain usage tracking (#315)
+- bbd4ddc — chore(status): refresh project status [skip ci]
+- da744d0 — chore(status): refresh project status [skip ci]
+- 4e2a957 — chore(status): refresh project status [skip ci]
+- c53cefa — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
