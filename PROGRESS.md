@@ -1,15 +1,16 @@
 ## Unlimited S1-S5 calls — PR #315 OPEN + DRAFT
 
 - Branch: `feat/unlimited-s1s5-calls`; base: `main` at `eb9d4a4e1f0b22d46fb6533cd88dbe98ea379dc7`.
-- Implementation HEAD before this tracker update: `b91eacff933b7075b9537cacf544c108cad2102f`.
+- Initial source implementation HEAD: `b91eacff933b7075b9537cacf544c108cad2102f`; follow-up safety/UI fixes completed at source HEAD `ff02c6f1b7b5455516b7ce4baa36dcb5e1d2c3bb`.
 - Removes the S1-S5 20-call hard rejection from structured JSON and raw BYOK paths; retains both synchronous `used += 1` increments and invalid-counter guards.
-- Persists/telemeters `{ used }`; `limit` and `remaining` are optional for backward compatibility. Regression coverage includes 25+ raw/structured calls and reopening legacy `{ used: 5, limit: 20, remaining: 15 }` at 6.
+- Persists/telemeters `{ used }`; `limit` and `remaining` are optional for backward compatibility. Regression coverage includes 25+ raw/structured calls and reopening legacy `{ used: 5, limit: 20, remaining: 15 }` at 6, including stale-session counter reconciliation.
 - Updates V2 standalone and Blueprint UI, mock UI smoke assertions, and the FreeModel E2E artifact label. The independent FreeModel E2E dispatch cap remains unchanged.
 - Safety unchanged: retryTransientErrors=false, singleAttempt/failFast/failover policy, BYOK/auth/canon integrity, cancellation, and running-state locks.
+- **Verified on source HEAD `ff02c6f`:** CI #2504 verify **SUCCESS** — `bun run lint`, `bun run test` (**850/850 passed, 0 failed**), zero-token V2 orchestrator smoke PASS, and `bun run build` PASS. App + V2 UI Smoke #152 **SUCCESS — 16/16 passed at 360x800**. PR Safety Guards #1041 SUCCESS.
+- Android debug/release APK + JVM build job was still running at this tracker update; final Android result is not claimed.
 - No live AI calls, workflow_dispatch, merge, or edits to `feat/dark-v2-studio-ui`.
-- GitHub CI: pending on PR #315. App + V2 UI Smoke is not dispatched. Local bun commands were unavailable because the checkout is not mounted and shell network access is disabled.
 - PR #315: https://github.com/cxitzawwai10-dotcom/Chicken/pull/315 — OPEN + DRAFT.
-- **Next:** Verify final-head CI (typecheck, unit tests, web build) and inspect any failures; keep OPEN + DRAFT and do not merge.
+- **Next:** Check the Android build job for PR #315, then keep the PR OPEN + DRAFT; do not mark ready or merge.
 
 ---
 
