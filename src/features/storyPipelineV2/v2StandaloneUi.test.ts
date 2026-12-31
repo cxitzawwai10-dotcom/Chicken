@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { getChapterActionLabel } from './v2StandaloneUi';
-import { safeDisplayValue } from './V2StandaloneWorkspace';
+import { releaseV2HookSave, safeDisplayValue, tryAcquireV2HookSave } from './V2StandaloneWorkspace';
 
 test('Gate 2 pending never reports that all chapters are complete', () => {
   assert.equal(getChapterActionLabel(false, null), 'Gate 2 required');
@@ -311,4 +311,41 @@ test('Hook cards and draft writers are isolated while switching projects A to B'
   assert.match(workspace, /disabled=\{busy \|\| isRunLocked \|\| !byok \|\| !controller \|\| !project \|\| draftReadyScope !== draftScopeId\}/);
   assert.match(draft, /export function getV2StandaloneDraftKey\(\{ ownerUid, projectId \}: V2StandaloneDraftScope\)/);
   assert.match(draft, /encodeURIComponent\(ownerUid\).*encodeURIComponent\(projectId\)/);
+});
+
+
+test('Hook Bank save lock blocks duplicate taps per draft scope and releases for retry', () => {
+  const inFlight = new Set<string>();
+  const first = tryAcquireV2HookSave(inFlight, 'owner-a:project-a', 'H1');
+  assert.equal(first, 'owner-a:project-a:H1');
+  assert.equal(tryAcquireV2HookSave(inFlight, 'owner-a:project-a', 'H1'), null);
+  assert.equal(tryAcquireV2HookSave(inFlight, 'owner-a:project-a', 'H2'), 'owner-a:project-a:H2');
+  assert.equal(tryAcquireV2HookSave(inFlight, 'owner-b:project-b', 'H1'), 'owner-b:project-b:H1');
+  releaseV2HookSave(inFlight, first!);
+  assert.equal(tryAcquireV2HookSave(inFlight, 'owner-a:project-a', 'H1'), 'owner-a:project-a:H1');
+});
+
+test('Hook Bank save UI updates are fenced to the mounted owner/project scope', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const saveStart = workspace.indexOf('const saveHookToBank = async');
+  const saveEnd = workspace.indexOf('const clearPendingHooksNow = async', saveStart);
+  const save = workspace.slice(saveStart, saveEnd);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart);
+  assert.match(save, /tryAcquireV2HookSave\(inFlightHookSavesRef\.current, saveScopeId, hook\.id\)/);
+  assert.match(save, /latestOwnerUidRef\.current === saveOwnerUid/);
+  assert.match(save, /latestProjectIdRef\.current === saveProjectId/);
+  assert.match(save, /latestDraftScopeIdRef\.current === saveScopeId/);
+  assert.match(save, /if \(!isCurrentSaveScope\(\)\) return;/);
+  assert.match(save, /releaseV2HookSave\(inFlightHookSavesRef\.current, lockKey\)/);
+  assert.match(workspace, /setSavingHookSlots\(\[\]\);\s*setHookSaveErrors\(\{\}\);/);
+});
+
+test('Call A cancellation does not replace or label the existing five hooks as invalid JSON', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const callAStart = workspace.indexOf('const generateFiveHooks = async () =>');
+  const callAEnd = workspace.indexOf('const saveHookToBank = async', callAStart);
+  const callA = workspace.slice(callAStart, callAEnd);
+  assert.match(callA, /if \(generated === null\) \{\s*setHookRailError\(null\);\s*return null;/);
+  assert.match(callA, /error\.name === 'AbortError'[\s\S]*?setHookRailError\(null\)/);
+  assert.match(callA, /Existing hooks were kept/);
 });

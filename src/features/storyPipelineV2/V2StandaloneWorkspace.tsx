@@ -34,6 +34,15 @@ function createUniqueHookId(usedIds: Set<string>): string {
   }
   throw new Error('Secure random generation did not produce a unique Hook Bank ID.');
 }
+export function tryAcquireV2HookSave(inFlight: Set<string>, scopeId: string, hookId: string): string | null {
+  const key = `${scopeId}:${hookId}`;
+  if (inFlight.has(key)) return null;
+  inFlight.add(key);
+  return key;
+}
+export function releaseV2HookSave(inFlight: Set<string>, key: string): void {
+  inFlight.delete(key);
+}
 const safeRotationReason = (reason: string): string => {
   const value = reason.toLowerCase();
   if (value.includes('credit')) return 'insufficient_credit';
@@ -93,6 +102,19 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const [draftStatus, setDraftStatus] = useState<V2StandaloneDraftStatus>('none');
   const [draftReadyScope, setDraftReadyScope] = useState('');
   const draftScope: V2StandaloneDraftScope = { ownerUid, projectId };
+  const draftScopeId = getV2StandaloneDraftScopeId(draftScope);
+  const mountedRef = useRef(true);
+  const latestOwnerUidRef = useRef(ownerUid);
+  latestOwnerUidRef.current = ownerUid;
+  const latestProjectIdRef = useRef(projectId);
+  latestProjectIdRef.current = projectId;
+  const latestDraftScopeIdRef = useRef(draftScopeId);
+  latestDraftScopeIdRef.current = draftScopeId;
+  const inFlightHookSavesRef = useRef(new Set<string>());
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const draftScopeRef = useRef(draftScope);
   draftScopeRef.current = draftScope;
   const projectWatermark = getV2StandaloneDraftWatermark(project);
@@ -207,6 +229,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     setPendingHooks(initialFields.pendingHooks ?? []);
     setSelectedHookId(initialFields.selectedHookId ?? null);
     setHookIdBySlot(initialFields.hookIdBySlot ?? {});
+    setSavingHookSlots([]);
     setHookSaveErrors({});
     setHookRailCollapsed(
       (initialFields.pendingHooks?.length ?? 0) === 5 &&
@@ -263,7 +286,6 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     };
   }, [ownerUid, projectId]);
 
-  const draftScopeId = getV2StandaloneDraftScopeId(draftScope);
   const watermarkSignature = JSON.stringify(projectWatermark);
   useEffect(() => {
     if (!draftReadyScope || draftReadyScope !== draftScopeId) return;
@@ -416,6 +438,10 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         H5: nextUniqueId(),
       };
       const generated = await controller.runStage1Hooks({ targetChapters, userHint });
+      if (generated === null) {
+        setHookRailError(null);
+        return null;
+      }
       const hooks = validateStage1HooksJson(JSON.stringify(generated));
       const ids = Object.fromEntries(hooks.map((hook) => [
         hook.id,
@@ -438,6 +464,10 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
       }
       return hooks;
     } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        setHookRailError(null);
+        return null;
+      }
       setHookRailError(
         error instanceof Error && error.message.includes('Secure random')
           ? error.message
@@ -450,6 +480,16 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const saveHookToBank = async (hook: Stage1Hook) => {
     if (!ownerUid || !project || !hooksBelongToActiveScope) return;
     if (isHookSaved(hook)) return;
+    const saveOwnerUid = ownerUid;
+    const saveProjectId = projectId;
+    const saveScopeId = draftScopeId;
+    const lockKey = tryAcquireV2HookSave(inFlightHookSavesRef.current, saveScopeId, hook.id);
+    if (!lockKey) return;
+    const isCurrentSaveScope = () =>
+      mountedRef.current &&
+      latestOwnerUidRef.current === saveOwnerUid &&
+      latestProjectIdRef.current === saveProjectId &&
+      latestDraftScopeIdRef.current === saveScopeId;
     setSavingHookSlots((current) => current.includes(hook.id) ? current : [...current, hook.id]);
     setHookSaveErrors((current) => {
       const next = { ...current };
@@ -473,26 +513,32 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
         syncFlushDraftFields(nextFields);
       }
       const existingRecord = hookBankRecords[durableId] ??
-        await repo.getHookBankRecord(ownerUid, durableId);
+        await repo.getHookBankRecord(saveOwnerUid, durableId);
+      if (!isCurrentSaveScope()) return;
       const record = createV2StandaloneHookBankRecord({
-        ownerUid,
+        ownerUid: saveOwnerUid,
         hookId: durableId,
         hook,
-        sourceProjectId: projectId || null,
+        sourceProjectId: saveProjectId || null,
         existingRecord: existingRecord ?? undefined,
       });
-      const saved = await repo.saveHookBankRecord(ownerUid, record);
-      if (saved.owner_uid !== ownerUid || saved.hook_id !== durableId || saved.status !== 'saved') {
+      const saved = await repo.saveHookBankRecord(saveOwnerUid, record);
+      if (!isCurrentSaveScope()) return;
+      if (saved.owner_uid !== saveOwnerUid || saved.hook_id !== durableId || saved.status !== 'saved') {
         throw new Error('Hook Bank returned an unexpected record.');
       }
       setHookBankRecords((current) => ({ ...current, [saved.hook_id]: saved }));
     } catch {
+      if (!isCurrentSaveScope()) return;
       setHookSaveErrors((current) => ({
         ...current,
         [hook.id]: 'Save failed. This hook remains unsaved; retry to save it.',
       }));
     } finally {
-      setSavingHookSlots((current) => current.filter((slot) => slot !== hook.id));
+      releaseV2HookSave(inFlightHookSavesRef.current, lockKey);
+      if (isCurrentSaveScope()) {
+        setSavingHookSlots((current) => current.filter((slot) => slot !== hook.id));
+      }
     }
   };
 
