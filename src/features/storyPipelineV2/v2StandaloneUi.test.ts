@@ -297,3 +297,16 @@ test('S1 hook rail keeps mobile swipe cards and leaves Cancel usable while runni
   assert.match(workspace, /data-testid="v2-active-cancel" onClick=\{\(\) => controller\?\.cancel\(\)\}/);
   assert.match(workspace, /disabled=\{busy \|\| isRunLocked \|\| !controller \|\| !project \|\| !byok\}/);
 });
+
+
+test('Hook cards and draft writers are isolated while switching projects A to B', () => {
+  const workspace = readFileSync(new URL('./V2StandaloneWorkspace.tsx', import.meta.url), 'utf8');
+  const draft = readFileSync(new URL('./v2StandaloneDraft.ts', import.meta.url), 'utf8');
+  assert.match(workspace, /repo\.listHookBankRecords\(ownerUid\)/);
+  assert.match(workspace, /const hooksBelongToActiveScope = draftReadyScope === draftScopeId/);
+  assert.match(workspace, /if \(!controller \|\| !project \|\| draftReadyScope !== draftScopeId\) return null/);
+  assert.match(workspace, /hooksBelongToActiveScope && <section data-testid="v2-s1-hook-rail"/);
+  assert.match(workspace, /disabled=\{busy \|\| isRunLocked \|\| !byok \|\| !controller \|\| !project \|\| draftReadyScope !== draftScopeId\}/);
+  assert.match(draft, /getV2StandaloneDraftKey\(scope: V2StandaloneDraftScope\)/);
+  assert.match(draft, /scope\.ownerUid[\s\S]*scope\.projectId/);
+});
