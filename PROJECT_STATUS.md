@@ -1,23 +1,22 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2026-12-31T18:05:26.265Z
-- **Current main commit:** [e632dd337d49](https://github.com/cxitzawwai10-dotcom/Chicken/commit/e632dd337d49fa160517e6b122cbec6b42fa8495)
+- **Last updated (UTC):** 2026-12-31T18:23:46.443Z
+- **Current main commit:** [9b180b40250c](https://github.com/cxitzawwai10-dotcom/Chicken/commit/9b180b40250c5e699d330e33ce95a1d61ee1dd59)
 
 ## Last 5 merged PRs
 
 | PR | Title |
 |---|---|
+| [#319](https://github.com/cxitzawwai10-dotcom/Chicken/pull/319) | feat(v2): add S1 Hook Bank save rail |
 | [#318](https://github.com/cxitzawwai10-dotcom/Chicken/pull/318) | feat(storage): add durable owner-scoped Hook Bank storage |
 | [#317](https://github.com/cxitzawwai10-dotcom/Chicken/pull/317) | feat(v2): add standalone Stage 1 hook calls |
 | [#316](https://github.com/cxitzawwai10-dotcom/Chicken/pull/316) | feat(v2): port Stage 1 Option B hook flow to main |
 | [#315](https://github.com/cxitzawwai10-dotcom/Chicken/pull/315) | feat(ai): remove S1-S5 call cap; retain usage tracking |
-| [#314](https://github.com/cxitzawwai10-dotcom/Chicken/pull/314) | chore(ci): harden P2 auto-merge and Telegram reporting |
 
 ## Open PRs and CI
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#319](https://github.com/cxitzawwai10-dotcom/Chicken/pull/319) | feat(v2): add S1 Hook Bank save rail | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/53013240959) |
 | [#310](https://github.com/cxitzawwai10-dotcom/Chicken/pull/310) | CI: Record paced V2 UI walkthrough video | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52422191606) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
