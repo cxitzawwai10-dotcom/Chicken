@@ -267,3 +267,31 @@ test('pending hooks never restore across owner or project draft scopes', () => {
     'none',
   );
 });
+
+
+test('successful runs never auto-clear an unchanged draft containing five pending hooks', () => {
+  const storage = createMemoryStorage();
+  const fields: V2StandaloneDraftFields = {
+    ...baseFields,
+    pendingHooks: validHooks,
+    selectedHookId: 'H3',
+    hookIdBySlot: {
+      H1: '11111111-1111-4111-8111-111111111111',
+      H2: '22222222-2222-4222-8222-222222222222',
+      H3: '33333333-3333-4333-8333-333333333333',
+      H4: '44444444-4444-4444-8444-444444444444',
+      H5: '55555555-5555-4555-8555-555555555555',
+    },
+  };
+  assert.equal(writeV2StandaloneDraft(storage, scope, watermark, fields, watermark), 'saved');
+  const updatedWatermark = { ...watermark, s1s2Fingerprint: 'updated-with-hooks' };
+
+  assert.equal(
+    finishV2StandaloneDraftAfterRun(storage, scope, fields, fields, watermark, updatedWatermark),
+    'rebased',
+  );
+  const restored = readV2StandaloneDraft(storage, scope, updatedWatermark);
+  assert.equal(restored.status, 'saved');
+  assert.deepEqual(restored.fields?.pendingHooks, validHooks);
+  assert.equal(restored.fields?.selectedHookId, 'H3');
+});
