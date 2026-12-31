@@ -12,6 +12,7 @@ import type {
 } from '../types';
 import type {
   BackupManifestRecord,
+  HookBankRecord,
   LocalBackupPackage,
   LocalTelemetryEvent,
   OwnerScopedAnimationReferenceRecord,
@@ -50,12 +51,22 @@ function createInMemoryRepository(): StorageRepository {
   const projects = new Map<string, Map<string, NovelProject>>();
   const checkpoints = new Map<string, ProcessCheckpointRecord[]>();
   const backups = new Map<string, BackupManifestRecord[]>();
+  const hookBank = new Map<string, Map<string, HookBankRecord>>();
 
   const getUserProjects = (uid: string) => {
     let map = projects.get(uid);
     if (!map) {
       map = new Map<string, NovelProject>();
       projects.set(uid, map);
+    }
+    return map;
+  };
+
+  const getUserHooks = (uid: string) => {
+    let map = hookBank.get(uid);
+    if (!map) {
+      map = new Map<string, HookBankRecord>();
+      hookBank.set(uid, map);
     }
     return map;
   };
@@ -84,6 +95,26 @@ function createInMemoryRepository(): StorageRepository {
     },
     async deleteProject(uid, projectId) {
       return getUserProjects(uid).delete(projectId);
+    },
+    async saveHookBankRecord(uid, record) {
+      if (record.owner_uid !== uid) throw new Error('Hook bank owner mismatch.');
+      const map = getUserHooks(uid);
+      const current = map.get(record.hook_id);
+      const saved = structuredClone({ ...record, created_at: current?.created_at ?? record.created_at });
+      map.set(saved.hook_id, saved);
+      return structuredClone(saved);
+    },
+    async getHookBankRecord(uid, hookId) {
+      const record = getUserHooks(uid).get(hookId);
+      return record ? structuredClone(record) : null;
+    },
+    async listHookBankRecords(uid) {
+      return Array.from(getUserHooks(uid).values())
+        .map((record) => structuredClone(record))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    async deleteHookBankRecord(uid, hookId) {
+      getUserHooks(uid).delete(hookId);
     },
     async getProjectChapters(uid, projectId): Promise<ChapterRecord[]> {
       return getUserProjects(uid).get(projectId)?.chapters ?? [];
