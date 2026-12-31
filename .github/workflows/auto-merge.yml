@@ -1,7 +1,12 @@
 name: Smart Auto-Merge Safe Pull Requests
 
 on:
-  workflow_dispatch:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  workflow_run:
+    workflows: ["CI", "PR Safety Guards"]
+    types: [completed]
 
 permissions:
   actions: read
@@ -77,7 +82,12 @@ jobs:
                 normalized.startsWith(".github/workflows/") ||
                 normalized.startsWith("src/features/storypipelinev2/") ||
                 normalized === "project_status.md" ||
-                /sqlcipher|blueprint|api.?key|key.?pool/.test(normalized);
+                normalized === "android/app/build.gradle" ||
+                normalized === "android/gradle.properties" ||
+                /(^|\/)keystoremasterkeymanager\.kt$/.test(normalized) ||
+                /(^|\/)androidmanifest\.xml$/.test(normalized) ||
+                normalized === "scripts/gemini-autofix.mjs" ||
+                /sqlcipher|blueprint|api.?key|key.?pool|keystore|signing/.test(normalized);
             };
 
             const isSafePath = path =>
@@ -89,12 +99,12 @@ jobs:
             const sensitiveFiles = paths.filter(isSensitive);
             const unsafeFiles = paths.filter(path => !isSafePath(path));
 
-            if (!explicitOverride && (sensitiveFiles.length > 0 || unsafeFiles.length > 0)) {
+            if (sensitiveFiles.length > 0 || (!explicitOverride && unsafeFiles.length > 0)) {
               core.notice([
-                "Blocked: changed paths are not eligible for automatic merge.",
+                "Blocked: sensitive paths are never eligible for automatic merge.",
                 "Sensitive: " + (sensitiveFiles.join(", ") || "none"),
-                "Outside safe allowlist: " + (unsafeFiles.join(", ") || "none"),
-                "Add the explicit auto-merge label only after human review to override this path gate."
+                "Outside safe allowlist (label may override only this check): " +
+                  (unsafeFiles.join(", ") || "none")
               ].join("\n"));
               return;
             }

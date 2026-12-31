@@ -274,7 +274,19 @@ jobs:
           ===== END FIX PROMPT =====
           EOF
           )"
-          message="$(printf '%s' "$message" | head -c 3900)"
+          # Limit by Unicode grapheme clusters and UTF-16 units; never split Burmese marks or surrogate pairs.
+          message="$(MESSAGE="$message" node -e '
+          const input = process.env.MESSAGE || "";
+          const segmenter = new Intl.Segmenter("my", { granularity: "grapheme" });
+          let output = "";
+          let units = 0;
+          for (const { segment } of segmenter.segment(input)) {
+            if (units + segment.length > 3800) break;
+            output += segment;
+            units += segment.length;
+          }
+          process.stdout.write(output);
+          ')"
 
           curl --fail-with-body --silent --show-error             --retry 2 --retry-delay 2             --request POST             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}"             --data-urlencode "text=${message}"             --data-urlencode "disable_web_page_preview=true"             || echo "::warning::Telegram delivery failed; GitHub failure comment is already posted."
 

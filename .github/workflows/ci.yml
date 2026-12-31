@@ -10,7 +10,6 @@ on:
       - '.github/workflows/auto-status.yml'
       - 'PROJECT_STATUS.md'
   pull_request:
-    branches: [main]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 
@@ -219,7 +218,11 @@ jobs:
   android-build:
     needs: [detect-dispatch-scope]
     if: >-
-      ${{ github.event_name != 'workflow_dispatch' || needs.detect-dispatch-scope.outputs.status_only != 'true' }}
+      ${{
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main') ||
+        github.event_name == 'workflow_dispatch'
+      }}
     runs-on: ubuntu-latest
     env:
       VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.APP_URL || secrets.APP_URL }}
@@ -464,7 +467,12 @@ jobs:
   notify-main-success:
     name: Finalize Telegram live status card
     needs: [verify, android-build]
-    if: ${{ success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: >-
+      ${{ !cancelled() &&
+        needs.verify.result == 'success' &&
+        (needs.android-build.result == 'success' || needs.android-build.result == 'skipped') &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -474,48 +482,45 @@ jobs:
 
       - name: Generate Burmese success summary and update the live card
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN || github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MESSAGE_ID: ${{ needs.verify.outputs.telegram_message_id }}
           COMMIT_SHA: ${{ github.sha }}
           RUN_STARTED_AT: ${{ needs.verify.outputs.telegram_started_at }}
           BUILD_NUMBER: ${{ github.run_number }}
+          ANDROID_RESULT: ${{ needs.android-build.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ARTIFACT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref || github.ref_name }}
         run: |
           python3 - <<'PY'
-          import datetime, html, json, os, subprocess, urllib.request
+          import datetime, html, json, os, urllib.request
           token, chat, message_id = (os.environ.get(k, "") for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MESSAGE_ID"))
           if not token or not chat or not message_id:
               print("::notice::Telegram success update skipped; live card is unavailable.")
               raise SystemExit(0)
           sha = os.environ["COMMIT_SHA"]
-          changes = subprocess.check_output(["git", "show", "--format=%s", "--name-only", "--no-renames", sha], text=True).strip()
+          ref = os.environ.get("REF_NAME", "")
+          branch_name = os.environ.get("BRANCH_NAME", "unknown")
+          if ref == "refs/heads/main":
+              card_title = "CHICKEN • MAIN CI BUILD SUCCESS"
+              branch_line = "<b>Branch:</b> <code>main</code>\n"
+          else:
+              card_title = "CHICKEN • CI BUILD SUCCESS"
+              branch_line = f"<b>Branch:</b> <code>{html.escape(branch_name)}</code>\n"
           started = datetime.datetime.fromisoformat(os.environ["RUN_STARTED_AT"].replace("Z", "+00:00"))
           seconds = max(0, int((datetime.datetime.now(datetime.timezone.utc) - started).total_seconds()))
           minutes, remainder = divmod(seconds, 60)
           duration = f"{minutes}m {remainder}s"
           warning = "\n⚠️ <b>Duration warning:</b> Build took at least 10 minutes." if seconds >= 600 else ""
-          summary = "Web/TypeScript စစ်ဆေးမှုနှင့် Android APK build အောင်မြင်ပါသည်။ Build artifacts များကို Actions run မှ ရယူနိုင်ပါသည်။"
-          if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
-              try:
-                  request = urllib.request.Request(
-                      "https://models.github.ai/inference/chat/completions",
-                      data=json.dumps({"model":"openai/gpt-4.1-mini","temperature":0.2,"max_tokens":180,
-                        "messages":[{"role":"system","content":"သင်သည် CI ရလဒ်ကို မြန်မာဘာသာဖြင့် တိကျသော ဝါကျ ၁-၂ ကြောင်းဖြင့် အကျဉ်းချုပ်ပေးပါ။ အချက်အလက်မတီထွင်ပါနှင့်။"},
-                                    {"role":"user","content":"အောင်မြင်သော Chicken CI build ကို အကျဉ်းချုပ်ပါ။ Commit နှင့် ပြောင်းလဲထားသောဖိုင်များ:\n"+changes[:5000]}]}).encode(),
-                      headers={"Authorization":"Bearer "+os.environ["GITHUB_TOKEN"],"Content-Type":"application/json","Accept":"application/vnd.github+json"},
-                      method="POST")
-                  with urllib.request.urlopen(request, timeout=25) as response:
-                      result=json.load(response)
-                  candidate=result.get("choices",[{}])[0].get("message",{}).get("content","").strip()
-                  if candidate: summary=candidate[:900]
-              except Exception as error:
-                  print(f"::warning::GitHub Models success summary unavailable; using fallback: {type(error).__name__}")
+          if os.environ.get("ANDROID_RESULT") == "skipped":
+              summary = "Web/TypeScript စစ်ဆေးမှု အောင်မြင်ပါသည်။ Android APK build ကို non-main PR ဖြစ်သောကြောင့် SKIPPED လုပ်ထားပါသည်။ Android APK artifact မရှိပါ။"
+          else:
+              summary = "Web/TypeScript စစ်ဆေးမှုနှင့် Android APK build အောင်မြင်ပါသည်။ Build artifacts များကို Actions run မှ ရယူနိုင်ပါသည်။"
           run_url=os.environ["RUN_URL"]
-          text=("🟢 <b>CHICKEN • CI BUILD SUCCESS</b>\n"
+          text=(f"🟢 <b>{html.escape(card_title)}</b>\n"
+                f"{branch_line}"
                 f"<b>Build:</b> <code>#{html.escape(os.environ['BUILD_NUMBER'])}</code>\n"
                 f"<b>Duration:</b> <code>{html.escape(duration)}</code>{warning}\n"
                 f"<b>Commit:</b> <code>{html.escape(sha[:12])}</code>\n"
