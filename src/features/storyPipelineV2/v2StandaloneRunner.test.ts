@@ -110,8 +110,10 @@ test('legacy persisted callBudget resumes from used 5 and increments to 6', asyn
  persisted.callBudget = { used: 5, limit: 20, remaining: 15 };
  await x.save(x.options.ownerUid, x.options.projectId, { v2Pipeline: persisted }, x.repo);
 
+ assert.equal(x.project().v2Pipeline?.callBudget?.used, 5, 'legacy project snapshot should be saved before reopen');
  const byokContext = x.options.byok!;
  let dispatched = 0;
+ let observedCounterAtDispatch: number | undefined;
  const makeResult = (text: string): AiGenerationResult => ({
   provider: 'Gemini', modelId: 'gemini-4-hydrogen', modelDisplayName: 'Test',
   text, finishReason: 'stop', usage: {} as AiGenerationResult['usage'], latencyMs: 1,
@@ -126,6 +128,7 @@ test('legacy persisted callBudget resumes from used 5 and increments to 6', asyn
   stage4: async input => s4(input.chapterNumber, input.prevStateOut),
   stage5: undefined,
   generateRaw: async (_stage, prompt) => {
+   observedCounterAtDispatch = byokContext.s1S5CallBudget?.used;
    const raw = createV1ByokGenerateRaw(byokContext, client);
    try { return await raw(prompt); } finally { raw.dispose?.(); }
   },
@@ -133,6 +136,7 @@ test('legacy persisted callBudget resumes from used 5 and increments to 6', asyn
 
  await runV2StandaloneChapter(x.options, 1, {}, d);
  assert.equal(dispatched, 1);
+ assert.equal(observedCounterAtDispatch, 5, 'runner should restore persisted used before dispatch');
  assert.deepEqual(x.project().v2Pipeline?.callBudget, { used: 6 });
 });
 
