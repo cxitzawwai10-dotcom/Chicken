@@ -460,16 +460,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 0fdbc0bc7e0fc95e938db4755ed025aea31cb91c
-- Updated (UTC): 2026-12-31T11:02:06.217Z
-- Latest commit: feat(ai): remove S1-S5 call cap; retain usage tracking (#315)
+- Main HEAD: ad9ddc6e30fede281af672a8b1d784a43b245723
+- Updated (UTC): 2026-12-31T13:49:02.575Z
+- Latest commit: feat(v2): prepare Stage 1 Option B hook flow (#313) (#316)
 
 Last 5 commits on main:
-- 0fdbc0b — feat(ai): remove S1-S5 call cap; retain usage tracking (#315)
-- bbd4ddc — chore(status): refresh project status [skip ci]
-- da744d0 — chore(status): refresh project status [skip ci]
-- 4e2a957 — chore(status): refresh project status [skip ci]
-- c53cefa — chore(status): refresh project status [skip ci]
+- ad9ddc6 — feat(v2): prepare Stage 1 Option B hook flow (#313) (#316)
+- 4d6fc33 — chore(status): refresh project status [skip ci]
+- ce88c91 — chore(status): refresh project status [skip ci]
+- 309a7b1 — chore(status): refresh project status [skip ci]
+- 4dea023 — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
