@@ -1424,3 +1424,72 @@ test('Hook Bank validator rejects owner mismatch, incomplete hooks, non-ISO time
   invalidChapters.target_chapters = 0;
   assert.throws(() => validateHookBankRecord('uid_validate', invalidChapters), /target_chapters/);
 });
+
+test('Hook Bank rejects case-insensitive transient H1-H5 IDs and non-canonical UTC timestamps', () => {
+  const valid = makeHookBankFixture('uid_canonical', 'hook_canonical');
+
+  for (const hookId of ['h1', ' h5 ']) {
+    assert.throws(
+      () => validateHookBankRecord('uid_canonical', { ...valid, hook_id: hookId }),
+      /durable ID/,
+    );
+  }
+
+  for (const createdAt of [
+    '2026-12-30T10:00:00Z',
+    '2026-12-30T11:00:00.000+01:00',
+    '2026-02-30T10:00:00.000Z',
+  ]) {
+    assert.throws(
+      () => validateHookBankRecord('uid_canonical', { ...valid, created_at: createdAt }),
+      /canonical UTC timestamp/,
+    );
+  }
+
+  assert.throws(
+    () => validateHookBankRecord('uid_canonical', {
+      ...valid,
+      updated_at: '2026-12-30T10:00:00Z',
+    }),
+    /canonical UTC timestamp/,
+  );
+  assert.equal(
+    validateHookBankRecord('uid_canonical', valid).created_at,
+    '2026-12-30T10:00:00.000Z',
+  );
+});
+
+test('Hook Bank listing sorts parsed UTC instants newest-first and hook_id ascending on ties', async () => {
+  const dbName = 'test_hook_bank_utc_epoch_sort';
+  const { factory, seedV1Store } = createFakeIndexedDbFactory();
+  const sameInstantLaterId = makeHookBankFixture(
+    'uid_sort',
+    'hook_z',
+    '2026-12-30T10:00:00.000Z',
+  );
+  const sameInstantEarlierId = makeHookBankFixture(
+    'uid_sort',
+    'hook_a',
+    '2026-12-30T11:00:00.000+01:00',
+  );
+  const halfSecondNewer = makeHookBankFixture(
+    'uid_sort',
+    'hook_newer',
+    '2026-12-30T10:00:00.500Z',
+  );
+
+  seedV1Store(dbName, [{
+    name: 'hook_bank',
+    keyPath: ['owner_uid', 'hook_id'],
+    indexes: { by_owner: 'owner_uid' },
+    rows: [sameInstantLaterId, sameInstantEarlierId, halfSecondNewer],
+  }], 3);
+
+  const repo = new WebIndexedDbRepository({ dbName, idbFactory: factory });
+  const records = await repo.listHookBankRecords('uid_sort');
+  assert.deepEqual(
+    records.map((record) => record.hook_id),
+    ['hook_newer', 'hook_a', 'hook_z'],
+  );
+  await repo.close();
+});

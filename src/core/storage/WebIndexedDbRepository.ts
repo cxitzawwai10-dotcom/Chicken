@@ -1606,7 +1606,11 @@ export class WebIndexedDbRepository implements StorageRepository {
     await txDone;
     return rows
       .filter((row) => row.owner_uid === uid)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .sort((a, b) => {
+        const epochDelta = Date.parse(b.created_at) - Date.parse(a.created_at);
+        if (epochDelta !== 0) return epochDelta;
+        return a.hook_id < b.hook_id ? -1 : a.hook_id > b.hook_id ? 1 : 0;
+      })
       .map((row) => structuredClone(row));
   }
 

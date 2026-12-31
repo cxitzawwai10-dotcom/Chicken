@@ -32,9 +32,17 @@ export interface HookBankRecord {
 const HOOK_BANK_STATUSES = new Set<HookBankStatus>(['saved', 'used', 'archived']);
 const HOOK_BANK_HOOK_FIELDS = ['id', 'title', 'genre', 'location', 'protagonist_name', 'hook'] as const;
 
+const HOOK_BANK_CANONICAL_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
 function requireHookBankIsoTimestamp(value: unknown, field: string): string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) {
-    throw new Error('Hook bank ' + field + ' must be an ISO-8601 timestamp.');
+  const epochMs = typeof value === 'string' ? Date.parse(value) : Number.NaN;
+  if (
+    typeof value !== 'string' ||
+    !HOOK_BANK_CANONICAL_UTC_TIMESTAMP.test(value) ||
+    !Number.isFinite(epochMs) ||
+    new Date(epochMs).toISOString() !== value
+  ) {
+    throw new Error('Hook bank ' + field + ' must be a valid canonical UTC timestamp with exactly three fractional digits.');
   }
   return value;
 }
@@ -50,7 +58,7 @@ export function validateHookBankRecord(ownerUid: string, input: HookBankRecord):
     throw new Error('Hook bank record owner_uid does not match the active owner.');
   }
   const hookId = typeof input.hook_id === 'string' ? input.hook_id.trim() : '';
-  if (!hookId || hookId.length > 128 || /^H[1-5]$/.test(hookId)) {
+  if (!hookId || hookId.length > 128 || /^H[1-5]$/i.test(hookId)) {
     throw new Error('hook_id must be a durable ID and cannot be a transient H1-H5 slot.');
   }
   if (!input.hook || typeof input.hook !== 'object' || Array.isArray(input.hook)) {
