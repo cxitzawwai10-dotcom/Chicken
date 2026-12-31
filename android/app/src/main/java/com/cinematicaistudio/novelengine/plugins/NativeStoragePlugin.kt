@@ -171,10 +171,11 @@ class NativeStoragePlugin : Plugin() {
     runAsync(call) { helper ->
       val record = call.getObject("record")
         ?: throw IllegalArgumentException("Hook bank record is required.")
-      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionPayload(
-        call.getString("ownerUid"),
-        record.optString("owner_uid", "")
-      )
+      val session = NativeStorageAuthorizationPolicy.requireAuthorizedSessionOwner(call.getString("ownerUid"))
+      val embeddedOwnerUid = record.opt("owner_uid")
+      if (embeddedOwnerUid !is String || embeddedOwnerUid.trim() != session.ownerUid) {
+        throw SecurityException("Hook bank payload owner_uid does not match the active authenticated session owner.")
+      }
       val saved = ActiveSessionOwnerHolder.withAuthorizedSessionCommit(session) {
         helper.saveHookBankRecord(session.ownerUid, record)
       }
