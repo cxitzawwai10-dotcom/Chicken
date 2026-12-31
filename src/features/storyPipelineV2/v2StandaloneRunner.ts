@@ -1,6 +1,6 @@
 import type { StudioByokContext } from '../../core/ai/studioAiClient';
 import { ensureStudioS1S5CallBudget } from '../../core/ai/studioAiSession';
-import { buildStage1IdeaPrompt, generateStage1Idea, validateStage1IdeaJson, type Stage1Idea } from '../../core/stage1IdeaEngine';
+import { buildStage1IdeaPrompt, expandStage1Hook, generateStage1Hooks, generateStage1Idea, validateStage1IdeaJson, type Stage1Hook, type Stage1Idea } from '../../core/stage1IdeaEngine';
 import { generateStage2Outline, type Stage2Outline, type Stage2OutlineInput, type Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 import { buildStage3ChapterBeatsPrompt, mapStage2ChapterToStage3Input, validateStage3ChapterBeatsJson, type Stage3ChapterBeatsResult } from '../../core/stage3ChapterBeatsEngine';
 import { buildStage4ChapterBlueprintPrompt, mapStage3ChapterToStage4Input, validateStage4ChapterBlueprintJson, type Stage4ChapterBlueprint } from '../../core/stage4ChapterBlueprintEngine';
@@ -26,6 +26,8 @@ export interface V2StandaloneRunnerDependencies {
   onKeyRotation?: (event: { fromLabel: string; toLabel: string; reason: string; stage?: 1 | 2 | 3 | 4 | 5; timestamp: string }) => void;
 }
 export interface RunStandaloneStage1Input { idea?: Stage1Idea; targetChapters?: number; userHint?: string; }
+export interface RunStandaloneStage1HooksInput { targetChapters: number; userHint?: string; }
+export interface RunStandaloneStage1FromHookInput { selectedHook: Stage1Hook; targetChapters: number; }
 export interface RunStandaloneStage2Input { targetChapters: number; visualStyleId: Stage2VisualStyleId; protagonist_name?: string; ending_hint?: string; }
 
 export const normalizeOptionalHint = (value?: string): string | undefined => value?.trim() || undefined;
@@ -120,6 +122,76 @@ export async function runV2StandaloneStage1(o: V2StandaloneRunnerOptions, input:
     return await persist(o, p, 1, null, [1], d.saveProjectPatch ?? nativeSaveProjectPatch);
   } finally {
     raw?.dispose?.(); b.signal = previous.signal; b.s1S5Policy = previous.policy; b.s1S5Stage = previous.stage; b.s1S5CallBudget = previous.budget;
+  }
+}
+
+
+export async function runV2StandaloneStage1Hooks(
+  o: V2StandaloneRunnerOptions,
+  input: RunStandaloneStage1HooksInput,
+  d: V2StandaloneRunnerDependencies = {},
+): Promise<Stage1Hook[]> {
+  validChapterCount(input.targetChapters);
+  abortIfNeeded(o.signal);
+  const project = await projectOf(o);
+  const p = pipelineOf(project) ?? freshPipeline(o);
+  if (!o.byok) throw new Error('Active BYOK API configuration is required for AI Stage 1 hook generation.');
+  const b = o.byok;
+  const previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
+  let raw: V2GenerateRaw | null = null;
+  try {
+    b.signal = o.signal;
+    b.s1S5Policy = true;
+    b.s1S5Stage = 1;
+    b.s1S5CallBudget = restoreProjectCallBudget(b, p);
+    raw = makeRaw(o, d);
+    const hooks = await generateStage1Hooks(
+      { target_chapters: input.targetChapters, user_hint: input.userHint },
+      rawFor(o, d, 1, raw),
+    );
+    abortIfNeeded(o.signal);
+    return hooks;
+  } finally {
+    raw?.dispose?.();
+    b.signal = previous.signal;
+    b.s1S5Policy = previous.policy;
+    b.s1S5Stage = previous.stage;
+    b.s1S5CallBudget = previous.budget ?? b.s1S5CallBudget;
+  }
+}
+
+export async function runV2StandaloneStage1FromHook(
+  o: V2StandaloneRunnerOptions,
+  input: RunStandaloneStage1FromHookInput,
+  d: V2StandaloneRunnerDependencies = {},
+): Promise<NovelProject> {
+  validChapterCount(input.targetChapters);
+  abortIfNeeded(o.signal);
+  const project = await projectOf(o);
+  const p = pipelineOf(project) ?? freshPipeline(o);
+  if (!o.byok) throw new Error('Active BYOK API configuration is required for AI Stage 1 hook expansion.');
+  const b = o.byok;
+  const previous = { signal: b.signal, policy: b.s1S5Policy, stage: b.s1S5Stage, budget: b.s1S5CallBudget };
+  let raw: V2GenerateRaw | null = null;
+  try {
+    b.signal = o.signal;
+    b.s1S5Policy = true;
+    b.s1S5Stage = 1;
+    b.s1S5CallBudget = restoreProjectCallBudget(b, p);
+    raw = makeRaw(o, d);
+    const idea = await expandStage1Hook(
+      input.selectedHook,
+      rawFor(o, d, 1, raw),
+      input.targetChapters,
+    );
+    abortIfNeeded(o.signal);
+    return await runV2StandaloneStage1(o, { idea, targetChapters: input.targetChapters }, d);
+  } finally {
+    raw?.dispose?.();
+    b.signal = previous.signal;
+    b.s1S5Policy = previous.policy;
+    b.s1S5Stage = previous.stage;
+    b.s1S5CallBudget = previous.budget ?? b.s1S5CallBudget;
   }
 }
 
