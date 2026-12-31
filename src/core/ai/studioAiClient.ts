@@ -78,7 +78,6 @@ import { listVaultKeys } from './keyVaultClient';
 import { DEFAULT_HARD_DEADLINE_MS } from './providers/httpUtils';
 import {
   ensureStudioS1S5CallBudget,
-  STUDIO_S1S5_CALL_LIMIT,
   type StudioS1S5CallBudgetState,
 } from './studioAiSession';
 import {
@@ -519,14 +518,6 @@ async function executeStudioStructuredJson<T>(
             statusCode: 400,
             provider: byok.providerId,
             message: 'S1-S5 shared call-budget state is invalid; refusing network dispatch.',
-          });
-        }
-        if (s1S5CallBudget.used >= STUDIO_S1S5_CALL_LIMIT) {
-          throw new AiClientError({
-            code: 'INVALID_REQUEST',
-            statusCode: 429,
-            provider: byok.providerId,
-            message: `S1-S5 shared call cap reached (${STUDIO_S1S5_CALL_LIMIT}/${STUDIO_S1S5_CALL_LIMIT}); call blocked before network dispatch.`,
           });
         }
         // JavaScript's synchronous increment makes concurrent attempts share one atomic counter.
