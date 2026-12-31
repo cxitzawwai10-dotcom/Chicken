@@ -1,5 +1,6 @@
 import type { NovelProject } from '../../core/types';
-import type { Stage1Idea } from '../../core/stage1IdeaEngine';
+import { validateStage1HooksJson } from '../../core/stage1IdeaEngine';
+import type { Stage1Hook, Stage1Idea } from '../../core/stage1IdeaEngine';
 import type { Stage2VisualStyleId } from '../../core/stage2OutlineEngine';
 
 export interface V2StandaloneDraftScope {
@@ -14,6 +15,8 @@ export interface V2StandaloneDraftFields {
   visualStyleId: Stage2VisualStyleId;
   protagonistName: string;
   endingHint: string;
+  pendingHooks?: Stage1Hook[];
+  selectedHookId?: string | null;
 }
 
 export interface V2StandaloneDraftWatermark {
@@ -114,6 +117,7 @@ export function cloneV2StandaloneDraftFields(fields: V2StandaloneDraftFields): V
     visualStyleId: fields.visualStyleId,
     protagonistName: fields.protagonistName,
     endingHint: fields.endingHint,
+    ...normalizePendingHookState(fields as unknown as Record<string, unknown>),
   };
 }
 
@@ -128,6 +132,43 @@ export function sameV2StandaloneDraftFields(
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Drops only the optional hook selection when its payload is malformed or orphaned. */
+function normalizePendingHookState(
+  fields: Record<string, unknown>,
+): Pick<V2StandaloneDraftFields, 'pendingHooks' | 'selectedHookId'> {
+  const hasPendingHooks = Object.prototype.hasOwnProperty.call(fields, 'pendingHooks');
+  const hasSelectedHookId = Object.prototype.hasOwnProperty.call(fields, 'selectedHookId');
+  if (!hasPendingHooks) {
+    return hasSelectedHookId && fields.selectedHookId === null ? { selectedHookId: null } : {};
+  }
+
+  let pendingHooks: Stage1Hook[];
+  try {
+    if (!Array.isArray(fields.pendingHooks)) return {};
+    pendingHooks = validateStage1HooksJson(JSON.stringify(fields.pendingHooks));
+  } catch {
+    return {};
+  }
+
+  const selectedHookId = hasSelectedHookId ? fields.selectedHookId : null;
+  if (selectedHookId !== null &&
+      (typeof selectedHookId !== 'string' || !pendingHooks.some((hook) => hook.id === selectedHookId))) {
+    return {};
+  }
+
+  return {
+    pendingHooks: pendingHooks.map((hook) => ({
+      id: hook.id,
+      title: hook.title,
+      genre: hook.genre,
+      location: hook.location,
+      protagonist_name: hook.protagonist_name,
+      hook: hook.hook,
+    })),
+    selectedHookId: selectedHookId as string | null,
+  };
 }
 
 function parseDraft(
@@ -170,6 +211,7 @@ function parseDraft(
       visualStyleId: fields.visualStyleId as Stage2VisualStyleId,
       protagonistName: fields.protagonistName,
       endingHint: fields.endingHint,
+      ...normalizePendingHookState(fields),
     }),
     savedAt: parsed.savedAt,
   };
