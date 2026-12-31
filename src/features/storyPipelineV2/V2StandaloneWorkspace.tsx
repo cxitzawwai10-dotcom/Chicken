@@ -387,7 +387,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const isHookSaved = (hook: Stage1Hook): boolean => {
     const durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
     const record = durableId ? hookBankRecords[durableId] : undefined;
-    return record?.owner_uid === ownerUid && record.status === 'saved';
+    return Boolean(record && record.owner_uid === ownerUid && record.status === 'saved');
   };
   const hasUnsavedPendingHooks = visiblePendingHooks.some((hook) => !isHookSaved(hook));
 
@@ -456,10 +456,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
           selectedHookId,
           hookIdBySlot: nextIds,
         });
-        const flushResult = syncFlushDraftFields(nextFields);
-        if (flushResult === 'stale') {
-          throw new Error('The staging draft is stale; reload the project before saving this hook.');
-        }
+        syncFlushDraftFields(nextFields);
       }
       const existingRecord = hookBankRecords[durableId] ??
         await repo.getHookBankRecord(ownerUid, durableId);
@@ -813,7 +810,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                   {visiblePendingHooks.map((hook) => {
                     const durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
                     const savedRecord = durableId ? hookBankRecords[durableId] : undefined;
-                    const saved = savedRecord?.owner_uid === ownerUid && savedRecord.status === 'saved';
+                    const saved = Boolean(savedRecord && savedRecord.owner_uid === ownerUid && savedRecord.status === 'saved');
                     const saving = savingHookSlots.includes(hook.id);
                     return (
                       <article key={hook.id} data-testid={'v2-s1-hook-card-' + hook.id} className={'w-[min(82vw,19rem)] min-w-[min(82vw,19rem)] snap-start rounded-xl border p-3 ' + (selectedHookId === hook.id ? 'border-[#F59E0B] bg-[#1E293B]' : 'border-[#475569] bg-[#0B1020]')}>
