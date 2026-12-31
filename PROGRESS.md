@@ -460,16 +460,16 @@ _Last reviewed: 2026-12-17 (UTC+07:00)_
 
 <!-- AUTO-STATUS:START -->
 **Automatically maintained status — do not edit this block.**
-- Main HEAD: 78c768b0c7a6e63774279e261f1a9b9558c429d6
-- Updated (UTC): 2026-12-31T14:32:17.503Z
-- Latest commit: chore(status): refresh project status [skip ci]
+- Main HEAD: 45f19364c0fce4e624ea149049009ac63226e6db
+- Updated (UTC): 2026-12-31T17:19:54.332Z
+- Latest commit: feat(storage): add durable owner-scoped Hook Bank storage (#318)
 
 Last 5 commits on main:
-- 78c768b — chore(status): refresh project status [skip ci]
-- c84e82b — feat(v2): add standalone Stage 1 hook calls (#317)
-- fe78c02 — chore(status): refresh project status [skip ci]
-- 5946380 — chore(status): refresh project status [skip ci]
-- 95c1e2a — chore(status): refresh project status [skip ci]
+- 45f1936 — feat(storage): add durable owner-scoped Hook Bank storage (#318)
+- 47830fa — chore(status): refresh project status [skip ci]
+- c570970 — chore(status): refresh project status [skip ci]
+- 1d480ea — chore(progress): update auto markers [skip ci]
+- 28702bd — chore(status): refresh project status [skip ci]
 <!-- AUTO-STATUS:END -->
 
 <!-- AUTO-E2E:START -->
