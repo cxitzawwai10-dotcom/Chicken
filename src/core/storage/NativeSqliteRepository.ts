@@ -22,6 +22,7 @@ import {
   NativeStorage,
   type NativeStoragePlugin,
 } from './NativeStoragePlugin';
+import { validateHookBankRecord } from './StorageRepository';
 import type {
   BackupManifestRecord,
   HookBankRecord,
@@ -36,7 +37,6 @@ import type {
   WorkspaceStateRecord,
   PortableChickenBackupPayload,
   ProjectSaveOptions,
-  validateHookBankRecord,
 } from './StorageRepository';
 
 function requireOwnerUid(ownerUid: string): string {
