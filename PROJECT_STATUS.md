@@ -1,7 +1,7 @@
 # Chicken Project Status
 
-- **Last updated (UTC):** 2027-01-01T15:03:46.252Z
-- **Current main commit:** [f5b623eeae38](https://github.com/cxitzawwai10-dotcom/Chicken/commit/f5b623eeae38258a6d3cd1c4542ffba86f0e19c2)
+- **Last updated (UTC):** 2027-01-01T15:30:56.417Z
+- **Current main commit:** [0c94ffa65c47](https://github.com/cxitzawwai10-dotcom/Chicken/commit/0c94ffa65c474e35f9d6745238963ca1d17ec46c)
 
 ## Last 5 merged PRs
 
@@ -17,7 +17,7 @@
 
 | PR | Title | verify | android-build | CI Run |
 |---|---|---|---|---|
-| [#320](https://github.com/cxitzawwai10-dotcom/Chicken/pull/320) | [WIP] fix(v2): address standalone workflow bugs A-E | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/53155619442) |
+| [#320](https://github.com/cxitzawwai10-dotcom/Chicken/pull/320) | [WIP] fix(v2): address standalone workflow bugs A-E | PENDING | PENDING | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/53159095418) |
 | [#310](https://github.com/cxitzawwai10-dotcom/Chicken/pull/310) | CI: Record paced V2 UI walkthrough video | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/52422191606) |
 | [#274](https://github.com/cxitzawwai10-dotcom/Chicken/pull/274) | fix(ci): prevent Zero-Quota Auto Status runs cancelling active refreshes | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51813323926) |
 | [#263](https://github.com/cxitzawwai10-dotcom/Chicken/pull/263) | Draft: Stage 1 (Two-Step) + Stage 2 Outline Integration | success | success | [Run](https://github.com/cxitzawwai10-dotcom/Chicken/actions/runs/51727164423) |
