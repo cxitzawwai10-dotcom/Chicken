@@ -638,11 +638,12 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
         if (latestPipeline && stillOwnsProjectVersion) {
           const failedPipeline = structuredClone(latestPipeline);
           const latestChapter = failedPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber);
+          const chapterStatus: NonNullable<V2PipelineChapterRecord['status']> = cancelled ? 'cancelled' : 'failed';
           const failedChapter = {
             ...(latestChapter ?? {}),
             ...(chapterRecord ?? {}),
             chapter_number: chapterNumber,
-            status: cancelled ? 'cancelled' : 'failed',
+            status: chapterStatus,
             stale: false,
             prevChapterDigest: digest,
             shots: [],
