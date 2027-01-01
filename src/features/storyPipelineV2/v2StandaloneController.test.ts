@@ -580,6 +580,7 @@ describe('V2 standalone resume', () => {
     assert.match(runner, /const reuse = !runOptions\.forceRegen && !!existing && !existing\.stale && existing\.prevChapterDigest === digest/);
     assert.match(runner, /reuse && existing\?\.stage3 \? existing\.stage3/);
     assert.match(runner, /reuse && existing\?\.stage4 \? existing\.stage4/);
+    assert.match(runner, /canReuseSceneCheckpoints = !d\.stage5 && reuse && !!existing\?\.stage3 && !!existing\?\.stage4/);
     assert.match(runner, /p\.chapters = \[\.\.\.p\.chapters\.filter\(\(c\) => c\.chapter_number !== chapterNumber\), chapterRecord\]/);
   });
 

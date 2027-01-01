@@ -416,12 +416,19 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
   const hooksBelongToActiveScope = draftReadyScope === draftScopeId;
   const visiblePendingHooks = hooksBelongToActiveScope ? pendingHooks : [];
   const selectedPendingHook = visiblePendingHooks.find((hook) => hook.id === selectedHookId) ?? null;
-  const isHookSaved = (hook: Stage1Hook): boolean => {
+  const getOwnedHookBankRecord = (hook: Stage1Hook): HookBankRecord | undefined => {
     const durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
     const record = durableId ? hookBankRecords[durableId] : undefined;
-    return Boolean(record && record.owner_uid === ownerUid && record.status === 'saved');
+    return record?.owner_uid === ownerUid ? record : undefined;
   };
-  const hasUnsavedPendingHooks = visiblePendingHooks.some((hook) => !isHookSaved(hook));
+  const isHookBankRecordProtected = (hook: Stage1Hook): boolean => {
+    const record = getOwnedHookBankRecord(hook);
+    return !!record && ['saved', 'used', 'archived'].includes(record.status);
+  };
+  const unsavedPendingHookItems = visiblePendingHooks
+    .filter((hook) => !isHookBankRecordProtected(hook))
+    .map((hook) => hook.id + ': ' + hook.title);
+  const hasUnsavedPendingHooks = unsavedPendingHookItems.length > 0;
 
   const generateFiveHooks = async () => {
     if (!controller || !project || !byok || !hooksBelongToActiveScope) return null;
@@ -479,7 +486,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
 
   const saveHookToBank = async (hook: Stage1Hook) => {
     if (!ownerUid || !project || !hooksBelongToActiveScope) return;
-    if (isHookSaved(hook)) return;
+    if (isHookBankRecordProtected(hook)) return;
     const saveOwnerUid = ownerUid;
     const saveProjectId = projectId;
     const saveScopeId = draftScopeId;
@@ -524,7 +531,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
       });
       const saved = await repo.saveHookBankRecord(saveOwnerUid, record);
       if (!isCurrentSaveScope()) return;
-      if (saved.owner_uid !== saveOwnerUid || saved.hook_id !== durableId || saved.status !== 'saved') {
+      if (saved.owner_uid !== saveOwnerUid || saved.hook_id !== durableId) {
         throw new Error('Hook Bank returned an unexpected record.');
       }
       setHookBankRecords((current) => ({ ...current, [saved.hook_id]: saved }));
@@ -641,6 +648,23 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     return updated;
   };
 
+  const requestApproveGate1 = () => {
+    if (!controller || !project || !hooksBelongToActiveScope) return;
+    if (unsavedPendingHookItems.length > 0) {
+      requestConfirmation(
+        'Approving Gate 1',
+        developerMode ? 'Confirm Gate 1 approval' : 'Gate 1 အတည်ပြုရန်',
+        developerMode
+          ? 'Gate 1 approval will clear the unsaved staging hooks below. Saved Hook Bank records remain unchanged.'
+          : 'Gate 1 အတည်ပြုပါက အောက်ပါမသိမ်းရသေးသော staging hook များကို ရှင်းမည်။ သိမ်းပြီး Hook Bank record များ မပြောင်းလဲပါ။',
+        unsavedPendingHookItems,
+        approveGate1AndClearStaging,
+      );
+      return;
+    }
+    void run('Approving Gate 1', approveGate1AndClearStaging);
+  };
+
   const copy = async (value: unknown) => {
     const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
     try {
@@ -686,6 +710,12 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
     ...(chapters.length > 0 ? [chapterCountLabel(chapters.length)] : []),
   ];
   const s2ResetItems = [
+    developerMode
+      ? 'Gate 2 approval hash and standalone provenance will be cleared.'
+      : 'Gate 2 အတည်ပြု hash နှင့် standalone provenance ကို ရှင်းလင်းမည်။',
+    developerMode
+      ? 'All chapter and shot work-in-progress data and checkpoints will be wiped.'
+      : 'ရှိပြီးသား chapter / shot WIP data နှင့် checkpoint များအားလုံးကို ဖျက်မည်။',
     ...(chapters.length > 0 ? [chapterCountLabel(chapters.length)] : []),
     ...(shotCount > 0 ? ['ရိုက်ချက် ' + shotCount + ' ခု'] : []),
   ];
@@ -870,8 +900,10 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                   {visiblePendingHooks.map((hook) => {
                     const durableId = hookIdBySlot[hook.id as keyof V2StandaloneHookIdBySlot];
                     const savedRecord = durableId ? hookBankRecords[durableId] : undefined;
-                    const saved = Boolean(savedRecord && savedRecord.owner_uid === ownerUid && savedRecord.status === 'saved');
+                    const storedStatus = savedRecord?.owner_uid === ownerUid ? savedRecord.status : null;
+                    const saveLocked = storedStatus !== null;
                     const saving = savingHookSlots.includes(hook.id);
+                    const saveLabel = storedStatus === 'used' ? '✓ Used' : storedStatus === 'archived' ? 'Archived' : saveLocked ? '★ Saved' : '☆ Save';
                     return (
                       <article key={hook.id} data-testid={'v2-s1-hook-card-' + hook.id} className={'w-[min(82vw,19rem)] min-w-[min(82vw,19rem)] snap-start rounded-xl border p-3 ' + (selectedHookId === hook.id ? 'border-[#F59E0B] bg-[#1E293B]' : 'border-[#475569] bg-[#0B1020]')}>
                         <button type="button" aria-pressed={selectedHookId === hook.id} onClick={() => setSelectedHookId(hook.id)} disabled={busy || isRunLocked} className="min-h-[44px] w-full text-left disabled:opacity-60">
@@ -881,7 +913,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                           <span className="mt-2 block break-words text-xs text-[#CBD5E1]">{hook.protagonist_name}</span>
                           <span className="mt-1 block whitespace-normal break-words text-xs text-[#94A3B8]">{hook.hook}</span>
                         </button>
-                        <button type="button" data-testid={'v2-s1-save-hook-' + hook.id} disabled={busy || isRunLocked || !ownerUid || !project || !hooksBelongToActiveScope || saving || saved} onClick={() => void saveHookToBank(hook)} className="mt-3 min-h-[40px] w-full rounded-lg border border-[#475569] px-3 text-xs font-semibold text-[#F1F5F9] disabled:opacity-50">{saving ? 'Saving…' : saved ? '★ Saved' : '☆ Save'}</button>
+                        <button type="button" data-testid={'v2-s1-save-hook-' + hook.id} disabled={busy || isRunLocked || !ownerUid || !project || !hooksBelongToActiveScope || saving || saveLocked} onClick={() => void saveHookToBank(hook)} className="mt-3 min-h-[40px] w-full rounded-lg border border-[#475569] px-3 text-xs font-semibold text-[#F1F5F9] disabled:opacity-50">{saving ? 'Saving…' : saveLabel}</button>
                         {hookSaveErrors[hook.id] && <p role="alert" className="mt-2 text-xs text-[#FCA5A5]">{hookSaveErrors[hook.id]}</p>}
                       </article>
                     );
@@ -907,7 +939,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
               <div className="rounded-2xl border border-[#334155] bg-[#131B2E] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-[#F59E0B]">Gate 1 · အတည်ပြုရန်</p>
-                  <button type="button" className="min-h-[44px] rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white" disabled={!pipeline?.stage1 || busy || isRunLocked || !controller || !project || draftReadyScope !== draftScopeId} onClick={() => void run('Approving Gate 1', approveGate1AndClearStaging)}>Gate 1 အတည်ပြုမယ်</button>
+                  <button type="button" className="min-h-[44px] rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white" disabled={!pipeline?.stage1 || busy || isRunLocked || !controller || !project || draftReadyScope !== draftScopeId} onClick={requestApproveGate1}>Gate 1 အတည်ပြုမယ်</button>
                 </div>
               </div>
             )}
@@ -1056,7 +1088,7 @@ export function V2StandaloneWorkspace({ developerMode = false, project, ownerUid
                       </div>
                     );
                   })()}
-                  <p data-testid="v2-resume-token-note" className="mt-2 text-xs leading-[1.7] text-[#F59E0B]">ပြီးပြီးသားအခန်းများကို ကျော်ပြီး မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည် (AI token ထပ်ကုန်နိုင်သည်)</p>
+                  <p data-testid="v2-resume-token-note" className="mt-2 text-xs leading-[1.7] text-[#F59E0B]">{developerMode ? 'Retry / Resume reuses valid S3, S4 and S5 scene checkpoints; it is not Force Regen. Incomplete stages may still use AI tokens.' : 'ပြီးပြီးသားအခန်းများကို ကျော်ပြီး မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည်။ မှန်ကန်သော S3၊ S4 နှင့် S5 checkpoint များကို ပြန်သုံးမည်။ Force Regen မဟုတ်ပါ။ မပြီးသေးသောအဆင့်များတွင် AI token သုံးနိုင်သည်။'}</p>
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <button type="button" className="min-h-[44px] flex-1 rounded-xl bg-[#F59E0B] px-3 text-sm font-semibold text-[#0B1020] disabled:opacity-50" disabled={!gate2 || busy || isRunLocked || nextChapter === null || !byok} onClick={() => controller && nextChapter !== null && void run('Running Chapter ' + nextChapter + ' · S3–S5', () => controller.runChapter(nextChapter))}>{developerMode ? getChapterActionLabel(gate2, nextChapter) : 'အခန်းဖန်တီးမယ်'}</button>
                     <button type="button" className="min-h-[44px] flex-1 rounded-xl border border-[#475569] bg-[#1E293B] px-3 text-sm text-[#F1F5F9] disabled:opacity-50" disabled={!gate2 || !byok || busy || isRunLocked || nextChapter === null || !chapters.some((item) => item.chapter_number === nextChapter && item.status !== 'completed')} onClick={() => controller && nextChapter !== null && void run('Retrying Chapter ' + nextChapter + ' · S3–S5', () => controller.runChapter(nextChapter))}>{developerMode ? 'Retry current chapter' : 'ထပ်ကြိုးစားမယ်'}</button>

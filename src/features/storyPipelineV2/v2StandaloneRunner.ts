@@ -629,10 +629,41 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
       p.status = cancelled ? 'cancelled' : 'failed';
       p.updated_at = now(o);
       try {
-        const budget = ensureStudioS1S5CallBudget(b);
-        p.callBudget = { used: budget.used };
-        await save(o.ownerUid, o.projectId, { v2Pipeline: p }, o.repo);
-      } catch { /* retain the original failure */ }
+        const latest = await projectOf(o);
+        const latestPipeline = pipelineOf(latest);
+        const stillOwnsProjectVersion = latest.project.updated_at === expectedUpdatedAt &&
+          latestPipeline?.stage1ApprovedHash === p.stage1ApprovedHash &&
+          latestPipeline?.stage2ApprovedHash === p.stage2ApprovedHash;
+        if (latestPipeline && stillOwnsProjectVersion) {
+          const failedPipeline = structuredClone(latestPipeline);
+          const latestChapter = failedPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber);
+          const failedChapter = {
+            ...(latestChapter ?? {}),
+            ...(chapterRecord ?? {}),
+            chapter_number: chapterNumber,
+            status: 'failed' as const,
+            stale: false,
+            prevChapterDigest: digest,
+            shots: [],
+          };
+          if (!chapterRecord?.stage3) delete failedChapter.stage3;
+          if (!chapterRecord?.stage4) delete failedChapter.stage4;
+          if (!chapterRecord?.stage5SceneCheckpoints) delete failedChapter.stage5SceneCheckpoints;
+          delete failedChapter.stage5;
+          delete failedChapter.completedSceneIds;
+          delete failedChapter.stage5RunId;
+          failedPipeline.chapters = [
+            ...failedPipeline.chapters.filter((chapter) => chapter.chapter_number !== chapterNumber),
+            failedChapter,
+          ].sort((left, right) => left.chapter_number - right.chapter_number);
+          failedPipeline.status = cancelled ? 'cancelled' : 'failed';
+          failedPipeline.updated_at = now(o);
+          const budget = ensureStudioS1S5CallBudget(b);
+          failedPipeline.callBudget = { used: budget.used };
+          await save(o.ownerUid, o.projectId, { v2Pipeline: failedPipeline }, o.repo, latest.project.updated_at);
+          Object.assign(p, failedPipeline);
+        }
+      } catch { /* retain the original generation or storage failure */ }
     }
     throw error;
   } finally {

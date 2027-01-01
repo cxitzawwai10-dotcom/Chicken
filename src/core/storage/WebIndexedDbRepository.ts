@@ -1573,8 +1573,14 @@ export class WebIndexedDbRepository implements StorageRepository {
       await txDone.catch(() => undefined);
       throw new Error('Hook bank record belongs to another account and cannot be overwritten.');
     }
+    const statusRank: Record<HookBankRecord['status'], number> = { saved: 0, used: 1, archived: 2 };
     const saved = validateHookBankRecord(uid, {
       ...clean,
+      status: existing && statusRank[existing.status] > statusRank[clean.status] ? existing.status : clean.status,
+      used_project_ids: [...new Set([
+        ...(existing?.used_project_ids ?? []),
+        ...clean.used_project_ids,
+      ])],
       created_at: existing?.created_at ?? clean.created_at,
     });
     store.put(saved);

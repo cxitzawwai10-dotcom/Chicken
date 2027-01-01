@@ -54,8 +54,69 @@ async function openHarness(page: Page, state: string, developerMode = true, seed
   });
   await expect(page.locator('html')).toHaveAttribute('data-ui-smoke-ready', 'true');
   await expect(page.getByTestId('v2-standalone-workspace')).toBeVisible();
-  if (state !== 's3-complete') await expect(page.getByRole('button', { name: 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်' })).toBeDisabled();
+  if (state !== 's3-complete' && state !== 's2-no-chapters') await expect(page.getByRole('button', { name: 'AI နဲ့ စိတ်ကူးဖန်တီးမယ်' })).toBeDisabled();
   return externalRequests;
+}
+
+function createPendingHooksDraft(): string {
+  const idea = {
+    title: 'The Lantern at Dawn',
+    genre_tone: 'Mystery / Hopeful drama',
+    setting: 'A quiet riverside town',
+    hook: 'A lantern appears at the locked family archive',
+    premise: 'Two siblings discover a letter that changes their understanding of home.',
+    stakes: 'Their reconciliation depends on preserving the truth.',
+  };
+  const stableSerialize = (value: unknown): string => {
+    if (Array.isArray(value)) return '[' + value.map(stableSerialize).join(',') + ']';
+    if (value && typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      return '{' + Object.keys(record).sort().map((key) =>
+        JSON.stringify(key) + ':' + stableSerialize(record[key]),
+      ).join(',') + '}';
+    }
+    const serialized = JSON.stringify(value);
+    return serialized === undefined ? 'null' : serialized;
+  };
+  const pendingHooks = Array.from({ length: 5 }, (_, index) => ({
+    id: 'H' + (index + 1),
+    title: 'Pending hook ' + (index + 1),
+    genre: 'Mystery',
+    location: 'Riverside',
+    protagonist_name: 'Hero ' + (index + 1),
+    hook: 'Hero ' + (index + 1) + ' faces a concrete obstacle.',
+  }));
+  const hookIdBySlot = Object.fromEntries(Array.from({ length: 5 }, (_, index) => [
+    'H' + (index + 1),
+    '00000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
+  ]));
+  return JSON.stringify({
+    version: 1,
+    ownerUid: 'ui-smoke-owner',
+    projectId: 'ui-smoke-project',
+    baseWatermark: {
+      s1s2Fingerprint: stableSerialize({
+        stage1: idea,
+        stage2: null,
+        targetChapters: 2,
+        visualStyleId: 'realistic_film',
+      }),
+      stage1ApprovedHash: null,
+      stage2ApprovedHash: null,
+    },
+    fields: {
+      idea,
+      userHint: '',
+      targetChapters: 2,
+      visualStyleId: 'realistic_film',
+      protagonistName: '',
+      endingHint: '',
+      pendingHooks,
+      selectedHookId: 'H1',
+      hookIdBySlot,
+    },
+    savedAt: '2026-12-31T00:00:00.000Z',
+  });
 }
 
 async function confirmManualS1Reset(page: Page): Promise<void> {
@@ -167,13 +228,42 @@ test('Discard is disabled during a running V2 stage', async ({ page }) => {
   expect(externalRequests).toEqual([]);
 });
 
-test('Resume UI explains continuation from the pending stage', async ({ page }) => {
+test('Resume UI explains that Retry/Resume reuses valid S3/S4/S5 checkpoints', async ({ page }) => {
   const externalRequests = await openHarness(page, 's3-complete');
   await page.getByRole('tab', { name: 'အခန်းများ' }).click();
   await expect(page.getByTestId('v2-resume-token-note')).toBeVisible();
   const resumeNote = page.getByTestId('v2-resume-token-note');
-  await expect(resumeNote).toContainText('မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည်');
-  await expect(resumeNote).not.toContainText('S5');
+  await expect(resumeNote).toContainText('Retry / Resume reuses valid S3, S4 and S5 scene checkpoints');
+  await expect(resumeNote).toContainText('not Force Regen');
+  expect(externalRequests).toEqual([]);
+});
+
+test('Gate 1 approval lists all unsaved staging hooks before clearing them', async ({ page }) => {
+  const externalRequests = await openHarness(page, 's1-approval-pending', true, createPendingHooksDraft());
+  await page.getByRole('button', { name: 'Gate 1 အတည်ပြုမယ်' }).click();
+  const modal = page.getByTestId('v2-reset-confirmation-modal');
+  await expect(modal).toBeVisible();
+  for (let index = 1; index <= 5; index += 1) {
+    await expect(modal).toContainText('H' + index + ': Pending hook ' + index);
+  }
+  await expect(modal).toContainText('Saved Hook Bank records remain unchanged.');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(modal).toBeHidden();
+  expect(externalRequests).toEqual([]);
+});
+
+test('S2 Regen always shows its Gate 2 and chapter/shot wipe warning when no chapters exist', async ({ page }) => {
+  const externalRequests = await openHarness(page, 's2-no-chapters');
+  await page.getByRole('tab', { name: 'S2 အကျဉ်း' }).click();
+  const regen = page.getByRole('button', { name: 'Generate / Regen S2' });
+  await expect(regen).toBeEnabled();
+  await regen.click();
+  const modal = page.getByTestId('v2-reset-confirmation-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText('Gate 2 approval hash and standalone provenance will be cleared.');
+  await expect(modal).toContainText('All chapter and shot work-in-progress data and checkpoints will be wiped.');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(modal).toBeHidden();
   expect(externalRequests).toEqual([]);
 });
 
@@ -394,8 +484,8 @@ test('Simple Mode — approved chapter Three-Box copy labels are Burmese', async
   const externalRequests = await openHarness(page, 's3-complete', false);
   await page.getByRole('tab', { name: 'အခန်းများ', exact: true }).click();
   const pendingStageNote = page.getByTestId('v2-resume-token-note');
-  await expect(pendingStageNote).not.toContainText('S5');
-  await expect(pendingStageNote).toContainText('မပြီးသေးသောအဆင့်မှ ပြန်ဆက်မည်');
+  await expect(pendingStageNote).toContainText('S3၊ S4 နှင့် S5 checkpoint');
+  await expect(pendingStageNote).toContainText('Force Regen မဟုတ်ပါ။');
   await page.getByTestId('v2-more-menu-toggle').click();
   const copyChapters = page.getByRole('button', { name: 'အခန်းများ ကူးမယ်' });
   await expect(copyChapters).toBeVisible();

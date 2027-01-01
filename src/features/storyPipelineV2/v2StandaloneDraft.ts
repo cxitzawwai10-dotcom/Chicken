@@ -177,7 +177,7 @@ export function createV2StandaloneHookBankRecord(input: {
   hookId: string;
   hook: Stage1Hook;
   sourceProjectId: string | null;
-  existingRecord?: Pick<HookBankRecord, 'created_at'>;
+  existingRecord?: Pick<HookBankRecord, 'created_at' | 'status' | 'used_project_ids'>;
   now?: Date;
 }): HookBankRecord {
   if (!DURABLE_HOOK_UUID_V4.test(input.hookId)) {
@@ -195,9 +195,9 @@ export function createV2StandaloneHookBankRecord(input: {
       protagonist_name: input.hook.protagonist_name,
       hook: input.hook.hook,
     },
-    status: 'saved',
+    status: input.existingRecord?.status ?? 'saved',
     source_project_id: input.sourceProjectId || null,
-    used_project_ids: [],
+    used_project_ids: [...(input.existingRecord?.used_project_ids ?? [])],
     created_at: input.existingRecord?.created_at ?? timestamp,
     updated_at: timestamp,
   };

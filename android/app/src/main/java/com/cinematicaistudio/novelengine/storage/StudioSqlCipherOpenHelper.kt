@@ -67,6 +67,31 @@ private fun requireCanonicalHookBankUtcTimestamp(value: String, field: String) {
 }
 
 
+internal fun preserveSqlCipherHookBankLifecycleState(existingRecord: JSONObject?, incomingRecord: JSONObject): JSONObject {
+  val merged = JSONObject(incomingRecord.toString())
+  if (existingRecord == null) return merged
+
+  val statusRank = mapOf("saved" to 0, "used" to 1, "archived" to 2)
+  val existingStatus = existingRecord.optString("status", "saved")
+  val incomingStatus = incomingRecord.optString("status", "saved")
+  if ((statusRank[existingStatus] ?: 0) > (statusRank[incomingStatus] ?: 0)) {
+    merged.put("status", existingStatus)
+  }
+
+  val usedProjects = JSONArray()
+  val seenProjects = mutableSetOf<String>()
+  for (source in listOf(existingRecord.optJSONArray("used_project_ids"), incomingRecord.optJSONArray("used_project_ids"))) {
+    if (source == null) continue
+    for (index in 0 until source.length()) {
+      val projectId = source.optString(index, "")
+      if (projectId.isNotEmpty() && seenProjects.add(projectId)) usedProjects.put(projectId)
+    }
+  }
+  merged.put("used_project_ids", usedProjects)
+  if (existingRecord.has("created_at")) merged.put("created_at", existingRecord.get("created_at"))
+  return merged
+}
+
 internal fun validateSqlCipherHookBankRecord(ownerUid: String, record: JSONObject): JSONObject {
   val uid = ownerUid.trim()
   if (uid.isEmpty()) throw IllegalArgumentException("owner_uid is required for hook bank operations.")
@@ -1378,13 +1403,18 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
     val uid = requireOwner(ownerUid)
     val clean = validateSqlCipherHookBankRecord(uid, recordObj)
     val hookId = clean.optString("hook_id")
-    val existingCreatedAt = db.query(
-      "SELECT created_at FROM hook_bank WHERE owner_uid = ? AND hook_id = ? LIMIT 1",
+    val existingRecord = db.query(
+      "SELECT payload_json, created_at FROM hook_bank WHERE owner_uid = ? AND hook_id = ? LIMIT 1",
       arrayOf(uid, hookId)
-    ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-    if (existingCreatedAt != null) clean.put("created_at", existingCreatedAt)
+    ).use { cursor ->
+      if (cursor.moveToFirst()) JSONObject(cursor.getString(0)).put("created_at", cursor.getString(1)) else null
+    }
+    val saved = validateSqlCipherHookBankRecord(
+      uid,
+      preserveSqlCipherHookBankLifecycleState(existingRecord, clean)
+    )
 
-    val payloadJson = clean.toString()
+    val payloadJson = saved.toString()
     if (payloadJson.toByteArray(Charsets.UTF_8).size > MAX_HOOK_BANK_PAYLOAD_BYTES) {
       throw IllegalArgumentException("Hook bank payload exceeds the 64 KiB limit.")
     }
@@ -1392,11 +1422,11 @@ class StudioSqlCipherOpenHelper private constructor(context: Context) {
       put("owner_uid", uid)
       put("hook_id", hookId)
       put("payload_json", payloadJson)
-      put("created_at", clean.optString("created_at"))
-      put("updated_at", clean.optString("updated_at"))
+      put("created_at", saved.optString("created_at"))
+      put("updated_at", saved.optString("updated_at"))
     }
     db.insert("hook_bank", SQLiteDatabase.CONFLICT_REPLACE, values)
-    return@inWriteTx JSObject.fromJSONObject(clean)
+    return@inWriteTx JSObject.fromJSONObject(saved)
   }
 
   fun getHookBankRecord(ownerUid: String, hookId: String): JSObject? = inRead { db ->

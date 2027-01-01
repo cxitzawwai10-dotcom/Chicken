@@ -103,7 +103,7 @@
         stakes: 'Their reconciliation depends on preserving the truth.',
       };
 
-      function makeFixtureProject(withStage2, gate2Approved = false) {
+      function makeFixtureProject(withStage2, gate2Approved = false, gate1Approved = true, emptyChapters = false) {
         return {
           schema_version: '1.0',
           project: { project_id: projectId, title: stage1.title },
@@ -112,7 +112,7 @@
             status: 'completed',
             mode: 'standalone',
             stage1,
-            stage1ApprovedHash: 'fixture-stage1-approved-hash',
+            stage1ApprovedHash: gate1Approved ? 'fixture-stage1-approved-hash' : undefined,
             ...(withStage2 ? {
               ...(gate2Approved ? {
                 stage2ApprovedHash: 'fixture-stage2-approved-hash',
@@ -128,7 +128,7 @@
             } : {}),
             targetChapters: 2,
             visualStyleId: 'realistic_film',
-            chapters: withStage2 ? [
+            chapters: emptyChapters ? [] : withStage2 ? [
               {
                 chapter_number: 1,
                 status: 'completed',
@@ -162,7 +162,12 @@
       const repository = new MemoryStorageRepository();
       const project = state === 's1-empty' || state === 'http-404'
         ? null
-        : makeFixtureProject(state === 's2-ready' || state === 's3-complete', state === 's3-complete');
+        : makeFixtureProject(
+          state === 's2-ready' || state === 's3-complete' || state === 's2-no-chapters',
+          state === 's3-complete',
+          state !== 's1-approval-pending',
+          state === 's2-no-chapters',
+        );
       if (project) repository.projects.set(projectId, project);
 
       workflowLiveStore.resetIdle();
@@ -197,7 +202,7 @@
             callBudget: null,
             latestCheckpoint: null,
             ownerUid,
-            byok: state === 's3-complete' ? {} : null,
+            byok: state === 's3-complete' || state === 's2-no-chapters' ? {} : null,
             repo: repository,
             getActiveProjectId: () => project?.project?.project_id ?? null,
             onProjectUpdated: (updated) => repository.projects.set(projectId, updated),
