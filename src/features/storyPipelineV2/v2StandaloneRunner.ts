@@ -642,7 +642,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
             ...(latestChapter ?? {}),
             ...(chapterRecord ?? {}),
             chapter_number: chapterNumber,
-            status: (cancelled ? 'cancelled' : 'failed') as const,
+            status: cancelled ? 'cancelled' : 'failed',
             stale: false,
             prevChapterDigest: digest,
             shots: [],
