@@ -609,10 +609,11 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
           if (latestPipeline && latestChapter && (stillOwnsRun || completionNeedsCancellationRollback)) {
             const failedPipeline = structuredClone(latestPipeline);
             const failedChapter = failedPipeline.chapters.find((chapter) => chapter.chapter_number === chapterNumber)!;
-            failedChapter.status = 'failed';
+            failedChapter.status = cancelled ? 'cancelled' : 'failed';
             failedChapter.shots = [];
             delete failedChapter.stage5;
             delete failedChapter.completedSceneIds;
+            delete failedChapter.stage5RunId;
             if (completionNeedsCancellationRollback) {
               failedChapter.stage5SceneCheckpoints = structuredClone(sceneCheckpoints);
             }
@@ -641,7 +642,7 @@ export async function runV2StandaloneChapter(o: V2StandaloneRunnerOptions, chapt
             ...(latestChapter ?? {}),
             ...(chapterRecord ?? {}),
             chapter_number: chapterNumber,
-            status: 'failed' as const,
+            status: (cancelled ? 'cancelled' : 'failed') as const,
             stale: false,
             prevChapterDigest: digest,
             shots: [],

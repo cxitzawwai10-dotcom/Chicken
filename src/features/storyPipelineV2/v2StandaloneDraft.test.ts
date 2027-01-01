@@ -196,11 +196,13 @@ test('Hook Bank save payload reuses one durable hook_id and canonical UTC timest
     hookId,
     hook: validHooks[0],
     sourceProjectId: 'project-1',
-    existingRecord: { ...first, status: 'archived', used_project_ids: ['project-used', 'project-archived'] },
+    existingRecord: { ...first, status: 'used', used_project_ids: ['project-used', 'shared'] },
+    status: 'archived',
+    usedProjectIds: ['shared', 'project-archived', 'project-new'],
     now: updatedAt,
   });
-  assert.equal(archived.status, 'archived');
-  assert.deepEqual(archived.used_project_ids, ['project-used', 'project-archived']);
+  assert.equal(archived.status, 'archived', 'incoming archived must promote an existing used record');
+  assert.deepEqual(archived.used_project_ids, ['project-used', 'shared', 'project-archived', 'project-new']);
   assert.match(second.created_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   assert.match(second.updated_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   assert.throws(() => createV2StandaloneHookBankRecord({

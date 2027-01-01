@@ -1931,7 +1931,7 @@ export interface V2PipelineStage5SceneCheckpointRecord {
 }
 export interface V2PipelineChapterRecord {
   chapter_number: number;
-  status?: 'pending' | 'running' | 'completed' | 'failed';
+  status?: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
   stale?: boolean;
   prevChapterDigest?: string | null;
   completedSceneIds?: string[];
