@@ -306,6 +306,20 @@ test('user S1 uses zero provider calls; Gate1 -> S2 without Blueprint hint -> Ga
  assert.equal(x.project().v2Pipeline?.blueprint_provenance, undefined);
  assert.match(x.project().v2Pipeline!.standalone_provenance!.canon_id, /^v2c_[0-9a-f]{32}$/);
 });
+test('S2 regeneration clears Gate 2 approval and all chapter/shot work-in-progress', async () => {
+ const x = setup(); const d = dependencies(x.save);
+ await gates(x, d);
+ await runV2StandaloneChapter(x.options, 1, {}, d);
+ const before = x.project().v2Pipeline!;
+ assert.ok(before.stage2ApprovedHash);
+ assert.ok(before.standalone_provenance);
+ assert.ok(before.chapters[0]?.shots.length);
+ await runV2StandaloneStage2(x.options, { targetChapters: 2, visualStyleId: 'dark_2d_anime' }, d);
+ const after = x.project().v2Pipeline!;
+ assert.equal(after.stage2ApprovedHash, undefined);
+ assert.equal(after.standalone_provenance, undefined);
+ assert.deepEqual(after.chapters, []);
+});
 test('AI S1 generation uses the injected transport', async () => {
  const x = setup(); let calls = 0;
  await runV2StandaloneStage1(x.options, { targetChapters: 2 }, dependencies(x.save, { generateRaw: async () => { calls++; return JSON.stringify(idea); } }));
@@ -348,6 +362,87 @@ test('failure after S4 retries without repeating S3/S4 calls', async () => {
  await gates(x, d); await assert.rejects(runV2StandaloneChapter(x.options, 1, {}, d), /after S4/);
  await runV2StandaloneChapter(x.options, 1, {}, d);
  assert.equal(n3, 1); assert.equal(n4, 1); assert.equal(n5, 2);
+});
+
+test('S3 and S4 failures before Stage 5 run ID persist failed chapter status', async () => {
+ const s3Case = setup();
+ const s3Deps = dependencies(s3Case.save, { stage3: async () => { throw new Error('S3 interrupted'); } });
+ await gates(s3Case, s3Deps);
+ await assert.rejects(runV2StandaloneChapter(s3Case.options, 1, {}, s3Deps), /S3 interrupted/);
+ const s3Failed = s3Case.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
+ assert.equal(s3Failed.status, 'failed');
+ assert.equal(s3Failed.stage3, undefined);
+ assert.equal(s3Failed.stage5RunId, undefined);
+ assert.deepEqual(s3Failed.shots, []);
+ assert.equal(s3Case.project().v2Pipeline!.status, 'failed');
+
+ const s4Case = setup(); let failStage4 = true; let stage3Calls = 0;
+ const s4Deps = dependencies(s4Case.save, {
+  stage3: async input => {
+   stage3Calls++;
+   return { ...s3, chapterNumber: input.chapter.chapterNumber, beats: [{ ...s3.beats[0], beatId: 'CH1_B01' }] };
+  },
+  stage4: async input => {
+   if (failStage4) throw new Error('S4 interrupted');
+   return s4(input.chapterNumber, input.prevStateOut);
+  },
+ });
+ await gates(s4Case, s4Deps);
+ await assert.rejects(runV2StandaloneChapter(s4Case.options, 1, {}, s4Deps), /S4 interrupted/);
+ const s4Failed = s4Case.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
+ assert.equal(s4Failed.status, 'failed');
+ assert.ok(s4Failed.stage3);
+ assert.equal(s4Failed.stage4, undefined);
+ assert.equal(s4Failed.stage5RunId, undefined);
+ failStage4 = false;
+ await runV2StandaloneChapter(s4Case.options, 1, {}, s4Deps);
+ assert.equal(stage3Calls, 1, 'retry should reuse the saved S3 checkpoint');
+});
+
+
+test('cancellation during S3/S4 stores cancelled chapter status and preserves the completed S3 checkpoint for resume', async () => {
+ const s3Case = setup(); const s3Aborter = new AbortController(); s3Case.options.signal = s3Aborter.signal;
+ const s3Deps = dependencies(s3Case.save, {
+  stage3: async input => {
+   s3Aborter.abort();
+   return { ...s3, chapterNumber: input.chapter.chapterNumber, beats: [{ ...s3.beats[0], beatId: 'CH1_B01' }] };
+  },
+ });
+ await gates(s3Case, s3Deps);
+ await assert.rejects(runV2StandaloneChapter(s3Case.options, 1, {}, s3Deps), /cancelled/i);
+ const s3Cancelled = s3Case.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
+ assert.equal(s3Cancelled.status, 'cancelled');
+ assert.equal(s3Cancelled.stage3, undefined, 'S3 aborted before its result was checkpointed');
+ assert.equal(s3Case.project().v2Pipeline!.status, 'cancelled');
+
+ const s4Case = setup(); const s4Aborter = new AbortController(); s4Case.options.signal = s4Aborter.signal;
+ let stage3Calls = 0; let stage4Calls = 0; let cancelStage4 = true;
+ const s4Deps = dependencies(s4Case.save, {
+  stage3: async input => {
+   stage3Calls++;
+   return { ...s3, chapterNumber: input.chapter.chapterNumber, beats: [{ ...s3.beats[0], beatId: 'CH1_B01' }] };
+  },
+  stage4: async input => {
+   stage4Calls++;
+   if (cancelStage4) {
+    cancelStage4 = false;
+    s4Aborter.abort();
+   }
+   return s4(input.chapterNumber, input.prevStateOut);
+  },
+ });
+ await gates(s4Case, s4Deps);
+ await assert.rejects(runV2StandaloneChapter(s4Case.options, 1, {}, s4Deps), /cancelled/i);
+ const s4Cancelled = s4Case.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
+ assert.equal(s4Cancelled.status, 'cancelled');
+ assert.ok(s4Cancelled.stage3, 'completed S3 must survive cancellation during S4');
+ assert.equal(s4Cancelled.stage4, undefined);
+ assert.equal(s4Case.project().v2Pipeline!.status, 'cancelled');
+
+ s4Case.options.signal = undefined;
+ await runV2StandaloneChapter(s4Case.options, 1, {}, s4Deps);
+ assert.equal(stage3Calls, 1, 'resume must reuse the completed S3 checkpoint');
+ assert.equal(stage4Calls, 2, 'resume must retry S4 after the cancelled attempt');
 });
 
 test('S5 saves Scene 1, resumes at failed Scene 2, and rebuilds the same full output with contiguous shots', async () => {
@@ -578,7 +673,7 @@ test('Cancel during the final async save restores resumable checkpoints instead 
  const pipeline = x.project().v2Pipeline!;
  const chapter = pipeline.chapters.find(ch => ch.chapter_number === 1)!;
  assert.equal(pipeline.status, 'cancelled');
- assert.equal(chapter.status, 'failed');
+ assert.equal(chapter.status, 'cancelled');
  assert.equal(chapter.shots.length, 0);
  assert.equal(chapter.stage5, undefined);
  assert.equal(chapter.completedSceneIds, undefined);
@@ -612,10 +707,14 @@ test('forceRegen ignores checkpoints; cancellation preserves only saved prefix; 
  assert.equal(cancelledCalls, 1, 'abort after Scene 1 save must prevent Scene 2 call');
  const cancelledChapter = cancelled.project().v2Pipeline!.chapters.find(ch => ch.chapter_number === 1)!;
  assert.equal(cancelled.project().v2Pipeline!.status, 'cancelled');
- assert.equal(cancelledChapter.status, 'failed');
+ assert.equal(cancelledChapter.status, 'cancelled');
  assert.equal(cancelledChapter.stage5SceneCheckpoints?.length, 1);
+ assert.equal(cancelledChapter.stage5RunId, undefined, 'cancelled Stage 5 must release its run owner token');
  assert.deepEqual(cancelledChapter.shots, []);
  assert.equal(cancelledChapter.stage5, undefined);
+ cancelled.options.signal = undefined;
+ await runV2StandaloneChapter(cancelled.options, 1, {}, cancelD);
+ assert.equal(cancelledCalls, 2, 'resume should continue from the saved first-scene checkpoint');
 
  const superseded = setup(); let hijacked = false; let supersededCalls = 0;
  const hijackSave = (async (uid: string, id: string, patch: Partial<NovelProject>, repo: StorageRepository, expectedUpdatedAt?: string) => {

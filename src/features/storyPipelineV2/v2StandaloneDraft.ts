@@ -177,13 +177,23 @@ export function createV2StandaloneHookBankRecord(input: {
   hookId: string;
   hook: Stage1Hook;
   sourceProjectId: string | null;
-  existingRecord?: Pick<HookBankRecord, 'created_at'>;
+  existingRecord?: Pick<HookBankRecord, 'created_at' | 'status' | 'used_project_ids'>;
+  status?: HookBankRecord['status'];
+  usedProjectIds?: string[];
   now?: Date;
 }): HookBankRecord {
   if (!DURABLE_HOOK_UUID_V4.test(input.hookId)) {
     throw new Error('Hook Bank hook_id must be a durable UUID and cannot be an H1-H5 slot.');
   }
   const timestamp = (input.now ?? new Date()).toISOString();
+  const statusRank: Record<HookBankRecord['status'], number> = { saved: 0, used: 1, archived: 2 };
+  const existingStatus = input.existingRecord?.status ?? 'saved';
+  const incomingStatus = input.status ?? 'saved';
+  const status = statusRank[existingStatus] > statusRank[incomingStatus] ? existingStatus : incomingStatus;
+  const usedProjectIds = [...new Set([
+    ...(input.existingRecord?.used_project_ids ?? []),
+    ...(input.usedProjectIds ?? []),
+  ])];
   return {
     owner_uid: input.ownerUid.trim(),
     hook_id: input.hookId.toLowerCase(),
@@ -195,9 +205,9 @@ export function createV2StandaloneHookBankRecord(input: {
       protagonist_name: input.hook.protagonist_name,
       hook: input.hook.hook,
     },
-    status: 'saved',
+    status,
     source_project_id: input.sourceProjectId || null,
-    used_project_ids: [],
+    used_project_ids: usedProjectIds,
     created_at: input.existingRecord?.created_at ?? timestamp,
     updated_at: timestamp,
   };

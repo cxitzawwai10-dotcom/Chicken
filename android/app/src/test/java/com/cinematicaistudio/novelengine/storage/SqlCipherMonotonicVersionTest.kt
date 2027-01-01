@@ -96,6 +96,32 @@ class SqlCipherMonotonicVersionTest {
   }
 
   @Test
+  fun hookBankSavePreservesArchivedStatusAndUsedProjectHistory() {
+    val existing = makeHookBankRecord("owner-A")
+      .put("status", "archived")
+      .put("used_project_ids", JSONArray().put("PROJECT_OLD").put("PROJECT_ARCHIVE"))
+    val staleIncoming = makeHookBankRecord("owner-A")
+      .put("status", "saved")
+      .put("used_project_ids", JSONArray())
+    val merged = validateSqlCipherHookBankRecord(
+      "owner-A",
+      preserveSqlCipherHookBankLifecycleState(existing, staleIncoming)
+    )
+    assertEquals("archived", merged.getString("status"))
+    val usedProjects = merged.getJSONArray("used_project_ids")
+    assertEquals(2, usedProjects.length())
+    assertEquals("PROJECT_OLD", usedProjects.getString(0))
+    assertEquals("PROJECT_ARCHIVE", usedProjects.getString(1))
+
+    val promotion = preserveSqlCipherHookBankLifecycleState(
+      makeHookBankRecord("owner-A"),
+      makeHookBankRecord("owner-A").put("status", "used").put("used_project_ids", JSONArray().put("PROJECT_NEW"))
+    )
+    assertEquals("used", promotion.getString("status"))
+    assertEquals("PROJECT_NEW", promotion.getJSONArray("used_project_ids").getString(0))
+  }
+
+  @Test
   fun hookBankRejectsCaseInsensitiveTransientSlotIdsAfterTrim() {
     for (hookId in listOf("h1", " h5 ")) {
       assertThrows(IllegalArgumentException::class.java) {

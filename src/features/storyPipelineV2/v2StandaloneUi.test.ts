@@ -264,7 +264,18 @@ test('S1 Option B wires owner-scoped hook staging, selective save, and guarded C
   assert.match(workspace, /repo\.saveHookBankRecord\(saveOwnerUid, record\)/);
   assert.match(workspace, /repo\.getHookBankRecord\(saveOwnerUid, durableId\)/);
   assert.match(workspace, /'Save failed\. This hook remains unsaved; retry to save it\.'/);
-  assert.match(workspace, /'★ Saved' : '☆ Save'/);
+  assert.match(workspace, /const requestApproveGate1 = \(\) => \{/);
+  assert.match(workspace, /unsavedPendingHookItems/);
+  assert.match(workspace, /requestConfirmation\(\s*'Approving Gate 1'/);
+  assert.match(workspace, /onClick=\{requestApproveGate1\}/);
+  assert.match(workspace, /const isHookBankRecordProtected =/);
+  assert.match(workspace, /\['saved', 'used', 'archived'\]/);
+  assert.match(workspace, /storedStatus === 'used'/);
+  assert.match(workspace, /storedStatus === 'archived'/);
+  assert.match(workspace, /disabled=\{[^}]*saveLocked\}/);
+  assert.match(workspace, /Gate 2 approval hash and standalone provenance will be cleared\./);
+  assert.match(workspace, /All chapter and shot work-in-progress data and checkpoints will be wiped\./);
+  assert.match(workspace, /Retry \/ Resume reuses valid S3, S4 and S5 scene checkpoints/);
   assert.match(workspace, /data-testid=\{'v2-s1-save-hook-' \+ hook\.id\}/);
 
   assert.match(workspace, /controller\.runStage1FromHook\(\{/);

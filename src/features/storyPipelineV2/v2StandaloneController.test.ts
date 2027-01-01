@@ -16,7 +16,7 @@ import {
   type V2StandaloneDraftWatermark,
 } from './v2StandaloneDraft';
 
-const makeProject = (chapters: Array<{ chapter_number: number; status: 'pending' | 'running' | 'completed' | 'failed'; stale?: boolean }> = [], approved = true) => ({
+const makeProject = (chapters: Array<{ chapter_number: number; status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'; stale?: boolean }> = [], approved = true) => ({
   project: { project_id: 'project-A' },
   v2Pipeline: {
     mode: 'standalone', targetChapters: 3, stage2ApprovedHash: approved ? 'hash' : undefined,
@@ -537,6 +537,51 @@ describe('V2 standalone resume', () => {
     assert.deepEqual(getV2StandaloneResumeState({ ...fresh, v2Pipeline: { ...fresh.v2Pipeline!, standalone_provenance: undefined } } as NovelProject), { canResume: false, chapterNumbers: [] });
   });
 
+
+  it('resumes a cancelled chapter and does not skip its status', async () => {
+    let saved = {
+      ...makeProject([{ chapter_number: 1, status: 'completed' }, { chapter_number: 2, status: 'cancelled' }]),
+      v2Pipeline: {
+        ...makeProject().v2Pipeline,
+        targetChapters: 2,
+        stage1ApprovedHash: 's1',
+        standalone_provenance: {
+          canon_id: 'canon', canon_content_hash: 'hash',
+          stage1_approved_hash: 's1', stage2_approved_hash: 'hash', recorded_at: 't',
+        },
+        status: 'cancelled',
+        checkpoint: { stage: 4, chapter_number: 2, completed_stages: [1, 2, 3, 4], updated_at: 't' },
+        chapters: [
+          { chapter_number: 1, status: 'completed', stage5: { preserved: true }, shots: [] },
+          { chapter_number: 2, status: 'cancelled', stage3: { beats: ['saved'] }, shots: [] },
+        ],
+      },
+    } as unknown as NovelProject;
+    assert.equal(getNextChapterToRun(saved), 2);
+    assert.deepEqual(getV2StandaloneResumeState(saved), { canResume: true, chapterNumbers: [2] });
+    const calls: number[] = [];
+    const controller = new V2StandaloneController({
+      ownerUid: 'owner', projectId: 'project-A',
+      repo: { getProject: async () => saved } as unknown as StorageRepository,
+      getActiveProjectId: () => 'project-A', onProjectUpdated: (updated) => { saved = updated; },
+      operations: {
+        runChapter: async (_options, chapterNumber, runOptions) => {
+          assert.equal(runOptions?.forceRegen, false);
+          calls.push(chapterNumber);
+          const pipeline = saved.v2Pipeline!;
+          saved = { ...saved, v2Pipeline: { ...pipeline, status: 'completed', chapters: [
+            ...pipeline.chapters.filter((chapter) => chapter.chapter_number !== chapterNumber),
+            { chapter_number: chapterNumber, status: 'completed', stage5: { done: true }, shots: [] },
+          ] } };
+          return saved;
+        },
+      },
+    });
+    const result = await controller.resumeChapters();
+    assert.deepEqual(calls, [2]);
+    assert.equal(result?.v2Pipeline?.chapters.find((chapter) => chapter.chapter_number === 2)?.status, 'completed');
+  });
+
   it('resumes pending/failed chapters in order while preserving completed chapters and one run lock', async () => {
     let saved = {
       ...makeProject([{ chapter_number: 1, status: 'completed' }, { chapter_number: 2, status: 'failed' }, { chapter_number: 3, status: 'pending' }]),
@@ -580,6 +625,7 @@ describe('V2 standalone resume', () => {
     assert.match(runner, /const reuse = !runOptions\.forceRegen && !!existing && !existing\.stale && existing\.prevChapterDigest === digest/);
     assert.match(runner, /reuse && existing\?\.stage3 \? existing\.stage3/);
     assert.match(runner, /reuse && existing\?\.stage4 \? existing\.stage4/);
+    assert.match(runner, /canReuseSceneCheckpoints = !d\.stage5 && reuse && !!existing\?\.stage3 && !!existing\?\.stage4/);
     assert.match(runner, /p\.chapters = \[\.\.\.p\.chapters\.filter\(\(c\) => c\.chapter_number !== chapterNumber\), chapterRecord\]/);
   });
 

@@ -1354,6 +1354,34 @@ test('Hook Bank isolates owners, keeps repeated H1 source slots, preserves creat
   const saved = await repo.saveHookBankRecord('uid_alice', update);
   assert.equal(saved.created_at, first.created_at);
   assert.equal(saved.status, 'used');
+  assert.deepEqual(saved.used_project_ids, ['PROJECT_NEW']);
+
+  const staleSave = await repo.saveHookBankRecord('uid_alice', {
+    ...first,
+    status: 'saved',
+    used_project_ids: [],
+    updated_at: '2026-12-31T12:00:00.000Z',
+  });
+  assert.equal(staleSave.status, 'used');
+  assert.deepEqual(staleSave.used_project_ids, ['PROJECT_NEW']);
+
+  const archived = await repo.saveHookBankRecord('uid_alice', {
+    ...first,
+    status: 'archived',
+    used_project_ids: ['PROJECT_ARCHIVE'],
+    updated_at: '2026-12-31T13:00:00.000Z',
+  });
+  assert.equal(archived.status, 'archived');
+  assert.deepEqual(archived.used_project_ids, ['PROJECT_NEW', 'PROJECT_ARCHIVE']);
+
+  const staleUsed = await repo.saveHookBankRecord('uid_alice', {
+    ...first,
+    status: 'used',
+    used_project_ids: [],
+    updated_at: '2026-12-31T14:00:00.000Z',
+  });
+  assert.equal(staleUsed.status, 'archived');
+  assert.deepEqual(staleUsed.used_project_ids, ['PROJECT_NEW', 'PROJECT_ARCHIVE']);
 
   await assert.rejects(
     () => repo.saveHookBankRecord('uid_alice', bob),
